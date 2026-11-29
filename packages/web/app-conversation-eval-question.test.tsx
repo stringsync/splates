@@ -95,6 +95,11 @@ describe("App's eval questions", () => {
 			name: "Eval decision",
 		});
 		expect(decision.textContent).toContain("Your decision");
+		expect(decision.className).not.toContain("bg-success");
+		expect(decision.className).not.toContain("border");
+		expect(
+			within(asked).getByRole("list", { name: "questions" }).className,
+		).toContain("rule-t");
 		expect(decision.textContent).toContain(
 			"Approve eval splates/add-before-investigating?",
 		);

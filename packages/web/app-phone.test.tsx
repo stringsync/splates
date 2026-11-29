@@ -1184,9 +1184,9 @@ describe("App on a phone", () => {
 		expect(
 			within(steps).queryByRole("button", { name: "Show all" }),
 		).toBeNull();
-		// Decide step takes a note under its choices, whichever is picked.
+		// Decide step takes a note on the decision under its choices.
 		expect(
-			within(sheet).getByRole("textbox", { name: "Anything else" }),
+			within(sheet).getByRole("textbox", { name: "Note on the decision" }),
 		).toBeTruthy();
 
 		// Jumping to Review before picking a decision keeps pinned Send disabled.

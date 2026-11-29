@@ -113,6 +113,12 @@ describe("Unified Lightbox", () => {
 		expect(within(header).getByText("sim.html")).toBeTruthy();
 		expect(within(header).getByText("Sandboxed")).toBeTruthy();
 		expect(within(header).getByRole("button", { name: "close" })).toBeTruthy();
+		// Download saves the shown file under its own name.
+		const download = within(header).getByRole("link", { name: "download" });
+		expect(download.getAttribute("href")).toBe(
+			"/api/conversations/c1/artifacts/sim.html/1",
+		);
+		expect(download.getAttribute("download")).toBe("sim.html");
 
 		const frame = within(dialog).getByTitle("sim.html") as HTMLIFrameElement;
 		window.dispatchEvent(
@@ -184,6 +190,9 @@ describe("Unified Lightbox", () => {
 			name: "open in a new tab",
 		});
 		expect(popOut.className).toContain("size-11");
+		const download = within(dock).getByRole("link", { name: "download" });
+		expect(download.className).toContain("size-11");
+		expect(download.getAttribute("download")).toBeTruthy();
 
 		// Tapping Fit all switches to Fit width.
 		fireEvent.click(fitBtn);

@@ -30,8 +30,10 @@ test("mode is good", async () => {
   }
 });
 `;
-const GATE =
+const BUN_GATE =
 	'bun test --timeout 30000 --reporter=junit --reporter-outfile="$SPLATES_TEST_REPORT"';
+/** Stands in for `bun test` on the initial full gate (selective retests still run `checks.test.ts` for real), matching `batch-merge-fixture.ts`. */
+const GATE = `{ mode=$(cat mode.txt); if [ "$mode" = flake ] && [ ! -f "$SPLATES_TEST_REPORT.flaked" ]; then printf seen > "$SPLATES_TEST_REPORT.flaked"; echo '<testsuites name="bun test"><testsuite name="checks.test.ts" file="checks.test.ts"><testcase name="mode is good" file="checks.test.ts"><failure message="flaked"/></testcase></testsuite></testsuites>' > "$SPLATES_TEST_REPORT"; exit 1; elif [ "$mode" = good ] || [ "$mode" = flake ]; then echo '<testsuites name="bun test"><testsuite name="checks.test.ts" file="checks.test.ts"><testcase name="mode is good" time="0.01" file="checks.test.ts"/></testsuite></testsuites>' > "$SPLATES_TEST_REPORT"; else echo '<testsuites name="bun test"><testsuite name="checks.test.ts" file="checks.test.ts"><testcase name="mode is good" file="checks.test.ts"><failure message="expected good"/></testcase></testsuite></testsuites>' > "$SPLATES_TEST_REPORT"; exit 1; fi; }`;
 
 describe("merge failure attribution", () => {
 	async function prepareGateSeed(deps: Testing) {
@@ -226,6 +228,7 @@ describe("merge failure attribution", () => {
 	});
 
 	it("names the commits that landed since the task last rebased, with the task each came from", async () => {
+		deps.config.preMerge = BUN_GATE;
 		await deps.commit(
 			deps.root,
 			"lib.ts",

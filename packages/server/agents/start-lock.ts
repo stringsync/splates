@@ -1,6 +1,6 @@
 import type { Logger } from "core/log";
 import { FileLock, type Fs, type Lock, MemoryLock, type Ps } from "core/system";
-import { splatesHome } from "../models";
+import { splatesHome } from "../config";
 
 /**
  * Take it while an agent starts, so agents start one at a time across every

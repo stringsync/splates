@@ -7,6 +7,7 @@ import type { CapturedMedia } from "./media";
 import type {
 	Ask,
 	Attached,
+	AutoHandoffFrom,
 	AutopickSet,
 	Checkpoint,
 	Decision,
@@ -66,6 +67,8 @@ type Said =
 			automation?: string;
 			/** The ship whose adoption task it runs, by its id; missing for any other. */
 			ship?: string;
+			/** Origin conversation and reason when started by an automatic handoff. */
+			handedOffFrom?: AutoHandoffFrom;
 			/** Exhausted plan keys already tried in this quota handoff chain. */
 			handoffChain?: string[];
 	  }
@@ -140,8 +143,8 @@ type Said =
 			with?: string;
 	  }
 	| { kind: "archive-after-merge"; armed: boolean }
-	/** Handed off automatically to replacement conversation `to`. */
-	| { kind: "handed-off"; to: string }
+	/** Handed off automatically to replacement conversation `to`, with its reason. */
+	| { kind: "handed-off"; to: string; reason?: string }
 	| { kind: "rename"; name: string | null }
 	| { kind: "unread"; unread: boolean }
 	| { kind: "read"; read: number }

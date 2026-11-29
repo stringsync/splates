@@ -239,15 +239,38 @@ export interface ConversationState {
 	 */
 	ship?: string;
 	/**
-	 * The replacement conversation that took over after an automatic quota
+	 * The replacement conversation that took over after an automatic
 	 * handoff; absent when this conversation was not handed off to one.
 	 */
 	handedOffTo?: string;
+	/**
+	 * Plain-English reason why this conversation was automatically handed off
+	 * to `handedOffTo`; absent when not handed off or logged before reasons
+	 * were kept.
+	 */
+	handedOffReason?: string;
+	/**
+	 * The origin conversation and reason when this conversation started as an
+	 * automatic handoff; absent otherwise.
+	 */
+	handedOffFrom?: AutoHandoffFrom;
 	/**
 	 * Plan keys already exhausted earlier in an automatic quota handoff chain,
 	 * used to prevent crash-looping back onto spent plans; absent otherwise.
 	 */
 	handoffChain?: string[];
+}
+
+/** Provenance on a conversation started by an automatic handoff. */
+export interface AutoHandoffFrom {
+	/** The origin conversation that handed off to this one. */
+	id: string;
+	/** Plain-English reason why the automatic handoff happened. */
+	reason: string;
+	/** The origin conversation's agent id, when known. */
+	agent?: string;
+	/** When the handoff happened, as an ISO timestamp. */
+	at?: string;
 }
 
 /**

@@ -11,7 +11,7 @@ describe("Live", () => {
 		globalThis.fetch = realFetch;
 	});
 
-	test("Stop asks the server to close, then says it closed", async () => {
+	test("Finalize session asks the server to close, then says it closed", async () => {
 		const posted: string[] = [];
 		globalThis.fetch = (async (url: string) => {
 			posted.push(String(url));
@@ -23,11 +23,86 @@ describe("Live", () => {
 		);
 
 		fireEvent.click(
-			within(view.container).getByRole("button", { name: "Stop" }),
+			within(view.container).getByRole("button", { name: "Finalize session" }),
 		);
 
 		await waitFor(() => expect(closed).toBe(1));
 		expect(posted).toEqual(["/api/rec/close"]);
+	});
+
+	test("shows the mic and timer but no laser chip", () => {
+		const view = render(
+			<Live
+				status={{
+					...STATUS,
+					recording: true,
+					startedAt: Date.now() - 5_000,
+					mic: "on",
+					laser: true,
+				}}
+				host="studio"
+				onClosed={() => {}}
+			/>,
+		);
+		const page = within(view.container);
+
+		expect(page.getByText("Mic on")).toBeTruthy();
+		expect(page.getByText(/^0:0\d$/)).toBeTruthy();
+		expect(page.queryByText(/Laser/)).toBeNull();
+	});
+
+	test("swaps status text in place and holds the elapsed timer steady while finalizing", async () => {
+		const pending = Promise.withResolvers<Response>();
+		globalThis.fetch = (() => pending.promise) as unknown as typeof fetch;
+		const startedAt = Date.now() - 84_000;
+		const view = render(
+			<Live
+				status={{
+					...STATUS,
+					recording: true,
+					startedAt,
+					mic: "on",
+					laser: false,
+				}}
+				host="studio"
+				onClosed={() => {}}
+			/>,
+		);
+		const page = within(view.container);
+		const timerBefore = page.getByText(/^1:2\d$/).textContent ?? "";
+		const statusBefore = page.getByRole("status");
+
+		fireEvent.click(page.getByRole("button", { name: "Finalize session" }));
+
+		expect(
+			page.getByRole("button", { name: "Finalizing session…" }),
+		).toBeTruthy();
+		expect(page.getByRole("status")).toBe(statusBefore);
+		expect(statusBefore.textContent).toContain(
+			"Closing Chrome and finalizing session…",
+		);
+
+		view.rerender(
+			<Live
+				status={{
+					...STATUS,
+					recording: false,
+					startedAt,
+					mic: "on",
+					laser: false,
+					processing: ["brave-copper-otter"],
+				}}
+				host="studio"
+				onClosed={() => {}}
+			/>,
+		);
+
+		expect(page.getByText(timerBefore)).toBeTruthy();
+		expect(page.getByRole("status")).toBe(statusBefore);
+		expect(statusBefore.textContent).toContain(
+			"Closing Chrome and finishing brave-copper-otter…",
+		);
+		pending.resolve(new Response(null, { status: 204 }));
 	});
 
 	test("a failed close shows why and leaves the button to try again", async () => {
@@ -42,15 +117,17 @@ describe("Live", () => {
 		);
 
 		fireEvent.click(
-			within(view.container).getByRole("button", { name: "Stop" }),
+			within(view.container).getByRole("button", { name: "Finalize session" }),
 		);
 
 		await waitFor(() =>
-			expect(within(view.container).getByText(/no running rec/)),
+			expect(within(view.container).getByRole("alert").textContent).toContain(
+				"no running rec",
+			),
 		);
 		expect(closed).toBe(0);
 		expect(
-			within(view.container).getByRole("button", { name: "Stop" }),
+			within(view.container).getByRole("button", { name: "Finalize session" }),
 		).toBeTruthy();
 	});
 });

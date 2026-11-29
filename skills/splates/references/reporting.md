@@ -58,13 +58,24 @@ The board can now mark a stale task, once you pick how.
 Use a `Ready to merge` review card only when the sole remaining decision is
 whether to merge as-is. If any other question or behavior call is still open,
 do not send a `Ready to merge` card and never put questions, choices, or
-unresolved calls in its Notes: send a plain questions card first, settle them,
+unresolved calls in it: send a plain questions card first, settle them,
 and send `Ready to merge` only once nothing else is open. A review asks no
 numbered question and ends on nothing to reply: the page
 shows its Merge button under the card, and the user approves there or asks
-for changes. After what changed come the screenshots that show it, then a
-`Checks:` line naming each check you ran that passed, in backticks, and a
-`Failed:` line for any that failed for a reason outside the task. After
+for changes.
+
+The card answers one question: what did you build? Open with one sentence on
+what was built, then a `**Changes:**` list: one bullet per change the user
+would notice, each `- **What changed.** A sentence or two on it.`, with the
+screenshot that shows it (if any) at the end of its bullet. The page draws
+each change as a row beside its screenshot as a thumbnail, under one muted
+line from the task record's Before and a headline from its After (your first
+sentence stands in when there is no record). Nothing else you write shows on
+the card, so put no notes, caveats or process there: a caveat worth knowing
+before merging is a change's sentence, and the story of how you got there
+belongs in the `Merged` card's Timeline. Then a `Checks:` line naming each
+check you ran that passed, in backticks, and a `Failed:` line for any that
+failed for a reason outside the task. After
 making changes the user asked for, send the Ready to merge card again with
 what changed, rather than asking in prose whether to merge. While a review
 waits, every reply that ends your turn ends with the whole card again,
@@ -72,17 +83,17 @@ brought up to date: the page shows the card only for a whole report. When
 the user wants to try the work, name a rig (the dev servers the `rigs`
 config declares, see [config.md](config.md)) and the tree to start it
 against on the Rigs page; run your own dev servers only to check your work,
-and when no rig fits, say so and let the screenshots stand. With a task record, the card leads with its Before and After
-in place of your first paragraph, and shows what follows it under a Notes
-label: keep Notes optional, at most three short points the record does not
-already say (never open questions or choices), and never repeat the After screenshot there.
+and when no rig fits, say so and let the screenshots stand.
 
 ```markdown
 ## 🔍 Ready to merge <task> onto <base>
 
-Old upload links now redirect to the new storage, after a migration that moves every stored file.
+Scores now export as PDF and MIDI, from a new Export menu.
 
-![an old upload link downloading](/abs/path/old-link.png)
+**Changes:**
+- **New Export menu.** Sits in the toolbar; it was buried under File → Save As. ![the Export menu](/abs/path/menu.png)
+- **PDF export.** Page breaks match what prints. ![a PDF export](/abs/path/pdf.png)
+- **MIDI export.** Every voice plays back; grace notes are left out for now.
 
 Checks: `bun run typecheck`, `bun test`
 ```

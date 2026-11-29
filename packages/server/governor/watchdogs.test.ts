@@ -18,7 +18,7 @@ describe("Watchdogs", () => {
 		expect(verdicts.every((each) => each.state === "idle")).toBe(true);
 		expect(
 			verdicts.filter((each) => each.trips).map((each) => each.name),
-		).toEqual(["page-api", "starvation", "merge-check"]);
+		).toEqual(["page-api", "starvation"]);
 	});
 
 	it("fires on loop lag p99 over 250 ms in each of five minutes without tripping, and not when one is calm", () => {
@@ -112,7 +112,7 @@ describe("Watchdogs", () => {
 		).toBe("fired");
 	});
 
-	it("fires on a merge check median over 1.5× legacy's across five gates", () => {
+	it("fires on a merge check median over 1.5× legacy's across five gates, without tripping", () => {
 		const dogs = new Watchdogs();
 		dogs.observe(tick(T0), ACTIVE);
 		const legacy = card((each) => {
@@ -125,6 +125,7 @@ describe("Watchdogs", () => {
 			);
 		expect(verdicts(merged(200_000, 4)).state).toBe("waiting");
 		expect(verdicts(merged(200_000, 5)).state).toBe("fired");
+		expect(verdicts(merged(200_000, 5)).trips).toBe(false);
 		expect(verdicts(merged(140_000, 5)).state).toBe("ok");
 	});
 

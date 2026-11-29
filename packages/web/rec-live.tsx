@@ -1,10 +1,13 @@
 import type { RecState } from "@splates/server/rec/browser";
-import { Laser, Mic, MicOff, SquareIcon } from "lucide-react";
+import { CircleCheckIcon, Mic, MicOff, MonitorIcon } from "lucide-react";
 import { type JSX, useEffect, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
+import { Card, CardContent, CardHeader } from "#web/components/ui/card.tsx";
 import { closeRec } from "./api";
+import { PageSection } from "./page-section";
+import { Spinner } from "./pending";
 
-/** Shows the running rec, and ends it with Stop. */
+/** Shows the active rec session, and finishes it with Finalize session. */
 export function Live({
 	status,
 	host,
@@ -15,8 +18,27 @@ export function Live({
 	onClosed: () => void;
 }): JSX.Element {
 	const [closing, setClosing] = useState(false);
+	const [frozenElapsed, setFrozenElapsed] = useState<number | null>(null);
 	const [problem, setProblem] = useState<string | null>(null);
+	const [now, setNow] = useState(() => Date.now());
+	useEffect(() => {
+		const every = setInterval(() => setNow(Date.now()), 1000);
+		return () => clearInterval(every);
+	}, []);
+
+	const recording = status.recording === true;
+	const liveElapsed =
+		recording && status.startedAt !== undefined
+			? Math.max(0, Math.floor((now - status.startedAt) / 1000))
+			: null;
+	const elapsed = closing ? frozenElapsed : liveElapsed;
+	const elapsedText =
+		elapsed === null
+			? "0:00"
+			: `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`;
+
 	const close = async () => {
+		setFrozenElapsed(liveElapsed);
 		setClosing(true);
 		setProblem(null);
 		try {
@@ -24,93 +46,136 @@ export function Live({
 			onClosed();
 		} catch (error) {
 			setProblem((error as Error).message);
-		} finally {
+			setFrozenElapsed(null);
 			setClosing(false);
 		}
 	};
-	const [now, setNow] = useState(() => Date.now());
-	useEffect(() => {
-		const every = setInterval(() => setNow(Date.now()), 1000);
-		return () => clearInterval(every);
-	}, []);
-	const recording = status.recording === true;
-	const elapsed =
-		recording && status.startedAt !== undefined
-			? Math.max(0, Math.floor((now - status.startedAt) / 1000))
-			: null;
+
+	const processing = status.processing ?? [];
+	const processingNames = processing.join(", ");
+	const captionTitle =
+		problem !== null
+			? problem
+			: closing && processing.length > 0
+				? `Closing Chrome and finishing ${processingNames}…`
+				: undefined;
+
 	return (
-		<div className="flex flex-col gap-4 rounded-lg border bg-card p-4">
-			<div className="flex flex-col gap-0.5">
-				<span className="font-medium font-mono text-sm">{status.name}</span>
-				<span className="text-muted-foreground text-xs">
-					{recording ? "Recording" : "Waiting for Start"} in Chrome on {host}
-				</span>
-			</div>
-			<div className="flex items-center gap-2 rounded-md border px-3 py-3">
-				<div className="flex items-center gap-2 pr-1">
-					<span
-						className={
-							recording
-								? "size-2.5 rounded-full bg-destructive shadow-[0_0_0_4px] shadow-destructive/20"
-								: "size-2.5 rounded-full bg-muted-foreground/40"
-						}
-					/>
-					<span className="font-mono text-lg tabular-nums">
-						{elapsed === null
-							? "0:00"
-							: `${Math.floor(elapsed / 60)}:${String(elapsed % 60).padStart(2, "0")}`}
-					</span>
-				</div>
-				{status.mic !== undefined && (
-					<div className="flex h-8 items-center gap-1.5 rounded-md bg-secondary px-2.5">
-						{status.mic === "on" ? (
-							<Mic className="size-4" />
-						) : (
-							<MicOff className="size-4" />
-						)}
+		<PageSection title="Active session">
+			<Card>
+				<CardHeader className="flex-nowrap items-center justify-between gap-3 py-3.5">
+					<div className="flex min-w-0 flex-col gap-0.5">
+						<span className="truncate font-medium font-mono text-sm">
+							{status.name}
+						</span>
+						<span className="flex items-center gap-1.5 text-muted-foreground text-xs">
+							<MonitorIcon aria-hidden className="size-3.5 shrink-0" />
+							<span className="truncate">Chrome on {host}</span>
+						</span>
 					</div>
-				)}
-				{status.laser !== undefined && (
-					<div
-						className={
-							status.laser
-								? "flex h-8 items-center rounded-md bg-secondary px-2 text-foreground"
-								: "flex h-8 items-center rounded-md bg-secondary px-2 text-muted-foreground"
-						}
-					>
-						<Laser className="size-4" />
-					</div>
-				)}
-			</div>
-			<div className="flex items-end justify-between gap-3">
-				<span className="flex flex-col gap-1 text-muted-foreground text-xs">
-					<span>
-						Start and Stop stay in Chrome's side panel. Each Stop saves a
-						session, then transcribes and ranks it.
-					</span>
-					<span>
-						Stop saves anything recording, closes rec's Chrome and ends rec.
-					</span>
-					{closing && (status.processing?.length ?? 0) > 0 && (
-						<span>
-							Finishing {status.processing?.join(", ")} before rec exits.
+					{closing ? (
+						<span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground text-xs">
+							<Spinner className="size-3" />
+							Finalizing
+						</span>
+					) : recording ? (
+						<span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-destructive/10 px-2.5 py-1 font-medium text-destructive text-xs">
+							<span
+								aria-hidden
+								className="size-2 rounded-full bg-destructive"
+							/>
+							Recording
+						</span>
+					) : (
+						<span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-muted px-2.5 py-1 font-medium text-muted-foreground text-xs">
+							<span
+								aria-hidden
+								className="size-2 rounded-full bg-muted-foreground/45"
+							/>
+							Waiting for Start
 						</span>
 					)}
-					{problem !== null && (
-						<span className="text-destructive">{problem}</span>
-					)}
-				</span>
-				<Button
-					type="button"
-					variant="destructive"
-					size="sm"
-					disabled={closing}
-					onClick={close}
-				>
-					<SquareIcon className="size-3 fill-current" />
-					{closing ? "Finishing…" : "Stop"}
-				</Button>
-			</div>
-		</div>
+				</CardHeader>
+				<CardContent className="flex flex-col gap-4 p-4">
+					<div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 px-4 py-3.5">
+						<div className="flex items-center gap-2.5">
+							<span
+								aria-hidden
+								className={
+									recording && !closing
+										? "size-2.5 rounded-full bg-destructive shadow-[0_0_0_4px] shadow-destructive/20"
+										: "size-2.5 rounded-full bg-muted-foreground/40"
+								}
+							/>
+							<span className="font-mono font-semibold text-2xl tracking-tight tabular-nums">
+								{elapsedText}
+							</span>
+						</div>
+						{status.mic !== undefined && (
+							<div className="flex items-center gap-2">
+								<div
+									className={
+										status.mic === "on"
+											? "flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 font-medium text-foreground text-xs"
+											: "flex h-8 items-center gap-1.5 rounded-md border bg-background px-2.5 font-medium text-muted-foreground text-xs"
+									}
+								>
+									{status.mic === "on" ? (
+										<Mic aria-hidden className="size-3.5" />
+									) : (
+										<MicOff aria-hidden className="size-3.5" />
+									)}
+									<span>{status.mic === "on" ? "Mic on" : "Mic off"}</span>
+								</div>
+							</div>
+						)}
+					</div>
+					<div className="flex flex-col gap-3">
+						<div className="flex h-10 items-center sm:h-5">
+							<p
+								role={problem !== null ? "alert" : "status"}
+								title={captionTitle}
+								className={
+									problem !== null
+										? "line-clamp-2 text-destructive text-xs leading-5 sm:line-clamp-1"
+										: "line-clamp-2 text-muted-foreground text-xs leading-5 sm:line-clamp-1"
+								}
+							>
+								{problem !== null ? (
+									problem
+								) : closing ? (
+									processing.length > 0 ? (
+										<>
+											Closing Chrome and finishing{" "}
+											<span className="font-mono text-foreground/80">
+												{processingNames}
+											</span>
+											…
+										</>
+									) : (
+										"Closing Chrome and finalizing session…"
+									)
+								) : (
+									"Start and stop clips in Chrome's side panel. Finalizing saves, closes Chrome, and ends rec."
+								)}
+							</p>
+						</div>
+						<Button type="button" block disabled={closing} onClick={close}>
+							{closing ? (
+								<>
+									<Spinner className="size-4" />
+									Finalizing session…
+								</>
+							) : (
+								<>
+									<CircleCheckIcon aria-hidden className="size-4" />
+									Finalize session
+								</>
+							)}
+						</Button>
+					</div>
+				</CardContent>
+			</Card>
+		</PageSection>
 	);
 }

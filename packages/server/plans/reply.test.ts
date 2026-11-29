@@ -70,6 +70,13 @@ describe("replyOf", () => {
 		expect(besides(reply, [one, two, three])).toBe("Looks good.");
 	});
 
+	it("quotes Anything else with no answers only when asked to label it", () => {
+		expect(replyOf([one], [null], "Ship it.")).toBe("Ship it.");
+		expect(replyOf([one], [null], "Ship it.", true)).toBe(
+			"> **Anything else?**\n\nShip it.",
+		);
+	});
+
 	it.each(["\n", "\r\n"])(
 		"reads quoted and hand-typed replies with %j line endings",
 		(ending) => {

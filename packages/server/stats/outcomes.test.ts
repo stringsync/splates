@@ -12,10 +12,10 @@ setDefaultTimeout(30_000);
 
 const FAILING_CHECK = `import { test, expect } from "bun:test";
 test("adds up", async () => expect(await Bun.file("alpha.txt").exists()).toBe(false));`;
-const CHECK_GATE =
-	'bun test --reporter=junit --reporter-outfile="$SPLATES_TEST_REPORT"';
+/** Stands in for `bun test` on the initial full gate (selective retests still run `gate.test.ts` for real). */
+const CHECK_GATE = `{ if [ -f alpha.txt ]; then echo '<testsuites name="bun test"><testsuite name="gate.test.ts" file="gate.test.ts"><testcase name="adds up" file="gate.test.ts"><failure message="expected false"/></testcase></testsuite></testsuites>' > "$SPLATES_TEST_REPORT"; exit 1; else echo '<testsuites name="bun test"><testsuite name="gate.test.ts" file="gate.test.ts"><testcase name="adds up" time="0.01" file="gate.test.ts"/></testsuite></testsuites>' > "$SPLATES_TEST_REPORT"; fi; }`;
 
-describe.concurrent("outcomes", () => {
+describe("outcomes", () => {
 	it("writes down a merged task's failed merges, past a retry", async () => {
 		await using deps = await Testing.open();
 		deps.config.mergeRetryCount = 1;
@@ -404,7 +404,7 @@ describe.concurrent("outcomes", () => {
 		expect(outcome?.usage).toBeUndefined();
 	});
 
-	// vet-ignore simple-test-setup: each test opens its own repo with `await using`, as every test here does, since they run concurrently
+	// vet-ignore simple-test-setup: each test opens its own repo with `await using`, as every test here does
 	it("reads the task's own usage, working time, turns and findings off its conversation", async () => {
 		await using deps = await Testing.open();
 		deps.proc.env = { ...deps.proc.env, SPLATES_CONVERSATION: "c1" };

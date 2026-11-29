@@ -40,7 +40,7 @@ import type { ConversationsOptions } from "./options";
 import { outside } from "./outside";
 import { hearFault } from "./provider-faults";
 import { usedOf } from "./spent";
-import type { Limit, Setting } from "./state";
+import type { AutoHandoffFrom, Limit, Setting } from "./state";
 import { lookBack } from "./turn-end";
 
 /** A conversation id as `UuidProvider` makes it, which a page may pick. */
@@ -349,6 +349,8 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 			automation?: string;
 			/** The ship whose adoption task it runs, by its id. */
 			ship?: string;
+			/** Origin conversation and reason when started by an automatic handoff. */
+			handedOffFrom?: AutoHandoffFrom;
 			/** Exhausted plan keys already tried in this quota handoff chain. */
 			handoffChain?: string[];
 			/**

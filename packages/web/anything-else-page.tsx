@@ -35,6 +35,8 @@ export function AnythingElsePage({
 		review?: boolean;
 		archive?: boolean;
 		unanswered: boolean;
+		/** The comment written on the decision, shown in place of its detail. */
+		note?: string;
 		onChange: () => void;
 	} | null;
 	more: string;
@@ -105,7 +107,7 @@ export function AnythingElsePage({
 								? decision.unanswered
 									? "Answer every question before approving"
 									: "Pick how to proceed before sending"
-								: meta.detail}
+								: decision.note?.trim() || meta.detail}
 						</span>
 					</span>
 					<span className="shrink-0 rounded-md border bg-background/60 px-2.5 py-1 font-medium text-muted-foreground text-xs">

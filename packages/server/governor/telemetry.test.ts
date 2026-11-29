@@ -166,6 +166,7 @@ describe("TelemetrySensors", () => {
 		const reading = await new Machine(
 			new TelemetrySensors(telemetry, async () => null),
 		).read();
+		expect(reading.cpu).toBeCloseTo(telemetry.latest()?.smoothed ?? -1);
 		expect(reading.memory).toBeCloseTo(0.25);
 		expect(reading.cores).toBe(2);
 		expect(reading.splates?.bytes).toBe(2000);

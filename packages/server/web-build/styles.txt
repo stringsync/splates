@@ -817,9 +817,6 @@
   .mx-4 {
     margin-inline: calc(var(--spacing) * 4);
   }
-  .mx-5 {
-    margin-inline: calc(var(--spacing) * 5);
-  }
   .mx-auto {
     margin-inline: auto;
   }
@@ -1292,6 +1289,9 @@
   }
   .h-12 {
     height: calc(var(--spacing) * 12);
+  }
+  .h-16 {
+    height: calc(var(--spacing) * 16);
   }
   .h-18 {
     height: calc(var(--spacing) * 18);
@@ -3776,12 +3776,6 @@
       background-color: color-mix(in oklab, var(--success) 12%, transparent);
     }
   }
-  .bg-success\/\[0\.035\] {
-    background-color: var(--success);
-    @supports (color: color-mix(in lab, red, red)) {
-      background-color: color-mix(in oklab, var(--success) 3.5000000000000004%, transparent);
-    }
-  }
   .bg-success\/\[0\.055\] {
     background-color: var(--success);
     @supports (color: color-mix(in lab, red, red)) {
@@ -5981,6 +5975,9 @@
     :is(:where(.group\/step):hover .group-hover\/step\:text-foreground) {
       color: var(--foreground);
     }
+    :is(:where(.group\/thumb):hover .group-hover\/thumb\:opacity-100) {
+      opacity: 100%;
+    }
     :is(:where(.group\/user):hover .group-hover\/user\:opacity-100) {
       opacity: 100%;
     }
@@ -5996,6 +5993,9 @@
   }
   :is(:where(.group\/mark):focus-visible .group-focus-visible\/mark\:hidden) {
     display: none;
+  }
+  :is(:where(.group\/thumb):focus-visible .group-focus-visible\/thumb\:opacity-100) {
+    opacity: 100%;
   }
   :is(:where(.group\/navrow):active .group-active\/navrow\:scale-95) {
     --tw-scale-x: 95%;
@@ -6453,6 +6453,9 @@
   }
   .first\:bg-none:first-child {
     background-image: none;
+  }
+  .first\:pt-0:first-child {
+    padding-top: 0px;
   }
   .last\:mt-0:last-child {
     margin-top: 0px;
@@ -8388,6 +8391,12 @@
     .sm\:ml-\[9px\] {
       margin-left: 9px;
     }
+    .sm\:line-clamp-1 {
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 1;
+    }
     .sm\:line-clamp-none {
       overflow: visible;
       display: block;
@@ -8409,6 +8418,9 @@
     .sm\:size-8 {
       width: calc(var(--spacing) * 8);
       height: calc(var(--spacing) * 8);
+    }
+    .sm\:h-5 {
+      height: calc(var(--spacing) * 5);
     }
     .sm\:h-8 {
       height: calc(var(--spacing) * 8);
@@ -8787,12 +8799,6 @@
   @container (width < 28rem) {
     .\@max-md\:order-last {
       order: 9999;
-    }
-    .\@max-md\:mx-3 {
-      margin-inline: calc(var(--spacing) * 3);
-    }
-    .\@max-md\:mx-5 {
-      margin-inline: calc(var(--spacing) * 5);
     }
     .\@max-md\:my-4 {
       margin-block: calc(var(--spacing) * 4);

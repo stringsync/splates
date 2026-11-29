@@ -12,10 +12,13 @@ import {
 } from "./windows";
 
 /**
- * The regression watchdogs. `page-api`, `starvation` and `merge-check`
- * trip the breaker (`trips`); `loop-lag`, `merges-per-hour` and `failures`
+ * The regression watchdogs. `page-api` and `starvation` trip the breaker
+ * (`trips`); `loop-lag`, `merge-check`, `merges-per-hour` and `failures`
  * report on the scorecard and are settled by the health watch (#4797) over
- * matched pairs against the legacy arm.
+ * matched pairs against the legacy arm. `merge-check` stopped tripping at
+ * Checkpoint B: merge checks run about 20 s or 140 s by project, so the
+ * median of one window's 5 gates passed 1.5× legacy's on about 27% of
+ * windows drawn from legacy alone.
  */
 export const WATCHDOGS = [
 	"loop-lag",
@@ -290,5 +293,5 @@ function verdict(
 }
 
 function trips(name: WatchdogName): boolean {
-	return name === "page-api" || name === "starvation" || name === "merge-check";
+	return name === "page-api" || name === "starvation";
 }

@@ -1,6 +1,7 @@
 import type { RunState } from "@splates/server/ship";
 import { useEffect, useState } from "react";
 import { shipRuns } from "./api/ship";
+import { knownShipRuns } from "./use-ships-waiting";
 
 /** How many of a target's last runs its typical step times come from. */
 export const ESTIMATED_FROM = 20;
@@ -58,12 +59,31 @@ export function shipEstimates(
 	);
 }
 
+let inFlight: Promise<readonly RunState[]> | null = null;
+
+function readRunsOnce(): Promise<readonly RunState[]> {
+	if (inFlight === null) {
+		inFlight = shipRuns().finally(() => {
+			inFlight = null;
+		});
+	}
+	return inFlight;
+}
+
 /** The typical step times from the kept runs, empty until they are read or when they cannot be. */
 export function useShipEstimates(skip: string): ShipEstimates {
-	const [estimates, setEstimates] = useState<ShipEstimates>(new Map());
+	const [estimates, setEstimates] = useState<ShipEstimates>(() => {
+		const known = knownShipRuns();
+		return known === null ? new Map() : shipEstimates(known, skip);
+	});
 	useEffect(() => {
+		const known = knownShipRuns();
+		if (known !== null) {
+			setEstimates(shipEstimates(known, skip));
+			return;
+		}
 		let current = true;
-		shipRuns().then(
+		readRunsOnce().then(
 			(runs) => current && setEstimates(shipEstimates(runs, skip)),
 			() => {},
 		);

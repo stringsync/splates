@@ -590,7 +590,7 @@ const cli = () => {
 // At most four runs at once. Bun starts twenty concurrent tests together,
 // and that many CLI processes on a 4-CPU box took nearly twice the CPU of
 // four, for no less wall.
-const RUNS_AT_ONCE = 4;
+const RUNS_AT_ONCE = 2;
 let running = 0;
 const queued: (() => void)[] = [];
 const oneOfFew = async <T>(run: () => Promise<T>): Promise<T> => {

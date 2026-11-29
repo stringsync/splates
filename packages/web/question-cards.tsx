@@ -19,7 +19,7 @@ import { focusStop, raises, useTouch } from "#web/hooks/use-touch.ts";
 import { cn } from "#web/lib/utils.ts";
 import { AnythingElsePage } from "./anything-else-page";
 import { AnythingElseSection } from "./anything-else-section";
-import { BoxFiles, MORE } from "./box-files";
+import { BoxFiles, DECISION, MORE } from "./box-files";
 import { useBoxTaking, useCardDictationTurn } from "./card-box";
 import { useArrival, useCardReply } from "./card-reply";
 import { cardSendPolicy } from "./card-send-policy";
@@ -112,8 +112,18 @@ export function QuestionCards({
 	const live =
 		sent === null && !askedAgain && (answer !== null || reply !== null);
 	const touch = useTouch();
-	const { kept, written, write, writtenFor, setAnswer, answers, more } =
-		useQuestionDrafts({ questions, draft, sent, earlier });
+	const {
+		kept,
+		written,
+		write,
+		writtenFor,
+		setAnswer,
+		answers,
+		more,
+		decisionNote,
+		writeDecisionNote,
+		clearDecisionNote,
+	} = useQuestionDrafts({ questions, draft, sent, earlier });
 	// A plan that asks its own approval question has it answered with the
 	// others; one without gets its own decision question above Send.
 	const asksApproval = planned !== null && approvalOf(questions) !== null;
@@ -126,7 +136,10 @@ export function QuestionCards({
 	const files = send === null ? null : boxFiles;
 	const attached = useReactive(boxFiles, (each) => each.any, ["changed"]);
 	const said = questions.map((asked) => writtenFor(asked));
-	const empty = replyOf(questions, said, written.more) === "" && !attached;
+	const empty =
+		replyOf(questions, said, written.more) === "" &&
+		decisionNote.trim() === "" &&
+		!attached;
 	// A failed send says so until the next try, rather than for a moment: the
 	// person may have looked away, and the card is back to unanswered.
 	const [refusal, setRefusal] = useState<string | null>(null);
@@ -142,7 +155,20 @@ export function QuestionCards({
 	};
 	const decidePlan = planned !== null && !asksApproval && send !== null;
 	// The plan's decision and post-approval options, seeded from plan tags.
-	const [decision, setDecision] = useState<PlanChoice | null>(null);
+	// Free-form text picks Not yet for the person until they pick for
+	// themselves: a note on a plan is most often a question or a change.
+	const [picked, setPicked] = useState<PlanChoice | null>(null);
+	const [touched, setTouched] = useState(false);
+	const typed = written.more.trim() !== "" || decisionNote.trim() !== "";
+	const decision: PlanChoice | null = touched
+		? picked
+		: typed
+			? "revise"
+			: null;
+	const setDecision = (next: PlanChoice | null) => {
+		setTouched(true);
+		setPicked(next);
+	};
 	const approvalDefaults = useMemo(
 		() => (planned === null ? null : planApprovalDefaults(planned.body)),
 		[planned],
@@ -185,14 +211,19 @@ export function QuestionCards({
 			);
 		} else if (send !== null) {
 			// Sent from outside a message, nothing else drops what it kept.
-			const { text, files: sending } = boxFiles.reply(
+			const {
+				text,
+				decision: decided,
+				files: sending,
+			} = boxFiles.reply(
 				questions,
 				said,
 				written.more,
+				decidePlan ? decisionNote : "",
 			);
 			const action =
 				decision === "revise"
-					? "Request changes"
+					? "Not yet"
 					: reviewBeforeMerge || decision === "review"
 						? "Approve & review"
 						: "Approve";
@@ -200,6 +231,7 @@ export function QuestionCards({
 				? [
 						`${action}: ${planned.title}`.trimEnd() +
 							(planAt ? `\nPlan from ${planAt}` : ""),
+						decided,
 						text,
 					]
 						.filter(Boolean)
@@ -213,6 +245,7 @@ export function QuestionCards({
 			void attempt(
 				send(message, sending, sendOptions).then(() => {
 					kept.write("");
+					clearDecisionNote();
 					boxFiles.clear();
 					onSent?.();
 					closeSheet?.();
@@ -371,8 +404,8 @@ export function QuestionCards({
 		[...listed.keys()]
 			.map((offset) => (page + 1 + offset) % listed.length)
 			.find((at) => at !== page && listedAnswers[at] == null) ?? null;
-	// Paging, the decision sits flat on its own dedicated Decide step; in Show
-	// all mode down the card, it sits framed at the bottom above Send.
+	// Paging, the decision sits on its own dedicated Decide step; in Show all
+	// mode down the card, it sits flat at the bottom above Send under a hairline.
 	const decisionPanel = decidePlan &&
 		live &&
 		(!paging || page === decisionPage) && (
@@ -386,20 +419,18 @@ export function QuestionCards({
 				reviewRequired={reviewRequired}
 				unanswered={!sendPolicy.canApprove}
 				roomy={sheet}
-				leading={paging && listed.length > 0}
-				flat={paging}
+				ruled={
+					!paging &&
+					(hasIntro || listed.length > 0 || (lone === null && answer === null))
+				}
 				stop={paging ? "decision" : undefined}
 				onNext={paging ? () => turn(reviewPage) : undefined}
-				// Showing all, the card's own Anything else box sits above it.
-				note={
-					paging
-						? {
-								value: written.more,
-								onValue: (more) => write({ ...written, more }),
-								files: files?.of(MORE) ?? null,
-							}
-						: undefined
-				}
+				// A comment on the decision alone, apart from Anything else.
+				note={{
+					value: decisionNote,
+					onValue: writeDecisionNote,
+					files: files?.of(DECISION) ?? null,
+				}}
 			/>
 		);
 	// Otherwise the evals its questions ask about, each its own card above
@@ -450,7 +481,7 @@ export function QuestionCards({
 					aria-label="questions"
 					className={cn(
 						!paging && "rule-y",
-						hasIntro && !showSteps && "rule-t",
+						(hasIntro || lone !== null) && !showSteps && "rule-t",
 					)}
 				>
 					{listed.map((asked, at) =>
@@ -501,6 +532,7 @@ export function QuestionCards({
 									review: reviewBeforeMerge,
 									archive: archiveAfterMergeChoice,
 									unanswered: !sendPolicy.canApprove,
+									note: decisionNote,
 									onChange: () => turn(decisionPage),
 								}
 					}
@@ -595,6 +627,10 @@ export function QuestionCards({
 	if (sent === null && !askedAgain) {
 		return card;
 	}
+	// Not yet, or Request changes as cards sent it before.
+	const notYet =
+		sent?.startsWith("Not yet:") === true ||
+		sent?.startsWith("Request changes:") === true;
 	return (
 		<div className="my-6">
 			<SplatesEvent
@@ -608,7 +644,7 @@ export function QuestionCards({
 								? "approved"
 								: sent?.startsWith("Approve")
 									? "plan-approved"
-									: sent?.startsWith("Request changes:")
+									: notYet
 										? "changes-requested"
 										: null,
 					words:
@@ -624,8 +660,8 @@ export function QuestionCards({
 											? "Plan approved, archiving after merge"
 											: "Plan approved",
 									]
-								: planned !== null && sent?.startsWith("Request changes:")
-									? ["Changes requested"]
+								: planned !== null && notYet
+									? ["Plan not yet approved"]
 									: questionOutcome(questions.length, escalation),
 					act: { label: shown ? "Hide" : "Show", run: () => setShown(!shown) },
 				}}

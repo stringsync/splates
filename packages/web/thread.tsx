@@ -39,6 +39,11 @@ import {
 import { ArtifactViewer } from "./artifact-open";
 import { ArtifactsCard } from "./artifacts-card";
 import { AskPanel } from "./ask-panel";
+import {
+	AutoHandoffBranchIn,
+	AutoHandoffBranchOut,
+	handedOffToAgentName,
+} from "./auto-handoff-rail";
 import { BackgroundCard, BackgroundUI } from "./background";
 import { BlockerWaitBar } from "./blocker-wait-bar";
 import { ReplyContext } from "./card-reply";
@@ -61,6 +66,7 @@ import type { Drafts } from "./drafts";
 import { EvalRuns, EvalRunUI } from "./eval-live-card";
 import { EventUI } from "./event-lines";
 import { GovernorThreadBar } from "./governor-inline";
+import { useHeldConversations } from "./handed-out";
 import { useTouch } from "./hooks/use-touch";
 import { IdleBanner } from "./idle-banner";
 import {
@@ -170,6 +176,12 @@ function Conversation({
 	historyFailure?: React.ReactNode;
 }): JSX.Element {
 	const { id, archived, summary } = conversation;
+	const heldConversations = useHeldConversations();
+	const handedOffToAgent = handedOffToAgentName(
+		conversation,
+		heldConversations,
+		feed.agents,
+	);
 	const refused = useCallback(
 		(title: string, error: unknown) => refuseIn(id, title, error),
 		[refuseIn, id],
@@ -382,6 +394,7 @@ function Conversation({
 						key={id}
 						phone={onBack !== null}
 						handedOffTo={conversation.handedOffTo}
+						handedOffToAgent={handedOffToAgent}
 						onOpen={onOpen}
 					/>
 				)}
@@ -520,13 +533,35 @@ function Conversation({
 																									before={
 																										<>
 																											{summary !== true && (
-																												<ChainBanner
-																													conversation={id}
-																													onOpen={onOpen}
-																												/>
+																												<>
+																													<ChainBanner
+																														conversation={id}
+																														onOpen={onOpen}
+																													/>
+																													<AutoHandoffBranchIn
+																														conversation={
+																															conversation
+																														}
+																														agents={feed.agents}
+																														onOpen={onOpen}
+																													/>
+																												</>
 																											)}
 																											{queuedTask.before}
 																										</>
+																									}
+																									after={
+																										summary !== true &&
+																										conversation.handedOffTo !==
+																											undefined ? (
+																											<AutoHandoffBranchOut
+																												conversation={
+																													conversation
+																												}
+																												agents={feed.agents}
+																												onOpen={onOpen}
+																											/>
+																										) : undefined
 																									}
 																									controls={
 																										<ThreadControls

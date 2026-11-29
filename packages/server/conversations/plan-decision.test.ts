@@ -118,6 +118,7 @@ describe("planDecision", () => {
 		expect(planDecision("Request changes: Limit\n\nSmaller")?.action).toBe(
 			"revise",
 		);
+		expect(planDecision("Not yet: Limit\n\nSmaller")?.action).toBe("revise");
 		expect(planDecision("Looks good")).toBeNull();
 	});
 });

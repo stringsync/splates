@@ -8,6 +8,9 @@ import { Files, fileShelf } from "./files";
 /** The name of a card's "Anything else" box among its boxes. */
 export const MORE = "more";
 
+/** The name of a plan card's decision note among its boxes. */
+export const DECISION = "decision";
+
 /**
  * The files attached to each answer box of one card, by the box's name, which
  * go with the card's one reply: each box's are named after its words, as the
@@ -80,14 +83,20 @@ export class BoxFiles implements Eventful<{ changed: undefined }>, Resource {
 	/**
 	 * The reply to `questions` that `answers` and `more` make, each question's
 	 * box under its line, and its files, each named after the answer it goes
-	 * with. A box holding only files answers its question.
+	 * with. A box holding only files answers its question. A plan card's
+	 * `decision` note leads the reply, so its files are numbered first.
 	 */
 	reply(
 		questions: Question[],
 		answers: (Answer | null)[],
 		more: string,
-	): { text: string; files: File[] } {
-		const { texts, files } = this.out([
+		decision = "",
+	): { text: string; decision: string; files: File[] } {
+		const {
+			texts: [decided = "", ...texts],
+			files,
+		} = this.out([
+			{ name: DECISION, text: decision },
 			...questions.map((asked, at) => ({
 				name: asked.text,
 				text: answers[at]?.words ?? "",
@@ -101,7 +110,16 @@ export class BoxFiles implements Eventful<{ changed: undefined }>, Resource {
 				? null
 				: { picks: answer?.picks ?? [], words };
 		});
-		return { text: replyOf(questions, named, texts.at(-1) ?? ""), files };
+		return {
+			text: replyOf(
+				questions,
+				named,
+				texts.at(-1) ?? "",
+				decided.trim() !== "",
+			),
+			decision: decided,
+			files,
+		};
 	}
 
 	/** Whether any box holds a file. */

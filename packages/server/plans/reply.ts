@@ -24,13 +24,15 @@ const PICKED = /^(?:-|\d+\.)[ \t]+\(([a-z])\)(?=[ \t]|$)/;
  * answered, its line quoted in bold, its picks under it as a list spelled out
  * with their text, numbered when in order, and then its words; last, what else
  * the person says, under a quoted "Anything else?" (alone, bare, when no
- * question is answered). Unanswered questions are left out, so nothing in the reply
- * goes by a number or a letter alone.
+ * question is answered, unless `labelled` asks for its quote anyway, as
+ * when a plan's decision note comes before it). Unanswered questions are left
+ * out, so nothing in the reply goes by a number or a letter alone.
  */
 export function replyOf(
 	questions: Asked[],
 	answers: (Answer | null)[],
 	more: string,
+	labelled = false,
 ): string {
 	const parts: string[] = [];
 	questions.forEach((asked, at) => {
@@ -56,7 +58,9 @@ export function replyOf(
 	if (more.trim() !== "") {
 		const words = escaped(more.trim(), []);
 		parts.push(
-			parts.length === 0 ? words : `> **${ANYTHING_ELSE}**\n\n${words}`,
+			parts.length === 0 && !labelled
+				? words
+				: `> **${ANYTHING_ELSE}**\n\n${words}`,
 		);
 	}
 	return parts.join("\n\n");

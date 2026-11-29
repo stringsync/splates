@@ -38,6 +38,10 @@ export class Machine {
 		const now = this.#times();
 		const total = now.total - this.#last.total;
 		const splates = await sensors.splates().catch(() => null);
+		const smoothed = sensors.cpu?.() ?? null;
+		if (smoothed !== null) {
+			this.#cpu = clamp(smoothed);
+		}
 		// CPU times are in ms summed over every core, so a stretch of the
 		// window takes that many ms on each. Sooner, the last share stands, as
 		// when several pages and checks ask each second.
@@ -45,7 +49,9 @@ export class Machine {
 		const due = !this.#measured || total >= this.#window.ms * cores;
 		if (total > 0 && due) {
 			this.#measured = true;
-			this.#cpu = clamp((now.busy - this.#last.busy) / total);
+			if (smoothed === null) {
+				this.#cpu = clamp((now.busy - this.#last.busy) / total);
+			}
 			if (splates !== null) {
 				// CPU times are in ms, summed over every core, as `total` is.
 				this.#splatesCpu =
@@ -122,6 +128,8 @@ export interface ProcessUse {
 /** What a `Machine` reads the machine through: `OsSensors` for this one. */
 export interface MachineSensors {
 	platform: NodeJS.Platform;
+	/** Host CPU share already smoothed by the shared sampler, when one runs. */
+	cpu?(): number | null;
 	cpus(): { times: Record<"user" | "nice" | "sys" | "idle" | "irq", number> }[];
 	loadavg(): number[];
 	freemem(): number;

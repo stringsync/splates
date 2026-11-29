@@ -135,6 +135,40 @@ preview server or watcher left available is not a continuation.
 - **Between agents**: One fires (`splates signal fire`) and another waits
   (`splates signal wait`) on the same name.
 
+## Carrying staged work on through signals
+
+Autonomy through signals is the default: when work continues after a later
+outside fact (a canary or trial verdict, a release, a deploy, a timer), wire
+the follow-ups to signals unasked and let them proceed on their own. Keep the
+user in the loop through cards and reports rather than asking them to report
+back or approve the next step.
+
+- **Unconditional follow-up**: add a gate task
+  `splates task add --closes-on <signal> "<fact>"`, add the follow-up task
+  `--blocked-by <gate>`, and queue it.
+- **Conditional follow-up (branching on a payload)**: when one signal's JSON
+  payload decides which branch runs (such as `{ passed: true }` vs
+  `{ passed: false }`), attach a `--run` hook to that signal that reads
+  `$SPLATES_PAYLOAD` and fires an outcome signal only when the condition holds,
+  closing a `--closes-on` gate task for that branch:
+
+  ```sh
+  splates hook add --signal trial.verdict --run 'bun -e "process.exit(JSON.parse(process.env.SPLATES_PAYLOAD || String(null))?.passed ? 0 : 1)" && splates signal fire trial.passed'
+  ```
+
+  Wire the opposite branch the same way (firing e.g. `trial.failed` to close
+  a queued fix task, or using `--prompt` on `--signal` to diagnose and fix a
+  failure directly). Set `splates signal expire <outcome> --on-fire` if the
+  outcome signal is one-off, or let idle cleanup hide it after 24 hours.
+- **Act without approval cards**: in each follow-up task's detail (and any
+  `--prompt` hook), state that the user already approved the rollout or
+  remediation so the agent carries it out, verifies, and merges without a Plan
+  or approval card. Leave the user's reserved decisions untouched: ships,
+  spending and risk cards, and queue pause/resume.
+- **Finish cleanly**: leave code that depends on the outcome untouched until
+  the signal fires, list what you queued with `## 🤖 Queued`, and end with
+  `## ✅ Done:` (or `## ⏸ Blocked` when deferring an active task).
+
 ## Optional signal expiration
 
 Set automatic removal with `splates signal expire <name> --after 2h` or

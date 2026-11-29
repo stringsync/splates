@@ -8,6 +8,8 @@ export interface SqliteDbOptions {
 	timer?: Timer;
 	/** How often a watch looks for what another process wrote. */
 	pollMs?: number;
+	/** SQLite `PRAGMA synchronous` level; `NORMAL` by default, `OFF` for throwaway tests. */
+	synchronous?: "OFF" | "NORMAL";
 }
 
 /** What `SqliteDb.write` runs inside a transaction: the keys it changed, for the watches. */
@@ -47,7 +49,7 @@ export class SqliteDb implements Resource {
 		// Takes only on a new file: one made before is turned over by `reclaim`.
 		this.db.exec("PRAGMA auto_vacuum = INCREMENTAL");
 		this.db.exec("PRAGMA journal_mode = WAL");
-		this.db.exec("PRAGMA synchronous = NORMAL");
+		this.db.exec(`PRAGMA synchronous = ${opts.synchronous ?? "NORMAL"}`);
 		this.db.exec("PRAGMA busy_timeout = 5000");
 		this.db.exec(SCHEMA);
 		this.reclaim();

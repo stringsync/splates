@@ -70,6 +70,7 @@ export type {
 	Ask,
 	Asked,
 	Attached,
+	AutoHandoffFrom,
 	AutopickMark,
 	AutopickSet,
 	Background,

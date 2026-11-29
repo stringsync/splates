@@ -3,8 +3,8 @@ import { dirname } from "node:path";
 import type { Resource } from "core/disposable";
 import type { Logger } from "core/log";
 import { FileLock, type Fs, type Ps } from "core/system";
+import { splatesHome } from "../config";
 import { LEASE_MARKER } from "../governor";
-import { splatesHome } from "../models";
 import { MACHINE_HOME } from "../ports";
 import { LeaseGatedLock } from "./lease-gated-lock";
 import {

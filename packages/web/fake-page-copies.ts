@@ -8,10 +8,11 @@ export class FakePageCopies implements PageCopies {
 	readonly kept = new Map<string, unknown>();
 
 	async load(key: string): Promise<unknown> {
-		return structuredClone(this.kept.get(key) ?? null);
+		const value = this.kept.get(key);
+		return value === undefined ? null : structuredClone(value);
 	}
 
 	save(key: string, value: unknown): void {
-		this.kept.set(key, structuredClone(value));
+		this.kept.set(key, value);
 	}
 }

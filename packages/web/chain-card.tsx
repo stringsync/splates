@@ -15,15 +15,8 @@ import {
 	useContext,
 	useEffect,
 	useMemo,
-	useRef,
 	useState,
 } from "react";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogTitle,
-} from "#web/components/ui/dialog.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { readAgentChain } from "./api";
 import { arriveAtQueued } from "./arrivals";
@@ -31,6 +24,8 @@ import {
 	BranchInHandoffCard,
 	CHAIN_DOT,
 	CHAIN_SAID,
+	ConnectedConversationsDialog,
+	ConnectedTreeButton,
 	displayAgent,
 	parentFinishMeta,
 } from "./auto-queued-rail";
@@ -156,25 +151,74 @@ export function ChainDialog({
 	current: string;
 	onOpen: (address: string) => void;
 }): JSX.Element {
-	// Focus lands on the dialog, not its first row, which is no pick.
-	const dialog = useRef<HTMLDivElement>(null);
+	const rows = chainRows(chain.nodes);
+	const out = share(chain) >= 1;
+	const self = chain.nodes.find((node) => node.conversation === current);
+	const openAddress = (targetConversation: string | null, address: string) => {
+		if (self !== undefined && targetConversation !== null) {
+			arriveAtQueued(targetConversation, self.id);
+		}
+		onOpenChange(false);
+		onOpen(address);
+	};
 	return (
-		<Dialog open={open} onOpenChange={onOpenChange}>
-			<DialogContent
-				ref={dialog}
-				initialFocus={dialog}
-				className="max-h-[85%] grid-cols-1 gap-0 overflow-y-auto p-0 sm:max-w-md"
-			>
-				<ChainTree
-					chain={chain}
+		<ConnectedConversationsDialog
+			open={open}
+			onOpenChange={onOpenChange}
+			count={chain.nodes.length + 1}
+			header={
+				<div className="flex flex-col gap-1.5 px-5 pb-3">
+					<div className="flex items-baseline justify-between text-muted-foreground text-xs">
+						<span>
+							<strong className="font-semibold text-foreground">
+								{tokensShort(chain.spent)}
+							</strong>{" "}
+							of {tokensShort(chain.budget)} tokens
+						</span>
+						<span>
+							{tokensShort(Math.max(0, chain.budget - chain.spent))} left
+						</span>
+					</div>
+					<div
+						role="progressbar"
+						aria-label="chain budget"
+						aria-valuemin={0}
+						aria-valuemax={chain.budget}
+						aria-valuenow={chain.spent}
+						className="h-1.5 overflow-hidden rounded-full bg-muted"
+					>
+						<div
+							className={cn("h-full", out ? "bg-destructive" : "bg-foreground")}
+							style={{ width: `${share(chain) * 100}%` }}
+						/>
+					</div>
+				</div>
+			}
+		>
+			<li>
+				<ConnectedTreeButton
+					depth={0}
+					current={chain.root.conversation === current}
+					onClick={() =>
+						openAddress(chain.root.conversation, chain.root.conversation)
+					}
+				>
+					<span className="size-2 shrink-0 rounded-full bg-foreground" />
+					<span className="min-w-0 flex-1 truncate">{chain.root.title}</span>
+					{chain.root.conversation === current && (
+						<span className="text-muted-foreground text-xs">you</span>
+					)}
+				</ConnectedTreeButton>
+			</li>
+			{rows.map((row) => (
+				<ChainRowView
+					key={row.kind === "task" ? row.node.id : `more-${row.under}`}
+					row={row}
 					current={current}
-					onOpen={(address) => {
-						onOpenChange(false);
-						onOpen(address);
-					}}
+					onOpen={openAddress}
 				/>
-			</DialogContent>
-		</Dialog>
+			))}
+		</ConnectedConversationsDialog>
 	);
 }
 
@@ -273,115 +317,6 @@ function share(chain: ChainView): number {
 	return chain.budget > 0 ? Math.min(1, chain.spent / chain.budget) : 1;
 }
 
-/** The dialog's body: the chain's budget bar and its whole tree. */
-function ChainTree({
-	chain,
-	current,
-	onOpen,
-}: {
-	chain: ChainView;
-	/** The conversation showing it, whose row says "you". */
-	current: string;
-	onOpen: (address: string) => void;
-}): JSX.Element {
-	const rows = chainRows(chain.nodes);
-	const out = share(chain) >= 1;
-	const self = chain.nodes.find((node) => node.conversation === current);
-	const openAddress = (targetConversation: string | null, address: string) => {
-		if (self !== undefined && targetConversation !== null) {
-			arriveAtQueued(targetConversation, self.id);
-		}
-		onOpen(address);
-	};
-	return (
-		<div className="flex flex-col text-sm">
-			<div className="flex flex-col gap-1 px-5 pt-5 pb-3">
-				<DialogTitle>Connected conversations</DialogTitle>
-				<DialogDescription>
-					{chain.nodes.length + 1} conversations · click one to open it
-				</DialogDescription>
-			</div>
-			<div className="flex flex-col gap-1.5 px-5 pb-3">
-				<div className="flex items-baseline justify-between text-muted-foreground text-xs">
-					<span>
-						<strong className="font-semibold text-foreground">
-							{tokensShort(chain.spent)}
-						</strong>{" "}
-						of {tokensShort(chain.budget)} tokens
-					</span>
-					<span>
-						{tokensShort(Math.max(0, chain.budget - chain.spent))} left
-					</span>
-				</div>
-				<div
-					role="progressbar"
-					aria-label="chain budget"
-					aria-valuemin={0}
-					aria-valuemax={chain.budget}
-					aria-valuenow={chain.spent}
-					className="h-1.5 overflow-hidden rounded-full bg-muted"
-				>
-					<div
-						className={cn("h-full", out ? "bg-destructive" : "bg-foreground")}
-						style={{ width: `${share(chain) * 100}%` }}
-					/>
-				</div>
-			</div>
-			<ul className="flex flex-col gap-px px-3 pb-4">
-				<li>
-					<TreeButton
-						depth={0}
-						current={chain.root.conversation === current}
-						onClick={() =>
-							openAddress(chain.root.conversation, chain.root.conversation)
-						}
-					>
-						<span className="size-2 shrink-0 rounded-full bg-foreground" />
-						<span className="min-w-0 flex-1 truncate">{chain.root.title}</span>
-						{chain.root.conversation === current && (
-							<span className="text-muted-foreground text-xs">you</span>
-						)}
-					</TreeButton>
-				</li>
-				{rows.map((row) => (
-					<ChainRowView
-						key={row.kind === "task" ? row.node.id : `more-${row.under}`}
-						row={row}
-						current={current}
-						onOpen={openAddress}
-					/>
-				))}
-			</ul>
-		</div>
-	);
-}
-
-function TreeButton({
-	depth,
-	current,
-	onClick,
-	children,
-}: {
-	depth: number;
-	current: boolean;
-	onClick: () => void;
-	children: ReactNode;
-}): JSX.Element {
-	return (
-		<button
-			type="button"
-			onClick={onClick}
-			style={{ paddingLeft: `${depth * 1.25 + 0.5}rem` }}
-			className={cn(
-				"flex min-h-9 w-full items-center gap-2.5 rounded-md py-1.5 pr-2 text-left hover:bg-accent",
-				current && "bg-accent",
-			)}
-		>
-			{children}
-		</button>
-	);
-}
-
 function ChainRowView({
 	row,
 	current,
@@ -406,7 +341,7 @@ function ChainRowView({
 	const you = node.conversation !== null && node.conversation === current;
 	return (
 		<li>
-			<TreeButton
+			<ConnectedTreeButton
 				depth={row.depth}
 				current={you}
 				onClick={() => onOpen(node.conversation, addressOf(node))}
@@ -420,7 +355,7 @@ function ChainRowView({
 				<span className="shrink-0 text-muted-foreground text-xs">
 					{you ? "you" : SAID[node.status]}
 				</span>
-			</TreeButton>
+			</ConnectedTreeButton>
 		</li>
 	);
 }

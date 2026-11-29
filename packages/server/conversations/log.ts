@@ -149,6 +149,9 @@ export class ConversationLog implements Eventful<ConversationLogEvents> {
 		if (start.ship !== undefined) {
 			state.ship = start.ship;
 		}
+		if (start.handedOffFrom !== undefined) {
+			state.handedOffFrom = { ...start.handedOffFrom };
+		}
 		if (start.handoffChain !== undefined && start.handoffChain.length > 0) {
 			state.handoffChain = [...start.handoffChain];
 		}
@@ -277,6 +280,9 @@ export class ConversationLog implements Eventful<ConversationLogEvents> {
 				}
 			} else if (entry.kind === "handed-off") {
 				state.handedOffTo = entry.to;
+				if (entry.reason !== undefined) {
+					state.handedOffReason = entry.reason;
+				}
 			} else if (entry.kind === "rename") {
 				state.name = entry.name;
 			} else if (entry.kind === "pin") {

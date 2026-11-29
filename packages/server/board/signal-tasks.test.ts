@@ -25,7 +25,7 @@ function tasksOn(deps: Testing, raises: Record<string, SignalRaise[]>) {
 	return { tasks, subscribed };
 }
 
-describe.concurrent("SignalTasks", () => {
+describe("SignalTasks", () => {
 	it("keeps an open task open and subscribes to its signal once", async () => {
 		await using deps = await Testing.open();
 		await taskAdd(deps, "wait for approval", null, {

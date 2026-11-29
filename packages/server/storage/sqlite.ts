@@ -23,6 +23,8 @@ export interface SqliteStorageOptions {
 	timer?: Timer;
 	/** How often a watch looks for another process's writes, and a waiter for a lock's release. */
 	pollMs?: number;
+	/** SQLite `PRAGMA synchronous` level; `NORMAL` by default, `OFF` for throwaway tests. */
+	synchronous?: "OFF" | "NORMAL";
 	/**
 	 * Where `materialize` writes a copy for an agent to read as a file:
 	 * `<path>.files` by default.
@@ -38,7 +40,11 @@ export interface SqliteStorageOptions {
 export class SqliteStorage implements Storage, Resource {
 	static open(path: string, opts: SqliteStorageOptions): SqliteStorage {
 		return new SqliteStorage("", {
-			db: new SqliteDb(path, { timer: opts.timer, pollMs: opts.pollMs }),
+			db: new SqliteDb(path, {
+				timer: opts.timer,
+				pollMs: opts.pollMs,
+				synchronous: opts.synchronous,
+			}),
 			ps: opts.ps,
 			log: opts.log,
 			pollMs: opts.pollMs,

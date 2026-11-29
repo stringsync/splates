@@ -7,7 +7,7 @@ async function order(deps: Testing): Promise<string[]> {
 	return (await deps.tasks.all()).map((task) => task.subject);
 }
 
-describe.concurrent("task restore", () => {
+describe("task restore", () => {
 	it("puts a discarded task back under its number, where it stood, with its files", async () => {
 		await using deps = await Testing.open();
 		const shot = `${deps.root}/shot.png`;

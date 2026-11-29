@@ -149,14 +149,16 @@ describe("HealthSignals", () => {
 });
 
 describe("the triage subscription", () => {
-	it("calls a read-only skill the repository carries, on a standard signal", async () => {
+	it("calls a skill the repository carries, on a standard signal", async () => {
 		const splatesRoot = join(import.meta.dir, "../../..");
+		// vet-ignore mirror-stays-self-contained: the skill's links live at mono's root; the test returns early in the mirror, which has no skill
 		const root = join(splatesRoot, "..");
 		expect(STANDARD_SIGNAL_FUNCTIONS[TRIAGE_SUBSCRIPTION.signal]).toBeDefined();
 		expect(TRIAGE_SUBSCRIPTION.prompt).toContain("governor-triage skill");
 		// Only mono carries the governor-triage skill; the public mirror does not.
 		if (
 			!(await Bun.file(
+				// vet-ignore mirror-stays-self-contained: checks for the skill only mono carries, so the mirror skips the rest
 				join(splatesRoot, "skills/governor-triage/SKILL.md"),
 			).exists())
 		) {
@@ -171,9 +173,12 @@ describe("the triage subscription", () => {
 		expect(new Set(texts).size).toBe(1);
 		const text = texts[0] ?? "";
 		expect(text).toContain("name: governor-triage");
-		// It reads, never changes the governor or queues.
-		expect(text).toContain("no `PUT`");
-		expect(text).toContain("Never queue, start or merge");
+		// It acts without asking: queues its task, or unlocks an inconclusive
+		// lock itself, but changes no code and never starts or merges.
+		expect(text).toContain("splates queue add <n>");
+		expect(text).toContain('"unlock":["<flag>"]');
+		expect(text).toContain("Never start or merge a task");
+		expect(text).not.toContain("Why not auto-queued");
 		expect(text).toContain("governor.regressed");
 		expect(text).toContain("governor.locked");
 		expect(text).toContain("governor.tripped");

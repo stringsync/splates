@@ -10,7 +10,7 @@ async function stages(deps: Testing): Promise<Record<number, string>> {
 	);
 }
 
-describe.concurrent("queueing a lane", () => {
+describe("queueing a lane", () => {
 	it("queues every task waiting in it at once, blocked or not, and none put in it later", async () => {
 		await using deps = await Testing.open();
 		await laneAdd(deps, "Licensing");

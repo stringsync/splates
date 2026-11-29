@@ -131,22 +131,37 @@ export function handOffLines(
 		: [handOffLine("Handoff", task, at, text)];
 }
 
-/** The line an automatic quota handoff prompt draws, or null for another message. */
-function quotaHandOffLines(
-	text: string,
-	at: string | null,
-): SplatesEventView[] | null {
+/** Parsed origin details from an automatic quota handoff prompt, or null for any other text. */
+export function quotaHandOffInfo(text: string): {
+	task: string | null;
+	fromId: string | null;
+	fromAgent: string | null;
+} | null {
 	const taskMatch = QUOTA_TASK_HAND_OFF.exec(text);
 	const chatMatch =
 		taskMatch === null ? QUOTA_CONVERSATION_HAND_OFF.exec(text) : null;
 	if (taskMatch === null && chatMatch === null) {
 		return null;
 	}
-	const task = taskMatch?.[1] ?? null;
-	const fromAgent = taskMatch?.[2] ?? chatMatch?.[1] ?? null;
+	return {
+		task: taskMatch?.[1] ?? null,
+		fromId: handedFrom(text),
+		fromAgent: taskMatch?.[2] ?? chatMatch?.[1] ?? null,
+	};
+}
+
+/** The line an automatic quota handoff prompt draws, or null for another message. */
+function quotaHandOffLines(
+	text: string,
+	at: string | null,
+): SplatesEventView[] | null {
+	const info = quotaHandOffInfo(text);
+	if (info === null) {
+		return null;
+	}
+	const { task, fromId: from, fromAgent } = info;
 	const note =
 		fromAgent === null ? "(out of quota)" : `(${fromAgent} out of quota)`;
-	const from = handedFrom(text);
 	if (from !== null) {
 		return [
 			view(

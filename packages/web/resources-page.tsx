@@ -37,7 +37,7 @@ import {
 	updateGovernor,
 	updateGovernorHealth,
 } from "./api";
-import { askMachineNow } from "./machine";
+import { askMachineNow, holdGovernorPoll, publishGovernor } from "./machine";
 import { NavigationContext } from "./navigation";
 import { ControlsSection, type DetailSheet } from "./resources-controls";
 import { ThisMacNowSection } from "./resources-now";
@@ -86,6 +86,7 @@ export function ResourcesPage(): JSX.Element {
 					governorLeases().catch(() => null),
 				]);
 			setState(nextState);
+			publishGovernor(nextState);
 			setSamples(nextSamples);
 			setWorkloads(nextWorkloads);
 			if (nextNow !== null) {
@@ -129,6 +130,7 @@ export function ResourcesPage(): JSX.Element {
 	}, []);
 
 	useEffect(() => {
+		const releaseGovernorPoll = holdGovernorPoll();
 		const observer = new WindowBackgroundObserver();
 		const pollLive = () => {
 			if (!observer.isBackgrounded()) {
@@ -146,6 +148,7 @@ export function ResourcesPage(): JSX.Element {
 		const liveTimer = new SystemTimer().setInterval(pollLive, LIVE_EVERY);
 		const slowTimer = new SystemTimer().setInterval(pollSlow, SLOW_EVERY);
 		return () => {
+			releaseGovernorPoll();
 			liveTimer.dispose();
 			slowTimer.dispose();
 			observer.dispose();
@@ -161,6 +164,7 @@ export function ResourcesPage(): JSX.Element {
 			const next = await mutate();
 			if (next !== null) {
 				setState(next);
+				publishGovernor(next);
 			}
 			askMachineNow();
 			void loadLive();

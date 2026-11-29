@@ -1,7 +1,7 @@
 import type { Snapshot } from "@splates/server/tasks";
 import { useReactive } from "core/react";
 import { CheckIcon, HistoryIcon } from "lucide-react";
-import { type JSX, useEffect, useRef, useState } from "react";
+import { type JSX, useCallback, useEffect, useRef, useState } from "react";
 import {
 	shipCurrent,
 	shipPlan,
@@ -34,6 +34,11 @@ import { ShipRunScreen } from "./ship-run-view";
 import { useSpawnedOf } from "./ship-spawned-of";
 import { ShipSupervise } from "./ship-supervise";
 import { TopBar } from "./top-bar";
+import {
+	knownActiveShip,
+	knownShippedActive,
+	knownShipRuns,
+} from "./use-ships-waiting";
 
 const TITLES = {
 	pick: "Ships",
@@ -62,10 +67,19 @@ export function ShipsPage({
 	talk?: ConversationFeed | null;
 	onRun?: (id: string) => void;
 	onClose?: () => void;
-}): JSX.Element {
-	const [flow] = useState(
-		() => new ShipFlow({ plan: shipPlan, start: startShip }),
-	);
+}): JSX.Element | null {
+	const [flow] = useState(() => {
+		const next = new ShipFlow({ plan: shipPlan, start: startShip });
+		const known = knownShippedActive();
+		if (known !== null) {
+			if (known.status === "running") {
+				next.underWay([known]);
+			} else {
+				next.newest(known);
+			}
+		}
+		return next;
+	});
 	const {
 		listing,
 		failed,
@@ -88,9 +102,117 @@ export function ShipsPage({
 	const depth = shipDepth(stage);
 	// A failed ship stays shown, but only one under way holds the next back.
 	const holding = active?.status === "running";
-	const opened = useRef(run !== null);
+	const history = useShipHistoryRoute();
+	const [openingRun, setOpeningRun] = useState<string | null>(() => {
+		if (run !== null || location.hash === SHIP_HISTORY) {
+			return null;
+		}
+		return knownActiveShip()?.id ?? null;
+	});
+	// Wait for the fast active-run check before showing the target picker when
+	// the nav poll has not already reported whether a ship is active.
+	const [checkingActive, setCheckingActive] = useState<boolean>(
+		() =>
+			run === null &&
+			location.hash !== SHIP_HISTORY &&
+			knownShipRuns() === null,
+	);
+	const initialRun = useRef(run);
+	const initialOpeningRun = useRef(openingRun);
+	const mounted = useRef(true);
+	const opened = useRef(run !== null || openingRun !== null);
+	const readRuns = useRef(false);
+	const loadedPicker = useRef(false);
+	const shownRun = run ?? openingRun;
+	const shouldLoadPicker = shownRun === null && !history && !checkingActive;
 	useShipHistory(flow, depth);
 	useEffect(() => {
+		if (run !== null && openingRun !== null) {
+			setOpeningRun(null);
+		}
+	}, [run, openingRun]);
+	const readUnderWay = useCallback(
+		(opening: boolean) => {
+			readRuns.current = true;
+			const stamp = flow.reading();
+			let settled = false;
+			const finish = () => {
+				if (opening && !settled) {
+					settled = true;
+					if (mounted.current) {
+						setCheckingActive(false);
+					}
+				}
+			};
+			shipRuns({ running: true }).then((runs) => {
+				flow.underWay(runs, stamp);
+				// Opening the page while a ship runs goes to it, once.
+				const running = runs.find((each) => each.status === "running");
+				if (opening && running !== undefined && !opened.current) {
+					opened.current = true;
+					if (mounted.current && location.hash === "#ships") {
+						if (onRun === openRun) {
+							setOpeningRun(running.id);
+						}
+						onRun(running.id);
+					}
+				}
+				if (running === undefined && (!opening || !opened.current)) {
+					// With none running, the newest run goes to its recap once, until seen.
+					shipRuns({ limit: 1 }).then((all) => {
+						const latest = all.at(0);
+						flow.newest(latest, stamp);
+						if (
+							opening &&
+							(latest?.status === "failed" ||
+								(latest?.status === "done" && latest.id !== recapSeen())) &&
+							!opened.current &&
+							mounted.current &&
+							location.hash === "#ships"
+						) {
+							opened.current = true;
+							if (onRun === openRun) {
+								setOpeningRun(latest.id);
+							}
+							onRun(latest.id);
+						}
+						finish();
+					}, finish);
+					return;
+				}
+				finish();
+			}, finish);
+		},
+		[flow, onRun],
+	);
+	useEffect(() => {
+		mounted.current = true;
+		if (initialOpeningRun.current !== null) {
+			onRun(initialOpeningRun.current);
+		} else if (initialRun.current === null && location.hash !== SHIP_HISTORY) {
+			readUnderWay(true);
+		}
+		const off = [
+			SHIP_BUS.on("run", ({ state }) => flow.moved(state)),
+			// Back after the stream dropped, a ship may have ended unsaid: read again.
+			SHIP_BUS.on("open", (again) => {
+				if (again) {
+					readUnderWay(false);
+				}
+			}),
+		];
+		return () => {
+			mounted.current = false;
+			for (const unlisten of off) {
+				unlisten();
+			}
+		};
+	}, [flow, onRun, readUnderWay]);
+	useEffect(() => {
+		if (!shouldLoadPicker || loadedPicker.current) {
+			return;
+		}
+		loadedPicker.current = true;
 		shipTargets().then(
 			(listing) => {
 				flow.listed(listing);
@@ -118,70 +240,23 @@ export function ShipsPage({
 			(versions) => flow.shippables(versions),
 			() => flow.shippables({}),
 		);
-		// Only the run under way is read up front; past runs wait for a tap.
-		const readUnderWay = (opening: boolean) => {
-			const stamp = flow.reading();
-			shipRuns({ running: true }).then(
-				(runs) => {
-					flow.underWay(runs, stamp);
-					// Opening the page while a ship runs goes to it, once.
-					const running = runs.find((each) => each.status === "running");
-					if (opening && running !== undefined && !opened.current) {
-						opened.current = true;
-						if (location.hash !== SHIP_HISTORY) {
-							onRun(running.id);
-						}
-					}
-					if (running === undefined && (!opening || !opened.current)) {
-						// With none running, the newest run goes to its recap once, until seen.
-						shipRuns({ limit: 1 }).then(
-							(all) => {
-								const latest = all.at(0);
-								flow.newest(latest, stamp);
-								if (
-									opening &&
-									(latest?.status === "failed" ||
-										(latest?.status === "done" && latest.id !== recapSeen())) &&
-									!opened.current &&
-									location.hash !== SHIP_HISTORY
-								) {
-									opened.current = true;
-									onRun(latest.id);
-								}
-							},
-							() => {},
-						);
-					}
-				},
-				() => {},
-			);
-		};
-		readUnderWay(true);
-		const off = [
-			SHIP_BUS.on("run", ({ state }) => flow.moved(state)),
-			// Back after the stream dropped, a ship may have ended unsaid: read again.
-			SHIP_BUS.on("open", (again) => {
-				if (again) {
-					readUnderWay(false);
-				}
-			}),
-		];
-		return () => {
-			for (const unlisten of off) {
-				unlisten();
-			}
-		};
-	}, [flow, onRun]);
+		if (!readRuns.current) {
+			readUnderWay(false);
+		}
+	}, [shouldLoadPicker, flow, readUnderWay]);
 
-	const history = useShipHistoryRoute();
-	if (run === null && history) {
+	const handleClose = () => {
+		setOpeningRun(null);
+		onClose();
+	};
+	if (shownRun === null && history) {
 		return (
 			<>
 				<TopBar
 					title={
 						<RouteTrail
 							items={[
-								{ label: "Ships", onClick: onClose },
+								{ label: "Ships", onClick: handleClose },
 								{ label: "History" },
 							]}
 						/>
@@ -194,14 +269,14 @@ export function ShipsPage({
 		);
 	}
 
-	if (run !== null) {
+	if (shownRun !== null) {
 		return (
 			<>
 				<TopBar
 					title={
 						<RouteTrail
 							items={[
-								{ label: "Ships", onClick: onClose },
+								{ label: "Ships", onClick: handleClose },
 								{ label: "Shipping" },
 							]}
 						/>
@@ -209,14 +284,18 @@ export function ShipsPage({
 				/>
 				<div className={cn(PLANNER_COLUMN, "gap-3")}>
 					<ShipRunScreen
-						key={run}
-						id={run}
+						key={shownRun}
+						id={shownRun}
 						spawned={spawnedOf}
-						agents={<ShipAgents id={run} talk={talk} />}
+						agents={<ShipAgents id={shownRun} talk={talk} />}
 					/>
 				</div>
 			</>
 		);
+	}
+
+	if (checkingActive) {
+		return null;
 	}
 
 	return (
@@ -386,7 +465,11 @@ export function ShipsPage({
 								}
 								onClick={async () => {
 									const started = await flow.ship();
-									if (started !== null) {
+									if (
+										started !== null &&
+										mounted.current &&
+										location.hash === "#ships"
+									) {
 										// A read still in flight must not send the page elsewhere.
 										opened.current = true;
 										onRun(started.id);

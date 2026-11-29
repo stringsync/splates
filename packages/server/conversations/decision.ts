@@ -1,11 +1,12 @@
 /** What the person decided on a plan card: approve, approve with a review
- * before it merges, or request changes. */
+ * before it merges, or not yet: hold off and talk first. */
 export type PlanAction = "approve" | "review" | "revise";
 
 /** The page's decision lines, newest wording first; `Approve & start` and
- * `Approve plan` are what cards sent before Approve and Approve & review. */
+ * `Approve plan` are what cards sent before Approve and Approve & review, and
+ * `Request changes` what they sent before Not yet. */
 const DECISION =
-	/^(Approve & review|Approve & start|Approve plan|Approve|Request changes)(?:: *([^\n]*))?(?:\nPlan from ([^\n]+))?(?:\n\n|$)/i;
+	/^(Approve & review|Approve & start|Approve plan|Approve|Not yet|Request changes)(?:: *([^\n]*))?(?:\nPlan from ([^\n]+))?(?:\n\n|$)/i;
 
 /** The plan decision a message opens with, or null when it opens with none. */
 export function planDecision(
@@ -18,7 +19,7 @@ export function planDecision(
 	const [, said = "", title, stamp] = decision;
 	const lower = said.toLowerCase();
 	const action: PlanAction =
-		lower === "request changes"
+		lower === "not yet" || lower === "request changes"
 			? "revise"
 			: lower === "approve & review"
 				? "review"

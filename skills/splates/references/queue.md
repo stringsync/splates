@@ -263,8 +263,12 @@ project, fully revertible, meets no criterion, and is:
 - **Self-contained**: needs no credentials, decision or mockup gate.
 
 Being evidence-backed (from a failure you saw) or costly to leave tips a
-close call toward queueing. At Safe tasks only, queue nothing else; at Any
-task, a task meeting no criterion goes in. Something merely noticed on the
+close call toward queueing. Signal-gated follow-ups the user asked for (such
+as enabling a rollout and removing temporary scaffolding once a trial passes,
+or investigating and fixing a failure) belong in the queue behind
+`--closes-on` rather than held for approval, unless they hit a reserved
+decision (ships, spending/risk cards, queue pause/resume). At Safe tasks only,
+queue nothing else; at Any task, a task meeting no criterion goes in. Something merely noticed on the
 way is not such a follow-up: drop it or card it. The criteria also bind work
 in a task an agent queued: when it meets one, ask before doing it.
 

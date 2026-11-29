@@ -9,7 +9,7 @@ import {
 	type LucideIcon,
 	RadioIcon,
 	ShipIcon,
-	SparklesIcon,
+	SparkleIcon,
 	VideoIcon,
 } from "lucide-react";
 import { useCallback, useLayoutEffect, useState } from "react";
@@ -122,7 +122,7 @@ export const PAGES: {
 	{
 		value: "auto-pick",
 		label: "Autopick",
-		Icon: SparklesIcon,
+		Icon: SparkleIcon,
 		scope: "project",
 	},
 	{

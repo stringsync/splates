@@ -6,7 +6,7 @@ import {
 	ListChecksIcon,
 	MicIcon,
 	ShipIcon,
-	SparklesIcon,
+	SparkleIcon,
 	TriangleAlertIcon,
 	Undo2Icon,
 } from "lucide-react";
@@ -177,7 +177,7 @@ const AREA_ICONS: Record<string, ReactNode> = {
 	replica: <DatabaseIcon />,
 	dictation: <MicIcon />,
 	ships: <ShipIcon />,
-	"auto-pick": <SparklesIcon />,
+	"auto-pick": <SparkleIcon />,
 };
 
 /** The area's icon: an agent's mark, or its own glyph, else a checklist. */

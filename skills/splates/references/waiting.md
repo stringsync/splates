@@ -7,9 +7,9 @@ the user, or when a talk with no task asks questions.
 ## In a task
 
 A task asks once, in the reply: the conversation is the record, and
-`splates merge` refuses while a question card in it has no answer, though you
-carry on with your pick meanwhile and the user can answer in chat while you
-work. A reply in the user's own words answers no card: read it, then ask on
+`splates merge` refuses while a question card in it has no answer, and you end
+your turn on the card and wait for the answer rather than building on your
+pick. A reply in the user's own words answers no card: read it, then ask on
 your next card whatever it left unsettled, which replaces the card it replied
 to. `splates claim` prints the cards still open, for a session that resumes
 the task. Number each reply's questions from 1 as [Reporting](reporting.md)
@@ -18,9 +18,7 @@ questions still hold a merge, so check each off as you act on its answer.
 
 An answer can reach you mid-turn, as a message that arrives while you work.
 Read it at the next step rather than at the end, and redo at once what it
-overturns, before building more on the choice. While a question is open, do
-the work it touches last where your plan allows, so an answer that overturns
-it costs little.
+overturns, before building more on the choice.
 
 ## When you cannot go on
 

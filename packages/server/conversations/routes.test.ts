@@ -261,6 +261,7 @@ describe("dev conversations", () => {
 		"Approve & start",
 		"Approve",
 		"Approve & review",
+		"Not yet",
 		"Request changes",
 	] as const)(
 		"refuses %s on a plan that is no longer the latest",

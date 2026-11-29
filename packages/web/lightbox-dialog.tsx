@@ -3,6 +3,7 @@ import {
 	AppWindowIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
+	DownloadIcon,
 	ExternalLinkIcon,
 	Maximize2Icon,
 	Minimize2Icon,
@@ -290,6 +291,21 @@ export function Lightbox({
 												)}
 												<a
 													href={shown.url}
+													download={nameOf(shown)}
+													aria-label="download"
+													title="Download"
+													className={cn(
+														buttonVariants({
+															variant: "ghost",
+															size: "icon-sm",
+														}),
+														LIGHTBOX_ACTION,
+													)}
+												>
+													<DownloadIcon />
+												</a>
+												<a
+													href={shown.url}
 													target="_blank"
 													rel="noreferrer"
 													aria-label="open in a new tab"
@@ -456,7 +472,7 @@ function FitSegments({ control }: { control: FitControl }): JSX.Element {
 
 /**
  * Phone thumb-zone action dock rendered at the foot of the lightbox, keeping
- * Fit, Mark up, and Pop out at 44px touch targets away from the top-right Close.
+ * Fit, Mark up, Download, and Pop out at 44px touch targets away from the top-right Close.
  */
 function MobileActionDock({
 	shown,
@@ -472,6 +488,8 @@ function MobileActionDock({
 	const nextFit = fitControl?.fit === "width" ? "all" : "width";
 	const fitLabel = nextFit === "all" ? "Fit all" : "Fit width";
 	const hasLeftActions = fitControl !== null || markable;
+	const squareClass =
+		"inline-flex shrink-0 items-center justify-center border border-white/16 bg-white/8 font-medium text-[13.5px] text-white/90 transition-colors hover:bg-white/15 hover:text-white active:bg-white/20";
 	const pillClass =
 		"inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-white/15 bg-white/9 px-3.5 font-medium text-[13.5px] text-white transition-colors hover:bg-white/15 active:bg-white/20";
 	return (
@@ -513,12 +531,21 @@ function MobileActionDock({
 			)}
 			<a
 				href={shown.url}
+				download={nameOf(shown)}
+				aria-label="download"
+				title="Download"
+				className={cn(squareClass, "ml-auto size-11 rounded-[11px]")}
+			>
+				<DownloadIcon aria-hidden className="size-[18px]" />
+			</a>
+			<a
+				href={shown.url}
 				target="_blank"
 				rel="noreferrer"
 				aria-label="open in a new tab"
 				title="Pop out"
 				className={cn(
-					"ml-auto inline-flex shrink-0 items-center justify-center border border-white/16 bg-white/8 font-medium text-[13.5px] text-white/90 transition-colors hover:bg-white/15 hover:text-white active:bg-white/20",
+					squareClass,
 					hasLeftActions
 						? "size-11 rounded-[11px]"
 						: "h-11 gap-1.5 rounded-xl px-3.5",

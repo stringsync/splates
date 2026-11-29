@@ -53,6 +53,10 @@ export function usePageMenu({
 }): PageMenu {
 	const machine = useMachine();
 	const governor = useGovernorSummary();
+	const reading =
+		machine !== null && governor?.cpu.smoothed != null
+			? { ...machine, cpu: governor.cpu.smoothed }
+			: machine;
 	const email = useSignedIn();
 	const dot =
 		(snapshot?.release != null || snapshot?.behind != null) &&
@@ -61,7 +65,7 @@ export function usePageMenu({
 	const stuck =
 		!dot && outdated === null && !offline ? (snapshot?.stuck ?? null) : null;
 	return {
-		machine,
+		machine: reading,
 		governor,
 		dot,
 		stuck,
@@ -69,7 +73,7 @@ export function usePageMenu({
 		items: (
 			<PageMenuItems
 				email={email}
-				machine={offline ? null : machine}
+				machine={offline ? null : reading}
 				release={dot ? (snapshot?.release ?? null) : null}
 				behind={dot ? (snapshot?.behind ?? null) : null}
 				onSettings={onSettings}

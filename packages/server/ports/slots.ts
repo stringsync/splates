@@ -2,8 +2,7 @@ import type { Logger } from "core/log";
 import type { Fs, Lock, Ps } from "core/system";
 import { Duration, sleep } from "core/time";
 import { z } from "zod";
-import { LEGACY_DIR } from "../config";
-import { splatesHome } from "../models";
+import { LEGACY_DIR, splatesHome } from "../config";
 import { type Document, FsStorage, type Storage } from "../storage";
 
 /** The file in a slot's home that its server writes its pid to. */

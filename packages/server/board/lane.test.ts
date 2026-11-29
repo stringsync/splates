@@ -11,9 +11,9 @@ import { lanes } from "./lanes";
 import { taskAdd, taskRemove, taskUpdate } from "./task-edit";
 import { taskList, taskShow } from "./task-list";
 
-// These tests run concurrently and the lane-walking one drives real git
-// through two adds and two merges, which a busy machine starves past bun's
-// 5s default. A per-test cap below the gate's 30s would undercut it.
+// The lane-walking test drives real git through two adds and two merges, which
+// a busy machine starves past bun's 5s default. A per-test cap below the gate's
+// 30s would undercut it.
 setDefaultTimeout(30_000);
 
 /** Each lane's task ids, top first, as stored. */
@@ -33,7 +33,7 @@ async function land(deps: Testing, task: string): Promise<void> {
 	deps.ps.cd(deps.root);
 }
 
-describe.concurrent("task links and lanes", () => {
+describe("task links and lanes", () => {
 	it("adds a task after others, and lists only the ready ones", async () => {
 		await using deps = await Testing.open();
 		await taskAdd(deps, "store licenses", null);

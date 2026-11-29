@@ -3,6 +3,7 @@ import { SHIP_BUS } from "./ship-run-bus";
 import { ShipsPage } from "./ships-page";
 import { cleanup, fireEvent, render, waitFor, within } from "./testing-library";
 import { TopBarFrame } from "./top-bar";
+import { useShipFailed } from "./use-ships-waiting";
 
 const realFetch = globalThis.fetch;
 
@@ -568,22 +569,32 @@ describe("ShipsPage", () => {
 	});
 
 	test("past runs are listed on the History page, the pick heading a History button to it while its cards hold their place", async () => {
-		globalThis.fetch = (async (url: string) =>
-			String(url) === "/api/ship/runs"
-				? Response.json({
-						runs: [
-							{
-								id: "run-2",
-								started: Date.UTC(2026, 10, 15, 12),
-								status: "failed",
-								targets: [
-									{ name: "net-staging", steps: [] },
-									{ name: "s2s-staging", steps: [] },
-								],
-							},
-						],
-					})
-				: Response.json(listed)) as unknown as typeof fetch;
+		let releaseTargets = () => {};
+		const targetsReady = new Promise<void>((resolve) => {
+			releaseTargets = resolve;
+		});
+		globalThis.fetch = (async (url: string) => {
+			const path = String(url);
+			if (path === "/api/ship/runs") {
+				return Response.json({
+					runs: [
+						{
+							id: "run-2",
+							started: Date.UTC(2026, 10, 15, 12),
+							status: "failed",
+							targets: [
+								{ name: "net-staging", steps: [] },
+								{ name: "s2s-staging", steps: [] },
+							],
+						},
+					],
+				});
+			}
+			if (path.startsWith("/api/ship/targets")) {
+				await targetsReady;
+			}
+			return Response.json(listed);
+		}) as unknown as typeof fetch;
 		const slot = document.createElement("header");
 		document.body.append(slot);
 		const pick = render(
@@ -591,10 +602,11 @@ describe("ShipsPage", () => {
 				<ShipsPage />
 			</TopBarFrame>,
 		);
-		expect(pick.getByRole("heading", { name: "Ships" })).toBeTruthy();
 		expect(
-			pick.getByRole("region", { name: "reading the targets" }),
+			await pick.findByRole("region", { name: "reading the targets" }),
 		).toBeTruthy();
+		expect(pick.getByRole("heading", { name: "Ships" })).toBeTruthy();
+		releaseTargets();
 		await pick.findByRole("checkbox", { name: "net-staging" });
 		expect(
 			pick.queryByRole("region", { name: "reading the targets" }),
@@ -771,5 +783,261 @@ describe("ShipsPage", () => {
 		await waitFor(() => expect(opened).toEqual(["run-9", "run-10"]));
 		expect(started).toContain("POST");
 		localStorage.removeItem("splates.ships.recap-seen");
+	});
+
+	test("opens straight into the active ship without flashing the picker or checking targets, and the Ships breadcrumb returns to the picker", async () => {
+		const failedRun = {
+			id: "run-active",
+			started: Date.UTC(2026, 10, 16, 12),
+			status: "failed",
+			notes: [],
+			targets: [
+				{
+					name: "net-staging",
+					command: "bin/net ship",
+					dependencies: [],
+					steps: [
+						{
+							id: "deploy",
+							does: "Deploy",
+							dependencies: [],
+							status: "failed",
+							output: [],
+							prompts: [],
+							error: "boom",
+						},
+					],
+				},
+			],
+		};
+		const asked: string[] = [];
+		globalThis.fetch = (async (url: string) => {
+			const path = String(url);
+			asked.push(path);
+			if (path === "/api/ship/waiting") {
+				return Response.json([]);
+			}
+			if (path === "/api/ship/runs" || path === "/api/ship/runs?limit=1") {
+				return Response.json({ runs: [failedRun] });
+			}
+			if (path === "/api/ship/runs?status=running") {
+				return Response.json({ runs: [] });
+			}
+			if (path === "/api/ship/runs/run-active") {
+				return Response.json(failedRun);
+			}
+			return Response.json(listed);
+		}) as unknown as typeof fetch;
+
+		function NavPoll() {
+			return <div>{useShipFailed() ? "failed-badge" : "idle"}</div>;
+		}
+		const nav = render(<NavPoll />);
+		await nav.findByText("failed-badge");
+		asked.length = 0;
+
+		const slot = document.createElement("header");
+		document.body.append(slot);
+		const opened: string[] = [];
+		let closed = 0;
+		const view = render(
+			<TopBarFrame value={{ slot, area: { page: "ships" } }}>
+				<ShipsPage
+					onRun={(id) => opened.push(id)}
+					onClose={() => {
+						closed++;
+					}}
+				/>
+			</TopBarFrame>,
+		);
+		try {
+			// Lands straight on the active run on frame 0 with no target picker flash.
+			expect(
+				view.queryByRole("region", { name: "reading the targets" }),
+			).toBeNull();
+			expect(view.queryByRole("button", { name: "Next" })).toBeNull();
+			expect(await view.findByText("Stopped on a failure")).toBeTruthy();
+			expect(opened).toEqual(["run-active"]);
+			expect(asked.some((path) => path.startsWith("/api/ship/targets"))).toBe(
+				false,
+			);
+			expect(asked).not.toContain("/api/ship/current");
+			expect(asked).not.toContain("/api/ship/unshipped");
+			expect(asked).not.toContain("/api/ship/versions");
+			// No duplicate /api/ship/runs fetches from StepRail estimates either.
+			expect(asked.filter((path) => path === "/api/ship/runs")).toEqual([]);
+
+			// Clicking the Ships breadcrumb opens the target picker with "Shipping now".
+			fireEvent.click(within(slot).getByRole("button", { name: "Ships" }));
+			expect(closed).toBe(1);
+			expect(
+				await view.findByRole("checkbox", { name: "net-staging" }),
+			).toBeTruthy();
+			const now = await view.findByRole("region", { name: "Shipping now" });
+			expect(within(now).getByRole("link").getAttribute("href")).toBe(
+				"#ships/run-active",
+			);
+		} finally {
+			view.unmount();
+			nav.unmount();
+			slot.remove();
+		}
+	});
+
+	test("stays on the current page when leaving Ships while a newly started ship is initializing", async () => {
+		let finishStart: (response: Response) => void = () => {};
+		const startPending = new Promise<Response>((resolve) => {
+			finishStart = resolve;
+		});
+		let startCalled = false;
+		globalThis.fetch = (async (url: string, init?: RequestInit) => {
+			const path = String(url);
+			if (path === "/api/ship/plan") {
+				return Response.json({
+					targets: [
+						{
+							name: "net-staging",
+							command: "bin/net ship",
+							dependencies: [],
+							steps: [],
+						},
+					],
+					waves: [["net-staging"]],
+					offered: [],
+					errors: [],
+				});
+			}
+			if (path === "/api/ship/runs" && init?.method === "POST") {
+				startCalled = true;
+				return startPending;
+			}
+			if (path.startsWith("/api/ship/runs")) {
+				return Response.json({ runs: [] });
+			}
+			return Response.json(listed);
+		}) as unknown as typeof fetch;
+
+		const opened: string[] = [];
+		const view = render(<ShipsPage onRun={(id) => opened.push(id)} />);
+		fireEvent.click(await view.findByRole("checkbox", { name: "net-staging" }));
+		fireEvent.click(view.getByRole("button", { name: "Next" }));
+		fireEvent.click(await view.findByRole("button", { name: "Approve" }));
+		await waitFor(() => expect(startCalled).toBe(true));
+
+		// User switches to a conversation while ship creation is still in flight.
+		history.replaceState(null, "", "#conversations/conv-1");
+		view.unmount();
+
+		finishStart(
+			Response.json(
+				{
+					id: "run-new",
+					started: Date.UTC(2026, 10, 16, 12),
+					status: "running",
+					targets: [],
+				},
+				{ status: 201 },
+			),
+		);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(opened).toEqual([]);
+		expect(location.hash).toBe("#conversations/conv-1");
+	});
+
+	test("stays on the navigated hash when leaving #ships before unmount while a ship starts", async () => {
+		let finishStart: (response: Response) => void = () => {};
+		const startPending = new Promise<Response>((resolve) => {
+			finishStart = resolve;
+		});
+		let startCalled = false;
+		globalThis.fetch = (async (url: string, init?: RequestInit) => {
+			const path = String(url);
+			if (path === "/api/ship/plan") {
+				return Response.json({
+					targets: [
+						{
+							name: "net-staging",
+							command: "bin/net ship",
+							dependencies: [],
+							steps: [],
+						},
+					],
+					waves: [["net-staging"]],
+					offered: [],
+					errors: [],
+				});
+			}
+			if (path === "/api/ship/runs" && init?.method === "POST") {
+				startCalled = true;
+				return startPending;
+			}
+			if (path.startsWith("/api/ship/runs")) {
+				return Response.json({ runs: [] });
+			}
+			return Response.json(listed);
+		}) as unknown as typeof fetch;
+
+		const opened: string[] = [];
+		const view = render(<ShipsPage onRun={(id) => opened.push(id)} />);
+		fireEvent.click(await view.findByRole("checkbox", { name: "net-staging" }));
+		fireEvent.click(view.getByRole("button", { name: "Next" }));
+		fireEvent.click(await view.findByRole("button", { name: "Approve" }));
+		await waitFor(() => expect(startCalled).toBe(true));
+
+		// Hash moved away even before unmount (e.g. to History or another page).
+		history.replaceState(null, "", "#ships/history");
+
+		finishStart(
+			Response.json(
+				{
+					id: "run-new",
+					started: Date.UTC(2026, 10, 16, 12),
+					status: "running",
+					targets: [],
+				},
+				{ status: 201 },
+			),
+		);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(opened).toEqual([]);
+		expect(location.hash).toBe("#ships/history");
+	});
+
+	test("stays on the current page when leaving Ships while the initial active-run check is in flight", async () => {
+		let finishRuns: (response: Response) => void = () => {};
+		const runsPending = new Promise<Response>((resolve) => {
+			finishRuns = resolve;
+		});
+		let checked = false;
+		globalThis.fetch = (async (url: string) => {
+			if (String(url) === "/api/ship/runs?status=running") {
+				checked = true;
+				return runsPending;
+			}
+			return Response.json(listed);
+		}) as unknown as typeof fetch;
+
+		const opened: string[] = [];
+		const view = render(<ShipsPage onRun={(id) => opened.push(id)} />);
+		await waitFor(() => expect(checked).toBe(true));
+
+		history.replaceState(null, "", "#conversations/conv-2");
+		view.unmount();
+
+		finishRuns(
+			Response.json({
+				runs: [
+					{
+						id: "run-live",
+						started: Date.UTC(2026, 10, 16, 12),
+						status: "running",
+						targets: [],
+					},
+				],
+			}),
+		);
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(opened).toEqual([]);
+		expect(location.hash).toBe("#conversations/conv-2");
 	});
 });

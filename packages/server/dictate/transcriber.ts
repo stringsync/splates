@@ -1,7 +1,7 @@
 import { basename } from "node:path";
 import type { Transcriber } from "core/dictate";
 import { OpenAiTranscriber } from "core/dictate/server";
-import { splatesHome } from "../models";
+import { splatesHome } from "../config";
 import type { Project } from "../server/shared";
 import { PersonalWords, personalWordsPath } from "./personal";
 import { vocabulary, words } from "./vocabulary";

@@ -47,6 +47,7 @@ import {
 	type Answer,
 	type Ask,
 	type Attached,
+	type AutoHandoffFrom,
 	type AutopickSet,
 	awaited,
 	blank,
@@ -399,6 +400,7 @@ export class Conversation
 			title = null,
 			automation,
 			ship,
+			handedOffFrom,
 			handoffChain,
 		}: Opening,
 		deps: ConversationDeps,
@@ -431,6 +433,9 @@ export class Conversation
 		if (ship !== undefined) {
 			state.ship = ship;
 		}
+		if (handedOffFrom !== undefined) {
+			state.handedOffFrom = { ...handedOffFrom };
+		}
 		if (handoffChain !== undefined && handoffChain.length > 0) {
 			state.handoffChain = [...handoffChain];
 		}
@@ -453,6 +458,9 @@ export class Conversation
 			...(queuedTask === undefined ? {} : { queuedTask }),
 			...(automation === undefined ? {} : { automation }),
 			...(ship === undefined ? {} : { ship }),
+			...(handedOffFrom === undefined
+				? {}
+				: { handedOffFrom: { ...handedOffFrom } }),
 			...(handoffChain !== undefined && handoffChain.length > 0
 				? { handoffChain: [...handoffChain] }
 				: {}),
@@ -1078,7 +1086,13 @@ export class Conversation
 	 * to a known continuation, and archives it so it is not restarted by mistake.
 	 * Answers the prompt that tells the next agent where to pick up.
 	 */
-	async handOff({ to }: { to?: string } = {}): Promise<string> {
+	async handOff({
+		to,
+		reason,
+	}: {
+		to?: string;
+		reason?: string;
+	} = {}): Promise<string> {
 		const { task, archived } = this.state;
 		if (archived) {
 			fail(
@@ -1099,8 +1113,15 @@ export class Conversation
 			this.move(null, root);
 		}
 		if (to !== undefined) {
-			this.log.write({ kind: "handed-off", to });
-			this.set({ handedOffTo: to });
+			this.log.write({
+				kind: "handed-off",
+				to,
+				...(reason === undefined ? {} : { reason }),
+			});
+			this.set({
+				handedOffTo: to,
+				...(reason === undefined ? {} : { handedOffReason: reason }),
+			});
 		}
 		await this.archive();
 		return task === null
@@ -1846,6 +1867,8 @@ interface Opening {
 	automation?: string;
 	/** The ship whose adoption task it runs, by its id. */
 	ship?: string;
+	/** Origin conversation and reason when started by an automatic handoff. */
+	handedOffFrom?: AutoHandoffFrom;
 	/** Exhausted plan keys already tried in this quota handoff chain. */
 	handoffChain?: string[];
 }

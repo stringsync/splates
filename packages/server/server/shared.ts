@@ -1,6 +1,7 @@
 // What the other modules build on, apart from the server itself, so using it
 // never loads the whole process.
 
+export { assets } from "./assets";
 export type { EventSink, StreamWatcher } from "./http";
 export {
 	body,

@@ -1,7 +1,7 @@
 import type { Ps } from "core/system";
 import { SystemTimer } from "core/time";
+import { splatesHome } from "../config";
 import { fail } from "../exit";
-import { splatesHome } from "../models";
 import { WorkerDaemon, type WorkerDialer, type WorkerEnded } from "./daemon";
 import { endWithSupervisor } from "./lifecycle";
 import type { WorkerRunOptions } from "./run-options";

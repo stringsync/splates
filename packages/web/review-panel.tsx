@@ -1,6 +1,11 @@
 import { makeAssistantDataUI, useAuiState } from "@assistant-ui/react";
 import type { Review } from "@splates/server/plans";
-import { directive, MERGE, replyOf } from "@splates/server/plans/browser";
+import {
+	changesOf,
+	directive,
+	MERGE,
+	replyOf,
+} from "@splates/server/plans/browser";
 import { useReactive, useResource } from "core/react";
 import { GitMergeIcon, SendHorizontalIcon } from "lucide-react";
 import { type JSX, useContext, useEffect, useRef, useState } from "react";
@@ -17,6 +22,7 @@ import { useEnterWhileTaking } from "./enter-while-taking";
 import { Markdown } from "./markdown";
 import { MergeCardContext } from "./merge-card";
 import { useRefusal } from "./refusal";
+import { ReviewChanges } from "./review-changes";
 import { SplatesEvent } from "./splates-event";
 
 /** The name of a review's changes box among its boxes. */
@@ -93,6 +99,9 @@ export function ReviewPanel({
 		(each) => each.task === review.task,
 	);
 	const record = cardRecord(live?.plan);
+	// What it built, as the card lists it; an older card without the list
+	// keeps its Before, After and Notes.
+	const built = changesOf(review.details);
 	// A record's After already says what the summary would.
 	const summary = record === null ? review.summary : "";
 	const notes = notesOf(review.details, record?.after ?? "");
@@ -121,12 +130,18 @@ export function ReviewPanel({
 				)
 			}
 		>
-			{/* What deciding to merge takes: the change as its record has it,
-			with the agent's Notes; without one, the summary and what follows it
-			as one body. Every section's label sits above it, so all of it
-			starts at the card's edge. */}
+			{/* What deciding to merge takes: what was built, change by change;
+			an older card without that list shows its record with the agent's
+			Notes, or without a record, the summary and what follows it as one
+			body. */}
 			<div>
-				{record !== null ? (
+				{built.length > 0 ? (
+					<ReviewChanges
+						record={record}
+						summary={review.summary}
+						changes={built}
+					/>
+				) : record !== null ? (
 					<BeforeAfter record={record} className={PADDED}>
 						{notes !== "" && <Notes text={notes} />}
 					</BeforeAfter>

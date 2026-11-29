@@ -11,16 +11,22 @@ import { bleed } from "./bleed";
 export function ArchivedBanner({
 	phone,
 	handedOffTo,
+	handedOffToAgent,
 	onOpen,
 }: {
 	phone: boolean;
 	handedOffTo?: string;
+	handedOffToAgent?: string | null;
 	onOpen?: (id: string) => void;
 }): JSX.Element | null {
 	const [dismissed, setDismissed] = useState(false);
 	if (dismissed) {
 		return null;
 	}
+	const handoffLead =
+		handedOffToAgent != null && handedOffToAgent !== ""
+			? `Handed off to ${handedOffToAgent}.`
+			: "This conversation was handed off.";
 	return (
 		<p
 			role="status"
@@ -33,9 +39,7 @@ export function ArchivedBanner({
 			<span className="min-w-0 flex-1">
 				{handedOffTo !== undefined ? (
 					<>
-						<span className="font-medium text-foreground">
-							This conversation was handed off after running out of quota.
-						</span>{" "}
+						<span className="font-medium text-foreground">{handoffLead}</span>{" "}
 						{onOpen !== undefined && (
 							<button
 								type="button"

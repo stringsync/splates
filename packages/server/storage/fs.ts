@@ -2,7 +2,7 @@ import { dirname, relative } from "node:path";
 import { Dispatcher } from "core/events";
 import type { Logger } from "core/log";
 import { FileLock, type Fs, type Lock, type Ps } from "core/system";
-import { splatesHome } from "../models";
+import { splatesHome } from "../config";
 import type { Collection } from "./collection";
 import type { Document, DocumentOptions } from "./document";
 import { FsCollection } from "./fs-collection";

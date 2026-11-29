@@ -1,3 +1,4 @@
+export { splatesHome } from "../config";
 export { AGY_CLI, agyInstalled } from "./antigravity";
 export { antigravityLimits, isAntigravity } from "./antigravity-limits";
 export type { AntigravityQuotaGroup } from "./antigravity-quota";
@@ -52,6 +53,5 @@ export {
 	pickLabel,
 	RETIRED_AGENTS,
 	Roster,
-	splatesHome,
 	traitsOf,
 } from "./roster";

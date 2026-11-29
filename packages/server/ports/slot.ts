@@ -1,7 +1,7 @@
 import { color, type Logger } from "core/log";
+import { splatesHome } from "../config";
 import { SYSTEM_STORES } from "../creds";
 import { fail } from "../exit";
-import { splatesHome } from "../models";
 import { Projects } from "../projects";
 import { openRepository } from "../records";
 import type { SplatesDeps } from "../server/shared";

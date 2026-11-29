@@ -18,7 +18,7 @@ import { CardBox } from "./card-box";
 import { toggleDecision } from "./card-send-policy";
 import type { Files } from "./files";
 
-/** Approve, approve with a review before it merges, or request changes. */
+/** Approve, approve with a review before it merges, or not yet. */
 export type PlanChoice = "approve" | "review" | "revise";
 
 /** Why a plan's tags require a merge review before landing, or null when optional. */
@@ -49,8 +49,7 @@ export function PlanDecision({
 	reviewRequired = null,
 	unanswered,
 	roomy = false,
-	leading = false,
-	flat = false,
+	ruled = false,
 	stop,
 	onNext,
 	note,
@@ -69,17 +68,15 @@ export function PlanDecision({
 	unanswered: boolean;
 	/** Whether it sits on the phone's sheet, with room for larger targets. */
 	roomy?: boolean;
-	/** Whether it leads a page of its own, rather than following the questions. */
-	leading?: boolean;
-	/** Render directly on the card/sheet surface without an outer bordered frame. */
-	flat?: boolean;
+	/** Whether an inset top hairline sets it apart from what is above it. */
+	ruled?: boolean;
 	/** First keyboard stop id when this decision is its own step. */
 	stop?: string;
 	/** Advance to the next step on Enter when stepping through a card. */
 	onNext?: () => void;
 	/**
-	 * The card's free-form note, asked under the choices whichever is picked:
-	 * the same note the Review step shows and the reply carries.
+	 * A comment on the decision alone, asked under the choices whichever is
+	 * picked: sent under the decision, apart from the card's Anything else.
 	 */
 	note?: {
 		value: string;
@@ -108,13 +105,12 @@ export function PlanDecision({
 		<DecisionPanel
 			label="Plan decision"
 			title="Approve this plan?"
-			flat={flat}
 			footer={
 				note === undefined ? undefined : (
-					<div className={cn("flex flex-col", flat ? "mt-4" : "mt-3")}>
+					<div className="mt-4 flex flex-col">
 						<CardBox
 							roomy={roomy}
-							aria-label="Anything else"
+							aria-label="Note on the decision"
 							value={note.value}
 							placeholder="Add a note (optional)"
 							onValue={note.onValue}
@@ -145,15 +141,7 @@ export function PlanDecision({
 							}
 						}
 			}
-			className={
-				flat
-					? cn("px-4 py-4", roomy && "px-4 py-4")
-					: cn(
-							"mx-4 mt-1 mb-4 @max-md:mx-3",
-							roomy && "mx-5 @max-md:mx-5",
-							leading && "mt-4",
-						)
-			}
+			className={cn("px-4 py-4", ruled && "rule-t")}
 		>
 			<Card
 				className={cn(
@@ -297,8 +285,8 @@ export const PLAN_DECISIONS: Record<
 		accent: true,
 	},
 	revise: {
-		title: "Request changes",
-		detail: "Revise from your answers",
+		title: "Not yet",
+		detail: "Reply first, then plan again",
 		accent: false,
 	},
 };
@@ -416,14 +404,13 @@ function NestedOption({
 }
 
 /**
- * The frame a decision is asked in: a heading "Your decision" with the
- * question it asks, over its toggleable `DecisionOption` choices. Uses a
- * subtle tinted box inline, or sits flat directly on the surface when stepped.
+ * The section a decision is asked in: a heading "Your decision" with the
+ * question it asks, over its toggleable `DecisionOption` choices. Always sits
+ * flat directly on the card or sheet surface without a nested tinted frame.
  */
 export function DecisionPanel({
 	label,
 	title,
-	flat = false,
 	className,
 	onKeyDown,
 	footer,
@@ -433,8 +420,6 @@ export function DecisionPanel({
 	label: string;
 	/** The question asked, as the panel's heading. */
 	title: ReactNode;
-	/** Omit the outer bordered wrapper when rendered as its own clean step. */
-	flat?: boolean;
 	className?: string;
 	onKeyDown?: (event: KeyboardEvent<HTMLFieldSetElement>) => void;
 	/** What follows the choices, outside their keys: a note box, say. */
@@ -460,33 +445,18 @@ export function DecisionPanel({
 		onKeyDown?.(event);
 	};
 	return (
-		<section
-			aria-label={label}
-			className={cn(
-				!flat && "rounded-xl border bg-success/[0.035] p-3",
-				className,
-			)}
-		>
+		<section aria-label={label} className={className}>
 			<p className="flex items-center gap-1.5 font-semibold text-success text-xs uppercase tracking-wide">
 				<ShieldCheckIcon className="size-4" />
 				Your decision
 			</p>
-			<p
-				id={heading}
-				className={cn(
-					"mt-1.5 font-semibold",
-					flat ? "mb-3 text-base" : "mb-2.5 text-[15px]",
-				)}
-			>
+			<p id={heading} className="mt-1.5 mb-3 font-semibold text-base">
 				{title}
 			</p>
 			<fieldset
 				aria-labelledby={heading}
 				onKeyDown={keys}
-				className={cn(
-					"m-0 flex min-w-0 flex-col border-0 p-0",
-					flat ? "gap-2" : "gap-1.5",
-				)}
+				className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
 			>
 				{children}
 			</fieldset>

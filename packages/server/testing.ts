@@ -6,20 +6,26 @@ import { basename, join } from "node:path";
 import { FakeSecretStore } from "core/creds/testing";
 import { CounterIdProvider } from "core/id";
 import { color, MemoryLogger } from "core/log";
-import { FileLock, NodeFs, NodePs } from "core/system";
+import {
+	FileLock,
+	NodeFs,
+	NodePs,
+	type SpawnCaptureResult,
+	type SpawnOptions,
+} from "core/system";
 import { FakeProcess } from "core/system/testing";
 import { TaskStore, Tasks } from "./board";
 import type { Config } from "./config";
 import { Creds, type SecretStores } from "./creds";
 import { Exit, type Reason } from "./exit";
 import { Git } from "./git";
+import { gitBinary } from "./git-process";
 import { CoordinatorLanding, MergeLine, TaskBranches } from "./merge";
 import { PLAN_FILE, PlanStore } from "./plans";
 import { MACHINE_HOME, SLOT, Slots } from "./ports";
 import { Projects } from "./projects";
 import { Format, Journal, ProjectHome } from "./records";
-import { assets } from "./server";
-import { PREMERGE_HELD } from "./server/shared";
+import { assets, PREMERGE_HELD } from "./server/shared";
 import { Adherence, Outcomes } from "./stats";
 import { FsStorage, SqliteStorage } from "./storage";
 import { WorktreeService } from "./tasks";
@@ -118,7 +124,9 @@ export class Testing implements AsyncDisposable {
 	) {
 		this.root = join(base, "repo");
 		this.splatesDir = join(this.root, ".git", "splates");
-		this.ps = new NodePs({ proc: this.proc });
+		// Throwaway test worktrees never host Docker containers; skip host
+		// `docker ps`/`inspect` spawns on every worktree removal and merge.
+		this.ps = new TestingPs({ proc: this.proc });
 		this.config = {
 			trunk: "main",
 			remote: null,
@@ -166,6 +174,7 @@ export class Testing implements AsyncDisposable {
 			fs: this.fs,
 			ps: this.ps,
 			log: this.log,
+			synchronous: "OFF",
 		});
 		this.machine = new FsStorage(this.splatesHome, this.fs);
 		this.outcomes = new Outcomes(this.machine);
@@ -291,7 +300,7 @@ export class Testing implements AsyncDisposable {
 		prepareSeed?: PrepareSeed;
 	} = {}): Promise<Testing> {
 		const seed = await seeded(prepareSeed);
-		const base = await realpath(await mkdtemp(join(tmpdir(), "splates-")));
+		const base = await mkdtemp(join(await resolvedTmpdir, "splates-"));
 		const testing = new Testing(base, alongside);
 		await cp(seed, testing.root, { recursive: true });
 		if (prepareSeed) {
@@ -300,21 +309,39 @@ export class Testing implements AsyncDisposable {
 		}
 		// So a command run here finds the very database `storage` is.
 		await testing.fs.mkdir(testing.splatesHome, { recursive: true });
-		const registry = await testing.fs
-			.read(testing.projectsPath)
-			.then((text) => JSON.parse(text))
-			.catch(() => ({ format: 2, projects: [], focused: [], ids: {} }));
-		await testing.fs.write(
-			testing.projectsPath,
-			JSON.stringify({
-				...registry,
-				ids: { ...registry.ids, [testing.root]: testing.projectId },
-			}),
-		);
-		if (init) {
-			await testing.format.create();
-			await testing.service.init();
-			await testing.projects.register(testing.root);
+		if (alongside === undefined) {
+			await testing.fs.write(
+				testing.projectsPath,
+				JSON.stringify({
+					format: 2,
+					projects: init
+						? [{ root: testing.root, added: new Date().toISOString() }]
+						: [],
+					focused: [],
+					ids: { [testing.root]: testing.projectId },
+				}),
+			);
+			if (init) {
+				await testing.format.create();
+				await testing.service.init();
+			}
+		} else {
+			const registry = await testing.fs
+				.read(testing.projectsPath)
+				.then((text) => JSON.parse(text))
+				.catch(() => ({ format: 2, projects: [], focused: [], ids: {} }));
+			await testing.fs.write(
+				testing.projectsPath,
+				JSON.stringify({
+					...registry,
+					ids: { ...registry.ids, [testing.root]: testing.projectId },
+				}),
+			);
+			if (init) {
+				await testing.format.create();
+				await testing.service.init();
+				await testing.projects.register(testing.root);
+			}
 		}
 		return testing;
 	}
@@ -326,7 +353,7 @@ export class Testing implements AsyncDisposable {
 	 */
 	async gitCli(cwd: string, ...args: string[]): Promise<string> {
 		const { exitCode, stdout, stderr } = await this.ps.spawnCapture(
-			["git", "-C", cwd, ...args],
+			[gitBinary(), "-C", cwd, ...args],
 			{
 				env: {
 					GIT_AUTHOR_NAME: "splates",
@@ -449,17 +476,68 @@ export class Testing implements AsyncDisposable {
 
 	/** Makes the seed repo, starting with one commit on `main`. */
 	static async seed(base: string, prepareSeed?: PrepareSeed): Promise<void> {
-		const testing = new Testing(base);
-		const { root } = testing;
-		await testing.fs.mkdir(root);
-		await testing.gitCli(root, "init", "-b", "main");
-		await testing.gitCli(root, "config", "user.email", "splates@example.com");
-		await testing.gitCli(root, "config", "user.name", "splates");
-		await testing.gitCli(root, "config", "commit.gpgsign", "false");
-		await testing.commit(root, "README.md", "seed\n", "seed");
-		await prepareSeed?.(testing);
+		const root = join(base, "repo");
+		const fs = new NodeFs();
+		const ps = new NodePs({ proc: new FakeProcess() });
+		const git = async (...args: string[]) => {
+			const { exitCode, stderr } = await ps.spawnCapture(
+				[gitBinary(), "-C", root, ...args],
+				{
+					env: {
+						GIT_AUTHOR_NAME: "splates",
+						GIT_AUTHOR_EMAIL: "splates@example.com",
+						GIT_COMMITTER_NAME: "splates",
+						GIT_COMMITTER_EMAIL: "splates@example.com",
+					},
+				},
+			);
+			if (exitCode !== 0) {
+				throw new Error(`git ${args.join(" ")}: ${stderr}`);
+			}
+		};
+		await fs.mkdir(root);
+		// Empty template skips copying unused `.git/hooks/*.sample` files into
+		// every test repo copy, keeping an empty hooks dir for tests that add one.
+		await git("init", "--template=", "-b", "main");
+		await fs.mkdir(join(root, ".git", "hooks"));
+		const configPath = join(root, ".git", "config");
+		const existing = await fs.read(configPath);
+		await fs.write(
+			configPath,
+			`${existing}\n[user]\n\temail = splates@example.com\n\tname = splates\n[commit]\n\tgpgsign = false\n`,
+		);
+		await fs.write(join(root, "README.md"), "seed\n");
+		await git("add", "README.md");
+		await git("commit", "-m", "seed");
+		if (prepareSeed) {
+			const testing = new Testing(base);
+			try {
+				await prepareSeed(testing);
+			} finally {
+				testing.storage.dispose();
+			}
+		}
 	}
 }
+
+/**
+ * `NodePs` for throwaway test repos: skips invoking the host Docker daemon
+ * during worktree cleanup, which `worktree-checkouts.test.ts` covers directly.
+ */
+const TestingPs = class extends NodePs {
+	override spawnCapture(
+		argv: string[],
+		opts?: SpawnOptions,
+	): Promise<SpawnCaptureResult> {
+		if (argv[0] === "docker") {
+			return Promise.resolve({ exitCode: 127, stdout: "", stderr: "" });
+		}
+		return super.spawnCapture(argv, opts);
+	}
+};
+
+/** `tmpdir()` resolved once, so `Testing.open` does not `realpath` every repo. */
+const resolvedTmpdir = realpath(tmpdir());
 
 /** Each preparation callback gets its own template, including the default seed. */
 // vet-ignore tests-own-their-state: each test copies its template into a separate repository

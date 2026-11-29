@@ -11,7 +11,7 @@ async function stored(deps: Testing, id: number): Promise<unknown> {
 	);
 }
 
-describe.concurrent("TaskStore", () => {
+describe("TaskStore", () => {
 	it("starts a task under the queued task it takes up", async () => {
 		await using deps = await Testing.open();
 		await taskAdd(deps, "support dark mode", null);

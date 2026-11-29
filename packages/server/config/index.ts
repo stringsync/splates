@@ -6,6 +6,7 @@ export type {
 	RecLogSource,
 } from "./config";
 export { defineConfig } from "./config";
+export { splatesHome } from "./home";
 export {
 	LEGACY,
 	LEGACY_DIR,

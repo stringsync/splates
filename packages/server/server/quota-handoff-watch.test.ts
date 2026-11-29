@@ -138,6 +138,9 @@ describe("QuotaHandoffWatch", () => {
 
 		expect(origin.state.archived).toBe(true);
 		expect(origin.state.handedOffTo).toBe(next.id);
+		expect(origin.state.handedOffReason).toBe(
+			"Claude ran out of quota (Usage limit reached)",
+		);
 		expect(origin.state.task).toBeNull();
 
 		expect(next.state.agent).toBe("antigravity");
@@ -145,6 +148,12 @@ describe("QuotaHandoffWatch", () => {
 		expect(next.state.name).toBe("Fix login flow");
 		expect(next.state.pinned).toBe(true);
 		expect(next.state.archiveAfterMerge).toBe(true);
+		expect(next.state.handedOffFrom).toEqual({
+			id: origin.id,
+			reason: "Claude ran out of quota (Usage limit reached)",
+			agent: "claude",
+			at: NOW.toISOString(),
+		});
 		expect(next.state.handoffChain).toEqual(["claude"]);
 
 		const promptText = antigravity.prompts
@@ -193,11 +202,23 @@ describe("QuotaHandoffWatch", () => {
 
 		expect(origin.state.archived).toBe(true);
 		expect(origin.state.handedOffTo).toBe(second.id);
+		expect(origin.state.handedOffReason).toContain("Claude ran out of quota");
 		expect(second.state.archived).toBe(true);
 		expect(second.state.handedOffTo).toBe(third.id);
+		expect(second.state.handedOffReason).toContain(
+			"Antigravity ran out of quota",
+		);
+		expect(second.state.handedOffFrom).toMatchObject({
+			id: origin.id,
+			agent: "claude",
+		});
 		expect(second.state.handoffChain).toEqual(["claude"]);
 		expect(third.state.archived).toBe(false);
 		expect(third.state.handedOffTo).toBeUndefined();
+		expect(third.state.handedOffFrom).toMatchObject({
+			id: second.id,
+			agent: "antigravity",
+		});
 		expect(third.state.error).toContain("Usage limit reached");
 		expect(third.state.handoffChain).toEqual([
 			"claude",
@@ -297,7 +318,16 @@ describe("QuotaHandoffWatch", () => {
 		await until(next, "idle");
 		expect(origin.state.archived).toBe(true);
 		expect(origin.state.handedOffTo).toBe(next.id);
+		expect(origin.state.handedOffReason).toBe(
+			"Codex ran out of quota (5-hour limit reached)",
+		);
 		expect(next.state.agent).toBe("claude");
+		expect(next.state.handedOffFrom).toEqual({
+			id: origin.id,
+			reason: "Codex ran out of quota (5-hour limit reached)",
+			agent: "codex",
+			at: NOW.toISOString(),
+		});
 	});
 });
 

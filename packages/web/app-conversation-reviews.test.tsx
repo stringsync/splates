@@ -74,6 +74,56 @@ describe("App's review panel", () => {
 		).toBeTruthy();
 	});
 
+	// vet-ignore simple-test-setup: its review lists Changes, which no other test's does
+	it("lists what it built in place of Before, After and Notes", async () => {
+		const listing = conversation({
+			title: "Export",
+			messages: [
+				message(
+					"agent",
+					[
+						"## 🔍 Ready to merge export onto main",
+						"",
+						"Scores export as PDF.",
+						"",
+						"**Changes:**",
+						"- **PDF export.** Page breaks match what prints.",
+						"- **New Export menu.** Sits in the toolbar.",
+						"",
+						"A note nobody reads.",
+					].join("\n"),
+				),
+			],
+		});
+		const view = await testing.openConversations([listing], undefined, {
+			tasks: [
+				details({
+					task: "export",
+					plan: "# export\n\n## Before\n\nOnly MusicXML exported.\n\n## After\n\nScores export as PDF and MIDI.",
+				}),
+			],
+		});
+		const panel = await waitFor(() =>
+			view.getByRole("region", { name: "review export" }),
+		);
+		expect(
+			within(panel).getByText("Before: Only MusicXML exported."),
+		).toBeTruthy();
+		expect(
+			within(panel).getByText("Scores export as PDF and MIDI."),
+		).toBeTruthy();
+		const rows = within(within(panel).getByRole("list", { name: "changes" }))
+			.getAllByRole("listitem")
+			.map((row) => row.textContent);
+		expect(rows).toEqual([
+			"PDF export. Page breaks match what prints.",
+			"New Export menu. Sits in the toolbar.",
+		]);
+		expect(within(panel).queryByRole("region", { name: "notes" })).toBeNull();
+		expect(within(panel).queryByRole("region", { name: "after" })).toBeNull();
+		expect(within(panel).queryByText("A note nobody reads.")).toBeNull();
+	});
+
 	// vet-ignore simple-test-setup: its review repeats the record's After picture, which no other test's does
 	it("leaves out of Notes a picture After shows, and Notes itself once nothing is left", async () => {
 		const review = (...notes: string[]) =>

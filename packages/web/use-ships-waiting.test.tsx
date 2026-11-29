@@ -1,7 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
+import type { RunState } from "@splates/server/ship";
 import { markRecapSeen } from "./ship-recap-seen";
+import { SHIP_BUS } from "./ship-run-bus";
 import { act, cleanup, render, waitFor } from "./testing-library";
 import {
+	knownActiveShip,
 	useShipFailed,
 	useShipRecapReady,
 	useShipsRunning,
@@ -44,6 +47,24 @@ test("shows the running status while a ship runs", async () => {
 	serve("running");
 	const view = render(<Status />);
 	await waitFor(() => expect(view.getByText("running")).toBeTruthy());
+	expect(knownActiveShip()?.id).toBe("latest");
+});
+
+test("updates the known active ship from live bus events between polls", async () => {
+	serve("stopped");
+	const view = render(<Status />);
+	await waitFor(() => expect(view.getByText("idle")).toBeTruthy());
+	expect(knownActiveShip()).toBeNull();
+	const started: RunState = {
+		id: "live-1",
+		started: 1,
+		status: "running",
+		notes: [],
+		targets: [],
+	};
+	act(() => SHIP_BUS.dispatch("run", { id: started.id, state: started }));
+	await waitFor(() => expect(view.getByText("running")).toBeTruthy());
+	expect(knownActiveShip()?.id).toBe("live-1");
 });
 
 function Status() {

@@ -71,6 +71,18 @@ export function useQuestionDrafts({
 		sent === null ? writtenFor(asked) : answerIn(sent, asked),
 	);
 	const more = sent === null ? written.more : besides(sent, questions);
+	// The plan's decision note, apart from "Anything else?": a comment on the
+	// approval alone, kept under a draft of its own.
+	const keptDecision = useKept(
+		draft === null ? null : decisionDraft(draft),
+		sent,
+		earlier.map(decisionDraft),
+	);
+	const [decisionNote, setDecisionNote] = useState(() => keptDecision.read());
+	const writeDecisionNote = (next: string) => {
+		setDecisionNote(next);
+		keptDecision.write(next);
+	};
 	return {
 		kept,
 		written,
@@ -79,5 +91,13 @@ export function useQuestionDrafts({
 		setAnswer,
 		answers,
 		more,
+		decisionNote,
+		writeDecisionNote,
+		clearDecisionNote: () => keptDecision.write(""),
 	};
+}
+
+/** Where a plan card keeps its decision note, beside its reply's draft. */
+function decisionDraft(name: string): string {
+	return `${name}#decision`;
 }

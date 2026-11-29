@@ -99,7 +99,7 @@ watch: "Health watch" {
   score: "Scorecard and watchdogs"
   signals: "governor.* signals"
 }
-triage: "Triage agent (read-only)"
+triage: "Triage agent"
 ui: "Resources page, header, inline badges"
 telemetry -> gov: "readings"
 gov -> act: "decisions (active + flag)"
@@ -107,7 +107,8 @@ gov -> "decision log": "every decision, simulated or real"
 watch -> gov.flags: "switchback + lockout"
 gov.breaker -> act.prio: "restoreAll()"
 watch.signals -> triage: "automation"
-triage -> "Lane tasks": "fix or keep legacy"
+triage -> "Lane tasks": "queues fix or retune"
+triage -> gov.flags: "unlock + re-enable (inconclusive)"
 telemetry -> ui
 gov -> ui
 watch -> ui
@@ -425,7 +426,9 @@ command is.
 - page API p95 over 2× its legacy-window median for 10 min (trips the breaker);
 - starvation as in the breaker (trips the breaker);
 - merge check median over 1.5× the legacy median across 5 or more gates in a
-  governor window (trips the breaker);
+  governor window: reports on the scorecard without tripping the breaker
+  since Checkpoint B (see its run below), as merges per hour settles
+  throughput over matched pairs;
 - loop lag p99 over 250 ms for 5 min (the governor's own target is under
   50 ms): reports on the scorecard without tripping the breaker, since
   Checkpoint B (#4790) judges lag against the legacy arm through the health
@@ -471,8 +474,10 @@ regress -> sig
     off and locked. If only one flag was on, only it locks. If several were
     on, all lock, and trials re-run one flag at a time after the fix.
   - A flag tied to 3 breaker trips in 24 h also locks.
-  - A lock lasts until the user unlocks it from Rollout. Nothing unlocks on
-    its own.
+  - A lock lasts until the user or the triage agent unlocks it. The
+    governor never unlocks on its own; the triage agent unlocks an
+    inconclusive lock at once, and a fix task's text unlocks it once the
+    fix runs (2026-11-29, see Triage agent).
 - **Once ahead.** After a non-worse verdict, trials thin to one legacy
   window in four, to keep catching drift.
 
@@ -492,23 +497,30 @@ them to an agent:
 - **Dedup and cooldown.** One raise per `(signal, flag)` per 6 h. Later
   raises are counted in the next payload as `suppressed`. The triage agent
   is woken at most twice a day.
-- **Triage agent.** A read-only skill, `governor-triage`, follows the
+- **Triage agent.** A skill, `governor-triage`, follows the
   `prod-tuning` pattern. A default subscription runs it on `governor.regressed`,
   `governor.locked` and repeated `governor.tripped`. It reads the payload,
   the decision log and telemetry around the window, and decides:
   - **Fixable bug.** A decision broke this document: a Protected tree was
     lowered, a restore went unverified, a PID's identity did not match, the
     governor's own cost caused the lag, or an exception. It adds a fix task
-    in lane 412 and recommends keeping the flag locked until the fix lands.
+    in lane 412 and queues it. The flag stays locked until the fix lands.
   - **Failing paradigm.** Decisions followed this document, and the arm
     still lost. For example, admission held agents that were only going to
-    wait on inference. It recommends keeping legacy, and it adds a task to
-    retune, or to retire the flag, for the user to queue.
+    wait on inference. The flag stays on legacy, and it adds and queues a
+    task to retune, or to retire the flag.
   - **Inconclusive.** Pairs were confounded (the user ran heavy work by
-    hand, or demand swung). It recommends extending the trials and adds no
-    task.
-  It never changes modes, flags or locks itself, and it ends with a Report
-  card plus the queue permission card.
+    hand, or demand swung), the trips came from outside the governor, or
+    the cause is already fixed on main. It adds no task, and unlocks the
+    flag and switches it back on itself (`PUT /api/governor` with
+    `unlock`, `mode` and `flags`), so the trials resume.
+  It acts without asking, as the user settled on 2026-11-29: "if there's an
+  issue, go and fix it automatically, don't ask permission; if everything's
+  healthy, just enable it." A queued fix or retune task's text ends by
+  unlocking the flag and switching it back on once it merges and the server
+  runs it. The agent changes no code, still wakes at most twice a day and
+  keeps one task per cause, and ends with a Report card and a Done card,
+  with no queue permission card.
 
 ## UI
 
@@ -620,7 +632,8 @@ Settled with the user on 2026-11-28:
 - Benchmarks clear the machine by holding starts, finishing the running
   merge check, and moving other work to the efficiency cores. Nothing is
   paused.
-- A locked capability comes back only when the user unlocks it.
+- A locked capability comes back only when the user or the triage agent
+  unlocks it (2026-11-29).
 - The Resources screen has three parts: controls, a live core map and the
   workloads table. Each capability's details open in a sheet.
 
@@ -758,3 +771,51 @@ Settled for Checkpoint B (#4790), 2026-11-28:
   not with zero absolute watchdog firings, since legacy alone runs over 1 s
   several times a day. Both capabilities are trialed together; a regression
   locks both, and they then re-run one at a time.
+
+Checkpoint B, first run (#5015, originally #4790), 2026-11-29, on the data
+there was, at the user's call rather than waiting for matched pairs:
+
+| Criterion | Governor arm (0.53 h, 6 merges) | Legacy arm (18.5 h, 163 merges) | Call |
+| --- | --- | --- | --- |
+| Merges per hour no worse than 5% | 11.2 | 8.8 | untestable: 0 matched pairs |
+| CPU-wait per merge down 20% | 105 s | 75 s | not met (+39%) on 6 merges |
+| No loop-lag regression against legacy | p99 2.06 s | p99 1.08 s | untestable: 0 matched pairs |
+| At most 1 breaker trip | 4 | not counted | not met, none from governor harm |
+
+- **Verdict: no regression seen, too little evidence; trials resume.** Busy
+  approvals stay. The flags stay `admission` and `cpuPriority` together.
+- **The 4 trips.** 02:42 `cost` from tick wall time inflated by loop lag
+  (fixed by thread CPU time, #4957); 07:10 `watchdog: loop-lag` (loop lag no
+  longer trips in `active`, #4914); 13:30 `cost` from three lowers and two
+  restores billed by wall time (#4957, live 16 min later); 14:16
+  `watchdog: merge-check`, a false trip. From 13:30 to 14:16 the governor
+  lowered no tree and held no start (one admit after 0 s), so it could not
+  have slowed a check.
+- **Merge-check watchdog tuned.** Merge checks are bimodal by project (about
+  20 s for small changes, about 140 s for vexml and large splates suites;
+  162 landed gates on 2026-11-29, median 31 s, p90 146 s). Resampling those
+  legacy gates, the median of 5 passed 1.5× legacy's on 27.5% of windows,
+  85% over 6 governor windows; no factor under 4× brought 6 windows under
+  10%, and a 30 min window rarely holds more than 5 gates. So it reports
+  only, and throughput is judged by the merges-per-hour rule over pairs.
+  Requiring more gates or a higher factor were the alternatives.
+- **Attribution: inference, not the host, is the limit.** Shares of task
+  wait, legacy then governor: inference 23% / 36%, waiting on the user 45% /
+  12%, validation 16% / 19%, merge queue 6% / 15%, CPU 4% / 5%, memory 0% /
+  0%, rate limits 0%. CPU and memory together stay under the 10% that
+  Checkpoint A set as worth acting on.
+- **Per flag.** `admission` and `cpuPriority`: unlock and trial again, no
+  harm seen. `memoryControl`: leave off, memory caused no waits.
+  `exclusiveBenchmarks`: leave off, never trialed. `skipBusyApprovals`:
+  waits on a not-worse verdict (#5016).
+- **Defaults otherwise unchanged.** CPU target, hysteresis, cooldowns,
+  memory cutoffs, drain pacing and trial margins have no active-arm
+  evidence behind a change.
+- **Drills.** The governor tests (switchback, lockout persistence, triage
+  dispatch, restart) pass, 248 of 248; the kill switch passed live at 02:39.
+- **What runs next, with no one watching.** Both flags were unlocked at the user's word
+  and the trials restart. A not-worse `governor.verdict` closes the gate
+  task that holds #5016 (busy approvals), #5017 (evaluation, over a day of
+  evidence rather than 2 weeks, the user's call) and #5018 (legacy removal)
+  in turn; a regression, a lock or repeated trips raise `governor.triage`.
+

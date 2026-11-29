@@ -53,11 +53,15 @@ describe("stretches", () => {
 				review: {
 					task: "<task>",
 					base: "<base>",
-					summary:
-						"Old upload links now redirect to the new storage, after a migration that moves every stored file.",
+					summary: "Scores now export as PDF and MIDI, from a new Export menu.",
 					checks: ["bun run typecheck", "bun test"],
 					failed: [],
-					details: "![an old upload link downloading](/abs/path/old-link.png)",
+					details: [
+						"**Changes:**",
+						"- **New Export menu.** Sits in the toolbar; it was buried under File → Save As. ![the Export menu](/abs/path/menu.png)",
+						"- **PDF export.** Page breaks match what prints. ![a PDF export](/abs/path/pdf.png)",
+						"- **MIDI export.** Every voice plays back; grace notes are left out for now.",
+					].join("\n"),
 				},
 			},
 		]);

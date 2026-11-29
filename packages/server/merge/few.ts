@@ -17,6 +17,6 @@ export const few = async <T>(run: () => Promise<T>): Promise<T> => {
 	}
 };
 
-const AT_ONCE = 3;
+const AT_ONCE = 2;
 let running = 0;
 const queued: (() => void)[] = [];

@@ -9,7 +9,7 @@ import { taskAdd, taskRemove, taskUpdate } from "./task-edit";
 import { decodeTask, encodeTask } from "./task-file";
 import { taskList, taskShow } from "./task-list";
 
-// These tests run concurrently and each drives real git, which a busy machine
+// Each test drives real git in a repo of its own, which a busy machine
 // starves past bun's 5s default.
 setDefaultTimeout(30_000);
 
@@ -29,7 +29,7 @@ async function order(deps: Testing): Promise<string[]> {
 	return (await deps.tasks.all()).map((task) => task.subject);
 }
 
-describe.concurrent("task", () => {
+describe("task", () => {
 	it("adds, lists and removes, never reusing a number", async () => {
 		await using deps = await Testing.open();
 

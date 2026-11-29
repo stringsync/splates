@@ -1,5 +1,5 @@
 import type { Credentials } from "core/creds";
-import { splatesHome } from "../models";
+import { splatesHome } from "../config";
 import type { Project } from "../server/shared";
 import { Spend } from "../spend";
 import { FsStorage } from "../storage";

@@ -14,6 +14,8 @@ export {
 	planHasOneWayTag,
 	planTags,
 } from "./body";
+export type { Change } from "./changes";
+export { changesOf } from "./changes";
 export { keptDecisions, madeByYou } from "./decided";
 export type { Need, Needing } from "./needs";
 export {

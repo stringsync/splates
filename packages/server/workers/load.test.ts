@@ -46,6 +46,17 @@ describe("machine", () => {
 		expect((await machine.read()).cpu).toBe(0.5);
 	});
 
+	it("uses the shared smoothed CPU reading directly when sensors supply one", async () => {
+		const sensors = new FakeSensors();
+		sensors.smoothed = 0.82;
+		const machine = new Machine(sensors, { window: Duration.secs(10) });
+		expect((await machine.read()).cpu).toBe(0.82);
+
+		// Updates immediately even before the core-tick window elapses.
+		sensors.smoothed = 0.64;
+		expect((await machine.read()).cpu).toBe(0.64);
+	});
+
 	it("reads memory in use, the load, the cores and the temperature", async () => {
 		const sensors = new FakeSensors();
 		sensors.hot = 71.5;
@@ -210,6 +221,11 @@ class FakeSensors implements MachineSensors {
 	idle = 0;
 	free = 48;
 	hot: number | null = null;
+	smoothed: number | null = null;
+
+	cpu() {
+		return this.smoothed;
+	}
 
 	cpus() {
 		const times = { user: this.busy, nice: 0, sys: 0, idle: this.idle, irq: 0 };

@@ -1,4 +1,4 @@
-import { SparklesIcon } from "lucide-react";
+import { SparkleIcon } from "lucide-react";
 import { type JSX, type SVGProps, useId } from "react";
 import { cn } from "#web/lib/utils.ts";
 import { ColoredMark, hasColors } from "./agent-icons";
@@ -8,7 +8,7 @@ export const AUTOPICK_NAME = "Autopick";
 
 /**
  * Autopick's mark, in place of an agent's, beside its name in a menu. Plain
- * like an agent's icon there; `colored` gives golden sparkles where an
+ * like an agent's icon there; `colored` gives a spark, where an
  * agent's mark shows its maker's colors, in the blue-violet-pink gradient that
  * marks AI work across the page.
  */
@@ -20,16 +20,16 @@ export function AutoIcon({
 	colored?: boolean;
 }): JSX.Element {
 	if (!colored) {
-		return <SparklesIcon aria-hidden className={cn("size-4", className)} />;
+		return <SparkleIcon aria-hidden className={cn("size-4", className)} />;
 	}
-	return <ColoredSparkles className={cn("size-4", className)} />;
+	return <ColoredSpark className={cn("size-4", className)} />;
 }
 
-/** Autopick's golden sparkles, in the gradient that marks AI work across the page. */
-function ColoredSparkles(props: SVGProps<SVGSVGElement>): JSX.Element {
+/** Autopick's spark, in the gradient that marks AI work across the page. */
+function ColoredSpark(props: SVGProps<SVGSVGElement>): JSX.Element {
 	const gradient = useId();
 	return (
-		<SparklesIcon
+		<SparkleIcon
 			aria-hidden
 			stroke={`url(#${gradient})`}
 			fill={`url(#${gradient})`}
@@ -43,14 +43,14 @@ function ColoredSparkles(props: SVGProps<SVGSVGElement>): JSX.Element {
 					<stop offset="100%" stopColor="#ec4899" />
 				</linearGradient>
 			</defs>
-		</SparklesIcon>
+		</SparkleIcon>
 	);
 }
 
 /** How far apart, on the 24 box, the split mark's halves sit either side of its slash. */
 const SPLIT_GAP = 1.5;
 
-/** The four-point star of the sparkles icon, on a 24 box. */
+/** The four-point star of the spark icon, on a 24 box. */
 const STAR =
 	"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z";
 
@@ -87,7 +87,7 @@ export function AutoAgentMark({
 					</clipPath>
 				</defs>
 				<g clipPath={`url(#${clip}auto)`}>
-					<ColoredSparkles width={24} height={24} />
+					<ColoredSpark width={24} height={24} />
 				</g>
 				<g clipPath={`url(#${clip}agent)`}>
 					<ColoredMark agent={agent} />

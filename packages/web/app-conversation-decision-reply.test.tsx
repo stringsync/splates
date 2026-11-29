@@ -94,20 +94,25 @@ describe("App's plan decision replies", () => {
 		).toBeTruthy();
 	});
 
-	it("shows only the note a change request carries", async () => {
-		const view = await testing.openConversations([
-			replied(
-				"Request changes: Retry uploads\nPlan from 2026-11-26T12:00:00.000Z\n\nRetry twice.",
-			),
-		]);
-		await view.findByText("Retry twice.");
-		const line = view.getByText("Changes requested").closest("p");
-		const pencil = line?.querySelector(".lucide-pencil");
-		expect(pencil).not.toBeNull();
-		expect(pencil?.getAttribute("class")).not.toContain("text-");
-		expect(view.queryByText(/Plan from/)).toBeNull();
-		expect(view.queryByText(/Request changes: Retry uploads/)).toBeNull();
-	});
+	it.each(["Not yet", "Request changes"])(
+		"shows only the note %s carries",
+		async (said) => {
+			const view = await testing.openConversations([
+				replied(
+					`${said}: Retry uploads\nPlan from 2026-11-26T12:00:00.000Z\n\nRetry twice.`,
+				),
+			]);
+			await view.findByText("Retry twice.");
+			const line = view.getByText("Plan not yet approved").closest("p");
+			const pencil = line?.querySelector(".lucide-pencil");
+			expect(pencil).not.toBeNull();
+			expect(pencil?.getAttribute("class")).not.toContain("text-");
+			expect(view.queryByText(/Plan from/)).toBeNull();
+			expect(
+				view.queryByText(`${said}: Retry uploads`, { exact: false }),
+			).toBeNull();
+		},
+	);
 
 	it("keeps a bare Approve typed by hand", async () => {
 		const view = await testing.openConversations([replied("Approve")]);

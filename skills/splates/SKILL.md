@@ -1,7 +1,7 @@
 ---
 name: splates
-description: Use the splates CLI to land work on trunk from an isolated git worktree without pull requests. Read it before investigating a possible code change, before running tests or anything heavy, before any command that deletes or overwrites data or spends money (even when asked to), before asking the user a question, before comparing options, explaining tradeoffs, or showing the user a screenshot, image, recording, diagram, or HTML artifact, before answering when they ask what you think of a change or idea (use the plan card for proposals), and before waiting on, polling for or scheduling a later check of anything that finishes outside the conversation (a deploy, a release, another agent's work, a time, spare quota), in a splates repository, and first whenever a message holds a `[SPLATES ...]` directive, a `#rec:<name>` reference to a recorded session, or a `#<project>.<name>` reference to a signal. It also covers adding, claiming, merging, removing, listing, deferring and queueing tasks and lanes.
-version: 2.1.3
+description: "Required for every conversation in a splates repository (code or not): covers the splates CLI (git worktrees, tasks, merging without PRs, lanes, signals) and required reply card formats. Read it before replying whenever asking the user to do anything by hand or in another app, dashboard, or console (use a Steps card), asking a question, proposing a plan or answering what you think of an idea, comparing options or showing screenshots, recordings, diagrams, or HTML artifacts, investigating or changing code, running tests, heavy, destructive, or paid commands (even when asked), waiting on or scheduling anything outside the conversation (deploys, releases, timers, spare quota), or handling [SPLATES ...], #rec:<name>, or #<project>.<name> directives."
+version: 2.1.4
 ---
 
 # Using splates
@@ -31,20 +31,23 @@ only after `[SPLATES RUN ALLOWED]` or plain-text approval.
 ## Before waiting on anything
 
 Never poll in a loop, sleep, schedule your own wakeup or ask the user to say
-when something happens, and when work depends on an outside prerequisite that
-is not ready yet (an unreleased package, an upstream fix, a pending deploy),
-do not write unverified code against it: leave the repo untouched and use a
-signal for the prerequisite itself
-([references/signals.md](references/signals.md)). For a short wait (minutes),
-`splates signal wait` on it and report here when it fires. Whenever a
-conversation stays open waiting on anything, use `splates signal wait` so the
-user sees a wait card for what you are waiting on; never end a turn in plain
-prose saying you are waiting. For a long or
-unsure one (hours or more), put the work on the board instead of holding the
-conversation: add a task with `splates task add --closes-on <signal>`, then
-block the work behind it (queueing it `--blocked-by <n>`, or deferring a
-started task with `splates remove <task> --reason blocked --blocked-by <n>`
-and the `## ⏸ Blocked` card).
+when something happens. When work depends on or continues after a later outside
+fact (a trial or canary verdict, an unreleased package, an upstream fix, a
+deploy, a timer), leave unverified code untouched and wire the follow-ups to
+signals unasked ([references/signals.md](references/signals.md)), keeping the
+user in the loop through cards and reports rather than approvals. For a short
+wait (minutes), `splates signal wait` on it and report here when it fires.
+Whenever a conversation stays open waiting on anything, use `splates signal
+wait` so the user sees a wait card for what you are waiting on; never end a
+turn in plain prose saying you are waiting. For a long or unsure wait (hours or
+more), put the follow-ups on the board instead of holding the conversation:
+gate them on `splates task add --closes-on <signal>` (using a `splates hook add
+--signal <name> --run ...` hook on `$SPLATES_PAYLOAD` to fire a branch signal
+when a payload condition picks the path), queue them `--blocked-by <n>` (or
+defer a started task with `splates remove <task> --reason blocked --blocked-by
+<n>` and the `## ⏸ Blocked` card), and tell the follow-up task to act and land
+without an approval card, leaving only ships, spending/risk cards, and queue
+pause/resume to the user.
 
 ## Workflow
 
@@ -84,9 +87,8 @@ The agent that starts each task handles its implementation plan.
    feature, behavior change, data deletion or API/design choice gets a Plan
    card ([references/proposing.md](references/proposing.md); never your
    harness's plan mode), even for a one-line diff:
-   - **Post it, then build on your picks** unless a question always asks
-     (shipping, spending, deletions, security) or the user asks to approve
-     before editing.
+   - **Post it, then end your turn and wait** for approval before editing:
+     building on your own picks risks work the user would not want.
    - **Exception:** a trivial, unambiguous change with no design or API choice
      (a typo, a localized bug fix, a compiler-checked rename) skips the plan:
      fill in `SPLATES.md`, say so in one line (`Small and easy to revert:
@@ -124,13 +126,11 @@ The agent that starts each task handles its implementation plan.
    (retry counts, timeouts, defaults) and their alternatives in `SPLATES.md`
    without asking. Put proposal questions only in the Plan card, and the rest
    in one question card (Core formats), never prose, bold lines, or the
-   harness's question tool. For ordinary questions, ask with your pick
-   `(chosen)` and carry on with your pick meanwhile
+   harness's question tool. Ask with your pick `(chosen)`, then end your
+   turn and wait for the answer before building on what it touches
    ([references/questions.md](references/questions.md),
    [references/waiting.md](references/waiting.md)); `splates merge` refuses
-   while a question card has no answer. Shipping, spending, deletions, and
-   security changes always ask and wait, and you may ask and wait on any
-   risky call at no cost.
+   while a question card has no answer.
 
 6. **Land or clean up.** Merge only while `After` is true and every `## Next`
    item and open question is resolved; keep working rather than landing part
@@ -205,6 +205,28 @@ choices carry an image (`![what](/abs/path.png)`) indented under each choice.
    It is still called by the mobile app's last version.
    - (a) Keep it for one release, logging each call (chosen)
    - (b) Remove it now
+```
+
+### Steps card
+
+Whenever the user needs to do something themselves (changing settings in an app
+or console, clicking through a dashboard, or running commands by hand, even for
+a short workflow), use a Steps card rather than plain prose or a bare numbered
+list: `## 📋 Steps: <what it gets done>`, an optional line on why, then a flat
+numbered list (`1.`, `2.`, ...) with detail and commands indented under each
+step (never nest sub-steps, and never end a step in `?`). A Steps card ends the
+turn on its own (the page gives the user checkboxes and a Done button); add a
+separate numbered question after it only when a real decision is also open. Read
+[references/reporting.md](references/reporting.md) for pop-out replies and
+resending updates.
+
+```markdown
+## 📋 Steps: Rotate the webhook secret
+
+The secret is rolled in the dashboard, which only you can reach.
+
+1. Open Developers → Webhooks.
+2. Pick the endpoint and press **Roll secret**.
 ```
 
 ### Plan card
@@ -304,9 +326,8 @@ Both kept their tests; the notes needed no change.
   in `SPLATES.md` before replying.
 - **D2 diagrams:** Always use a fenced block tagged exactly `d2` (never
   untagged, `D2`, or `text`).
-- **Other cards:** For `Ready to merge`, `Run command`, and
-  `Queue` permission cards, read
-  [references/reporting.md](references/reporting.md).
+- **Other cards:** For `Ready to merge`, `Run command`, `Queue` permission, and
+  `Steps` cards, read [references/reporting.md](references/reporting.md).
 
 ## SPLATES.md
 
@@ -382,7 +403,8 @@ new session.
 - **When an answer arrives mid-turn, `claim` lists open questions, or you
   cannot go on without the user:** [references/waiting.md](references/waiting.md).
 - **When `splates merge` refuses:** [references/merge.md](references/merge.md).
-- **Before a Ready to merge or permission card:**
+- **Before a Ready to merge, permission, or Steps card (or whenever asking the
+  user to carry out manual actions):**
   [references/reporting.md](references/reporting.md).
 - **Before queueing work, creating a lane or board, or changing queue order
   or blockers, before `splates task add`, or on `groomed: no`:**
@@ -391,8 +413,9 @@ new session.
 ### Situational triggers
 
 - **On `#<project>.<name>`, `[SPLATES SIGNAL ...]`, `[SPLATES WAIT ...]`, or
-  before waiting on anything (another task landing, an idle machine, an
-  unreleased dependency or outside prerequisite, an outside fact, a timer):** [references/signals.md](references/signals.md).
+  before waiting on anything or wiring staged follow-ups (a canary or trial
+  verdict, another task landing, an idle machine, an unreleased dependency or
+  outside prerequisite, an outside fact, a timer):** [references/signals.md](references/signals.md).
 - **On releases, deploys, ship-started tasks, failed ship steps, or "is this
   fix out?":** [references/ships.md](references/ships.md).
 - **When writing an `eval-report` in a conversation:**

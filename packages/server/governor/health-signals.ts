@@ -31,7 +31,7 @@ export const TRIAGE_SUBSCRIPTION = {
 		".agents/skills/governor-triage/SKILL.md",
 	],
 	prompt:
-		"Triage the governor incident in this signal's payload with the governor-triage skill: read the evidence, change no mode, flag, lock or code, and end with its report and the queue permission card.",
+		"Triage the governor incident in this signal's payload with the governor-triage skill, and act on it as the skill says.",
 } as const;
 
 /** Where the governor's raises are remembered, in machine storage. */

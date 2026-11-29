@@ -57,7 +57,11 @@ import {
 	sentOf,
 	unnamed,
 } from "#web/sent-attachments.tsx";
-import { handOffLines, serverToldLines } from "#web/server-messages.ts";
+import {
+	handOffLines,
+	quotaHandOffInfo,
+	serverToldLines,
+} from "#web/server-messages.ts";
 import { SplatesEvent } from "#web/splates-event.tsx";
 import { Stamp, useStamps } from "#web/stamp.tsx";
 import { readAsked } from "#web/steps-asked.ts";
@@ -178,7 +182,19 @@ export const UserMessage: FC = () => {
 		(s) =>
 			sole === MERGE && repliesToReview(s.thread.messages, s.message.index),
 	);
+	const index = useAuiState((s) => s.message.index);
 	const sent = sentOf(attachments);
+	// Opening automatic quota handoff prompts are shown by `AutoHandoffBranchIn`
+	// atop the thread, so suppress the duplicate hairline event line.
+	if (
+		index === 0 &&
+		sent.length === 0 &&
+		sole === null &&
+		told === SERVER_TOLD &&
+		quotaHandOffInfo(text) !== null
+	) {
+		return null;
+	}
 	const lines =
 		sent.length === 0 && sole === null
 			? told === SERVER_TOLD

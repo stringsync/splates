@@ -1,7 +1,7 @@
 import { availableParallelism, loadavg } from "node:os";
 import type { Fs, Ps } from "core/system";
 import { Duration, SystemWallClock, type WallClock } from "core/time";
-import { splatesHome } from "../models";
+import { splatesHome } from "../config";
 import { MACHINE_HOME } from "../ports";
 
 /** How long a load that has ended goes on showing in the one-minute load average, at 1/e of its height after this. */

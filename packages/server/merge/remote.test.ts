@@ -7,6 +7,7 @@ import {
 	setDefaultTimeout,
 } from "bun:test";
 import { join } from "node:path";
+import { gitBinary } from "../git-process";
 import type { Facts } from "../records";
 import { add } from "../tasks";
 import { Testing } from "../testing";
@@ -56,7 +57,7 @@ describe("merge with a central remote", () => {
 	/** The commit `ref` is at on the remote, or null when it has none. */
 	const onRemote = async (ref: string): Promise<string | null> => {
 		const { exitCode, stdout } = await deps.ps.spawnCapture([
-			"git",
+			gitBinary(),
 			"-C",
 			remote,
 			"rev-parse",

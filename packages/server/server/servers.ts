@@ -1,7 +1,7 @@
 import type { Logger } from "core/log";
 import type { Fs, Ps } from "core/system";
+import { splatesHome } from "../config";
 import { type SecretStores, SYSTEM_STORES } from "../creds";
-import { splatesHome } from "../models";
 import { MACHINE_HOME, SLOT, type Slot, Slots } from "../ports";
 import { FsStorage } from "../storage";
 import { machineTunnel, SavedTunnel } from "../tunnel";

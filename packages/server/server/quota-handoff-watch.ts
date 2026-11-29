@@ -22,6 +22,8 @@ import {
 	type Conversation,
 	type Conversations,
 	currentModelOf,
+	type Limit,
+	type QuotaExhaustion,
 	quotaExhaustedTurn,
 	SERVER_TOLD,
 	textOf,
@@ -208,7 +210,7 @@ export class QuotaHandoffWatch implements AsyncResource {
 
 		this.inFlight.add(id);
 		try {
-			await this.handOff(conversation, allLimits, now);
+			await this.handOff(conversation, allLimits, now, exhausted);
 		} finally {
 			this.inFlight.delete(id);
 		}
@@ -222,8 +224,9 @@ export class QuotaHandoffWatch implements AsyncResource {
 
 	private async handOff(
 		conversation: Conversation,
-		allLimits: Record<string, import("../conversations").Limit[]>,
+		allLimits: Record<string, Limit[]>,
 		now: Date,
+		exhausted: QuotaExhaustion,
 	): Promise<void> {
 		const { state } = conversation;
 		const model = currentModelOf(state);
@@ -235,14 +238,12 @@ export class QuotaHandoffWatch implements AsyncResource {
 
 		// Always record the failed plan as exhausted right away so concurrent
 		// conversations and immediate retries avoid crash-looping onto it.
-		const resetAt = activeResetOf(
-			state.agent,
-			model,
+		const agentLimits =
 			state.usage.limits.length > 0
 				? state.usage.limits
-				: (allLimits[state.agent] ?? []),
-			now,
-		);
+				: (allLimits[state.agent] ?? []);
+		const spentLimit = mostUsedLimitOf(state.agent, model, agentLimits, now);
+		const resetAt = resetDateOf(spentLimit, now);
 		this.deps.exhausted.mark(failedPlan, now, resetAt);
 
 		if (priorChain.length >= MAX_HANDOFF_CHAIN) {
@@ -336,6 +337,11 @@ export class QuotaHandoffWatch implements AsyncResource {
 			this.deps.conversations.agents.find(
 				(each) => each.id === conversation.state.agent,
 			)?.name ?? conversation.state.agent;
+		const reason = quotaHandoffReason(
+			fromAgentName,
+			exhausted.reason,
+			spentLimit !== undefined && spentLimit.used >= 1 ? spentLimit : undefined,
+		);
 
 		const transcript = await conversation.keepTranscript();
 		const { decision } = picked;
@@ -360,6 +366,12 @@ export class QuotaHandoffWatch implements AsyncResource {
 			...(automation === undefined ? {} : { automation }),
 			...(ship === undefined ? {} : { ship }),
 			...(name === null && title !== null ? { title } : {}),
+			handedOffFrom: {
+				id: conversation.id,
+				reason,
+				agent: conversation.state.agent,
+				at: now.toISOString(),
+			},
 			handoffChain: chain,
 		});
 
@@ -386,7 +398,7 @@ export class QuotaHandoffWatch implements AsyncResource {
 
 		// Record handedOffTo and archive the exhausted conversation only after
 		// `next` exists in `conversations`, so the web UI can follow immediately.
-		await conversation.handOff({ to: next.id });
+		await conversation.handOff({ to: next.id, reason });
 
 		const basePrompt = quotaHandOffReference(task, transcript, fromAgentName);
 		const prompt =
@@ -413,14 +425,14 @@ function failureKey(conversation: Conversation): string {
 	return `${messages.length}:${status}:${error ?? ""}`;
 }
 
-function activeResetOf(
+function mostUsedLimitOf(
 	agentId: string,
 	model: string | undefined,
-	limits: readonly import("../conversations").Limit[],
+	limits: readonly Limit[],
 	now: Date,
-): Date | null {
+): Limit | undefined {
 	if (limits.length === 0) {
-		return null;
+		return undefined;
 	}
 	const stub = {
 		id: agentId,
@@ -433,12 +445,57 @@ function activeResetOf(
 		limits,
 		isAntigravity(stub) ? (model ?? "gemini") : model,
 	);
-	const most = mostUsed(relevant, now);
-	if (most === undefined || most.resets === null) {
+	return mostUsed(relevant, now);
+}
+
+function resetDateOf(limit: Limit | undefined, now: Date): Date | null {
+	if (limit === undefined || limit.resets === null) {
 		return null;
 	}
-	const parsed = Date.parse(most.resets);
+	const parsed = Date.parse(limit.resets);
 	return Number.isFinite(parsed) && parsed > now.getTime()
 		? new Date(parsed)
 		: null;
+}
+
+const WINDOW_LABELS: Readonly<Record<string, string>> = {
+	five_hour: "5-hour",
+	seven_day: "weekly",
+	seven_day_opus: "weekly Opus",
+	seven_day_sonnet: "weekly Sonnet",
+	month: "monthly",
+};
+
+function quotaWindowLabel(window: string): string {
+	const known = WINDOW_LABELS[window];
+	if (known !== undefined) {
+		return known;
+	}
+	const minutes = /^(\d+)_minutes$/i.exec(window);
+	if (minutes !== null) {
+		const count = Number(minutes[1]);
+		return count > 0 && count % 60 === 0
+			? `${count / 60}-hour`
+			: `${count}-minute`;
+	}
+	return window.replaceAll("_", " ").trim();
+}
+
+/** Plain-English reason for an automatic quota handoff shown on fork breadcrumbs. */
+function quotaHandoffReason(
+	fromAgentName: string,
+	exhaustedReason: string,
+	spentLimit: Limit | undefined,
+): string {
+	if (spentLimit !== undefined) {
+		return `${fromAgentName} ran out of quota (${quotaWindowLabel(spentLimit.window)} limit reached)`;
+	}
+	const detail = exhaustedReason
+		.replace(/\s+/g, " ")
+		.replace(/^(?:internal\s+error|error)\s*:\s*/i, "")
+		.trim();
+	if (detail !== "" && detail.length <= 90) {
+		return `${fromAgentName} ran out of quota (${detail})`;
+	}
+	return `${fromAgentName} ran out of quota`;
 }

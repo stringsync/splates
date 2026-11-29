@@ -1,9 +1,11 @@
-import type { Waiting } from "@splates/server/ship";
+import type { RunState, Waiting } from "@splates/server/ship";
 import type { Resource } from "core/disposable";
 import { Duration, SystemTimer } from "core/time";
 import { useSyncExternalStore } from "react";
 import { shipRuns, shipWaiting } from "./api/ship";
+import { shownProject } from "./project-places";
 import { recapSeen, subscribeRecapSeen } from "./ship-recap-seen";
+import { SHIP_BUS } from "./ship-run-bus";
 
 /** How often the nav asks what ship prompts are open. */
 const EVERY = Duration.secs(5);
@@ -31,6 +33,48 @@ export function useShipRecapReady(): boolean {
 	return useSyncExternalStore(subscribeRecap, SHARED.recapReady, () => false);
 }
 
+/** The runs the nav poll already read for the shown project, or null until read. */
+export function knownShipRuns(): readonly RunState[] | null {
+	return SHARED.knownRuns();
+}
+
+/**
+ * The ship opening `#ships` should land on right away from what the nav poll
+ * already knows (running, failed, or an unread successful recap), or null.
+ */
+export function knownActiveShip(): RunState | null {
+	const runs = SHARED.knownRuns();
+	if (runs === null) {
+		return null;
+	}
+	const running = runs.find((run) => run.status === "running");
+	if (running !== undefined) {
+		return running;
+	}
+	const latest = runs.at(0);
+	if (
+		latest?.status === "failed" ||
+		(latest?.status === "done" && latest.id !== recapSeen())
+	) {
+		return latest;
+	}
+	return null;
+}
+
+/** The running or failed ship shown under "Shipping now", if already known. */
+export function knownShippedActive(): RunState | null {
+	const runs = SHARED.knownRuns();
+	if (runs === null) {
+		return null;
+	}
+	const running = runs.find((run) => run.status === "running");
+	if (running !== undefined) {
+		return running;
+	}
+	const latest = runs.at(0);
+	return latest?.status === "failed" ? latest : null;
+}
+
 function subscribeRecap(listener: () => void): () => void {
 	const stopRuns = SHARED.subscribe(listener);
 	const stopSeen = subscribeRecapSeen(listener);
@@ -50,20 +94,28 @@ class ShipsWaiting {
 	private running = false;
 	private recap: string | null = null;
 	private failed = false;
+	private runs: readonly RunState[] | null = null;
+	private project: string | null = null;
 	private readonly listeners = new Set<() => void>();
 	private tick: Resource | null = null;
+	private offBus: (() => void) | null = null;
 
 	readonly subscribe = (listener: () => void): (() => void) => {
 		this.listeners.add(listener);
 		if (this.tick === null) {
 			void this.read();
 			this.tick = new SystemTimer().setInterval(() => void this.read(), EVERY);
+			this.offBus = SHIP_BUS.on("run", ({ state }) => this.moved(state));
 		}
 		return () => {
 			this.listeners.delete(listener);
 			if (this.listeners.size === 0) {
 				this.tick?.dispose();
 				this.tick = null;
+				this.offBus?.();
+				this.offBus = null;
+				this.runs = null;
+				this.project = null;
 			}
 		};
 	};
@@ -77,15 +129,46 @@ class ShipsWaiting {
 	readonly recapReady = (): boolean =>
 		!this.running && this.recap !== null && this.recap !== recapSeen();
 
+	readonly knownRuns = (): readonly RunState[] | null =>
+		this.project === shownProject() ? this.runs : null;
+
+	private moved(state: RunState): void {
+		const project = shownProject();
+		const prior = this.project === project ? (this.runs ?? []) : [];
+		const index = prior.findIndex((each) => each.id === state.id);
+		const next =
+			index === -1
+				? [state, ...prior]
+				: prior.map((each, at) => (at === index ? state : each));
+		this.runs = next;
+		this.project = project;
+		this.applyRuns(next, null);
+	}
+
 	private async read(): Promise<void> {
 		if (globalThis.document?.visibilityState === "hidden") {
 			return;
 		}
+		const project = shownProject();
 		const [fresh, runs] = await Promise.all([
 			shipWaiting().catch(() => null),
 			shipRuns().catch(() => null),
 		]);
-		const said = JSON.stringify(fresh);
+		if (project !== shownProject() || this.listeners.size === 0) {
+			return;
+		}
+		if (runs !== null) {
+			this.runs = runs;
+			this.project = project;
+		}
+		this.applyRuns(runs, fresh);
+	}
+
+	private applyRuns(
+		runs: readonly RunState[] | null,
+		fresh: Waiting[] | null,
+	): void {
+		const said = fresh === null ? this.said : JSON.stringify(fresh);
 		const running =
 			runs === null
 				? this.running

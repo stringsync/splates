@@ -321,13 +321,13 @@ describe("RecPage", () => {
 		const view = render(<RecPage />);
 		const page = within(view.container);
 
-		await page.findByText(/Recording in Chrome/);
+		await page.findByRole("button", { name: "Finalize session" });
 		const link = await page.findByRole(
 			"link",
 			{ name: "brave-otter" },
 			{ timeout: 5000 },
 		);
 		expect(link.getAttribute("href")).toBe("#rec/brave-otter");
-		expect(page.queryByText(/Recording in Chrome/)).toBeNull();
+		expect(page.queryByRole("button", { name: "Finalize session" })).toBeNull();
 	}, 10_000);
 });

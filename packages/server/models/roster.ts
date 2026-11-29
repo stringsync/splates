@@ -1,7 +1,4 @@
-import { homedir } from "node:os";
-import type { Ps } from "core/system";
 import { z } from "zod";
-import { LEGACY_DIR, unmigrated } from "../config";
 import type { Agent, Setting } from "../conversations";
 import { fail } from "../exit";
 import { type Document, FsStorage, type Storage } from "../storage";
@@ -583,13 +580,4 @@ export function pickAgent(
 		);
 	}
 	return { agent, model: picked.id };
-}
-
-/** Where the user's splates files live: `~/.splates`, or `SPLATES_HOME`, as the tests set. */
-export function splatesHome(ps: Ps): string {
-	const home = ps.env("HOME") ?? homedir();
-	return (
-		ps.env("SPLATES_HOME") ??
-		unmigrated(`${home}/.splates`, `${home}/.${LEGACY_DIR}`)
-	);
 }

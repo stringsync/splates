@@ -17,6 +17,10 @@ export class TelemetrySensors implements MachineSensors {
 		private readonly hot: () => Promise<number | null>,
 	) {}
 
+	cpu(): number | null {
+		return this.telemetry.latest()?.smoothed ?? null;
+	}
+
 	cpus() {
 		const times =
 			this.telemetry.coreTimes() ?? os.cpus().map((each) => each.times);

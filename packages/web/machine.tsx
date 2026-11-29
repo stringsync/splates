@@ -40,33 +40,37 @@ export function useMachine(): MachineStatus | null {
 /**
  * The host governor's summary, asked on the same cadence as `useMachine`
  * while the page is in front; null before the first answer or where the
- * server does not run a governor.
+ * server does not run a governor. When the Resources page is open and polling
+ * faster, it publishes its fresh state here so both views stay in lockstep.
  */
 export function useGovernorSummary(): GovernorEnvelope | null {
 	const [state, setState] = useState<GovernorEnvelope | null>(null);
 	useEffect(() => {
 		const observer = new WindowBackgroundObserver();
+		const accept = (next: GovernorEnvelope | null) =>
+			setState(
+				next?.settings !== undefined && next?.breaker !== undefined
+					? next
+					: null,
+			);
 		const ask = () => {
-			if (!observer.isBackgrounded()) {
-				governorState().then(
-					(next) =>
-						setState(
-							next?.settings !== undefined && next?.breaker !== undefined
-								? next
-								: null,
-						),
-					() => setState(null),
-				);
+			if (!observer.isBackgrounded() && externalGovernorPollers === 0) {
+				governorState().then(accept, () => setState(null));
 			}
+		};
+		const onSync = (event: Event) => {
+			accept((event as CustomEvent<GovernorEnvelope | null>).detail);
 		};
 		ask();
 		observer.events.on("change", ask);
 		addEventListener(ASK_NOW, ask);
+		addEventListener(GOVERNOR_SYNC, onSync);
 		const tick = new SystemTimer().setInterval(ask, EVERY);
 		return () => {
 			tick.dispose();
 			observer.dispose();
 			removeEventListener(ASK_NOW, ask);
+			removeEventListener(GOVERNOR_SYNC, onSync);
 		};
 	}, []);
 	return state;
@@ -129,12 +133,37 @@ function useAsking(
 /** The window event that has every reading of the machine asked again at once. */
 const ASK_NOW = "splates:machine";
 
+/** The window event that pushes a fresh governor state to summary readers. */
+const GOVERNOR_SYNC = "splates:governor";
+
+/** Count of mounted views (such as the Resources page) polling governor state directly. */
+let externalGovernorPollers = 0;
+
 /**
  * Asks for the machine's reading again at once, as after an action that
  * changes what it says, rather than up to a tick later.
  */
 export function askMachineNow(): void {
 	dispatchEvent(new Event(ASK_NOW));
+}
+
+/**
+ * Publishes a freshly fetched governor state so the menu and header stay in
+ * sync with the Resources page without drifting on separate timers.
+ */
+export function publishGovernor(state: GovernorEnvelope | null): void {
+	dispatchEvent(new CustomEvent(GOVERNOR_SYNC, { detail: state }));
+}
+
+/**
+ * Pauses `useGovernorSummary`'s slower poll while a view polls `/api/governor`
+ * itself and pushes updates through `publishGovernor`. Returns a disposer.
+ */
+export function holdGovernorPoll(): () => void {
+	externalGovernorPollers++;
+	return () => {
+		externalGovernorPollers = Math.max(0, externalGovernorPollers - 1);
+	};
 }
 
 /**

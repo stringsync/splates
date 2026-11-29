@@ -5,8 +5,14 @@ import {
 	ChevronRightIcon,
 	CornerDownRightIcon,
 } from "lucide-react";
-import type { JSX, ReactNode } from "react";
+import { type JSX, type ReactNode, useRef } from "react";
 import { Card } from "#web/components/ui/card.tsx";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogTitle,
+} from "#web/components/ui/dialog.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { ago } from "./signal-of";
 
@@ -33,44 +39,63 @@ const PILL_BUTTON =
 	"inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-full border border-border bg-card px-2 py-0.5 font-medium text-[11.5px] text-muted-foreground outline-none transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring";
 
 /**
- * The branch-in header atop an auto-queued conversation (both while queued and
- * once running): a branch-marked line naming the parent above a full-width
- * handoff card showing who auto-queued it, why, and any sibling tasks.
+ * The branch-in header atop a forked conversation (auto-queued or
+ * auto-handed-off): a branch-marked line naming the origin above a full-width
+ * card showing what triggered the fork, why, and any sibling tasks.
  */
 export function BranchInHandoffCard({
 	taskId,
+	heading,
+	detail,
+	icon,
 	parentTitle,
 	parentMeta,
 	agentLabel,
 	why,
-	siblings,
+	siblings = [],
 	chainCount,
 	onOpenParent,
 	onOpenChain,
 	onOpenSibling,
 }: {
-	taskId: number;
+	/** Task number for an auto-queued conversation; omitted when `heading` is provided. */
+	taskId?: number;
+	/** Custom card header title (e.g. `Auto handed off`); defaults to `Auto-queued #<taskId>`. */
+	heading?: string;
+	/** Optional detail shown beside the heading (e.g. `Claude → Codex`); defaults to `by <agentLabel>`. */
+	detail?: string | null;
+	/** Leading icon for the card header; defaults to `BotIcon`. */
+	icon?: ReactNode;
 	parentTitle: string;
-	/** Optional short parent finish detail like `merged 6m ago`. */
+	/** Optional short parent finish detail like `merged 6m ago` or `Claude · archived 3m ago`. */
 	parentMeta?: string | null;
 	/** Display name of the parent agent (e.g. `Claude`), when known. */
 	agentLabel?: string | null;
-	/** The parent agent's one-line `Why:` reason, when written. */
+	/** One-line `Why:` reason, when written. */
 	why?: string | null;
 	/** Sibling tasks auto-queued by the same parent conversation. */
-	siblings: readonly ChainNode[];
-	/** Total conversations in the chain (root + tasks), or null when unavailable. */
+	siblings?: readonly ChainNode[];
+	/** Total conversations in the chain (root + children/hops), or null when unavailable. */
 	chainCount: number | null;
-	/** Opens the parent conversation scrolled to where it queued this task. */
+	/** Opens the origin conversation. */
 	onOpenParent: (() => void) | null;
 	/** Opens the connected-conversations chain dialog. */
 	onOpenChain: (() => void) | null;
 	/** Opens a sibling task's conversation or queued page. */
-	onOpenSibling: (sibling: ChainNode) => void;
+	onOpenSibling?: (sibling: ChainNode) => void;
 }): JSX.Element {
 	const hasWhy = why !== undefined && why !== null && why.trim() !== "";
 	const hasBody = hasWhy || siblings.length > 0;
 	const chainLabel = chainCount === null ? "Chain" : `Chain (${chainCount})`;
+	const titleText =
+		heading ??
+		(taskId !== undefined ? `Auto-queued #${taskId}` : "Auto-queued");
+	const detailText =
+		detail !== undefined
+			? detail
+			: agentLabel != null && agentLabel !== ""
+				? `by ${agentLabel}`
+				: null;
 	return (
 		<div className="flex min-w-0 flex-col gap-1">
 			<div className="flex min-h-7 items-center justify-between gap-2 pb-1">
@@ -120,12 +145,12 @@ export function BranchInHandoffCard({
 						hasBody && "border-b",
 					)}
 				>
-					<BotIcon aria-hidden="true" className="size-3.5 shrink-0" />
+					{icon ?? <BotIcon aria-hidden="true" className="size-3.5 shrink-0" />}
 					<strong className="shrink-0 font-semibold text-foreground tabular-nums">
-						Auto-queued #{taskId}
+						{titleText}
 					</strong>
-					{agentLabel != null && agentLabel !== "" && (
-						<span className="hidden truncate sm:inline">· by {agentLabel}</span>
+					{detailText != null && detailText !== "" && (
+						<span className="truncate">· {detailText}</span>
 					)}
 					{onOpenChain !== null && (
 						<button
@@ -150,7 +175,7 @@ export function BranchInHandoffCard({
 								<InlineCodeText text={why.trim()} />
 							</p>
 						)}
-						{siblings.length > 0 && (
+						{siblings.length > 0 && onOpenSibling !== undefined && (
 							<div
 								className={cn(
 									"flex flex-wrap items-center gap-1.5 text-muted-foreground text-xs",
@@ -186,11 +211,15 @@ export function BranchInHandoffCard({
 	);
 }
 
-/** One task card rendered along the origin conversation's branch-out rail. */
+/** One forked card rendered along the origin conversation's branch-out rail. */
 export interface BranchOutItem {
-	id: number;
+	id: number | string;
+	/** Optional leading prefix (defaults to `#<id>` for numeric task ids). */
+	prefix?: string | null;
 	subject: string;
 	why?: string;
+	/** Optional compact label shown on both phone and desktop (e.g. destination agent name). */
+	badge?: string | null;
 	status: ChainStatus | null;
 	statusLabel: string | null;
 	ringed: boolean;
@@ -218,14 +247,14 @@ type RailEntry =
 	| { kind: "empty"; key: string; text: string };
 
 /**
- * The inline branch-out rail in the origin conversation where an agent
- * auto-queued tasks or lane(s): a header with the Chain button over one
- * continuous opaque rail branching into each task card (with inline lane
- * labels when multiple lanes share the tree).
+ * The inline branch-out rail in an origin conversation where work forked
+ * (auto-queued tasks/lanes or an automatic handoff): a header with the Chain
+ * button over one continuous opaque rail branching into each card.
  */
 export function BranchOutRail({
 	label,
 	ids,
+	icon,
 	caption,
 	onBoard,
 	chainCount,
@@ -235,7 +264,9 @@ export function BranchOutRail({
 	empty,
 }: {
 	label: string;
-	ids: readonly number[];
+	ids?: readonly number[];
+	/** Leading icon for the rail header; defaults to `BotIcon`. */
+	icon?: ReactNode;
 	caption: ReactNode;
 	onBoard?: (() => void) | null;
 	chainCount: number | null;
@@ -278,10 +309,12 @@ export function BranchOutRail({
 		<section
 			aria-label={label}
 			className="my-4"
-			data-queued-tasks={ids.join(",")}
+			data-queued-tasks={
+				ids !== undefined && ids.length > 0 ? ids.join(",") : undefined
+			}
 		>
 			<div className="flex items-center gap-1.5 px-0.5 pb-1.5 text-muted-foreground text-xs">
-				<BotIcon aria-hidden="true" className="size-3.5 shrink-0" />
+				{icon ?? <BotIcon aria-hidden="true" className="size-3.5 shrink-0" />}
 				<span className="min-w-0 truncate">{caption}</span>
 				{onBoard != null && (
 					<>
@@ -516,6 +549,13 @@ function BranchOutRow({
 			"cursor-pointer hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring active:bg-muted/60",
 		item.ringed && "ring-2 ring-primary/60",
 	);
+	const prefix =
+		item.prefix !== undefined
+			? item.prefix
+			: typeof item.id === "number"
+				? `#${item.id}`
+				: null;
+	const hasBadge = item.badge != null && item.badge !== "";
 	const body = (
 		<>
 			<div className="flex min-w-0 items-center gap-2">
@@ -528,13 +568,23 @@ function BranchOutRow({
 						)}
 					/>
 				)}
-				<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-					#{item.id}
-				</span>
+				{prefix !== null && prefix !== "" && (
+					<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+						{prefix}
+					</span>
+				)}
 				<span className="min-w-0 flex-1 truncate font-medium text-[13px] text-foreground">
 					{item.subject}
 				</span>
-				{item.statusLabel !== null && (
+				{hasBadge && (
+					<span className="shrink-0 text-muted-foreground text-xs">
+						{item.badge}
+						{item.statusLabel !== null && (
+							<span className="hidden sm:inline"> · {item.statusLabel}</span>
+						)}
+					</span>
+				)}
+				{!hasBadge && item.statusLabel !== null && (
 					<span className="hidden shrink-0 text-muted-foreground text-xs sm:inline">
 						{item.statusLabel}
 					</span>
@@ -557,7 +607,7 @@ function BranchOutRow({
 	const curveStartY = first ? 14 : 13;
 	return (
 		<li
-			data-queued-task={item.id}
+			data-queued-task={typeof item.id === "number" ? item.id : undefined}
 			className="grid grid-cols-[22px_minmax(0,1fr)] items-stretch gap-x-1 sm:grid-cols-[28px_minmax(0,1fr)] sm:gap-x-1.5"
 		>
 			<div aria-hidden="true" className="relative flex flex-col items-start">
@@ -633,6 +683,76 @@ function BranchOutRow({
 				<div className={cardClasses}>{body}</div>
 			)}
 		</li>
+	);
+}
+
+/**
+ * Shared `Connected conversations` modal dialog used by both auto-queue chains
+ * and automatic handoff chains.
+ */
+export function ConnectedConversationsDialog({
+	open,
+	onOpenChange,
+	count,
+	header,
+	children,
+}: {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	/** Total connected conversations shown in the subtitle. */
+	count: number;
+	/** Optional summary block between the header and the tree (e.g. chain budget bar). */
+	header?: ReactNode;
+	children: ReactNode;
+}): JSX.Element {
+	// Focus lands on the dialog, not its first row, which is no pick.
+	const dialog = useRef<HTMLDivElement>(null);
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent
+				ref={dialog}
+				initialFocus={dialog}
+				className="max-h-[85%] grid-cols-1 gap-0 overflow-y-auto p-0 sm:max-w-md"
+			>
+				<div className="flex flex-col text-sm">
+					<div className="flex flex-col gap-1 px-5 pt-5 pb-3">
+						<DialogTitle>Connected conversations</DialogTitle>
+						<DialogDescription>
+							{count} conversations · click one to open it
+						</DialogDescription>
+					</div>
+					{header}
+					<ul className="flex flex-col gap-px px-3 pb-4">{children}</ul>
+				</div>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+/** One clickable row inside `ConnectedConversationsDialog`. */
+export function ConnectedTreeButton({
+	depth,
+	current,
+	onClick,
+	children,
+}: {
+	depth: number;
+	current: boolean;
+	onClick: () => void;
+	children: ReactNode;
+}): JSX.Element {
+	return (
+		<button
+			type="button"
+			onClick={onClick}
+			style={{ paddingLeft: `${depth * 1.25 + 0.5}rem` }}
+			className={cn(
+				"flex min-h-9 w-full cursor-pointer items-center gap-2.5 rounded-md py-1.5 pr-2 text-left hover:bg-accent",
+				current && "bg-accent",
+			)}
+		>
+			{children}
+		</button>
 	);
 }
 

@@ -9,6 +9,7 @@ import {
 	RadioIcon,
 	ServerCogIcon,
 	ShipIcon,
+	SparkleIcon,
 	SparklesIcon,
 	VideoIcon,
 } from "lucide-react";
@@ -80,7 +81,7 @@ export const PAGE_AREAS: Record<Page, PageArea> = {
 	},
 	"auto-pick": {
 		area: "auto-pick",
-		Icon: SparklesIcon,
+		Icon: SparkleIcon,
 		description:
 			"Route tasks to the right agent lineup automatically by kind and difficulty.",
 		scope: "project",

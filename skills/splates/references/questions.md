@@ -8,9 +8,8 @@ another way, a call a wrong guess would cost much rework to undo, one hard to
 reverse (a migration, data written, a message sent, anything outside the
 repo), or one that goes against something the user said before. Asking is
 cheap, so when in doubt, ask: the page shows your questions as a card with
-your pick already chosen, the user answers with a tap, and you carry on with
-your pick meanwhile (SKILL.md, step 5). When an answer overturns a pick you
-built on, redo that part.
+your pick already chosen, the user answers with a tap, and you end your turn
+and wait for that answer before building on it (SKILL.md, step 5).
 
 Keep a proposal's ordinary questions in its [plan card](proposing.md)
 (`## 📝 Plan: <title>`). Standalone questions go in one
@@ -39,12 +38,12 @@ unasked follow-ups.
 
 ## Always ask and wait
 
-For ordinary questions, ask with a `(chosen)` pick and carry on with your pick
-meanwhile (`splates merge` still refuses while a question card has no answer).
-Always stop and wait before shipping (only the user ships), spending money or
+Every question waits: ask with a `(chosen)` pick, then end your turn and build
+nothing the answer touches until the user replies. Never carry on with your
+pick meanwhile; work the user does not want wastes their time and tokens.
+This matters most before shipping (only the user ships), spending money or
 paid tokens, deleting data or work, or making security changes (permissions,
-auth, secrets, what reaches the network). You may also stop and wait on any
-risky call at no cost.
+auth, secrets, what reaches the network).
 
 ## Writing the card
 

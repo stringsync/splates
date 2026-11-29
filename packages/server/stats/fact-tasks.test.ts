@@ -4,7 +4,7 @@ import { Testing } from "../testing";
 import { addFactTasks } from "./fact-tasks";
 import type { Outcome } from "./outcomes";
 
-describe.concurrent("addFactTasks", () => {
+describe("addFactTasks", () => {
 	it("adds a task for each failing test run of a merge, journaled, once", async () => {
 		await using deps = await Testing.open();
 		await taskAdd(deps, "Tests failed: adds up", null);

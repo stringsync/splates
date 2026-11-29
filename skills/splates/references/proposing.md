@@ -2,16 +2,16 @@
 
 Plan substantial changes while they are easy to revise. Write `## Before`
 and `## After` in `SPLATES.md` first, then use a `## 📝 Plan: <title>` card
-with its ordinary questions at the bottom. The card adds its own decision question, so never ask for approval in the plan's questions. **Approve** accepts the answers. **Approve & review** does the same and asks to see the result before it lands: add `- [ ] Show the user before merging` under `## Next`, build, then ask for a review as SKILL.md (step 6) says; `splates merge` refuses with `review` until the user approves it. **Request changes** invites discussion. Read the reply before starting.
+with its ordinary questions at the bottom. The card adds its own decision question, so never ask for approval in the plan's questions. **Approve** accepts the answers. **Approve & review** does the same and asks to see the result before it lands: add `- [ ] Show the user before merging` under `## Next`, build, then ask for a review as SKILL.md (step 6) says; `splates merge` refuses with `review` until the user approves it. **Not yet** (sent as `Not yet:`; older cards sent `Request changes:`) holds the plan back for a question, a change or a discussion: read the reply before starting, and when it carries no words, ask what the user is waiting for rather than guessing.
 This applies to queue-started tasks too.
 
 ## Building on the plan
 
-Post the Plan card so the user can read the approach and weigh in, then carry
-on building on your picks in the same turn. End your turn and wait for
-approval only when a question always asks (shipping, spending, deletions,
-security), when proposing a lane (`## 📝 Plan: lane <name>`), or when the
-user asks to approve before editing.
+Post the Plan card so the user can read the approach and weigh in, then end
+your turn and wait for approval before editing anything. Never build on your
+picks in the same turn: work the user does not want wastes their time and
+tokens. This holds for every plan, a lane (`## 📝 Plan: lane <name>`)
+included.
 
 Use the following shape for a plan card, keeping the colons inside `**Goal:**`,
 `**Details:**`, and `**Tags:**` so the card splits each section. Include what
@@ -87,9 +87,9 @@ first, then write the reply. A small change needs none.
 
 ## Ending the turn and reading the answer
 
-Carry on with the plan unless a question requires waiting or a separate
-permission is unresolved. Read any accompanying note and question answers,
-and if the user changes the plan, incorporate those changes before continuing.
+Start building only once the user approves. Read any accompanying note and
+question answers, and if the user changes the plan, incorporate those changes
+before continuing.
 `[SPLATES APPROVE]` is plan feedback. `[SPLATES MERGE]` approves a merge
 review.
 
