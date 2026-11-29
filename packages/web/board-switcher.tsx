@@ -47,6 +47,7 @@ import { BoardMenu } from "./board-menu";
 import { saveBoard } from "./board-places";
 import { NameField, SortableRow } from "./board-row";
 import { BoardTile, SortableTile } from "./board-tile";
+import { GalleryGrid } from "./gallery-card";
 import { PageSection } from "./page-section";
 
 /** Pass these operations to BoardSwitcher to create, edit, move, or delete boards. */
@@ -71,6 +72,8 @@ export interface BoardTasks {
 	id: number;
 	lanes: number[];
 	tasks: TaskRecord[];
+	/** Words after a tile's counts, such as its lane names. */
+	summary?: string;
 }
 
 /**
@@ -88,6 +91,8 @@ export function BoardSwitcher({
 	mode = "switcher",
 	onBrowse,
 	builtIn,
+	builtInCount = 0,
+	header,
 }: {
 	boards: BoardRecord[];
 	current: number;
@@ -98,6 +103,10 @@ export function BoardSwitcher({
 	onBrowse?: () => void;
 	/** Index only: the Queue row, shown with the Default board in its own section. */
 	builtIn?: ReactNode;
+	/** Index only: how many boards `builtIn` holds, for its section's count. */
+	builtInCount?: number;
+	/** Index only: the page's header, handed what starts naming a new board. */
+	header?: (newBoard: () => void) => ReactNode;
 }): JSX.Element {
 	const [open, setOpen] = useState(false);
 	const [filter, setFilter] = useState("");
@@ -254,7 +263,7 @@ export function BoardSwitcher({
 		);
 	};
 	const naming = (initial: string) => (
-		<Card className="flex h-full min-h-28 items-center p-3">
+		<Card className="flex h-full min-h-[62px] flex-row items-center px-3.5 py-2">
 			<NameField initial={initial} onDone={(value) => void submit(value)} />
 		</Card>
 	);
@@ -267,29 +276,38 @@ export function BoardSwitcher({
 				name={board.name}
 				current={board.id === now?.id}
 				tasks={tasks.find((each) => each.id === board.id)?.tasks ?? []}
+				summary={tasks.find((each) => each.id === board.id)?.summary}
 				onOpen={() => pick(board)}
 				action={management(board)}
 			/>
 		);
-	const grid =
-		"grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 md:grid-cols-2 lg:grid-cols-3";
 	const builtInSection =
 		mode === "index" && (builtIn !== undefined || pinned.length > 0) ? (
-			<PageSection title="Built in" as="h3" label="Built-in boards">
-				<ul className={grid}>
+			<PageSection
+				title="Built in"
+				as="h3"
+				label="Built-in boards"
+				count={builtInCount + pinned.length}
+			>
+				<GalleryGrid as="ul">
 					{builtIn}
 					{pinned.map((board) => (
 						<li key={board.id} className="list-none">
 							{tile(board)}
 						</li>
 					))}
-				</ul>
+				</GalleryGrid>
 			</PageSection>
 		) : null;
 	const index = (
 		<>
 			{builtInSection}
-			<PageSection title="Your boards" as="h3" label="Your boards">
+			<PageSection
+				title="Your boards"
+				as="h3"
+				label="Your boards"
+				count={sortable.length}
+			>
 				<DndContext
 					sensors={sensors}
 					collisionDetection={closestCenter}
@@ -299,7 +317,7 @@ export function BoardSwitcher({
 						items={sortable.map((each) => each.id)}
 						strategy={rectSortingStrategy}
 					>
-						<ul className={grid}>
+						<GalleryGrid as="ul">
 							{sortable.map((board) => (
 								<SortableTile
 									key={board.id}
@@ -309,21 +327,8 @@ export function BoardSwitcher({
 									{tile(board)}
 								</SortableTile>
 							))}
-							<li className="list-none">
-								{editing === "new" ? (
-									naming("")
-								) : (
-									<button
-										type="button"
-										onClick={() => setEditing("new")}
-										className="flex h-full min-h-28 w-full items-center justify-center gap-2 rounded-lg bg-muted/60 text-muted-foreground text-sm transition-colors hover:bg-muted hover:text-foreground"
-									>
-										<PlusIcon className="size-4" />
-										Add board
-									</button>
-								)}
-							</li>
-						</ul>
+							{editing === "new" && <li className="list-none">{naming("")}</li>}
+						</GalleryGrid>
 					</SortableContext>
 				</DndContext>
 			</PageSection>
@@ -393,7 +398,10 @@ export function BoardSwitcher({
 	return (
 		<>
 			{mode === "index" ? (
-				<div className="flex flex-col gap-8">{index}</div>
+				<div className="flex flex-col gap-6">
+					{header?.(() => setEditing("new"))}
+					{index}
+				</div>
 			) : mode === "current" ? (
 				now ? (
 					management(now)

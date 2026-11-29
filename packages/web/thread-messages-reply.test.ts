@@ -117,30 +117,4 @@ describe("like's reply", () => {
 		expect(kinds(live)).toEqual(["data-questions", "data-work", "text"]);
 		expect(reply(live)).toEqual(["Done."]);
 	});
-
-	it("keeps Assumed lines numbered sequentially across stretches in one turn", () => {
-		const message = turn({
-			parts: [
-				{
-					type: "text",
-					text: "🛡 Assumed: Retry limit: 3 (vs 5 · defaults)",
-				},
-				turn().parts[1] as Tool,
-				{
-					type: "text",
-					text: "🛡 Assumed: Timeout: 10s (vs 30s · defaults)",
-				},
-			],
-		});
-		const built = like(message, 1, "c1");
-		const numbers =
-			typeof built.content === "string"
-				? []
-				: built.content.flatMap((part) =>
-						part.type === "data-assumed"
-							? [(part.data as { number: number }).number]
-							: [],
-					);
-		expect(numbers).toEqual([1, 2]);
-	});
 });

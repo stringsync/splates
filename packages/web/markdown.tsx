@@ -62,6 +62,12 @@ export interface MarkdownProps {
 	 * button, where a link would be one control inside another.
 	 */
 	unlinked?: boolean;
+	/**
+	 * Whether this block owns its own lightbox gallery group; pass false when an
+	 * enclosing container (such as a terminal card timeline) groups media across
+	 * multiple Markdown blocks.
+	 */
+	grouped?: boolean;
 }
 
 /**
@@ -73,6 +79,7 @@ export const Markdown = memo(function Markdown({
 	preview = false,
 	inline = false,
 	unlinked = false,
+	grouped = true,
 }: MarkdownProps): JSX.Element {
 	const named = useContext(NamedContext);
 	const linked = linkMentions(linkElsewhere(linkTasks(text), named.projects));
@@ -86,7 +93,7 @@ export const Markdown = memo(function Markdown({
 	// The lightbox steps through the screenshots of one document.
 	return (
 		<div
-			{...{ [GROUP]: "" }}
+			{...(grouped ? { [GROUP]: "" } : {})}
 			className={cn(
 				"min-w-0 break-words",
 				preview &&

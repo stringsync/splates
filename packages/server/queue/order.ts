@@ -175,29 +175,6 @@ export function unqueuedBlockers(
 }
 
 /**
- * Whether deferred task `task` goes back to the conversation that deferred
- * it by itself: untaken, and each task it waits on merged. Notes an older
- * deferral kept, its questions and outside waits, hold nothing back.
- */
-export function resumesItself(
-	task: TaskRecord,
-	all: readonly TaskRecord[],
-): boolean {
-	const deferred = task.deferred;
-	return (
-		deferred !== undefined &&
-		deferred.conversation !== undefined &&
-		task.ship === undefined &&
-		task.closesOn === undefined &&
-		task.takenBy === null &&
-		task.stage !== "running" &&
-		deferred.tasks.length > 0 &&
-		canStart(task, all) &&
-		deferralBlockers(task, all).every(cleared)
-	);
-}
-
-/**
  * Whether the conversation of started task `task`, which added blockers, is
  * owed its notice: each blocker has ended, none was lost.
  */
@@ -210,6 +187,7 @@ export function blockersEnded(
 		deferred?.notify === true &&
 		deferred.conversation !== undefined &&
 		task.takenBy !== null &&
+		task.takenBy === deferred.task &&
 		task.blockedBy.length === 0 &&
 		deferralBlockers(task, all).every(cleared)
 	);

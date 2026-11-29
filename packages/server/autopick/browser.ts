@@ -11,6 +11,7 @@
 
 export {
 	cellLabel,
+	DEFAULT_EXPIRING,
 	DEFAULT_HOLDOUT,
 	DEFAULT_PACE,
 	depthLabel,

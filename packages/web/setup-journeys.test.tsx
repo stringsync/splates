@@ -176,7 +176,8 @@ describe("Setup journeys", () => {
 		};
 		const view = open();
 		const row = view.getByRole("button", { name: "Set up Codex" });
-		expect(row.textContent).toContain("2 of 3 steps done, 1 to put right");
+		expect(row.getAttribute("title")).toBe("2 of 3 steps done, 1 to put right");
+		expect(row.closest("li")?.textContent).toContain("1 to fix");
 		await click(view, "Set up Codex");
 		const alert = view.getByRole("alert");
 		expect(alert.textContent).toContain("To put right");
@@ -204,7 +205,7 @@ describe("Setup journeys", () => {
 		});
 	});
 
-	it("lists areas as rows, marking those with every step done, and offers Undo on those with any done or started", () => {
+	it("lists areas as cards, marking those with every step done, and offers Undo on those with any done or started", () => {
 		const undone: string[] = [];
 		const view = render(
 			<SetupIndex
@@ -218,13 +219,14 @@ describe("Setup journeys", () => {
 				onUndo={(id) => undone.push(id)}
 			/>,
 		);
-		const rows = view
-			.getAllByRole("button", { name: /^Set up/ })
-			.map((row) => row.textContent);
-		expect(rows.slice(0, 2)).toEqual([
-			"Set up ClaudeOptionalRun agents on Claude, signed in on this machine.All steps done",
-			"Set up CodexOptionalRun agents on Codex, signed in on this machine.0 of 3 steps done",
+		const cards = view.getAllByRole("listitem").map((card) => card.textContent);
+		expect(cards.slice(0, 2)).toEqual([
+			"ClaudeOptionalRun agents on Claude, signed in on this machine. Undo Done",
+			"CodexOptionalRun agents on Codex, signed in on this machine. Undo0 of 3",
 		]);
+		expect(
+			view.getByRole("button", { name: "Set up Claude" }).getAttribute("title"),
+		).toBe("All steps done");
 		expect(
 			view
 				.getAllByRole("button", { name: /^Undo/ })

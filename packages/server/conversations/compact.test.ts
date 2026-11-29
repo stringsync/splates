@@ -118,6 +118,11 @@ describe("compacted", () => {
 			{ rawInput: { command: "ls" } },
 			{ rawInput: { description: "list" } },
 		],
+		[
+			"an Antigravity CommandLine a later input leaves out",
+			{ rawInput: { CommandLine: "ls" } },
+			{ rawInput: { description: "list" } },
+		],
 	] as const)("keeps apart updates with %s", (_, first, then) => {
 		const entries = [
 			update({ ...input("a"), ...first } as acp.SessionUpdate, "10"),

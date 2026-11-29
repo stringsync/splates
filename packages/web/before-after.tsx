@@ -13,21 +13,23 @@ import { planParts } from "./task-plan-parts";
 export interface CardRecord {
 	before: string;
 	after: string;
-	/** Its `## Checks`, what was verified and what was not; "" or absent when none. */
-	checks?: string;
+	/** Its `## Timeline`, what happened along the way; "" or absent when none. */
+	timeline?: string;
 }
 
 /**
  * What a card leads with from `plan`, a task's `SPLATES.md` or its merge
- * record's copy of those sections; null when it holds neither section, or
+ * record's copy of those sections; null when it holds none of them, or
  * only the hints a fresh task starts with.
  */
 export function cardRecord(plan: string | null | undefined): CardRecord | null {
 	const parts = planParts(plan ?? null);
 	const before = withoutHints(parts.before);
 	const after = withoutHints(parts.goal);
-	const checks = withoutHints(parts.checks);
-	return before === "" && after === "" ? null : { before, after, checks };
+	const timeline = withoutHints(parts.timeline);
+	return before === "" && after === "" && timeline === ""
+		? null
+		: { before, after, timeline };
 }
 
 /**

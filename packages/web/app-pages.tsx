@@ -9,13 +9,13 @@ import {
 	AutopickPage,
 	BillingPage,
 	RecPage,
+	ResourcesPage,
 	RigsPage,
 	SetupPage,
 	ShipsPage,
 	SignalsPage,
 	StatsPage,
 	Todos,
-	TrustPage,
 } from "./lazy-pages";
 import type { Page, PageRoute } from "./page-route";
 import type { StatsReport } from "./stats-report";
@@ -117,6 +117,7 @@ export function useAppPages({
 							</>
 						),
 						stats: <StatsPage report={report} />,
+						resources: <ResourcesPage />,
 						ships: (
 							<ShipsPage
 								run={shipRun}
@@ -139,7 +140,6 @@ export function useAppPages({
 								opens={opens}
 							/>
 						),
-						trust: <TrustPage />,
 						billing: <BillingPage talk={talk} />,
 						"auto-pick": (
 							<AutopickPage

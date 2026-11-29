@@ -207,7 +207,7 @@ export const SETTINGS = {
 	"shortcuts.sidebar": shortcut("Sidebar", "Show or hide the sidebar.", NONE),
 	"shortcuts.sidebarPages": shortcut(
 		"More workspace pages",
-		"Show or hide the secondary workspace pages in the sidebar.",
+		"Open or close the sidebar's menu of secondary workspace pages.",
 		NONE,
 	),
 	"shortcuts.widgets": shortcut(

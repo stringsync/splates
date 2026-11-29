@@ -9,7 +9,31 @@ const WIDTH = "splates.sidebarWidth";
 /** Where a hidden sidebar is kept hidden between visits. */
 const HIDDEN = "splates.sidebarHidden";
 /** Where expanded secondary workspace pages are kept between visits. */
-const MORE_PAGES = "splates.sidebarMorePages";
+/** Where a collapsed Workspace navigation section is kept collapsed between visits. */
+const WORKSPACE_COLLAPSED = "splates.sidebarWorkspaceCollapsed";
+
+/** Reads whether the Workspace navigation section is expanded in `storage`. */
+export function readWorkspaceShown(storage?: Storage): boolean {
+	try {
+		return (storage ?? localStorage).getItem(WORKSPACE_COLLAPSED) !== "1";
+	} catch {
+		return true;
+	}
+}
+
+/** Saves whether the Workspace navigation section is expanded in `storage`. */
+export function writeWorkspaceShown(shown: boolean, storage?: Storage): void {
+	try {
+		const target = storage ?? localStorage;
+		if (shown) {
+			target.removeItem(WORKSPACE_COLLAPSED);
+		} else {
+			target.setItem(WORKSPACE_COLLAPSED, "1");
+		}
+	} catch {
+		// Storage refused, as in a private window: stays for this visit only.
+	}
+}
 
 /** In pixels: the width it starts at, `w-56`, and how far it can go. */
 export const DEFAULT_WIDTH = 224;
@@ -21,9 +45,10 @@ const STEP = 16;
 
 /**
  * Whether the sidebar shows, how wide it is, in pixels, always within
- * `MIN_WIDTH` and `MAX_WIDTH`, and whether secondary Workspace pages under
- * `More` are expanded. `storage` keeps all of these for the next visit, when
- * given.
+ * `MIN_WIDTH` and `MAX_WIDTH`, and whether the `More` menu of secondary
+ * Workspace pages is open.
+ * `storage` keeps whether it shows and its width for the next visit, when
+ * given; the menu always starts closed.
  */
 export class Sidebar implements Eventful<SidebarEvents> {
 	private readonly dispatcher = new Dispatcher<SidebarEvents>();
@@ -31,13 +56,12 @@ export class Sidebar implements Eventful<SidebarEvents> {
 
 	width: number;
 	shown: boolean;
-	moreShown: boolean;
+	moreOpen = false;
 
 	constructor(private readonly storage: Storage = new NoopStorage()) {
 		const kept = Number(storage.getItem(WIDTH) ?? Number.NaN);
 		this.width = Number.isFinite(kept) ? clamp(kept) : DEFAULT_WIDTH;
 		this.shown = (storage.getItem(HIDDEN) ?? null) === null;
-		this.moreShown = storage.getItem(MORE_PAGES) === "1";
 	}
 
 	/** Hides it when shown and shows it when hidden, as its shortcut does. */
@@ -51,14 +75,17 @@ export class Sidebar implements Eventful<SidebarEvents> {
 		this.dispatcher.dispatch("changed");
 	}
 
-	/** Expands or collapses the secondary Workspace pages under `More`. */
+	/** Opens or closes the `More` menu, as its shortcut does. */
 	toggleMore(): void {
-		this.moreShown = !this.moreShown;
-		if (this.moreShown) {
-			this.storage.setItem(MORE_PAGES, "1");
-		} else {
-			this.storage.removeItem(MORE_PAGES);
+		this.setMore(!this.moreOpen);
+	}
+
+	/** Opens or closes the `More` menu of secondary Workspace pages. */
+	setMore(open: boolean): void {
+		if (open === this.moreOpen) {
+			return;
 		}
+		this.moreOpen = open;
 		this.dispatcher.dispatch("changed");
 	}
 

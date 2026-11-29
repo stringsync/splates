@@ -1,25 +1,25 @@
 import { makeAssistantDataUI } from "@assistant-ui/react";
-import { cleared, deferralBlockers } from "@splates/server/board/browser";
 import type { TaskReport } from "@splates/server/plans";
 import { type JSX, useContext } from "react";
 import { CardArchive, useArchivable } from "./archive-offer";
-import { BeforeAfter, cardRecord } from "./before-after";
+import { cardRecord } from "./before-after";
 import { BlockedLine } from "./blocked-line";
-import { blockersLook, blockersOf, DeferredBody } from "./blockers-card";
 import { Board } from "./board";
-import { InMessage, useCardReply } from "./card-reply";
+import { InMessage } from "./card-reply";
 import { CardBody, CardShell, ENDINGS, reportText } from "./card-shell";
-import { ChecksSection } from "./checks-section";
 import { deferredTask, HeldBlockers, heldTask } from "./deferred-body";
-import { Markdown } from "./markdown";
-import { MergedBody } from "./merged-body";
 import { MergedStats, useLanded } from "./merged-stats";
 import { QueueSummaryAfter } from "./queue-summary-card";
+import {
+	hasTerminalContent,
+	TerminalBody,
+	terminalContent,
+} from "./report-timeline";
 
 /**
- * Renders a `data-report` part as a card: how a task ended, or what it waits
- * on, as the agent reported it. A Deferred card also shows where its task
- * stands now and what is left to unblock it.
+ * Renders a `data-report` part as a card: how a task ended, or as light inline
+ * event lines for a deferred task whose live blockers sit in the waiting bar
+ * above the composer.
  */
 export const ReportUI = makeAssistantDataUI<{ report: TaskReport }>({
 	name: "report",
@@ -39,6 +39,7 @@ export function ReportCard({
 	const ending = ENDINGS[report.ending];
 	const merged = report.ending === "merged";
 	const removed = report.ending === "removed";
+	const terminal = merged || removed || report.ending === "done";
 	const text = reportText(report);
 	const archivable = useArchivable(report);
 	const landed = useLanded(
@@ -57,120 +58,60 @@ export function ReportCard({
 		report.ending === "deferred" && deferral === null
 			? heldTask(board.todos, report.task)
 			: null;
-	// Once the conversation went on past it, or its task was taken again, a
-	// deferral is history: folded to its header, opened to what the agent said.
-	const { sent } = useCardReply();
-	const resumed =
-		deferral !== null && (sent !== null || deferral.takenBy !== null);
-	// Still blocked once the conversation went on: its line names the tasks left.
-	const blockedOn =
-		resumed && deferral !== null && deferral.takenBy === null
-			? deferralBlockers(deferral, board.todos)
-					.filter((each) => each.kind === "task" && !cleared(each))
-					.flatMap((each) => (each.kind === "task" ? [each.id] : []))
-			: [];
-	// A blocked task's card says what it asks: to queue its blockers, or nothing.
-	const look =
-		deferral !== null && !resumed
-			? blockersLook(
-					blockersOf(deferral, board.todos, board.elsewhere),
-					deferral,
-				)
-			: ending;
-	const { Icon, tone } = look;
-	// A merge leads with the Before and After its record kept, when it did.
+	// A merge folds the record's Before, After, and Timeline into the card.
 	const record = merged ? cardRecord(landed?.outcome.outcome) : null;
 	// A merge shows once its outcome is read, so it never grows a footer.
 	if (landed === undefined) {
 		return null;
 	}
-	// Written past, it is a line in the thread; the live card is at the bottom.
-	if (resumed && deferral !== null) {
-		return (
-			<BlockedLine
-				report={report}
-				waits={blockedOn}
-				resumed={deferral.takenBy !== null}
-				text={text}
-			/>
-		);
+	// A deferred task draws light inline start and settlement hairlines in the
+	// thread while its active blockers sit in the waiting bar above the composer.
+	if (deferral !== null) {
+		return <BlockedLine report={report} task={deferral} text={text} />;
 	}
+	const { Icon, tone } = ending;
+	const content = terminal
+		? terminalContent({
+				reason: report.reason,
+				body: report.body,
+				record,
+				legacyOutcome: merged ? landed?.outcome.outcome : undefined,
+			})
+		: null;
+	const hasTerminal = content !== null && hasTerminalContent(content);
 	return (
 		<div>
-			{merged && text !== "" && (
-				// A merge's own words are the agent's, so they sit above its card.
-				<Markdown
-					text={text}
-					className="mb-3 leading-relaxed [&_p:first-child]:mt-0 [&_p:last-child]:mb-0"
-				/>
-			)}
 			<CardShell
 				label={`${report.ending} ${report.task}`.trim()}
 				Icon={Icon}
-				title={look.title}
+				title={ending.title}
 				tone={tone}
 				// A Done report names no task; a merge names its task and base in its header.
 				task={report.task === "" ? undefined : report.task}
 				base={report.base}
-				folded={resumed}
-				sheet={
-					merged
-						? {
-								title:
-									report.task === ""
-										? look.title
-										: `${look.title} · ${report.task}`,
-								action: "Open",
-							}
-						: false
-				}
-				aside={
-					resumed ? (
-						<span className="text-muted-foreground text-xs">
-							{blockedOn.length > 0
-								? `Blocked on ${blockedOn.map((id) => `#${id}`).join(", ")}`
-								: "Resumed"}
-						</span>
-					) : undefined
-				}
 			>
-				{resumed ? (
-					text !== "" && <CardBody text={text} lead={report.reason !== null} />
-				) : deferral !== null ? (
-					<DeferredBody task={deferral} />
-				) : text === "" && !merged ? (
+				{terminal ? (
+					hasTerminal || merged || removed || archivable ? (
+						<>
+							{content !== null && hasTerminal && (
+								<TerminalBody content={content} />
+							)}
+							{(merged || removed) && (
+								<MergedStats landed={landed} ruled={hasTerminal} />
+							)}
+							<CardArchive report={report} />
+						</>
+					) : undefined
+				) : text === "" && held === null ? (
 					archivable ? (
 						<CardArchive report={report} />
 					) : undefined
 				) : (
 					<>
-						{merged && record !== null ? (
-							<BeforeAfter
-								record={record}
-								folds
-								className="px-4 py-3.5 @max-md:py-2.5"
-							>
-								<ChecksSection text={record.checks ?? ""} />
-							</BeforeAfter>
-						) : merged ? (
-							<MergedBody text="" outcome={landed?.outcome.outcome} />
-						) : (
-							text !== "" && (
-								<CardBody text={text} lead={report.reason !== null} />
-							)
+						{text !== "" && (
+							<CardBody text={text} lead={report.reason !== null} />
 						)}
 						{held !== null && <HeldBlockers task={held} />}
-						{(merged || removed) && (
-							<MergedStats
-								landed={landed}
-								ruled={
-									merged
-										? record !== null ||
-											(landed?.outcome.outcome?.trim() ?? "") !== ""
-										: text !== "" || held !== null
-								}
-							/>
-						)}
 						<CardArchive report={report} />
 					</>
 				)}

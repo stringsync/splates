@@ -62,7 +62,7 @@ describe("App's queued rows in the sidebar", () => {
 
 		expect(rows.map((row) => row.textContent)).toEqual([
 			"Waits for an agentWaiting for an agent · 1 in line",
-			"Needs the thirdWaiting on blockers · #3",
+			"Needs the thirdWaiting for #3",
 		]);
 		expect(queue.querySelectorAll(".lucide-hourglass")).toHaveLength(2);
 		expect(queue.querySelector(".lucide-ban")).toBeNull();
@@ -112,8 +112,8 @@ describe("App's queued rows in the sidebar", () => {
 			lanes: [],
 		});
 		const queue = await view.findByRole("list", { name: /queue$/ });
-		expect(within(queue).getByText("Waiting on blockers · #3")).toBeTruthy();
-		expect(within(queue).getByText("Waiting on blockers · #1")).toBeTruthy();
+		expect(within(queue).getByText("Waiting for #3")).toBeTruthy();
+		expect(within(queue).getByText("Waiting for #1")).toBeTruthy();
 		expect(within(queue).queryByText(/Waiting for an agent/)).toBeNull();
 	});
 
@@ -190,8 +190,12 @@ describe("App's queued rows in the sidebar", () => {
 			view.getByRole("list", { name: /queue$/ }),
 		);
 		fireEvent.click(within(queue).getByText("Needs the third"));
+		const bar = await view.findByRole("complementary", {
+			name: "Waiting on blockers",
+		});
+		fireEvent.click(within(bar).getByRole("button", { name: /Show details/ }));
 		fireEvent.click(
-			await view.findByRole("button", { name: "Queue 1 blocker" }),
+			await within(bar).findByRole("button", { name: "Queue 1 blocker" }),
 		);
 		await waitFor(() =>
 			expect(testing.posted("/api/todos/3/queued")).toEqual([
@@ -216,7 +220,7 @@ describe("App's queued rows in the sidebar", () => {
 
 		expect(rows.map((row) => row.textContent)).toEqual([
 			"Waits for an agentQueue error: auto-pick.json is invalid",
-			"Needs the thirdWaiting on blockers · #3",
+			"Needs the thirdWaiting for #3",
 		]);
 		expect(queue.querySelectorAll(".lucide-circle-alert")).toHaveLength(1);
 		expect(queue.querySelectorAll(".lucide-hourglass")).toHaveLength(1);

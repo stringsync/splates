@@ -139,7 +139,7 @@ export function SettingsPage({
 							<button
 								type="button"
 								onClick={() => setPhoneSection(null)}
-								className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-muted-foreground text-sm transition-colors hover:bg-muted/60 hover:text-foreground"
+								className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-muted-foreground text-sm hover:bg-muted/60 hover:text-foreground"
 							>
 								<ChevronLeftIcon className="size-4" aria-hidden="true" />
 								<span>Settings</span>
@@ -164,14 +164,14 @@ export function SettingsPage({
 							<button
 								type="button"
 								onClick={onClose}
-								className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-muted-foreground text-sm transition-colors hover:bg-muted/60 hover:text-foreground"
+								className="flex items-center gap-1 rounded-lg px-2 py-1.5 text-muted-foreground text-sm hover:bg-muted/60 hover:text-foreground"
 							>
 								<ChevronLeftIcon className="size-4" aria-hidden="true" />
 								<span>Back</span>
 							</button>
 						</header>
 						<main className="mx-auto flex w-full max-w-[640px] flex-1 flex-col gap-5 px-4 pt-5 pb-10">
-							<h1 className="font-semibold text-2xl tracking-tight">
+							<h1 className="font-semibold text-[22px] leading-[1.2] tracking-[-0.02em]">
 								Settings
 							</h1>
 							<SettingsSearch query={query} onChange={setQuery} />
@@ -196,7 +196,7 @@ export function SettingsPage({
 										}
 										return (
 											<div key={group.label} className="flex flex-col gap-2">
-												<div className="px-1 font-medium text-muted-foreground text-xs">
+												<div className="px-1 font-medium text-[13px] text-muted-foreground">
 													{group.label}
 												</div>
 												<Card className="rounded-2xl">
@@ -211,7 +211,7 @@ export function SettingsPage({
 																		onPick(category);
 																		setPhoneSection(category);
 																	}}
-																	className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm transition-colors hover:bg-muted/50"
+																	className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm hover:bg-surface-hover"
 																>
 																	<Icon
 																		className="size-4 shrink-0 text-muted-foreground"
@@ -239,7 +239,7 @@ export function SettingsPage({
 												onClose();
 												onWelcome();
 											}}
-											className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm transition-colors hover:bg-muted/50"
+											className="flex w-full items-center gap-3 px-4 py-3.5 text-left text-sm hover:bg-surface-hover"
 										>
 											<HomeIcon
 												className="size-4 shrink-0 text-muted-foreground"
@@ -270,7 +270,7 @@ export function SettingsPage({
 				<button
 					type="button"
 					onClick={onClose}
-					className="flex items-center gap-1.5 self-start rounded-lg px-2.5 py-2 text-muted-foreground text-sm transition-colors hover:bg-muted/60 hover:text-foreground"
+					className="flex items-center gap-1.5 self-start rounded-lg px-2.5 py-2 text-muted-foreground text-sm hover:bg-muted/60 hover:text-foreground"
 				>
 					<ChevronLeftIcon className="size-4" aria-hidden="true" />
 					<span>Back</span>
@@ -292,7 +292,7 @@ export function SettingsPage({
 						return (
 							<div key={group.label} className="flex flex-col gap-1">
 								{group.showLabel && (
-									<div className="px-2.5 pb-1 font-medium text-muted-foreground text-xs">
+									<div className="px-2.5 pb-1 font-medium text-[13px] text-muted-foreground">
 										{group.label}
 									</div>
 								)}
@@ -313,7 +313,7 @@ export function SettingsPage({
 												}
 											}}
 											className={cn(
-												"flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm transition-colors",
+												"flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-sm",
 												active
 													? "bg-accent font-medium text-foreground"
 													: "text-muted-foreground hover:bg-muted/60 hover:text-foreground",
@@ -340,7 +340,7 @@ export function SettingsPage({
 							onClose();
 							onWelcome();
 						}}
-						className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-muted-foreground text-sm transition-colors hover:bg-muted/60 hover:text-foreground"
+						className="flex w-full items-center gap-2.5 rounded-lg px-2.5 py-2 text-left text-muted-foreground text-sm hover:bg-muted/60 hover:text-foreground"
 					>
 						<HomeIcon className="size-4 shrink-0" aria-hidden="true" />
 						<span>Welcome page</span>
@@ -453,7 +453,9 @@ function CategoryContent({
 
 	return (
 		<div id={sectionId(category)} className="flex flex-col gap-6">
-			<h1 className="font-semibold text-2xl tracking-tight">{category}</h1>
+			<h1 className="font-semibold text-[22px] leading-[1.2] tracking-[-0.02em]">
+				{category}
+			</h1>
 			{category === "Canned replies" ? (
 				<CannedEditor />
 			) : category === "Agents" ? (

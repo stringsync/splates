@@ -146,6 +146,14 @@ export function useSheeted(): boolean {
 	return useContext(SheetsContext) !== null;
 }
 
+/** Closes the enclosing mobile `Sheeted` popup, or null outside one. */
+const SheetCloseContext = createContext<(() => void) | null>(null);
+
+/** Closes the enclosing mobile card sheet, or null outside one. */
+export function useCloseSheet(): (() => void) | null {
+	return useContext(SheetCloseContext);
+}
+
 /**
  * The card in `children`, while it waits on you in a phone's thread, as a
  * line saying so in the thread and the card itself in a sheet over the whole
@@ -183,8 +191,18 @@ export function Sheeted({
 	const hasSubtitle =
 		subtitle !== undefined && subtitle !== null && subtitle !== false;
 	const [open, setOpen] = useState(false);
+	const [wasLive, setWasLive] = useState(live);
+	if (wasLive !== live) {
+		setWasLive(live);
+		if (wasLive && !live) {
+			setOpen(false);
+		}
+	}
 	const show = useCallback(() => {
 		setOpen(true);
+	}, []);
+	const close = useCallback(() => {
+		setOpen(false);
 	}, []);
 	const id = useId();
 	// Pinned above the keyboard, so "Anything else" stays in sight as it is typed.
@@ -262,7 +280,9 @@ export function Sheeted({
 									"[&:not(:has([data-pinned]))]:pb-[env(safe-area-inset-bottom)] [&_[data-pinned]]:pb-[calc(0.75rem+env(safe-area-inset-bottom))]",
 							)}
 						>
-							<InSheetContext value={true}>{children}</InSheetContext>
+							<InSheetContext value={true}>
+								<SheetCloseContext value={close}>{children}</SheetCloseContext>
+							</InSheetContext>
 						</div>
 					</DialogPrimitive.Popup>
 				</DialogPrimitive.Portal>

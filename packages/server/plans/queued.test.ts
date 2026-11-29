@@ -65,3 +65,44 @@ test("Queued lane headings parse as a lane card and stay separate from adjacent 
 		},
 	]);
 });
+
+test("adjacent Queued lane headings group into one multi-lane card", () => {
+	const found = stretches(
+		[
+			"## 🤖 Queued lane 417: Behind Bars pp. 479–510",
+			"",
+			"Why: section one.",
+			"",
+			"## 🤖 Queued lane 418: Behind Bars pp. 511–538",
+			"",
+			"Why: section two.",
+			"",
+			"## 🤖 Queued lane 419: Behind Bars pp. 539–561",
+		].join("\n"),
+	);
+	expect(found).toEqual([
+		{
+			type: "queued",
+			queued: {
+				tasks: [],
+				lanes: [
+					{
+						id: 417,
+						name: "Behind Bars pp. 479–510",
+						why: "section one.",
+					},
+					{
+						id: 418,
+						name: "Behind Bars pp. 511–538",
+						why: "section two.",
+					},
+					{
+						id: 419,
+						name: "Behind Bars pp. 539–561",
+						why: "",
+					},
+				],
+			},
+		},
+	]);
+});

@@ -200,4 +200,53 @@ describe("ConversationEvals.cancel", () => {
 		expect(state.hasEvals).toBe(true);
 		evals.dispose();
 	});
+
+	it("keeps unfinished runs live when loaded for a reattaching agent", async () => {
+		await fs.write(`${DIR}/${NAME}`, fileOf(START));
+
+		await evals.load({ live: true });
+
+		expect(state.evals).toHaveLength(1);
+		expect(state.evals?.[0]?.stopped).toBeUndefined();
+		expect(state.evals?.[0]?.report).toBeNull();
+		expect(state.hasEvals).toBe(true);
+	});
+
+	it("refreshes on follow to pick up writes between load and follow and clear stopped once done", async () => {
+		await fs.write(`${DIR}/${NAME}`, fileOf(START));
+		await evals.load();
+		expect(state.evals?.[0]?.stopped).toBe(true);
+
+		// The run writes its done report before follow() attaches fs.watch().
+		await fs.write(
+			`${DIR}/${NAME}`,
+			fileOf(START, { type: "done", report: { status: "pass" } }),
+		);
+
+		await evals.follow();
+
+		expect(state.evals?.[0]?.stopped).toBeUndefined();
+		expect(state.evals?.[0]?.report).toEqual({ status: "pass" });
+		evals.dispose();
+	});
+
+	it("keeps an abandoned run stopped across follow until it finishes, while following new runs", async () => {
+		await fs.write(`${DIR}/${NAME}`, fileOf(START));
+		await evals.load();
+		expect(state.evals?.[0]?.stopped).toBe(true);
+
+		await evals.follow();
+		expect(state.evals?.[0]?.stopped).toBe(true);
+
+		const next = "2026-11-26-next.jsonl";
+		await fs.write(`${DIR}/${next}`, fileOf(START));
+		timer.fireTimeouts();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+
+		expect(state.evals?.find((run) => run.name === NAME)?.stopped).toBe(true);
+		expect(
+			state.evals?.find((run) => run.name === next)?.stopped,
+		).toBeUndefined();
+		evals.dispose();
+	});
 });

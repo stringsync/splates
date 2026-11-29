@@ -4,11 +4,15 @@ import type { AsyncResource, Resource } from "core/disposable";
 import type { Logger } from "core/log";
 import type { Fs, Ps } from "core/system";
 import type { Launcher } from "../agents/process";
+import type { ExhaustedPlans } from "../autopick";
 import type { ElsewhereBoards, LaneRecord } from "../board";
 import type { Conversations, ConversationsHeard } from "../conversations";
 import type { SecretStores } from "../creds";
+import type { DiagramRenderer } from "../diagrams";
 import type { TranscriberFor } from "../dictate";
+import type { AdmissionGate, ProjectSight, Root } from "../governor";
 import type { ClockShelf } from "../hooks";
+import type { GateHeadroomSource } from "../merge";
 import type { Needing } from "../plans";
 import type { PortOwners, RigProxyTargets, Slot } from "../ports";
 import type { Everywhere, Projects } from "../projects";
@@ -18,7 +22,7 @@ import type { RigSlots } from "../rigs";
 import type { Waiting } from "../ship";
 import type { SignalFunction, SignalRaise } from "../signals";
 import type { Snapshot } from "../tasks";
-import type { TrustStore } from "../trust";
+import type { Machine } from "../workers";
 import type { Assets } from "./assets";
 import type { Behind, Release, Stuck } from "./release";
 import type { Replicas } from "./replicas";
@@ -81,10 +85,24 @@ export interface DevContext {
 	readonly replicas: Replicas;
 	/** The conversations `project`'s page may hold, or null when they are off. */
 	conversationsFor(project: Project): Conversations | null;
+	/** The machine every project reads, one for the whole server; absent, each reads its own. */
+	readonly machine?: Machine;
+	/**
+	 * The governor's admission gate, which queued tasks ask before they
+	 * start while it governs; absent where no governor runs.
+	 */
+	readonly admission?: AdmissionGate;
+	/**
+	 * Reads governor performance-core headroom for merge check sizing while
+	 * admission governs; absent where no governor runs.
+	 */
+	readonly gateHeadroom?: GateHeadroomSource;
+	/** Shared D2 renderer for validating `SPLATES.md` diagrams during merge preflight. */
+	readonly diagrams?: DiagramRenderer;
 	/** Every served project's conversations, where a caller of one may be. */
 	readonly everywhere: Everywhere;
-	/** Trust scores across projects, which gate merges on plan approval. */
-	readonly trust?: TrustStore;
+	/** Plans temporarily held out after quota failures across projects; absent creates one per project. */
+	readonly exhaustedPlans?: ExhaustedPlans;
 	/**
 	 * The other projects' boards, which its tasks may wait on; absent, as in
 	 * a test of one project, none is read.
@@ -111,6 +129,8 @@ export interface DevContext {
 	clockShelf?(): ClockShelf;
 	/** Whether everything splates starts on its own waits, the person's own agents alone starting. */
 	paused(): boolean;
+	/** Why an exclusive benchmark holds every queued start now, or null; absent, none ever does. */
+	benchmarkHold?(): string | null;
 	/** What `project`'s dictations transcribe with. */
 	readonly transcriberFor: TranscriberFor;
 }
@@ -129,6 +149,8 @@ export interface Served extends AsyncResource {
 	detachWork: () => Promise<boolean>;
 	/** Reads the repo again soon, telling its pages if anything moved. */
 	refresh: () => void;
+	/** The workload roots of its running agents and rigs, for the host telemetry; absent declares none. */
+	roots?: () => Promise<Root[]>;
 	/** The signal functions its `splates.config.ts` declares. */
 	signalFunctions: () => Record<string, SignalFunction>;
 	/** Fires its automations set on signal `name`; how many fired. */
@@ -157,6 +179,8 @@ export interface Served extends AsyncResource {
 	current: () => Promise<Snapshot>;
 	/** How many of its agents wait on the person. */
 	waiting: () => Promise<number>;
+	/** What the governor's bottleneck sampler reads of it, each second; absent where nothing is sampled. */
+	governorSight?: () => Promise<ProjectSight>;
 	/** What each of its agents needs, and the lanes that name an orchestrator. */
 	needing: () => Promise<{ rows: Needing[]; lanes: LaneRecord[] }>;
 	/** Every prompt its ship runs have open, waiting on the person. */
@@ -338,6 +362,7 @@ export interface Served extends AsyncResource {
 	markRead: Handler;
 	visitConversation: Handler;
 	pinConversation: Handler;
+	setArchiveAfterMerge: Handler;
 	reparentConversation: Handler;
 	archiveConversation: Handler;
 	conversationEvents: Handler;

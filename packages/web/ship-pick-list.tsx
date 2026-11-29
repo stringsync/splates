@@ -7,9 +7,10 @@ import type {
 	Shippables,
 	Unshipped,
 } from "@splates/server/ship";
+import { GlobeIcon, PackageIcon, RocketIcon, Undo2Icon } from "lucide-react";
 import type { JSX } from "react";
 import { Badge } from "./components/ui/badge";
-import { Card, CardList } from "./components/ui/card";
+import { Card } from "./components/ui/card";
 import { Checkbox } from "./components/ui/checkbox";
 import { Input } from "./components/ui/input";
 import {
@@ -17,6 +18,7 @@ import {
 	NativeSelectOption,
 } from "./components/ui/native-select";
 import { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
+import { GalleryGrid, IconBadge, type IconBadgeTone } from "./gallery-card";
 import { cn } from "./lib/utils";
 import { PageSection } from "./page-section";
 import { BumpToggle } from "./ship-bump-toggle";
@@ -123,69 +125,110 @@ export function ShipPickList({
 		groups.set(group, [...(groups.get(group) ?? []), target]);
 	}
 	return (
-		<div className="flex flex-col gap-5">
+		<div className="flex flex-col gap-6">
 			{[...groups].map(([group, members]) => (
 				<PageSection
 					key={group}
 					label={group}
 					as="h3"
 					title={group}
-					count={`${members.length} ${members.length === 1 ? "target" : "targets"}`}
-					className="gap-1.5"
+					aside={
+						<span className="font-medium text-muted-foreground text-xs tabular-nums">
+							{`${members.length} ${members.length === 1 ? "target" : "targets"}`}
+						</span>
+					}
 				>
-					<Card>
-						<CardList>
-							{members.map((target) => {
-								const { name } = target.plan;
-								const picked = picks.has(name);
-								const choice = picks.get(name) ?? null;
-								const versioned = target.plan.versioned === true;
-								const deploy = target.plan.bump === undefined && !versioned;
-								const count = unshipped[name];
-								const now = current[name];
-								const follows = target.plan.follows;
-								const versions = shippable[name] ?? [];
-								const own = picked
-									? ownNotes({
-											choice,
-											now,
-											versions,
-											follows,
-											released:
-												follows === undefined
-													? undefined
-													: followedVersion(follows, served, picks),
-										})
-									: [];
-								const notes = [
-									deploy ? "deploy" : undefined,
-									now !== undefined ? `current ${now}` : undefined,
-									count === undefined ? undefined : sinceLastShip(count),
-									...own,
-									loadingDetails ? "loading" : undefined,
-								].filter((note) => note !== undefined);
-								return (
-									<li
-										key={name}
-										className="flex min-h-14 transition-colors hover:bg-muted/50 flex-wrap items-center gap-x-3 px-3.5"
-									>
+					<GalleryGrid as="ul">
+						{members.map((target) => {
+							const { name } = target.plan;
+							const picked = picks.has(name);
+							const choice = picks.get(name) ?? null;
+							const versioned = target.plan.versioned === true;
+							const deploy = target.plan.bump === undefined && !versioned;
+							const count = unshipped[name];
+							const now = current[name];
+							const follows = target.plan.follows;
+							const versions = shippable[name] ?? [];
+							const own = picked
+								? ownNotes({
+										choice,
+										now,
+										versions,
+										follows,
+										released:
+											follows === undefined
+												? undefined
+												: followedVersion(follows, served, picks),
+									})
+								: [];
+							const notes = [
+								deploy ? "deploy" : undefined,
+								now !== undefined ? `current ${now}` : undefined,
+								count === undefined ? undefined : sinceLastShip(count),
+								...own,
+								loadingDetails ? "loading" : undefined,
+							].filter((note) => note !== undefined);
+							const face = faceOf(target);
+							const control =
+								follows !== undefined
+									? picked && (
+											<FollowChoice
+												target={target}
+												choice={choice}
+												versions={versions}
+												onChoice={(to) => choose(name, to)}
+											/>
+										)
+									: versioned
+										? picked && (
+												<VersionChoice
+													target={target}
+													choice={choice}
+													onChoice={(to) => choose(name, to)}
+												/>
+											)
+										: !deploy &&
+											picked &&
+											typeof choice === "string" && (
+												<BumpToggle
+													name={name}
+													bump={choice}
+													onBump={(to) => choose(name, to)}
+												/>
+											);
+							return (
+								<Card
+									key={name}
+									render={<li />}
+									data-picked={picked || undefined}
+									className={cn(
+										"interactive-surface flex min-w-0 flex-col overflow-visible px-3.5 shadow-none",
+										picked && "border-foreground ring-1 ring-foreground",
+									)}
+								>
+									<div className="flex min-h-[62px] min-w-0 items-center gap-3">
 										<Checkbox
 											checked={picked}
 											onCheckedChange={() => toggle(target)}
 											aria-label={name}
 										/>
-										{/* The name is the line's wide tap target; the checkbox is what a keyboard or reader uses. */}
+										{/* The card is the line's wide tap target; the checkbox is what a keyboard or reader uses. */}
 										<span
 											aria-hidden="true"
 											onClick={() => toggle(target)}
-											className={cn(
-												"flex min-w-0 flex-1 cursor-pointer select-none items-center self-stretch py-3 text-sm",
-												picked ? "font-semibold" : "font-medium",
-											)}
+											className="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-3 self-stretch py-3"
 										>
-											<span className="flex min-w-0 flex-col">
+											<IconBadge tone={face.tone}>{face.icon}</IconBadge>
+											<span className="flex min-w-0 flex-col gap-0.5">
 												<span className="flex min-w-0 items-center gap-2">
-													<span className="truncate">{name}</span>
+													<span
+														className={cn(
+															"truncate text-[14px] leading-[1.3]",
+															picked ? "font-semibold" : "font-medium",
+														)}
+													>
+														{name}
+													</span>
 													{picked &&
 														typeof choice === "object" &&
 														choice !== null &&
@@ -195,9 +238,10 @@ export function ShipPickList({
 															</Badge>
 														)}
 												</span>
+												{/* Always a line high, so a count or version coming in never moves the cards. */}
 												<span
 													className={cn(
-														"min-h-4 truncate font-normal text-xs",
+														"min-h-[17px] truncate text-[12.5px] leading-[1.35]",
 														count !== undefined && count > 100
 															? "text-warning"
 															: "text-muted-foreground",
@@ -207,41 +251,61 @@ export function ShipPickList({
 												</span>
 											</span>
 										</span>
-										{follows !== undefined
-											? picked && (
-													<FollowChoice
-														target={target}
-														choice={choice}
-														versions={versions}
-														onChoice={(to) => choose(name, to)}
-													/>
-												)
-											: versioned
-												? picked && (
-														<VersionChoice
-															target={target}
-															choice={choice}
-															onChoice={(to) => choose(name, to)}
-														/>
-													)
-												: !deploy &&
-													picked &&
-													typeof choice === "string" && (
-														<BumpToggle
-															name={name}
-															bump={choice}
-															onBump={(to) => choose(name, to)}
-														/>
-													)}
-									</li>
-								);
-							})}
-						</CardList>
-					</Card>
+									</div>
+									{control && (
+										<div className="flex min-w-0 items-center pb-3 pl-[76px]">
+											{control}
+										</div>
+									)}
+								</Card>
+							);
+						})}
+					</GalleryGrid>
 				</PageSection>
 			))}
 		</div>
 	);
+}
+
+/** Placeholder cards the size of the list's, held while the targets are first read so nothing shifts. */
+export function ShipPickLoading(): JSX.Element {
+	return (
+		<section
+			aria-label="reading the targets"
+			aria-busy="true"
+			className="flex flex-col gap-3"
+		>
+			<span className="h-[18px] w-20 rounded bg-muted" />
+			<GalleryGrid>
+				{[0, 1, 2, 3].map((each) => (
+					<Card
+						key={each}
+						className="flex h-[64px] flex-row items-center gap-3 px-3.5 shadow-none"
+					>
+						<span className="size-4 shrink-0 rounded bg-muted" />
+						<span className="size-9 shrink-0 rounded-[9px] bg-muted" />
+						<span className="flex flex-1 flex-col gap-1.5">
+							<span className="h-3 w-2/5 rounded bg-muted" />
+							<span className="h-2.5 w-3/5 rounded bg-muted/70" />
+						</span>
+					</Card>
+				))}
+			</GalleryGrid>
+		</section>
+	);
+}
+
+/** A target's icon and tint: a package for a release, a rocket for a deploy, an undo arrow for a rollback. */
+function faceOf({ plan }: Listed): { icon: JSX.Element; tone: IconBadgeTone } {
+	if (/rollback/i.test(plan.name)) {
+		return { icon: <Undo2Icon />, tone: "amber" };
+	}
+	if (plan.bump !== undefined || plan.name.startsWith("@")) {
+		return { icon: <PackageIcon />, tone: "violet" };
+	}
+	return plan.versioned === true
+		? { icon: <RocketIcon />, tone: "teal" }
+		: { icon: <GlobeIcon />, tone: "blue" };
 }
 
 /**
@@ -319,7 +383,7 @@ function VersionChoice({
 	const exact =
 		choice !== null && typeof choice === "object" && "version" in choice;
 	return (
-		<div className="flex w-full items-center gap-2 pb-3 pl-7 sm:w-auto sm:pb-0 sm:pl-0">
+		<div className="flex w-full min-w-0 items-center gap-2">
 			<ToggleGroup
 				aria-label={`${name}'s bump or version`}
 				variant="outline"
@@ -396,7 +460,7 @@ function FollowChoice({
 			? choice.version
 			: "";
 	return (
-		<div className="flex w-full items-center gap-2 pb-3 pl-7 sm:w-auto sm:pb-0 sm:pl-0">
+		<div className="flex w-full min-w-0 items-center gap-2">
 			<NativeSelect
 				size="sm"
 				aria-label={`${name}'s version`}

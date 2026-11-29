@@ -23,14 +23,15 @@ describe("App's reads that never answer", () => {
 	/** Opens the page at its `tab`, as a person does from the sidebar. */
 	const openTab = async (tab: RegExp) => {
 		const view = await testing.open();
-		if (view.queryByRole("tab", { name: tab }) === null) {
+		// A page tucked behind More is an item in the menu it opens.
+		const role =
+			view.queryByRole("tab", { name: tab }) === null ? "menuitem" : "tab";
+		if (role === "menuitem") {
 			await act(async () =>
 				fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 			);
 		}
-		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: tab })),
-		);
+		await act(async () => fireEvent.click(view.getByRole(role, { name: tab })));
 		return view;
 	};
 

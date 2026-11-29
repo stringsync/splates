@@ -86,7 +86,7 @@ export function Card({
 			{...pointer}
 			className={cn(
 				// A pointer, since a tap opens it; a drag from anywhere still moves it.
-				"group relative flex cursor-pointer touch-manipulation flex-col gap-1.5 rounded-lg border border-transparent bg-card px-2.5 py-2 text-card-foreground shadow-[0_1px_0_rgb(9_30_66/0.25)] transition-colors select-none hover:border-ring/60 active:bg-muted/50",
+				"group relative flex cursor-pointer touch-manipulation flex-col gap-1.5 rounded-lg border border-transparent bg-card px-2.5 py-2 text-card-foreground interactive-surface shadow-[0_1px_0_rgb(9_30_66/0.25)] select-none active:bg-muted/50",
 				className,
 			)}
 		>

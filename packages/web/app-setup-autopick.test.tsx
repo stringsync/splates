@@ -37,7 +37,7 @@ describe("App's Autopick setup", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Setup$/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Setup$/ })),
 		);
 		// The Setup page is a chunk fetched as it first opens.
 		const start = await waitFor(() =>
@@ -165,27 +165,24 @@ describe("App's Autopick setup", () => {
 		expect(open.textContent).toContain("passed over for the next one");
 	});
 
-	it("turns pacing off, which stops its slack being edited, and saves it", async () => {
+	it("turns pacing off and updates the normal stopping cap via Plan limits, then saves it", async () => {
 		testing.setup = progress({ judge: "done" });
 		const view = await openAutopick();
 		await editor(view);
 
-		const slack = view.getByLabelText(/How far ahead of its window/);
-		expect(slack).toHaveProperty("disabled", false);
-		await press(
-			view.getByRole("switch", {
-				name: /^Pass over a pick whose plan/,
-			}),
+		const planLimits = view.getByRole("region", { name: "Plan limits" });
+		const slackGroup = within(planLimits).getByRole("group", {
+			name: "Ahead-of-pace slack",
+		});
+		await press(within(slackGroup).getByLabelText("Off"));
+		expect(within(slackGroup).getByLabelText("Off")).toHaveProperty(
+			"checked",
+			true,
 		);
-		expect(slack).toHaveProperty("disabled", true);
-		await act(async () =>
-			fireEvent.change(
-				view.getByLabelText(/How much of a plan a pick may use/),
-				{
-					target: { value: "90" },
-				},
-			),
-		);
+		const normalCapGroup = within(planLimits).getByRole("group", {
+			name: "Normal stopping cap",
+		});
+		await press(within(normalCapGroup).getByLabelText("90%"));
 		const edited: AutopickRules = {
 			...RULES,
 			pace: { on: false, slack: 0.1, spent: 0.9 },

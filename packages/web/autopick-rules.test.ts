@@ -3,7 +3,11 @@ import type {
 	AutopickRules,
 	AutopickRulesView,
 } from "@splates/server/autopick";
-import { DEFAULT_PACE, DEFAULT_RULES } from "@splates/server/autopick/browser";
+import {
+	DEFAULT_EXPIRING,
+	DEFAULT_PACE,
+	DEFAULT_RULES,
+} from "@splates/server/autopick/browser";
 import { routedTo } from "@splates/server/autopick/testing";
 import { RulesEditor, type RulesStore } from "./autopick-rules";
 
@@ -187,6 +191,30 @@ describe("RulesEditor", () => {
 		expect(editor.draft.pace).toEqual({ on: false, slack: 0.25, spent: 1 });
 		expect(editor.dirty).toBe(true);
 		expect(editor.problem).toBeNull();
+	});
+
+	it("edits expiring quota settings from defaults and applies them in settings", async () => {
+		const store = new FakeRulesStore();
+		const editor = new RulesEditor(store);
+		await editor.load();
+		expect(editor.expiring).toEqual(DEFAULT_EXPIRING);
+
+		editor.rename("main", "Unsaved");
+		editor.setExpiringOn(false);
+		editor.setExpiringLeadPercent(20.4);
+		editor.setExpiringSpentPercent(105);
+		expect(editor.draft.expiring).toEqual({ on: false, lead: 0.2, spent: 1 });
+		expect(editor.dirty).toBe(true);
+		expect(editor.problem).toBeNull();
+
+		await editor.apply("settings");
+		expect(store.saved[0]?.expiring).toEqual({
+			on: false,
+			lead: 0.2,
+			spent: 1,
+		});
+		expect(store.saved[0]?.lineups[0]?.name).toBe("Main");
+		expect(editor.lineup("main")?.name).toBe("Unsaved");
 	});
 	it("applies sections independently, retaining unrelated drafts", async () => {
 		const store = new FakeRulesStore();

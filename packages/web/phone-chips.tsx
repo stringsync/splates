@@ -58,7 +58,7 @@ export function PageChips({
 						className={cn(
 							"flex h-7 shrink-0 items-center gap-1 rounded-full border px-2.5 text-xs [&_svg]:size-3.5 [&_svg]:text-muted-foreground active:bg-muted",
 							current &&
-								"border-transparent bg-accent font-medium [&_svg]:text-primary",
+								"border-transparent bg-accent font-medium [&_svg]:text-foreground",
 						)}
 					>
 						<Icon />

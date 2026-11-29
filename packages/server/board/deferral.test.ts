@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { blockersEnded, resumesItself } from "../queue/order";
+import { blockersEnded } from "../queue/order";
 import { Testing } from "../testing";
 import { openBlockers } from "./blocker-gate";
 import { cleared, deferralBlockers, deferralProblem } from "./deferral";
@@ -76,8 +76,8 @@ describe("deferral", () => {
 
 		await (await deps.tasks.find(waits.id)).remove("def456");
 		const all = (await deps.tasks.all()).map(({ state }) => state);
-		expect(resumesItself((await deps.tasks.find(deferred.id)).state, all)).toBe(
-			true,
+		expect(blockersEnded((await deps.tasks.find(deferred.id)).state, all)).toBe(
+			false,
 		);
 	});
 

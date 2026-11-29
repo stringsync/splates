@@ -21,9 +21,9 @@ describe("BoardsPage", () => {
 			/>,
 		);
 
-		const entry = view.getByRole("button", { name: /Queue/ });
-		expect(entry.textContent).toContain("1");
-		fireEvent.click(entry);
+		const builtIn = view.getByRole("region", { name: "Built-in boards" });
+		expect(builtIn.textContent).toContain("1 queued");
+		fireEvent.click(view.getByRole("button", { name: "Open Queue" }));
 		expect(opened).toEqual(["queue"]);
 	});
 });

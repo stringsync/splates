@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import {
 	cleanup,
 	conversation,
+	fireEvent,
 	message,
 	Testing,
 	todo,
@@ -65,12 +66,19 @@ describe("App's blockers in other projects", () => {
 			},
 		});
 
-		const card = await waitFor(() =>
+		const line = await waitFor(() =>
 			view.getByRole("region", { name: "deferred locale-prices" }),
 		);
-		within(card).getByTitle("#404 in wren, another project");
-		expect(card.textContent).toContain("being worked on");
-		expect(within(card).queryByRole("button", { name: /#404/ })).toBeNull();
-		expect(within(card).queryByRole("button", { name: "Resume" })).toBeNull();
+		expect(line.textContent).toContain("Blocked on");
+		expect(line.textContent).toContain("wren#404");
+
+		const bar = view.getByRole("complementary", {
+			name: "Waiting on blockers",
+		});
+		fireEvent.click(within(bar).getByRole("button", { name: /Show details/ }));
+		within(bar).getByTitle("#404 in wren, another project");
+		expect(bar.textContent).toContain("being worked on");
+		expect(within(bar).queryByRole("button", { name: /#404/ })).toBeNull();
+		expect(within(bar).queryByRole("button", { name: "Resume" })).toBeNull();
 	});
 });

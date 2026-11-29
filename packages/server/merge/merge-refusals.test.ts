@@ -287,29 +287,6 @@ describe.concurrent("merge, logging and checks", () => {
 			).toContain("add alpha");
 		}));
 
-	it("refuses to land while its plan waits for approval, spending no attempt, and lands once approved", () =>
-		few(async () => {
-			await using deps = await Testing.open();
-
-			await add(deps, "alpha");
-			const worktree = (await deps.service.find("alpha")).path;
-			await deps.commit(worktree, "alpha.txt", "alpha\n", "add alpha");
-			let why: string | null = "no approved plan.";
-			const unapproved = async () => why;
-
-			await expect(merge({ ...deps, unapproved }, worktree)).toBail(
-				"unapproved",
-				{ message: "no approved plan. No merge attempt was spent." },
-			);
-			expect((await deps.service.find("alpha")).mergeAttempts).toBe(0);
-
-			why = null;
-			await merge({ ...deps, unapproved }, worktree);
-			expect(
-				await deps.gitCli(deps.root, "log", "--oneline", "main"),
-			).toContain("add alpha");
-		}));
-
 	it("refuses to land while the user's review is pending, spending no attempt, and lands once approved", () =>
 		few(async () => {
 			await using deps = await Testing.open();
@@ -349,6 +326,55 @@ describe.concurrent("merge, logging and checks", () => {
 			});
 
 			await (await deps.tasks.find(blocker.id)).remove("abc123");
+			await merge(deps, worktree);
+			expect(
+				await deps.gitCli(deps.root, "log", "--oneline", "main"),
+			).toContain("add alpha");
+		}));
+
+	it("refuses to land when SPLATES.md contains an invalid D2 diagram, and lands once fixed", () =>
+		few(async () => {
+			await using deps = await Testing.open();
+
+			await add(deps, "alpha");
+			const worktree = (await deps.service.find("alpha")).path;
+			await deps.commit(worktree, "alpha.txt", "alpha\n", "add alpha");
+			await deps.fs.write(
+				`${worktree}/SPLATES.md`,
+				[
+					"# alpha",
+					"",
+					"## After",
+					"",
+					"Updated flow.",
+					"",
+					"```d2",
+					'Green -> Near: ">= 75%"',
+					"```",
+					"",
+				].join("\n"),
+			);
+
+			await expect(merge(deps, worktree)).toBail("blocked", {
+				message: 'reserved field "Near"',
+			});
+			expect((await deps.service.find("alpha")).mergeAttempts).toBe(0);
+
+			await deps.fs.write(
+				`${worktree}/SPLATES.md`,
+				[
+					"# alpha",
+					"",
+					"## After",
+					"",
+					"Updated flow.",
+					"",
+					"```d2",
+					'Green -> "Near": ">= 75%"',
+					"```",
+					"",
+				].join("\n"),
+			);
 			await merge(deps, worktree);
 			expect(
 				await deps.gitCli(deps.root, "log", "--oneline", "main"),

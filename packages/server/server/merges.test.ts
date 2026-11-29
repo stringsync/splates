@@ -12,14 +12,8 @@ import { mergeOnServer } from "../merge";
 import type { Facts, Repository } from "../records";
 import { add } from "../tasks";
 import { Testing } from "../testing";
-import type { TrustBand, TrustStore } from "../trust";
 import type { ServerSend } from "../workers";
-import {
-	MergeRoutes,
-	planTrusting,
-	unapprovedWhy,
-	unreviewedWhy,
-} from "./merges";
+import { MergeRoutes, unreviewedWhy } from "./merges";
 import type { Project } from "./project-types";
 
 setDefaultTimeout(30_000);
@@ -136,14 +130,7 @@ describe("merges the server runs", () => {
 	});
 });
 
-describe("unapprovedWhy", () => {
-	const project = {
-		service: { git: { root: "/repo" }, find: async () => ({}) },
-	} as unknown as Project;
-	const trustAt = (band: TrustBand, score: number) =>
-		({
-			postureOfWork: async () => ({ band, entry: { score }, asking: [] }),
-		}) as unknown as TrustStore;
+describe("unreviewedWhy", () => {
 	const talk = (...texts: [role: "user" | "agent", text: string][]) =>
 		({
 			state: {
@@ -162,203 +149,104 @@ describe("unapprovedWhy", () => {
 	const plan =
 		"## 📝 Plan: Limit upload size\n\n**Goal:** Uploads exhaust storage.\n**After:** Big ones are refused.\n**Approach:** Check the size.";
 
-	it("refuses an ask-and-wait agent whose plan nobody approved", async () => {
+	it("holds a plan approved with Approve & review until a merge review is approved", () => {
 		expect(
-			await unapprovedWhy(project, trustAt("ask-and-wait", 59), [
-				talk(["agent", plan]),
+			unreviewedWhy([
+				talk(["agent", plan], ["user", "Approve & review: Limit upload size"]),
 			]),
-		).toContain("ask and wait");
-	});
-
-	it("lets an approved plan, or ask-and-go trust, land", async () => {
+		).toContain("[SPLATES MERGE]");
 		expect(
-			await unapprovedWhy(project, trustAt("ask-and-wait", 59), [
-				talk(["agent", plan], ["user", "Approve & start: Limit upload size"]),
-			]),
-		).toBeNull();
-		expect(
-			await unapprovedWhy(project, trustAt("ask-and-go", 76), [
-				talk(["agent", plan]),
+			unreviewedWhy([
+				talk(
+					["agent", plan],
+					["user", "Approve & review: Limit upload size"],
+					["agent", "## 👀 Ready to merge alpha"],
+					["user", "[SPLATES MERGE]"],
+				),
 			]),
 		).toBeNull();
 	});
 
-	it("refuses at high trust when trusted decisions are paused", async () => {
-		// Paused trust puts every agent in ask-and-wait, whatever its earned level.
+	it("lets a plain approval land without a review", () => {
 		expect(
-			await unapprovedWhy(project, trustAt("ask-and-wait", 95), [
-				talk(["agent", plan]),
+			unreviewedWhy([
+				talk(["agent", plan], ["user", "Approve: Limit upload size"]),
 			]),
-		).toContain("ask and wait");
+		).toBeNull();
+		expect(unreviewedWhy([])).toBeNull();
 	});
 
-	it("lets a trusted agent that asked anyway land, approved or not", async () => {
+	it("holds a One-way plan until a merge review is approved, and lets Clean revert and Revert + cleanup land", () => {
+		const tagged = (undo: string) =>
+			`## 📝 Plan: Drop legacy records\n\n**Goal:** Remove old rows.\n\n**Tags:**\n- ${undo}`;
+		const oneWay = tagged("One-way: deleted rows cannot be recovered");
+		const why = unreviewedWhy([
+			talk(["agent", oneWay], ["user", "Approve: Drop legacy records"]),
+		]);
+		expect(why).toContain("One-way");
+		expect(why).toContain("[SPLATES MERGE]");
 		expect(
-			await unapprovedWhy(project, trustAt("assume", 95), [
-				talk(["agent", plan], ["user", "Approve & start: Limit upload size"]),
+			unreviewedWhy([
+				talk(
+					["agent", oneWay],
+					["user", "Approve: Drop legacy records"],
+					["agent", "## 👀 Ready to merge alpha"],
+					["user", "[SPLATES MERGE]"],
+				),
 			]),
 		).toBeNull();
 		expect(
-			await unapprovedWhy(project, trustAt("assume", 95), [
-				talk(["agent", plan]),
+			unreviewedWhy([
+				talk(
+					["agent", tagged("Clean revert: reverting restores it")],
+					["user", "Approve: Drop legacy records"],
+				),
+			]),
+		).toBeNull();
+		expect(
+			unreviewedWhy([
+				talk(
+					["agent", tagged("Revert + cleanup: drop the table by hand")],
+					["user", "Approve: Drop legacy records"],
+				),
 			]),
 		).toBeNull();
 	});
 
-	it("leaves a task no conversation works alone", async () => {
+	it("holds an Invasive plan until a merge review is approved, and lets Self-contained and Targeted land", () => {
+		const tagged = (invasiveness: string) =>
+			`## 📝 Plan: Rework upload pipeline\n\n**Goal:** Replace upload flow.\n\n**Tags:**\n- Clean revert: reverting restores it\n- ${invasiveness}`;
+		const invasive = tagged("Invasive: reworks the core upload pipeline");
+		const why = unreviewedWhy([
+			talk(["agent", invasive], ["user", "Approve: Rework upload pipeline"]),
+		]);
+		expect(why).toContain("Invasive");
+		expect(why).toContain("[SPLATES MERGE]");
 		expect(
-			await unapprovedWhy(project, trustAt("ask-and-wait", 10), []),
+			unreviewedWhy([
+				talk(
+					["agent", invasive],
+					["user", "Approve: Rework upload pipeline"],
+					["agent", "## 👀 Ready to merge alpha"],
+					["user", "[SPLATES MERGE]"],
+				),
+			]),
 		).toBeNull();
-	});
-
-	describe("unreviewedWhy", () => {
-		it("holds a plan approved with Approve & review until a merge review is approved", () => {
-			expect(
-				unreviewedWhy([
-					talk(
-						["agent", plan],
-						["user", "Approve & review: Limit upload size"],
-					),
-				]),
-			).toContain("[SPLATES MERGE]");
-			expect(
-				unreviewedWhy([
-					talk(
-						["agent", plan],
-						["user", "Approve & review: Limit upload size"],
-						["agent", "## 👀 Ready to merge alpha"],
-						["user", "[SPLATES MERGE]"],
-					),
-				]),
-			).toBeNull();
-		});
-
-		it("lets a plain approval land without a review", () => {
-			expect(
-				unreviewedWhy([
-					talk(["agent", plan], ["user", "Approve: Limit upload size"]),
-				]),
-			).toBeNull();
-			expect(unreviewedWhy([])).toBeNull();
-		});
-
-		it("holds a One-way plan until a merge review is approved, and lets Clean revert and Revert + cleanup land", () => {
-			const tagged = (undo: string) =>
-				`## 📝 Plan: Drop legacy records\n\n**Goal:** Remove old rows.\n\n**Tags:**\n- ${undo}`;
-			const oneWay = tagged("One-way: deleted rows cannot be recovered");
-			const why = unreviewedWhy([
-				talk(["agent", oneWay], ["user", "Approve: Drop legacy records"]),
-			]);
-			expect(why).toContain("One-way");
-			expect(why).toContain("[SPLATES MERGE]");
-			expect(
-				unreviewedWhy([
-					talk(
-						["agent", oneWay],
-						["user", "Approve: Drop legacy records"],
-						["agent", "## 👀 Ready to merge alpha"],
-						["user", "[SPLATES MERGE]"],
-					),
-				]),
-			).toBeNull();
-			expect(
-				unreviewedWhy([
-					talk(
-						["agent", tagged("Clean revert: reverting restores it")],
-						["user", "Approve: Drop legacy records"],
-					),
-				]),
-			).toBeNull();
-			expect(
-				unreviewedWhy([
-					talk(
-						["agent", tagged("Revert + cleanup: drop the table by hand")],
-						["user", "Approve: Drop legacy records"],
-					),
-				]),
-			).toBeNull();
-		});
-
-		it("holds an Invasive plan until a merge review is approved, and lets Self-contained and Targeted land", () => {
-			const tagged = (invasiveness: string) =>
-				`## 📝 Plan: Rework upload pipeline\n\n**Goal:** Replace upload flow.\n\n**Tags:**\n- Clean revert: reverting restores it\n- ${invasiveness}`;
-			const invasive = tagged("Invasive: reworks the core upload pipeline");
-			const why = unreviewedWhy([
-				talk(["agent", invasive], ["user", "Approve: Rework upload pipeline"]),
-			]);
-			expect(why).toContain("Invasive");
-			expect(why).toContain("[SPLATES MERGE]");
-			expect(
-				unreviewedWhy([
-					talk(
-						["agent", invasive],
-						["user", "Approve: Rework upload pipeline"],
-						["agent", "## 👀 Ready to merge alpha"],
-						["user", "[SPLATES MERGE]"],
-					),
-				]),
-			).toBeNull();
-			expect(
-				unreviewedWhy([
-					talk(
-						["agent", tagged("Self-contained: adds beside existing handlers")],
-						["user", "Approve: Rework upload pipeline"],
-					),
-				]),
-			).toBeNull();
-			expect(
-				unreviewedWhy([
-					talk(
-						["agent", tagged("Targeted: adjusts one handler")],
-						["user", "Approve: Rework upload pipeline"],
-					),
-				]),
-			).toBeNull();
-		});
-	});
-});
-
-describe("planTrusting", () => {
-	it("falls back to lastTask and remembered files once a merged worktree is gone", async () => {
-		const seen: (readonly string[] | null)[] = [];
-		const project = {
-			service: {
-				git: { root: "/repo" },
-				find: async () => {
-					throw new Error("worktree removed");
-				},
-			},
-		} as unknown as Project;
-		const trust = {
-			latestTaskFiles: async (root: string, name: string) =>
-				root === "/repo" && name === "alpha"
-					? ["splates/packages/server/plans/needs.ts"]
-					: null,
-			postureOfWork: async (
-				_key: unknown,
-				files: () => Promise<readonly string[] | null>,
-			) => {
-				const resolved = await files();
-				seen.push(resolved);
-				return resolved?.includes("splates/packages/server/plans/needs.ts")
-					? { band: "ask-and-go", entry: { score: 82 }, asking: [] }
-					: { band: "ask-and-wait", entry: { score: 50 }, asking: [] };
-			},
-		} as unknown as TrustStore;
-		const conversation = {
-			state: {
-				task: null,
-				lastTask: "alpha",
-				agent: "claude",
-				settings: [],
-				messages: [],
-			},
-		} as unknown as Conversation;
-
-		expect(await planTrusting(project, trust)(conversation)).toEqual({
-			band: "ask-and-go",
-			score: 82,
-		});
-		expect(seen).toEqual([["splates/packages/server/plans/needs.ts"]]);
+		expect(
+			unreviewedWhy([
+				talk(
+					["agent", tagged("Self-contained: adds beside existing handlers")],
+					["user", "Approve: Rework upload pipeline"],
+				),
+			]),
+		).toBeNull();
+		expect(
+			unreviewedWhy([
+				talk(
+					["agent", tagged("Targeted: adjusts one handler")],
+					["user", "Approve: Rework upload pipeline"],
+				),
+			]),
+		).toBeNull();
 	});
 });

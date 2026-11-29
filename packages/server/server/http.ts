@@ -6,6 +6,11 @@ import { Exit, type Reason } from "../exit";
 import type { Access, Identity } from "../tunnel";
 import { PULSE, PULSE_EVENT } from "./pulse";
 
+/** Where `HostGate` reports how long each page API read took. */
+export interface RouteTimings {
+	timed(ms: number): void;
+}
+
 /**
  * Which requests `splates server` answers at all: those to a host it may be
  * reached by, and writes only from its own page. Given `access`, a host
@@ -21,6 +26,8 @@ export class HostGate {
 		hosts: string[],
 		private readonly log: Logger,
 		readonly access: Access | null = null,
+		/** Told how long each answered API read took, for the governor's page API p95. */
+		private readonly timings: RouteTimings | null = null,
 	) {
 		this.allowed = new Set([...LOCAL_HOSTS, ...hosts]);
 	}
@@ -55,8 +62,12 @@ export class HostGate {
 					return refuse(403, "forbidden", verified.refused);
 				}
 			}
+			const started = performance.now();
 			try {
 				const response = await handle(request);
+				if (response !== undefined) {
+					this.#time(request, response, performance.now() - started);
+				}
 				return response === undefined
 					? response
 					: await compressedJson(request, response);
@@ -72,6 +83,20 @@ export class HostGate {
 				return refuse(500, "error", String(error));
 			}
 		};
+
+	/** Tells `timings` of a page API read, leaving out streams, which stay open by design. */
+	#time(request: Request, response: Response, ms: number): void {
+		if (
+			this.timings === null ||
+			request.method !== "GET" ||
+			!new URL(request.url).pathname.startsWith("/api/") ||
+			response.headers.get("content-type")?.includes("text/event-stream") ===
+				true
+		) {
+			return;
+		}
+		this.timings.timed(ms);
+	}
 
 	/**
 	 * Who Cloudflare Access says `request` comes from, or null when it comes

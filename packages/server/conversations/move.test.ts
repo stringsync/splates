@@ -3,6 +3,7 @@ import { CounterIdProvider } from "core/id";
 import { FakeFs, FakePs } from "core/system/testing";
 import { FakeTimer, FakeWallClock } from "core/time/testing";
 import { FakeAgent, say } from "../agents/testing";
+import { RECONNECT } from "../plans";
 import { LocalWorkerMachine } from "../workers";
 import { type Conversation, Conversations } from "./index";
 import { once, until } from "./testing";
@@ -374,33 +375,7 @@ describe("Conversation move", () => {
 		expect(conv.state.archiveAfterMerge).toBeUndefined();
 	});
 
-	it("clears archiveAfterMerge without archiving when the turn pauses mid-build", async () => {
-		let turn = 0;
-		agent.turn = async (client, sessionId) => {
-			turn += 1;
-			await client.sessionUpdate({
-				sessionId,
-				update: say(
-					turn === 1
-						? "## 📝 Plan: pause\n\nDo it."
-						: "1. Keep the old flag?\n   - (a) Yes (chosen)\n   - (b) No",
-				),
-			});
-			return "end_turn";
-		};
-		const paused = await started();
-		await paused.prompt("plan it", [], undefined, { person: true });
-		await until(paused, "idle");
-		await paused.prompt("Approve: pause", [], undefined, {
-			person: true,
-			archiveAfterMerge: true,
-		});
-		await until(paused, "idle");
-		expect(paused.state.archived).toBe(false);
-		expect(paused.state.archiveAfterMerge).toBeUndefined();
-	});
-
-	it("clears archiveAfterMerge without archiving on cancel", async () => {
+	it("keeps archiveAfterMerge armed across mid-build questions, follow-up turns, and cancel until merge", async () => {
 		const release = Promise.withResolvers<void>();
 		let turn = 0;
 		agent.turn = async (client, sessionId) => {
@@ -408,26 +383,94 @@ describe("Conversation move", () => {
 			if (turn === 1) {
 				await client.sessionUpdate({
 					sessionId,
-					update: say("## 📝 Plan: cancel\n\nDo it."),
+					update: say("## 📝 Plan: pause\n\nDo it."),
+				});
+				return "end_turn";
+			}
+			if (turn === 2) {
+				await client.sessionUpdate({
+					sessionId,
+					update: say(
+						"1. Keep the old flag?\n   - (a) Yes (chosen)\n   - (b) No",
+					),
+				});
+				return "end_turn";
+			}
+			if (turn === 3) {
+				await release.promise;
+				return "cancelled";
+			}
+			await client.sessionUpdate({
+				sessionId,
+				update: say("## ✅ Merged pause onto main\n\nMerged."),
+			});
+			return "end_turn";
+		};
+		const conv = await started();
+		await conv.prompt("plan it", [], undefined, { person: true });
+		await until(conv, "idle");
+		await conv.prompt("Approve: pause", [], undefined, {
+			person: true,
+			archiveAfterMerge: true,
+		});
+		await until(conv, "idle");
+		expect(conv.state.archived).toBe(false);
+		expect(conv.state.archiveAfterMerge).toBe(true);
+
+		// Answering in between and cancelling a turn both keep archiveAfterMerge armed.
+		await conv.prompt("Yes, keep it", [], undefined, { person: true });
+		await until(conv, "running");
+		const stop = conv.cancel();
+		release.resolve();
+		await stop;
+		expect(conv.state.archived).toBe(false);
+		expect(conv.state.archiveAfterMerge).toBe(true);
+
+		// Once the task eventually merges, the conversation archives cleanly.
+		const mergedTurn = conv.prompt("go ahead and merge", [], undefined, {
+			person: true,
+		});
+		conv.move(null, "/repo", null, null, { merged: true });
+		await mergedTurn;
+		await once(conv, () => conv.state.archived);
+		expect(conv.state.archived).toBe(true);
+		expect(conv.state.archiveAfterMerge).toBeUndefined();
+	});
+
+	it("disarms archiveAfterMerge explicitly via setArchiveAfterMerge(false), even after merge lands mid-turn", async () => {
+		const release = Promise.withResolvers<void>();
+		let turn = 0;
+		agent.turn = async (client, sessionId) => {
+			turn += 1;
+			if (turn === 1) {
+				await client.sessionUpdate({
+					sessionId,
+					update: say("## 📝 Plan: disarm\n\nDo it."),
 				});
 				return "end_turn";
 			}
 			await release.promise;
-			return "cancelled";
+			await client.sessionUpdate({
+				sessionId,
+				update: say("## ✅ Merged disarm onto main\n\nMerged."),
+			});
+			return "end_turn";
 		};
-		const cancelled = await started();
-		await cancelled.prompt("plan it", [], undefined, { person: true });
-		await until(cancelled, "idle");
-		await cancelled.prompt("Approve: cancel", [], undefined, {
+		const conv = await started();
+		await conv.prompt("plan it", [], undefined, { person: true });
+		await until(conv, "idle");
+		const running = conv.prompt("Approve: disarm", [], undefined, {
 			person: true,
 			archiveAfterMerge: true,
 		});
-		await until(cancelled, "running");
-		const stop = cancelled.cancel();
+		await until(conv, "running");
+		conv.move(null, "/repo", null, null, { merged: true });
+		conv.setArchiveAfterMerge(false);
+		expect(conv.state.archiveAfterMerge).toBeUndefined();
 		release.resolve();
-		await stop;
-		expect(cancelled.state.archived).toBe(false);
-		expect(cancelled.state.archiveAfterMerge).toBeUndefined();
+		await running;
+		await until(conv, "stopped");
+		expect(conv.state.archived).toBe(false);
 	});
 
 	it("clears archiveAfterMerge without archiving on task removal", async () => {
@@ -494,5 +537,194 @@ describe("Conversation move", () => {
 		await until(waiting, "stopped");
 		expect(waiting.state.archived).toBe(false);
 		expect(waiting.state.archiveAfterMerge).toBeUndefined();
+	});
+
+	it("reconnects cleanly in the main tree when the agent drops mid-turn after merging", async () => {
+		const machine = new RecordingMachine(new FakePs(), fs);
+		const tracked = new Conversations(
+			"/repo/.git/splates/conversations",
+			[AGENT],
+			{
+				fs,
+				timer,
+				clock,
+				ids: new CounterIdProvider(),
+				launch: agent.launch,
+				machine,
+			},
+		);
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const seen: string[] = [];
+		agent.turn = async (client, sessionId, text) => {
+			seen.push(text);
+			if (text === RECONNECT) {
+				await client.sessionUpdate({
+					sessionId,
+					update: say("## ✅ Merged login onto main\n\nLogin now works."),
+				});
+				return "end_turn";
+			}
+			entered.resolve();
+			await release.promise;
+			return "end_turn";
+		};
+		const conv = await tracked.start("fake", {
+			task: "login",
+			cwd: "/repo-splates/login",
+		});
+		await conv.prompt("merge it");
+		await entered.promise;
+
+		conv.move(null, "/repo", null, null, { merged: true });
+		agent.crash();
+		agent.disconnect();
+		await until(conv, "failed");
+		await Bun.sleep(0);
+
+		// Closing swept the old worktree immediately and cancelled the delayed sweep.
+		expect(machine.stopped).toEqual([
+			{ path: "/repo-splates/login", exclude: [] },
+		]);
+
+		// Auto-reconnect resumes in the main tree and completes the turn instead of stopping on open.
+		timer.fireTimeouts();
+		await once(
+			conv,
+			() => seen.includes(RECONNECT) && conv.state.status === "idle",
+		);
+
+		expect(seen).toEqual(["merge it", RECONNECT]);
+		expect(agent.launched.at(-1)?.cwd).toBe("/repo");
+		expect(conv.state.messages.at(-1)?.interrupted).toBeUndefined();
+		expect(conv.state.messages.some((each) => each.queued)).toBe(false);
+		expect(machine.stopped).toEqual([
+			{ path: "/repo-splates/login", exclude: [] },
+		]);
+		await tracked.disposeAsync();
+	});
+
+	it("preserves archiveAfterMerge across a post-merge disconnect and archives once reconnect finishes cleanly", async () => {
+		const entered = Promise.withResolvers<void>();
+		const release = Promise.withResolvers<void>();
+		const seen: string[] = [];
+		agent.turn = async (client, sessionId, text) => {
+			seen.push(text);
+			if (text === "plan it") {
+				await client.sessionUpdate({
+					sessionId,
+					update: say("## 📝 Plan: login\n\nImplement login."),
+				});
+				return "end_turn";
+			}
+			if (text === RECONNECT) {
+				await client.sessionUpdate({
+					sessionId,
+					update: say("## ✅ Merged login onto main\n\nLogin now works."),
+				});
+				return "end_turn";
+			}
+			entered.resolve();
+			await release.promise;
+			return "end_turn";
+		};
+		const conv = await started();
+		await conv.prompt("plan it", [], undefined, { person: true });
+		await until(conv, "idle");
+
+		await conv.prompt("Approve: login", [], undefined, {
+			person: true,
+			archiveAfterMerge: true,
+		});
+		await entered.promise;
+
+		conv.move(null, "/repo", null, null, { merged: true });
+		agent.crash();
+		agent.disconnect();
+		await until(conv, "failed");
+		await Bun.sleep(0);
+
+		// Must not archive the crashed conversation before reconnect runs.
+		expect(conv.state.archived).toBe(false);
+		expect(conv.state.archiveAfterMerge).toBe(true);
+
+		timer.fireTimeouts();
+		await once(conv, () => conv.state.archived);
+
+		expect(seen).toEqual(["plan it", "Approve: login", RECONNECT]);
+		expect(conv.state.archived).toBe(true);
+		expect(conv.state.archiveAfterMerge).toBeUndefined();
+		expect(conv.state.messages.at(-1)?.interrupted).toBeUndefined();
+	});
+
+	it("does not archive when a post-merge turn ends with an error instead of cleanly", async () => {
+		const release = Promise.withResolvers<void>();
+		let turns = 0;
+		agent.turn = async (client, sessionId) => {
+			turns += 1;
+			if (turns === 1) {
+				await client.sessionUpdate({
+					sessionId,
+					update: say("## 📝 Plan: login\n\nImplement login."),
+				});
+				return "end_turn";
+			}
+			await release.promise;
+			throw new Error("prompt failed");
+		};
+		const conv = await started();
+		await conv.prompt("plan it", [], undefined, { person: true });
+		await until(conv, "idle");
+
+		await conv.prompt("Approve: login", [], undefined, {
+			person: true,
+			archiveAfterMerge: true,
+		});
+		await until(conv, "running");
+
+		conv.move(null, "/repo", null, null, { merged: true });
+		release.resolve();
+		await until(conv, "stopped");
+
+		expect(conv.state.archived).toBe(false);
+		expect(conv.state.archiveAfterMerge).toBeUndefined();
+	});
+
+	it("auto-archives when leaving a task deferred as blocked once its turn finishes", async () => {
+		const release = Promise.withResolvers<void>();
+		agent.turn = async (client, sessionId) => {
+			await release.promise;
+			await client.sessionUpdate({
+				sessionId,
+				update: say(
+					"## ⏸ Blocked login: waiting on #12\n\nNeeds the auth client.",
+				),
+			});
+			return "end_turn";
+		};
+		const conv = await started();
+
+		await conv.prompt("work on login", [], undefined, { person: true });
+		await until(conv, "running");
+
+		conv.move(null, "/repo", null, null, { blocked: true });
+		expect(conv.state.archived).toBe(false);
+
+		release.resolve();
+		await once(conv, () => conv.state.archived);
+
+		expect(conv.state.archived).toBe(true);
+		expect(conv.state.task).toBeNull();
+	});
+
+	it("auto-archives immediately when leaving a blocked task while idle", async () => {
+		const conv = await started();
+		expect(conv.state.status).toBe("idle");
+
+		conv.move(null, "/repo", null, null, { blocked: true });
+		await once(conv, () => conv.state.archived);
+
+		expect(conv.state.archived).toBe(true);
+		expect(conv.state.task).toBeNull();
 	});
 });

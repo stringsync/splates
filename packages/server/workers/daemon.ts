@@ -16,7 +16,7 @@ import { challengeNonce, proofHolds } from "./identity";
 import { hostOf, LocalWorkerMachine } from "./machine";
 import { OrphanBound } from "./orphan";
 import { WorkerProcessHost } from "./process-host";
-import { UPDATE, WorkerProtocol } from "./protocol";
+import { STOP_UNDER_EXCLUDE, UPDATE, WorkerProtocol } from "./protocol";
 import { WorkerPtyHost } from "./pty-host";
 import { WorkerSession, type WorkerSessionOptions } from "./session";
 import type { WorkerSocket } from "./socket";
@@ -34,7 +34,13 @@ export interface WorkerDialer {
 }
 
 /** The channels a worker serves, which it says it can in its hello. */
-export const WORKER_CAPABILITIES = ["process", "pty", "calls", UPDATE];
+export const WORKER_CAPABILITIES = [
+	"process",
+	"pty",
+	"calls",
+	UPDATE,
+	STOP_UNDER_EXCLUDE,
+];
 
 /**
  * `splates worker run`: a worker that dials out to its server and keeps

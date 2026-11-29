@@ -21,7 +21,7 @@ describe("App's creds", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Creds/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Creds/ })),
 		);
 		return view;
 	};
@@ -35,7 +35,7 @@ describe("App's creds", () => {
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
-		const tab = view.getByRole("tab", { name: /Creds/ });
+		const tab = await view.findByRole("menuitem", { name: /Creds/ });
 		expect(
 			within(tab).getByRole("img", { name: "creds requested" }),
 		).toBeTruthy();
@@ -50,7 +50,7 @@ describe("App's creds", () => {
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
-		const tab = view.getByRole("tab", { name: /Creds/ });
+		const tab = await view.findByRole("menuitem", { name: /Creds/ });
 		expect(
 			within(tab).queryByRole("img", { name: "creds requested" }),
 		).toBeNull();
@@ -151,7 +151,7 @@ describe("App's creds", () => {
 		const view = await openCreds([]);
 
 		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "Add" })),
+			fireEvent.click(view.getByRole("button", { name: "Add credential" })),
 		);
 		fireEvent.change(view.getByLabelText("Name"), {
 			target: { value: "STRIPE_KEY" },
@@ -209,7 +209,7 @@ describe("App's creds", () => {
 		const view = await openCreds([]);
 
 		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "Add" })),
+			fireEvent.click(view.getByRole("button", { name: "Add credential" })),
 		);
 		fireEvent.change(view.getByLabelText("Name"), {
 			target: { value: "STRIPE_KEY" },

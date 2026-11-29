@@ -9,8 +9,8 @@ import { planParts } from "./task-plan-parts";
 /**
  * A task as a card: its number, lane, subject and what it asks. It leaves out
  * who works it and where it stands, which change while the card stays put.
- * Long details clamp to the same height limit as user messages and expand when
- * the card is clicked.
+ * Its subject and details clamp together to the same height limit as user
+ * messages and expand when the card is clicked.
  */
 export function TaskCard({ todo }: { todo: TaskRecord }): JSX.Element {
 	const { lanes } = useContext(Board);
@@ -18,7 +18,7 @@ export function TaskCard({ todo }: { todo: TaskRecord }): JSX.Element {
 	const detail = goalFirst(todo.text.trim());
 	const hasDetail = detail !== "" && detail !== todo.subject;
 	const { ref, open, more, interactive, triggerProps } = useClamped(
-		`${todo.id}\0${detail}`,
+		`${todo.id}\0${todo.subject}\0${detail}`,
 	);
 	return (
 		<article
@@ -36,22 +36,22 @@ export function TaskCard({ todo }: { todo: TaskRecord }): JSX.Element {
 					<span className="font-medium tabular-nums">#{todo.id}</span>
 					{lane !== undefined && <span className="truncate">{lane}</span>}
 				</header>
-				<div className="flex flex-col gap-2 px-4 pt-1 pb-3">
-					<h2 className="font-semibold text-base leading-snug wrap-anywhere">
-						{todo.subject}
-					</h2>
-					{hasDetail && (
-						<div
-							ref={ref}
-							className={cn(
-								"relative",
-								!open && [CLAMP, "overflow-hidden"],
-								!open && more && CUT_FADE,
-							)}
-						>
-							<Markdown text={detail} className="text-sm" />
-						</div>
-					)}
+				<div className="px-4 pt-1 pb-3">
+					{/* The subject and details clamp as one, so the card stands no
+					taller than an initial message. */}
+					<div
+						ref={ref}
+						className={cn(
+							"relative flex flex-col gap-2",
+							!open && [CLAMP, "overflow-hidden"],
+							!open && more && CUT_FADE,
+						)}
+					>
+						<h2 className="font-semibold text-base leading-snug wrap-anywhere">
+							{todo.subject}
+						</h2>
+						{hasDetail && <Markdown text={detail} className="text-sm" />}
+					</div>
 				</div>
 			</div>
 		</article>

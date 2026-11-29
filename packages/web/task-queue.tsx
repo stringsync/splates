@@ -7,6 +7,11 @@ import { AgentQueuedMark } from "./agent-queued-mark";
 import { blockedQueue, upNext, useUndoQueued } from "./blocked-fix";
 import { Board } from "./board";
 import { Card } from "./card";
+import {
+	findHeldForTask,
+	GovernorHoldBadge,
+	useGovernor,
+} from "./governor-inline";
 import { QueueColumn } from "./queue-column";
 import { QueueEmpty } from "./queue-rows";
 import { ReserveLine, useQuotaReserve } from "./quota-reserve";
@@ -25,6 +30,7 @@ export function QueuedColumn({
 }): JSX.Element {
 	const { todos } = useContext(Board);
 	const holds = useQuotaReserve();
+	const governor = useGovernor();
 	const queued = upNext(todos).filter(shown);
 	return (
 		<QueueColumn
@@ -36,34 +42,40 @@ export function QueuedColumn({
 				<QueueEmpty>Nothing queued</QueueEmpty>
 			) : (
 				<ol aria-label="queued tasks" className="flex flex-col gap-1.5">
-					{queued.map((todo) => (
-						<li key={todo.id}>
-							<Card
-								todo={todo}
-								staleness={staleness}
-								listed
-								detail={
-									<>
-										{queueError !== null && (
-											<p
-												role="alert"
-												title={`Queue error: ${queueError}`}
-												className="w-full truncate text-destructive text-xs"
-											>
-												Queue error: {queueError}
-											</p>
-										)}
-										<AgentQueuedMark todo={todo} />
-										{holds[todo.id] === undefined ? (
-											waited(todo)
-										) : (
-											<ReserveLine hold={holds[todo.id] as ReserveHold} />
-										)}
-									</>
-								}
-							/>
-						</li>
-					))}
+					{queued.map((todo) => {
+						const held = findHeldForTask(governor, todo);
+						return (
+							<li key={todo.id}>
+								<Card
+									todo={todo}
+									staleness={staleness}
+									listed
+									detail={
+										<>
+											{queueError !== null && (
+												<p
+													role="alert"
+													title={`Queue error: ${queueError}`}
+													className="w-full truncate text-destructive text-xs"
+												>
+													Queue error: {queueError}
+												</p>
+											)}
+											<AgentQueuedMark todo={todo} />
+											{held !== null && (
+												<GovernorHoldBadge reason={held.reason} />
+											)}
+											{holds[todo.id] === undefined ? (
+												waited(todo)
+											) : (
+												<ReserveLine hold={holds[todo.id] as ReserveHold} />
+											)}
+										</>
+									}
+								/>
+							</li>
+						);
+					})}
 				</ol>
 			)}
 		</QueueColumn>

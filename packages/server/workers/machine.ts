@@ -37,8 +37,8 @@ export interface WorkerMachine extends GitRunner {
 	/**
 	 * Stops every process whose working directory is `path` or under it,
 	 * which a dev server an agent left running, reparented away from it, is.
-	 * Pass `exclude` to leave specific pids (such as the agent finishing its
-	 * turn) alone.
+	 * Pass `exclude` to leave specific pids and their descendants (such as
+	 * the agent finishing its turn) alone.
 	 */
 	stopUnder(path: string, exclude?: readonly number[]): Promise<void>;
 	/**
@@ -86,6 +86,17 @@ export class LocalWorkerMachine implements WorkerMachine {
 			return;
 		}
 		const skip = new Set<number>([this.ps.pid, ...exclude]);
+		if (exclude.length > 0) {
+			const table = await this.ps.processes().catch(() => null);
+			if (table === null) {
+				return;
+			}
+			for (const pid of exclude) {
+				for (const child of descendants(table, pid)) {
+					skip.add(child);
+				}
+			}
+		}
 		const pids = cwdPids(found.stdout, path).filter((pid) => !skip.has(pid));
 		if (pids.length > 0) {
 			await this.ps

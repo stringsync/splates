@@ -1,4 +1,3 @@
-import { assumedEvent, overturnedEvent } from "./assumed-line";
 import type { Named, SplatesEventView } from "./splates-event";
 import type { WaitRequest } from "./wait-request";
 
@@ -107,28 +106,6 @@ export function fixtureThread(now: number): FixtureItem[] {
 		{
 			kind: "agent",
 			text: "Retries failed scans three times before the dead-letter queue.",
-		},
-		{
-			kind: "event",
-			event: assumedEvent(
-				{ assumed: "Retry limit: 3", alternative: "5", kind: "defaults" },
-				{ label: "Overturn", run: () => {} },
-			),
-		},
-		{
-			kind: "event",
-			event: assumedEvent(
-				{
-					assumed: "Backoff: linear",
-					alternative: "exponential",
-					kind: "design",
-				},
-				{ label: "Overturn", run: () => {}, done: "Overturned" },
-			),
-		},
-		{
-			kind: "event",
-			event: overturnedEvent("Backoff: linear → exponential", at(-1)),
 		},
 		{
 			kind: "event",

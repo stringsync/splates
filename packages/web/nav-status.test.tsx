@@ -47,7 +47,7 @@ describe("NavIcon and NavCountBadge", () => {
 		expect(runningLg.container.querySelector("[data-nav-icon]")).not.toBeNull();
 		expect(
 			runningLg.getByRole("button", { name: /Ships/ }).className,
-		).toContain("[&_[data-nav-icon]]:text-primary");
+		).not.toContain("text-primary");
 		cleanup();
 
 		const failed = render(

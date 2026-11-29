@@ -186,7 +186,7 @@ export class AgentConnection {
 
 	/** Whether the agent's process is up and speaking ACP. */
 	get connected(): boolean {
-		return this.connection !== null;
+		return this.connection !== null && !this.connection.signal.aborted;
 	}
 
 	/** Whether the agent takes a prompt into its running turn, as it stands. */

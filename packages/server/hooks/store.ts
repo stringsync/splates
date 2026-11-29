@@ -86,6 +86,8 @@ export interface Automation {
  */
 export class HookStore {
 	readonly #file: Document<unknown>;
+	/** The automations splates set once, by key, so it never sets one again. */
+	readonly #seeded: Document<{ seeded?: string[] }>;
 	readonly #functions: () => SignalFunctions;
 
 	constructor(
@@ -96,6 +98,7 @@ export class HookStore {
 	) {
 		this.#functions = functions;
 		this.#file = storage.document("hooks.json");
+		this.#seeded = storage.document("seeded-automations.json");
 	}
 
 	/**
@@ -322,6 +325,25 @@ export class HookStore {
 			);
 		}
 		return found;
+	}
+
+	/**
+	 * Sets an agent automation on `signal` once, the first time `wanted`
+	 * holds, never again after: a person who removes it keeps it removed.
+	 * Resolves with whether it set one now.
+	 */
+	async seed(
+		key: string,
+		wanted: () => Promise<boolean>,
+		{ name, signal, prompt }: { name: string; signal: string; prompt: string },
+	): Promise<boolean> {
+		const seeded = (await this.#seeded.read())?.seeded ?? [];
+		if (seeded.includes(key) || !(await wanted())) {
+			return false;
+		}
+		await this.add({ signal }, { kind: "agent", prompt }, name);
+		await this.#seeded.write({ seeded: [...seeded, key] });
+		return true;
 	}
 
 	private async change(

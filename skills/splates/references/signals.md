@@ -4,8 +4,11 @@ Do not poll in a background loop, sleep, schedule a wakeup with your harness's
 own tools, or hand the wait back to the user for a fact outside your own
 process (a site, a cloud deploy, another agent's work). Fire and wait on a named signal,
 `<project>.<name>`, which shows a card in the conversation and on the Signals
-page. Your own long command (a build or test run in the background) stays a
-background command: your harness wakes you when it exits.
+page. Whenever a conversation stays open waiting on something, use
+`splates signal wait` so the user has a visible wait card; never end a turn in
+plain prose saying you are waiting for something to finish. Your own long
+command (a build or test run in the background) stays a background command:
+your harness wakes you when it exits.
 
 ## `#<project>.<name>` references
 
@@ -119,10 +122,13 @@ preview server or watcher left available is not a continuation.
   sets it on an existing task. Then `splates remove <task> --reason blocked
   --blocked-by <n> --why "..."` puts yours back on the board, resumed once the
   signal fires, and the reply ends with the `## ⏸ Blocked` card
-  (SKILL.md, Core formats). A short wait (minutes) is a
-  `splates signal wait` here instead. `splates blocker add --closes-on` links
-  the same from a worktree but keeps the conversation open, so keep it for a
-  brief wait the conversation will see out. Only firings after attachment
+  (SKILL.md, Core formats). A short wait (minutes) is a `splates signal wait`
+  here instead, which puts a visible wait card in the conversation.
+  `splates blocker add --closes-on` links a signal blocker from a worktree but
+  shows no wait card in the conversation on its own, so never end a turn on
+  `blocker add` and prose alone: defer with `splates remove --reason blocked`
+  and a `## ⏸ Blocked` card, or pair a brief wait with `splates signal wait`.
+  Only firings after attachment
   count (`--since` includes earlier ones). The board keeps a probe running
   while the task is open; timeout, broken check or expiration never closes
   it: remove the task to give up.

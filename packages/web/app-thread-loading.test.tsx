@@ -100,7 +100,9 @@ describe("Opening complete conversation history", () => {
 		expect(thread.queryByRole("status", { name: "task chain" })).toBeNull();
 		await act(async () => release());
 		const banner = await thread.findByRole("status", { name: "task chain" });
-		expect(banner.textContent).toContain("Queued by Parent task");
+		expect(banner.textContent).toContain("From");
+		expect(banner.textContent).toContain("Parent task");
+		expect(banner.textContent).toContain("Auto-queued #1");
 		expect(thread.getByText("Finished reading")).toBeTruthy();
 	});
 
@@ -344,19 +346,17 @@ describe("Opening complete conversation history", () => {
 			]);
 			await act(async () => release());
 			const childThread = within(view.getByRole("region", { name: "History" }));
-			const banner = await childThread.findByText(
-				/Queued by Origin conversation/,
-			);
-			fireEvent.click(banner);
-			const chainDialog = await view.findByRole("dialog");
-			fireEvent.click(within(chainDialog).getByText("Origin conversation"));
+			const openParent = await childThread.findByRole("button", {
+				name: "Open Origin conversation",
+			});
+			fireEvent.click(openParent);
 			const originThread = within(
 				await view.findByRole("region", { name: "Origin conversation" }),
 			);
-			const bar = await originThread.findByRole("status", {
-				name: "queued tasks",
+			const bar = await originThread.findByRole("region", {
+				name: "auto-queued tasks",
 			});
-			expect(bar.textContent).toContain("Queued #1");
+			expect(bar.dataset.queuedTasks).toBe("1");
 			expect(originThread.getByText("Turn 1")).toBeTruthy();
 			await waitFor(() => expect(scrolled).toContain(bar));
 		} finally {

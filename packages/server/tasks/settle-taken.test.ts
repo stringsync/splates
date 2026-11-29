@@ -32,7 +32,12 @@ describe("settleTaken", () => {
 			second.id,
 		]);
 		expect((await deps.tasks.find(second.id)).state.blockersLanded).toEqual([
-			{ id: first.id, subject: "Add exposure", commit: "abc1234" },
+			{
+				id: first.id,
+				subject: "Add exposure",
+				at: expect.any(String),
+				commit: "abc1234",
+			},
 		]);
 		expect((await deps.tasks.lanes()).some((each) => each.id === lane.id)).toBe(
 			false,

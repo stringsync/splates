@@ -14,7 +14,9 @@ import {
 import { type JSX, type KeyboardEvent, type ReactNode, useId } from "react";
 import { Card } from "#web/components/ui/card.tsx";
 import { cn } from "#web/lib/utils.ts";
+import { CardBox } from "./card-box";
 import { toggleDecision } from "./card-send-policy";
+import type { Files } from "./files";
 
 /** Approve, approve with a review before it merges, or request changes. */
 export type PlanChoice = "approve" | "review" | "revise";
@@ -51,6 +53,7 @@ export function PlanDecision({
 	flat = false,
 	stop,
 	onNext,
+	note,
 }: {
 	choice: PlanChoice | null;
 	onChoice: (choice: PlanChoice | null) => void;
@@ -74,27 +77,64 @@ export function PlanDecision({
 	stop?: string;
 	/** Advance to the next step on Enter when stepping through a card. */
 	onNext?: () => void;
+	/**
+	 * The card's free-form note, asked under the choices whichever is picked:
+	 * the same note the Review step shows and the reply carries.
+	 */
+	note?: {
+		value: string;
+		onValue: (value: string) => void;
+		files: Files | null;
+	};
 }): JSX.Element {
 	const pick = (next: PlanChoice) => onChoice(toggleDecision(choice, next));
 	const approved = !unanswered && (choice === "approve" || choice === "review");
 	const locked = reviewRequired !== null;
 	const effectiveReview = locked || review || choice === "review";
-	const effectiveArchive = !effectiveReview && archive;
+	const effectiveArchive = archive;
 	const requiredLabel = reviewRequired === "one-way" ? "One-way" : "Invasive";
 	const approveDetail = unanswered
 		? "Answer every question first"
 		: !approved
 			? "Build and land this plan"
-			: effectiveReview
-				? "Build, then wait for your review"
-				: effectiveArchive
-					? "Build, merge, and archive"
-					: "Build and merge";
+			: effectiveReview && effectiveArchive
+				? "Build, review, merge, and archive"
+				: effectiveReview
+					? "Build, then wait for your review"
+					: effectiveArchive
+						? "Build, merge, and archive"
+						: "Build and merge";
 	return (
 		<DecisionPanel
 			label="Plan decision"
 			title="Approve this plan?"
 			flat={flat}
+			footer={
+				note === undefined ? undefined : (
+					<div className={cn("flex flex-col", flat ? "mt-4" : "mt-3")}>
+						<CardBox
+							roomy={roomy}
+							aria-label="Anything else"
+							value={note.value}
+							placeholder="Add a note (optional)"
+							onValue={note.onValue}
+							files={note.files}
+							onKeyDown={
+								onNext === undefined
+									? undefined
+									: (event) => {
+											// Enter goes on, as on the choices; Shift+Enter is a new line.
+											if (event.key === "Enter" && !event.shiftKey) {
+												event.preventDefault();
+												onNext();
+											}
+										}
+							}
+							className={roomy ? "min-h-12" : "min-h-9 pointer-coarse:min-h-11"}
+						/>
+					</div>
+				)
+			}
 			onKeyDown={
 				onNext === undefined
 					? undefined
@@ -177,14 +217,9 @@ export function PlanDecision({
 						/>
 						<NestedOption
 							checked={effectiveArchive}
-							disabled={effectiveReview}
 							roomy={roomy}
 							title="Archive after merge"
-							detail={
-								effectiveReview
-									? "Available only for uninterrupted merges"
-									: "Clear from your inbox once merged cleanly"
-							}
+							detail="Clear from your inbox once the task merges"
 							onToggle={() => onArchive?.(!archive)}
 						/>
 					</div>
@@ -280,6 +315,14 @@ export function planDecisionSummary(
 		return { ...PLAN_DECISIONS.revise, icon: planDecisionIcon("revise") };
 	}
 	if (choice === "review" || review) {
+		if (archive) {
+			return {
+				title: "Approve, review & archive",
+				detail: "Build, review, merge, and archive",
+				accent: true,
+				icon: planDecisionIcon("review"),
+			};
+		}
 		return { ...PLAN_DECISIONS.review, icon: planDecisionIcon("review") };
 	}
 	if (archive) {
@@ -383,6 +426,7 @@ export function DecisionPanel({
 	flat = false,
 	className,
 	onKeyDown,
+	footer,
 	children,
 }: {
 	/** What the section is called for assistive tech. */
@@ -393,6 +437,8 @@ export function DecisionPanel({
 	flat?: boolean;
 	className?: string;
 	onKeyDown?: (event: KeyboardEvent<HTMLFieldSetElement>) => void;
+	/** What follows the choices, outside their keys: a note box, say. */
+	footer?: ReactNode;
 	children: ReactNode;
 }): JSX.Element {
 	const heading = useId();
@@ -444,6 +490,7 @@ export function DecisionPanel({
 			>
 				{children}
 			</fieldset>
+			{footer}
 		</section>
 	);
 }

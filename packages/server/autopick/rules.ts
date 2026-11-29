@@ -52,8 +52,24 @@ export interface AutopickRules {
 	routes: Routes;
 	/** When a pick's plan counts as used too fast; left out, `DEFAULT_PACE`. */
 	pace?: Pace;
+	/** When an expiring weekly or monthly window lifts quota brakes; left out, `DEFAULT_EXPIRING`. */
+	expiring?: Expiring;
 	/** Whether a share of tasks starts one difficulty easier, as an experiment; left out, off. */
 	holdout?: Holdout;
+}
+
+/**
+ * When a weekly or monthly plan window enters its final stretch before reset,
+ * Autopick keeps lineup order, models and effort unchanged while lifting
+ * pacing slowdowns, holdout downgrades and agent-queue reserves on that plan.
+ */
+export interface Expiring {
+	/** Whether expiring weekly or monthly windows lift quota brakes before reset. */
+	on: boolean;
+	/** Final share of a weekly or monthly cycle, 0 to 1, before reset when burn-down starts. */
+	lead: number;
+	/** Stopping cap, 0 to 1, applied to an expiring weekly or monthly window itself. */
+	spent: number;
 }
 
 /**
@@ -172,6 +188,13 @@ export const AUTOPICK_RULES = z
 			.object({
 				on: z.boolean(),
 				slack: z.number().min(0).max(1),
+				spent: z.number().min(0).max(1),
+			})
+			.optional(),
+		expiring: z
+			.object({
+				on: z.boolean(),
+				lead: z.number().min(0).max(1),
 				spent: z.number().min(0).max(1),
 			})
 			.optional(),

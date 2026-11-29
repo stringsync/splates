@@ -7,6 +7,7 @@ export { strained } from "./browser";
 export { WorkerChannel } from "./channel";
 export { CoordinatorState } from "./coordinator-state";
 export { WorkerDaemon } from "./daemon";
+export { darwinMemory } from "./darwin-memory";
 export { workerGit } from "./git";
 export { CoordinatorIdentity } from "./identity";
 export { SUPERVISOR } from "./lifecycle";
@@ -17,7 +18,7 @@ export type {
 	WorkerPool,
 } from "./list";
 export { fetchWorkers, listWorkers, workerList } from "./list";
-export type { MachineReading, MachineSensors } from "./load";
+export type { MachineReading, MachineSensors, ProcessUse } from "./load";
 export { Machine } from "./load";
 export { handoffWorker, isLocalWorker, LOCAL_WORKER } from "./local-id";
 export { LocalWorkerUpdate } from "./local-update";

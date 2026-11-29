@@ -1,12 +1,18 @@
 import { createHash } from "node:crypto";
-import { effortSettings, modelOption } from "../models";
-import { DEFAULT_HOLDOUT, depthLabel } from "./cells";
+import {
+	effortSettings,
+	isAntigravity,
+	limitsForModel,
+	modelOption,
+} from "../models";
+import { DEFAULT_EXPIRING, DEFAULT_HOLDOUT, depthLabel } from "./cells";
 import {
 	type AutopickDecision,
 	type DecideContext,
 	decideEasier,
 	headline,
 } from "./decide";
+import { expiringWindow } from "./expiring";
 import { higher } from "./rank";
 
 /** Compare this version with a saved assignment's version to identify its sample. */
@@ -60,6 +66,21 @@ export function holdBack(
 		return decision;
 	}
 	const { agent } = decision.pick;
+	const named = context.agents.find((each) => each.id === agent);
+	const limits =
+		named === undefined
+			? (context.limits[agent] ?? [])
+			: limitsForModel(
+					named,
+					context.limits[agent] ?? [],
+					isAntigravity(named)
+						? (decision.pick.model ?? "gemini")
+						: decision.pick.model,
+				);
+	const expiring = context.rules.expiring ?? DEFAULT_EXPIRING;
+	if (expiringWindow(limits, context.now, expiring) !== undefined) {
+		return decision;
+	}
 	const easier = decideEasier(
 		{ ...context, runnable: context.runnable.filter((id) => id === agent) },
 		decision,
@@ -89,7 +110,6 @@ export function holdBack(
 	) {
 		return decision;
 	}
-	const named = context.agents.find((each) => each.id === agent);
 	const from = named === undefined ? agent : headline(decision.pick, named);
 	// Its other agents were left out on purpose, so their passing over says nothing.
 	const [picked = from, , ...why] = easier.reasons.filter(

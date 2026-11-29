@@ -2,7 +2,7 @@ import type { ComponentProps, JSX, ReactNode } from "react";
 import { cn } from "#web/lib/utils.ts";
 
 export type PageSectionProps = Omit<ComponentProps<"section">, "title"> & {
-	/** Section heading rendered in the canonical uppercase muted eyebrow style. */
+	/** Section heading rendered in calm sentence-case muted style. */
 	title?: ReactNode;
 	/** Semantic heading level; defaults to `"h2"`. */
 	as?: "h2" | "h3";
@@ -17,9 +17,10 @@ export type PageSectionProps = Omit<ComponentProps<"section">, "title"> & {
 };
 
 /**
- * A page section with the canonical uppercase muted eyebrow heading, optional
- * inline count, right-aligned aside slot, and lead description. Compose with
- * `Card` to wrap a single card, a stack of cards, or a tile grid.
+ * A page section with a calm sentence-case muted heading, optional inline
+ * count, right-aligned aside slot, and lead description. Compose with
+ * `GalleryGrid` / `GalleryCard` or `Card` to wrap a gallery grid, a single
+ * card, or a stack of cards.
  */
 export function PageSection({
 	title,
@@ -67,7 +68,7 @@ export function PageSection({
 							{(hasTitle || hasCount) && (
 								<div className="flex min-w-0 items-baseline gap-2">
 									{hasTitle && (
-										<Heading className="min-w-0 font-semibold text-muted-foreground text-xs uppercase tracking-wide">
+										<Heading className="min-w-0 font-medium text-[13px] text-muted-foreground leading-snug">
 											{title}
 										</Heading>
 									)}

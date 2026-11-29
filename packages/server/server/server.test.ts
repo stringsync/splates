@@ -1,11 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { OpenPortProvider } from "core/system";
+import { Duration } from "core/time";
+import { FakeTimer } from "core/time/testing";
 import { FORMAT } from "../records";
 import { add, WorktreeService } from "../tasks";
 import { Testing } from "../testing";
 import { RUNNING } from "./release";
 import { dev, devPorts } from "./server";
-import { post, readUntil, serving, taskForm } from "./testing";
+import { eventually, post, readUntil, serving, taskForm } from "./testing";
 
 describe("dev", () => {
 	let deps: Testing;
@@ -152,6 +154,49 @@ describe("dev", () => {
 			expect(tasks[0]?.status).toBe("working");
 			expect(tasks[0]?.plan).toContain("- [ ] the rest");
 		});
+	});
+
+	it("samples every live task each second and serves the governor's bottleneck reads", async () => {
+		await add(deps, "alpha");
+		const timer = new FakeTimer();
+
+		await serving(
+			deps,
+			async (snapshot, port) => {
+				await snapshot();
+				expect(timer.intervals.map((each) => each.delay)).toEqual([
+					Duration.secs(1),
+				]);
+				timer.fireIntervals();
+
+				let now: {
+					at: string | null;
+					tasks: { task: string; attribution: string }[];
+					tag: { mode: string };
+				} = { at: null, tasks: [], tag: { mode: "" } };
+				expect(
+					await eventually(async () => {
+						now = (await (
+							await fetch(
+								`http://127.0.0.1:${port}/api/governor/bottlenecks/now`,
+							)
+						).json()) as typeof now;
+						return now.at !== null;
+					}, 5_000),
+				).toBe(true);
+				expect(now.tasks.map(({ task }) => task)).toEqual(["alpha"]);
+				expect(now.tag.mode).toBe("off");
+
+				const card = await fetch(
+					`http://127.0.0.1:${port}/api/governor/scorecard`,
+				);
+				expect(card.status).toBe(200);
+				expect(
+					((await card.json()) as { watchdogs: unknown[] }).watchdogs,
+				).toHaveLength(6);
+			},
+			{ bottleneckTimer: timer },
+		);
 	});
 
 	it("reports a task whose worktree is gone as orphaned", async () => {

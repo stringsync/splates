@@ -35,8 +35,6 @@ import { RigSlots } from "../rigs";
 import { Spend } from "../spend";
 import { Adherence, Outcomes } from "../stats";
 import { FsStorage } from "../storage";
-import { Finished } from "../tasks";
-import { RuleSuggestions, TrustStore } from "../trust";
 import {
 	accessConfig,
 	clearWildcardShadow,
@@ -277,7 +275,6 @@ async function start(
 	const machine = FsStorage.ofMachine(ctx);
 	const outcomes = new Outcomes(machine);
 	const adherence = new Adherence(machine);
-	const trust = new TrustStore(machine);
 	const spend = new Spend(machine);
 	// One for every project, and every other splates process here, so agents
 	// resumed together start one at a time.
@@ -315,47 +312,6 @@ async function start(
 				new Journal(await recordsOf(project), Number.POSITIVE_INFINITY).all(),
 			),
 		)
-		.then(async () => {
-			const merged = (await outcomes.list()).filter(
-				(each) => each.ended === "merged" && each.agent !== null,
-			);
-			const byProject = new Map<string, typeof merged>();
-			for (const each of merged) {
-				const list = byProject.get(each.project) ?? [];
-				list.push(each);
-				byProject.set(each.project, list);
-			}
-			for (const [projectRoot, list] of byProject) {
-				const finished = await new Finished(
-					await recordsOf(projectRoot),
-					ctx.fs,
-					Number.POSITIVE_INFINITY,
-				)
-					.list()
-					.catch(() => []);
-				const byTask = new Map(
-					finished
-						.filter((each) => each.ended === "merged")
-						.map((each) => [each.task, each]),
-				);
-				await trust
-					.scanReverts(
-						new Git(projectRoot, { fs: ctx.fs, ps: ctx.ps }),
-						projectRoot,
-						list.map((each) => {
-							const done = byTask.get(each.task);
-							return {
-								task: each.task,
-								commit: done?.commit ?? null,
-								agent: each.agent ?? null,
-								model: each.model ?? null,
-								subject: done?.subject,
-							};
-						}),
-					)
-					.catch(() => {});
-			}
-		})
 		.catch((error: unknown) => {
 			ctx.log.error(`the merge times backfill failed: ${String(error)}`);
 		})
@@ -519,21 +475,6 @@ async function start(
 					health,
 					adherence,
 					outcomes,
-					trust,
-					trustFiles: async (task) => {
-						const worktree = await service.find(task);
-						const startedAt = worktree.state?.createdAt;
-						const files =
-							startedAt === undefined ? null : await worktree.changedFiles();
-						return startedAt === undefined || files === null
-							? null
-							: { startedAt, files };
-					},
-					rules: new RuleSuggestions(
-						trust,
-						new Tasks(new TaskStore(storage)),
-						storage.document("trust-rule-suggestions.json"),
-					),
 					spend: { ledger: spend, prices: outcomes.prices },
 					readLimits: async (agent) =>
 						isAntigravity(agent)
@@ -580,6 +521,7 @@ async function start(
 			worker,
 			coordinator,
 			limits,
+			telemetry: true,
 		},
 	);
 	const loop = new LoopWatch(ctx.log);

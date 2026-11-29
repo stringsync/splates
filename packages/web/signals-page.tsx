@@ -1,16 +1,21 @@
-import { BrushCleaningIcon, PlusIcon } from "lucide-react";
-import { type JSX, type ReactNode, useEffect, useState } from "react";
-import { Button } from "#web/components/ui/button.tsx";
-import { cn } from "#web/lib/utils.ts";
+import { BrushCleaningIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react";
+import { type JSX, useEffect, useState } from "react";
+import { Input } from "#web/components/ui/input.tsx";
 import { cleanUpSignals } from "./api/signals";
 import type { RunOpens } from "./automation-face";
 import { HiddenSignals } from "./hidden-signals";
+import { PageHeaderCta, PageHeaderIconButton } from "./page-header";
+import { FilterPill, FilterPills, TopBarTab, TopBarTabs } from "./page-tabs";
 import { RouteTrail } from "./route-trail";
 import { checkFormOf, SignalCheckForm } from "./signal-check-form";
 import { SignalDetail } from "./signal-detail";
-import { SignalIndex } from "./signal-list";
+import {
+	type SignalFilter,
+	SignalIndex,
+	SignalIndexLoading,
+} from "./signal-list";
 import { SubscriptionsPanel } from "./subscriptions-panel";
-import { TopBar } from "./top-bar";
+import { type BarAction, TopBar } from "./top-bar";
 import { useSignals } from "./use-signals";
 
 /**
@@ -26,10 +31,13 @@ export function SignalsPage({
 	/** Opens the task a subscription's run was for. */
 	opens: RunOpens;
 }): JSX.Element {
-	const { signals, hidden, read } = useSignals();
+	const { signals, hidden, read, loaded } = useSignals();
 	const [cleaned, setCleaned] = useState<number | null>(null);
 	const at = useSignalsAddress();
 	const [subscriptions, setSubscriptions] = useState<number | null>(null);
+	const [searching, setSearching] = useState(false);
+	const [query, setQuery] = useState("");
+	const [filter, setFilter] = useState<SignalFilter>("all");
 	if (at.check !== null) {
 		const probe = signals.find((each) => each.name === at.check)?.probe ?? null;
 		return (
@@ -46,70 +54,79 @@ export function SignalsPage({
 		);
 	}
 	const chosen = signals.find((each) => each.name === at.signal);
-	/** The page's actions; `compact` shows each as its icon alone on a phone, beside the filter. */
-	const toolbar = (compact: boolean) => {
-		const face = compact ? PHONE_ICON : "h-11 sm:h-9";
-		const words = compact ? "max-sm:sr-only" : undefined;
-		return (
-			<>
-				<Button
-					size="sm"
-					variant="outline"
-					className={face}
-					title="Clean up idle"
-					onClick={() => {
-						void cleanUpSignals()
-							.then((names) => setCleaned(names.length))
-							.then(read);
-					}}
-				>
-					{compact && <BrushCleaningIcon className="sm:hidden" />}
-					<span className={words}>Clean up idle</span>
-				</Button>
-				<Button
-					size="sm"
-					variant="outline"
-					className={face}
-					title="New poll script"
-					onClick={() => {
-						location.hash = checkAddress(NEW);
-					}}
-				>
-					<PlusIcon />
-					<span className={words}>New poll script</span>
-				</Button>
-			</>
-		);
-	};
+	const index = at.signal === null && !at.subscriptions;
 	const viewTabs =
 		at.signal === null ? (
-			<nav aria-label="signals views" className="flex gap-5 text-sm">
-				<TabLink href="#signals" current={!at.subscriptions}>
+			<TopBarTabs label="signals views">
+				<TopBarTab href="#signals" active={!at.subscriptions}>
 					All signals
-				</TabLink>
-				<TabLink href={SUBSCRIPTIONS} current={at.subscriptions}>
+				</TopBarTab>
+				<TopBarTab
+					href={SUBSCRIPTIONS}
+					active={at.subscriptions}
+					// Held at a digit's width until counted, so the tab never grows.
+					count={subscriptions ?? <span className="invisible">0</span>}
+				>
 					Subscriptions
-					{subscriptions !== null && (
-						<span className="ml-1.5 text-muted-foreground tabular-nums">
-							{subscriptions}
-						</span>
-					)}
-				</TabLink>
-			</nav>
+				</TopBarTab>
+			</TopBarTabs>
 		) : null;
-	const hiddenList =
-		at.signal === null && !at.subscriptions ? (
-			<>
-				{cleaned !== null && (
-					<p role="status" className="text-muted-foreground text-sm">
-						{cleaned === 0
-							? "Nothing was idle."
-							: `Hid ${cleaned} idle ${cleaned === 1 ? "signal" : "signals"}.`}
-					</p>
-				)}
-				<HiddenSignals hidden={hidden} onRevived={read} />
-			</>
-		) : null;
+	const cleanUp: BarAction = {
+		label: "Clean up idle",
+		icon: <BrushCleaningIcon />,
+		kebab: true,
+		run: () => {
+			void cleanUpSignals()
+				.then((names) => setCleaned(names.length))
+				.then(read);
+		},
+	};
+	const filters = index ? (
+		<div className="flex min-h-9 min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2">
+			<FilterPills label="signal filters">
+				{FILTERS.map(([value, label]) => (
+					<FilterPill
+						key={value}
+						active={filter === value}
+						onClick={() => setFilter(value)}
+					>
+						{label}
+					</FilterPill>
+				))}
+			</FilterPills>
+			{searching && (
+				<div className="relative min-w-0 max-sm:basis-full sm:w-60">
+					<SearchIcon className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+					<Input
+						autoFocus
+						aria-label="Filter signals"
+						placeholder="Filter signals"
+						value={query}
+						onChange={(event) => setQuery(event.target.value)}
+						onKeyDown={(event) => {
+							if (event.key === "Escape") {
+								setQuery("");
+								setSearching(false);
+							}
+						}}
+						className="h-9 pl-9"
+					/>
+				</div>
+			)}
+		</div>
+	) : undefined;
+	const hiddenList = index ? (
+		<>
+			{cleaned !== null && (
+				<p role="status" className="text-muted-foreground text-sm">
+					{cleaned === 0
+						? "Nothing was idle."
+						: `Hid ${cleaned} idle ${cleaned === 1 ? "signal" : "signals"}.`}
+				</p>
+			)}
+			<HiddenSignals hidden={hidden} onRevived={read} />
+		</>
+	) : null;
 	return (
 		<section aria-label="signals" className="flex min-w-0 flex-col gap-6">
 			<TopBar
@@ -131,15 +148,48 @@ export function SignalsPage({
 					)
 				}
 				tabs={viewTabs}
+				utility={
+					index ? (
+						<PageHeaderIconButton
+							label={searching ? "Close search" : "Search signals"}
+							aria-pressed={searching}
+							onClick={() => {
+								if (searching) {
+									setQuery("");
+								}
+								setSearching(!searching);
+							}}
+						>
+							{searching ? <XIcon /> : <SearchIcon />}
+						</PageHeaderIconButton>
+					) : undefined
+				}
+				primaryAction={
+					at.signal === null ? (
+						<PageHeaderCta
+							title="New poll script"
+							onClick={() => {
+								location.hash = checkAddress(NEW);
+							}}
+						>
+							<PlusIcon />
+							Poll script
+						</PageHeaderCta>
+					) : undefined
+				}
+				filters={filters}
+				actions={index ? [cleanUp] : []}
 			/>
 			{at.subscriptions && (
 				<SubscriptionsPanel onCount={setSubscriptions} opens={opens} />
 			)}
 			{at.subscriptions ? null : at.signal !== null ? (
 				chosen === undefined ? (
-					<p className="text-muted-foreground text-sm">
-						No signal {at.signal} in the last 7 days.
-					</p>
+					loaded ? (
+						<p className="text-muted-foreground text-sm">
+							No signal {at.signal} in the last 7 days.
+						</p>
+					) : null
 				) : (
 					<SignalDetail
 						key={chosen.name}
@@ -149,18 +199,18 @@ export function SignalsPage({
 						onChanged={read}
 					/>
 				)
+			) : !loaded ? (
+				<SignalIndexLoading />
 			) : signals.length === 0 ? (
-				<div className="flex flex-col items-start gap-3">
-					<div className="flex flex-wrap gap-3">{toolbar(false)}</div>
-					<p className="text-muted-foreground text-sm">
-						Nothing has been raised, checked or waited on in the last 7 days.
-					</p>
-				</div>
+				<p className="text-muted-foreground text-sm">
+					Nothing has been raised, checked or waited on in the last 7 days.
+				</p>
 			) : (
 				<SignalIndex
 					signals={signals}
 					address={signalAddress}
-					actions={toolbar(true)}
+					query={query}
+					filter={filter}
 				/>
 			)}
 			{hiddenList}
@@ -168,8 +218,12 @@ export function SignalsPage({
 	);
 }
 
-/** A phone's square icon button, the size of the filter beside it; a wider screen shows its words. */
-const PHONE_ICON = "h-11 max-sm:w-11 max-sm:px-0 max-sm:[&_svg]:size-4 sm:h-9";
+/** The filter pills, in order. */
+const FILTERS: [SignalFilter, string][] = [
+	["all", "All"],
+	["automations", "Automations"],
+	["idle", "Idle"],
+];
 
 /** The address of the blank check form, `#signals/new`; no signal is named `new`, every name having a dot. */
 const NEW = "new";
@@ -220,30 +274,4 @@ function useSignalsAddress(): SignalsAt {
 		return () => window.removeEventListener("hashchange", changed);
 	}, []);
 	return at;
-}
-
-/** A tab of the page: a link to its address, marked when it is the one shown. */
-function TabLink({
-	href,
-	current,
-	children,
-}: {
-	href: string;
-	current: boolean;
-	children: ReactNode;
-}): JSX.Element {
-	return (
-		<a
-			href={href}
-			aria-current={current ? "page" : undefined}
-			className={cn(
-				"-mb-px flex h-11 items-center border-b-2 sm:h-9",
-				current
-					? "border-foreground font-medium"
-					: "border-transparent text-muted-foreground",
-			)}
-		>
-			{children}
-		</a>
-	);
 }

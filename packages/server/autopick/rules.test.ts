@@ -167,6 +167,35 @@ describe("checkRules", () => {
 		expect(checkRules(without)).toEqual({ ok: true, rules: without });
 	});
 
+	it("validates expiring quota settings and accepts rules that omit them", () => {
+		expect(
+			checkRules({
+				...DEFAULT_RULES,
+				expiring: { on: true, lead: 0.2, spent: 1 },
+			}).ok,
+		).toBe(true);
+		expect(
+			checkRules({
+				...DEFAULT_RULES,
+				expiring: { on: true, lead: 1.5, spent: 0.95 },
+			}),
+		).toMatchObject({
+			ok: false,
+			problem: expect.stringMatching(/^expiring\.lead: /),
+		});
+		expect(
+			checkRules({
+				...DEFAULT_RULES,
+				expiring: { on: true, lead: 0.15, spent: -0.1 },
+			}),
+		).toMatchObject({
+			ok: false,
+			problem: expect.stringMatching(/^expiring\.spent: /),
+		});
+		const { expiring: _, ...without } = DEFAULT_RULES;
+		expect(checkRules(without)).toEqual({ ok: true, rules: without });
+	});
+
 	it("names a cell in words", () => {
 		expect(cellLabel("bugfix", "deep")).toBe("Bugfix · Deep");
 		expect(cellLabel(null, "unsure")).toBe("Unsure · Unsure");

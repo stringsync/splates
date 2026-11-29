@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import type { Snapshot } from "@splates/server/tasks";
 import { InboxIcon } from "lucide-react";
+import { REQUEST } from "./creds-testing";
 import { NavMenuItem, navMenuItemClass } from "./nav-menu-item";
 import { Drawer } from "./phone-drawer";
 import {
@@ -57,6 +59,7 @@ describe("desktop AppNav and phone Drawer Workspace rhythm", () => {
 
 	afterEach(() => {
 		cleanup();
+		localStorage.clear();
 		testing?.dispose();
 		testing = null;
 	});
@@ -70,29 +73,18 @@ describe("desktop AppNav and phone Drawer Workspace rhythm", () => {
 			}),
 		]);
 
-		const headerClasses = ["Conversations", "Workspace"].map(
-			(label) => view.getByText(label).className,
+		const conversationsHeader = view.getByText("Conversations");
+		expect(conversationsHeader.className).toContain("text-xs");
+		expect(conversationsHeader.className).toContain("font-medium");
+		expect(conversationsHeader.className).toContain("text-muted-foreground");
+		expect(conversationsHeader.className).not.toContain(
+			"text-muted-foreground/75",
 		);
-		expect(headerClasses).toEqual([
-			expect.stringContaining("text-xs"),
-			expect.stringContaining("text-xs"),
-		]);
-		expect(headerClasses).toEqual([
-			expect.stringContaining("font-medium"),
-			expect.stringContaining("font-medium"),
-		]);
-		expect(headerClasses).toEqual([
-			expect.stringContaining("text-muted-foreground"),
-			expect.stringContaining("text-muted-foreground"),
-		]);
-		expect(headerClasses).not.toEqual([
-			expect.stringContaining("text-muted-foreground/75"),
-			expect.anything(),
-		]);
-		expect(headerClasses).not.toEqual([
-			expect.anything(),
-			expect.stringContaining("text-muted-foreground/75"),
-		]);
+
+		const workspaceHeader = view.getByText("Workspace");
+		expect(workspaceHeader.className).toContain("font-medium");
+		expect(workspaceHeader.className).toContain("text-muted-foreground");
+		expect(workspaceHeader.className).toContain("uppercase");
 
 		const pages = view.container.querySelector("[data-sidebar-pages]");
 		expect(pages?.className).toContain("gap-1");
@@ -106,7 +98,16 @@ describe("desktop AppNav and phone Drawer Workspace rhythm", () => {
 		);
 	});
 
-	it("renders a Workspace section header between Inbox and Workspace pages and Settings in the phone drawer footer without Archived", () => {
+	it("keeps the Workspace header static, with no collapse button", async () => {
+		testing = new Testing();
+		const view = await testing.open();
+
+		expect(view.getByText("Workspace")).toBeTruthy();
+		expect(view.queryByRole("button", { name: /^Workspace/ })).toBeNull();
+		expect(view.getByRole("tab", { name: /Boards/ }).hidden).toBe(false);
+	});
+
+	it("renders a static Workspace header between Inbox and Workspace pages and Settings in the phone drawer footer without Archived", () => {
 		const view = render(
 			<Drawer
 				open
@@ -149,6 +150,29 @@ describe("desktop AppNav and phone Drawer Workspace rhythm", () => {
 		expect(drawer.queryByRole("button", { name: "Archived" })).toBeNull();
 		const settings = drawer.getByRole("button", { name: "Settings" });
 		expect(settings.className).toContain("h-12");
+	});
+
+	it("shows every Workspace page in the phone drawer with no collapse control", () => {
+		const snapshot = { creds: [REQUEST] } as unknown as Snapshot;
+		const view = render(
+			<Drawer
+				open
+				onOpenChange={() => {}}
+				header={<div>mono</div>}
+				page="conversations"
+				conversation={null}
+				waiting={0}
+				snapshot={snapshot}
+				onGo={() => {}}
+				onSettings={() => {}}
+			/>,
+		);
+
+		const dialog = view.getByRole("dialog", { name: "Pages" });
+		const scoped = within(dialog);
+		expect(scoped.queryByRole("button", { name: /^Workspace/ })).toBeNull();
+		expect(scoped.getByText("Workspace")).toBeTruthy();
+		expect(scoped.getByRole("button", { name: "Boards" })).toBeTruthy();
 	});
 
 	it("keeps the phone drawer navigation list scrollable between a pinned header and Settings footer", () => {

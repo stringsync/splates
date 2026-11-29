@@ -87,19 +87,36 @@ export class Task {
 					{ number: this.id, takenBy: state.takenBy },
 				);
 			}
-			return { ...state, takenBy: task };
+			const deferred =
+				state.takenBy === null && state.deferred?.notify === true
+					? (({ notify: _, ...rest }) => rest)(state.deferred)
+					: state.deferred;
+			return {
+				...state,
+				takenBy: task,
+				...(deferred === undefined ? {} : { deferred }),
+			};
 		});
 	}
 
 	/**
 	 * Puts it back on the list, as when the task that took it is removed;
-	 * `unqueue`, out of the queue too.
+	 * `unqueue`, out of the queue too; `queue`, in the queue so it starts once
+	 * its blockers clear (unless it is a ship or signal-closing task).
 	 */
-	release({ unqueue = false } = {}): Promise<Task> {
-		return this.tasks.revise(this.id, (state) => ({
-			...(unqueue && state.stage === "queued" ? unqueued(state) : state),
-			takenBy: null,
-		}));
+	release({ unqueue = false, queue = false } = {}): Promise<Task> {
+		return this.tasks.revise(this.id, (state) => {
+			const next =
+				unqueue && state.stage === "queued"
+					? unqueued(state)
+					: queue &&
+							state.stage !== "queued" &&
+							state.ship === undefined &&
+							state.closesOn === undefined
+						? enqueued(state, { by: "person" })
+						: state;
+			return { ...next, takenBy: null };
+		});
 	}
 
 	get files(): string[] {

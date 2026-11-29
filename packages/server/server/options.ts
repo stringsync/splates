@@ -1,6 +1,6 @@
 import type { Pusher, VapidKeys } from "core/push";
 import type { PortProvider } from "core/system";
-import type { Duration } from "core/time";
+import type { Duration, Timer } from "core/time";
 import type { Config } from "../config";
 import type { Conversations } from "../conversations";
 import type { Creds } from "../creds";
@@ -161,8 +161,16 @@ export interface DevOptions {
 	deadlineMs?: number;
 	/** Where the page's machine stats come from; this machine's OS for none. */
 	sensors?: MachineSensors | null;
+	/**
+	 * Whether one host telemetry samples the machine each second, for every
+	 * reading the server and its projects take; off, each reads the OS as
+	 * it is asked, as a test's server does.
+	 */
+	telemetry?: boolean;
 	/** What pushes notices to the devices that subscribed; the Web Push services by default. */
 	pusher?: (keys: VapidKeys) => Pusher;
 	/** Shared agent plan limits and reset-peak history; opened from machine storage by default. */
 	limits?: Limits;
+	/** The timer the governor's bottleneck sampler ticks on; the system timer by default. */
+	bottleneckTimer?: Timer;
 }

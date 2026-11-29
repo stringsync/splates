@@ -6,7 +6,7 @@ import { type TaskRecord, ungroomed } from "../board";
 import type { QueueSpot } from "../conversations";
 import type { AgentPick } from "../models";
 import { taskName } from "./name";
-import { blockersEnded, canStart, queueOrder, resumesItself } from "./order";
+import { blockersEnded, canStart, queueOrder } from "./order";
 
 /** How often the queue checks itself again when it has seen no change. */
 export const QUEUE_SWEEP = Duration.mins(1);
@@ -38,6 +38,23 @@ export interface QueueStart {
  * starts as for any `splates add --agent`. Throws when the add is refused.
  */
 export type QueueStarter = (start: QueueStart) => Promise<void>;
+
+/**
+ * The queued work that wanted to start at a check, against what was let
+ * start.
+ */
+export interface QueueDemand {
+	/** Queued tasks nothing blocks that could start now, besides those starting. */
+	ready: number;
+	/** Agent-queued tasks held back for the quota reserve. */
+	reserved: number;
+	/** Starts under way, the one this check began included. */
+	starting: number;
+	/** The machine was too busy to start any. */
+	busy: boolean;
+	/** The queue was paused. */
+	paused: boolean;
+}
 
 /** Starts a project's queued tasks: `watch` to begin, `sweep` to check now, `retry` a refused start, `dispose` to stop. */
 export class QueueRunner implements Resource {
@@ -76,10 +93,20 @@ export class QueueRunner implements Resource {
 	readonly #heldOn = new Map<string, string>();
 	/** The gap after the last start, until it passes; null once it has. */
 	#gap: Resource | null = null;
+	/** The queued tasks asked at the governor's gate on the last governed check. */
+	#asked = new Set<number>();
 	/** The agent-queued tasks held for the quota reserve now, by id. */
 	#reserved = new Map<number, ReserveHold>();
 	/** Why the queue failed to check on its last sweep; null while healthy. */
 	#error: string | null = null;
+	/** The queued work that wanted to start as of the last check, and what was let start. */
+	#demand: QueueDemand = {
+		ready: 0,
+		reserved: 0,
+		starting: 0,
+		busy: false,
+		paused: false,
+	};
 
 	private constructor(
 		private readonly deps: QueueRunnerDeps,
@@ -137,6 +164,15 @@ export class QueueRunner implements Resource {
 		return this.#reserved;
 	}
 
+	/**
+	 * The queued work that wanted to start as of the last check, against
+	 * what was let start: read only, for the governor's demand-versus-admitted
+	 * counts.
+	 */
+	demand(): QueueDemand {
+		return this.#demand;
+	}
+
 	/** Tries queued task `id` again, its start refused, as though it changed. */
 	retry(id: number): Promise<void> {
 		this.#refused.delete(id);
@@ -187,12 +223,58 @@ export class QueueRunner implements Resource {
 		// Paused, nothing starts, though each held conversation still says why
 		// it waits; the scheduler's change on resume sweeps again.
 		const paused = this.deps.paused?.() === true;
+		// Governed, each start waits for the governor's admission instead of
+		// the per-project load hold, which then is not consulted at all.
+		const gate = this.deps.admission;
+		const governed = !paused && gate?.governing() === true;
 		// Overloaded, the same: the machine is given room to catch up.
-		const busy = !paused && (await this.deps.overloaded?.()) === true;
+		// A benchmark holding the machine holds every start, saying so, and
+		// asks neither the gate nor the load.
+		const benchmark = paused ? null : (this.deps.benchmark?.() ?? null);
+		const busy =
+			!paused &&
+			!governed &&
+			benchmark === null &&
+			(await this.deps.overloaded?.()) === true;
 		// One start per check, while there is room and the gap has passed.
 		const room =
 			this.#gap === null && this.#starting.size < QUEUE_STARTS_MAX ? 1 : 0;
-		const next = paused || busy ? [] : startable.slice(0, room);
+		const governedHolds = new Map<number, GovernedHold>();
+		let next: TaskRecord[];
+		if (benchmark !== null) {
+			next = [];
+		} else if (governed && gate !== undefined) {
+			next = [];
+			for (const queued of startable) {
+				const take = next.length < room;
+				const admission = gate.ask(queued, take);
+				if (admission.admitted) {
+					if (take) {
+						next.push(queued);
+					}
+					continue;
+				}
+				governedHolds.set(queued.id, admission);
+			}
+		} else {
+			next = paused || busy ? [] : startable.slice(0, room);
+		}
+		// Whatever left the line, taken another way or blocked again, stops
+		// waiting at the gate; ungoverned, the gate holds nothing to withdraw.
+		const asked = new Set(startable.map((queued) => queued.id));
+		for (const id of this.#asked) {
+			if (!asked.has(id)) {
+				gate?.withdraw(id);
+			}
+		}
+		this.#asked = governed && benchmark === null ? asked : new Set();
+		this.#demand = {
+			ready: startable.length - next.length,
+			reserved: reserved.size,
+			starting: this.#starting.size + next.length,
+			busy,
+			paused,
+		};
 		const picks = await this.#picks(all, next);
 		const held =
 			this.deps.held === undefined
@@ -204,6 +286,8 @@ export class QueueRunner implements Resource {
 						paused,
 						busy,
 						new Set(next.map((queued) => queued.id)),
+						governedHolds,
+						benchmark,
 					);
 		if (next.length === 0) {
 			return;
@@ -268,10 +352,9 @@ export class QueueRunner implements Resource {
 	}
 
 	/**
-	 * Sends each deferred task whose blockers all merged now back
-	 * to the conversation that deferred it, once; answers the ids it holds
-	 * there, which the queue must not also start in a new conversation. One
-	 * whose conversation is gone, or refuses, is left to the queue.
+	 * Notifies the conversation of each started task whose `blocker add`
+	 * blockers all ended, once. Deferred tasks (`takenBy === null`) are never
+	 * woken in their old conversation; the queue starts them in a fresh one.
 	 */
 	async #resume(all: readonly TaskRecord[]): Promise<Set<number>> {
 		const held = new Set<number>();
@@ -281,10 +364,7 @@ export class QueueRunner implements Resource {
 		}
 		for (const task of all) {
 			const at = task.deferred?.at;
-			if (
-				at === undefined ||
-				!(resumesItself(task, all) || blockersEnded(task, all))
-			) {
+			if (at === undefined || !blockersEnded(task, all)) {
 				this.#resumed.delete(task.id);
 				continue;
 			}
@@ -301,7 +381,7 @@ export class QueueRunner implements Resource {
 					this.#resumed.set(task.id, at);
 					held.add(task.id);
 					this.deps.log.info(
-						`the queue sent deferred task ${task.id} back to its conversation`,
+						`the queue notified task ${task.id}'s conversation that its blockers cleared`,
 					);
 				}
 			} catch (error) {
@@ -380,6 +460,10 @@ export class QueueRunner implements Resource {
 		busy: boolean,
 		/** The ones that start now, which the queue has room and leave to start. */
 		starting: ReadonlySet<number>,
+		/** Why the governor holds each it holds, by queued task. */
+		governed: ReadonlyMap<number, GovernedHold>,
+		/** Why a benchmark holds every start, as `QueueRunnerDeps.benchmark` says; null for none. */
+		benchmark: string | null = null,
 	): Promise<Map<number, HeldConversation>> {
 		// One that names no agent is assigned one only at the last moment, once
 		// it can run, so none waits at an agent Autopick only guessed; one whose
@@ -467,14 +551,19 @@ export class QueueRunner implements Resource {
 			}
 			held.set(each.queued, each);
 			const refused = this.#refused.get(queued.id);
+			const hold = governed.get(queued.id);
 			const reason =
 				refused?.due === false
 					? `could not start: ${refused.why}`
 					: paused
 						? "paused"
-						: busy
-							? "machine busy"
-							: "starting";
+						: benchmark !== null
+							? benchmark
+							: hold !== undefined
+								? hold.reason
+								: busy
+									? "machine busy"
+									: "starting";
 			if (reason !== "starting") {
 				this.#startingSince.delete(queued.id);
 			} else if (!this.#startingSince.has(queued.id)) {
@@ -483,7 +572,10 @@ export class QueueRunner implements Resource {
 			conversations.place(each.id, {
 				position: at + 1,
 				of: queue.length,
-				since: this.#startingSince.get(queued.id) ?? each.createdAt,
+				since:
+					hold !== undefined
+						? new Date(hold.since).toISOString()
+						: (this.#startingSince.get(queued.id) ?? each.createdAt),
 				reason,
 				...(busy && this.deps.capacity?.()
 					? { capacity: this.deps.capacity() }
@@ -567,7 +659,18 @@ export interface QueueRunnerDeps {
 	 * starts are never held. Absent, never overloaded.
 	 */
 	overloaded?: () => boolean | Promise<boolean>;
+	/**
+	 * Why an exclusive benchmark holds every queued start now, as "waiting
+	 * for benchmark: <label>", or null when none does; absent, none ever does.
+	 */
+	benchmark?: () => string | null;
 	capacity?: () => import("./load").QueueCapacityReading | undefined;
+	/**
+	 * The governor's admission gate: while it governs, each queued task
+	 * waits for its admission and `overloaded` is not asked. Absent, or not
+	 * governing, the queue holds as `overloaded` says.
+	 */
+	admission?: QueueAdmission;
 	/**
 	 * Why an agent-queued task waits for the quota reserve, or null when it
 	 * may start; absent, none is held.
@@ -576,6 +679,28 @@ export interface QueueRunnerDeps {
 	/** Called when the queue's sweep error appears, changes, or clears. */
 	onError?: (error: string | null) => void;
 	log: Logger;
+}
+
+/** The governor's admission gate as the queue asks it, by queued task. */
+export interface QueueAdmission {
+	/** Whether starts wait for the governor now. */
+	governing(): boolean;
+	/**
+	 * Whether `queued` may start, taking its admission when `take` (as when
+	 * the queue has room for it), else why it waits and since when.
+	 */
+	ask(queued: TaskRecord, take: boolean): { admitted: true } | GovernedHold;
+	/** Takes `id` out of the gate's line. */
+	withdraw(id: number): void;
+}
+
+/** A queued task the governor holds. */
+export interface GovernedHold {
+	admitted: false;
+	/** Why, starting with `waits on the governor`. */
+	reason: string;
+	/** When it began waiting, epoch milliseconds. */
+	since: number;
 }
 
 /** Picks the agent for a queued task that names none. */

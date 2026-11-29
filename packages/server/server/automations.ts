@@ -25,6 +25,8 @@ import { type AgentPick, pickSettings } from "../models";
 import { eventReference, scheduleReference, signalReference } from "../plans";
 import type { Journal } from "../records";
 import { dotted } from "../signals";
+import { AgentCheckouts } from "./agent-checkouts";
+import { AutomationCheckouts } from "./automation-checkouts";
 import type { Project } from "./project";
 
 /**
@@ -48,6 +50,13 @@ export class Automations implements Resource {
 	#signalDeps: FireDeps | null = null;
 	#taskDeps: TaskEventDeps | null = null;
 	#watching: Resource | null = null;
+	#agentCheckouts: AgentCheckouts | null = null;
+	/**
+	 * Where each run works: a detached checkout of trunk's tip, never the
+	 * main tree, so what a hook does to tracked files cannot keep trunk from
+	 * fast-forwarding.
+	 */
+	readonly #checkouts: AutomationCheckouts;
 
 	constructor(
 		project: Project,
@@ -70,6 +79,14 @@ export class Automations implements Resource {
 			() => project.config.signals ?? {},
 		);
 		this.#runs = new RunStore(project.storage);
+		const { config, service, ps } = project;
+		this.#checkouts = new AutomationCheckouts(
+			service.git,
+			ps,
+			config.worktreeRoot,
+			config.postCheckout,
+			{ branch: config.trunk, remote: config.remote },
+		);
 		this.routes = new AutomationRoutes(
 			this.#store,
 			this.#runs,
@@ -226,10 +243,35 @@ export class Automations implements Resource {
 		);
 	}
 
+	/** Sets an agent automation once per project, as `HookStore.seed` says. */
+	seed(
+		key: string,
+		wanted: () => Promise<boolean>,
+		spec: { name: string; signal: string; prompt: string },
+	): Promise<boolean> {
+		return this.#store.seed(key, wanted, spec);
+	}
+
 	/** Starts running them, catching up on what came while the server was down. */
 	async start(conversations: Conversations, journal: Journal): Promise<void> {
 		const { storage, tasks, log } = this.#project;
-		const fireDeps = this.#fireDeps(conversations);
+		const agentCheckouts = new AgentCheckouts(
+			this.#checkouts,
+			{
+				events: conversations.events,
+				live: async (id) => {
+					const found = (await conversations.list()).find(
+						(each) => each.id === id,
+					);
+					return found !== undefined && !found.state.archived;
+				},
+			},
+			(error) =>
+				log.error(`removing an automation's checkout: ${String(error)}`),
+		);
+		await agentCheckouts.start();
+		this.#agentCheckouts = agentCheckouts;
+		const fireDeps = this.#fireDeps(conversations, agentCheckouts);
 		this.#signalDeps = fireDeps;
 		this.#taskDeps = {
 			...fireDeps,
@@ -281,14 +323,20 @@ export class Automations implements Resource {
 
 	dispose(): void {
 		this.#watching?.dispose();
+		this.#agentCheckouts?.dispose();
 		this.#signals?.dispose();
 		this.#scheduler?.dispose();
 	}
 
-	/** How a hook runs here: a shell command in the main tree, or an agent started there. */
-	#fireDeps(conversations: Conversations): FireDeps {
-		const { ps, service, log } = this.#project;
-		const root = service.git.root;
+	/**
+	 * How a hook runs here: a shell command in a checkout of its own, removed
+	 * once it exits, or an agent started in one kept while its conversation is.
+	 */
+	#fireDeps(
+		conversations: Conversations,
+		agentCheckouts: AgentCheckouts,
+	): FireDeps {
+		const { ps, log } = this.#project;
 		const begin = async (
 			pick: AgentPick | null,
 			prompt: string,
@@ -305,7 +353,8 @@ export class Automations implements Resource {
 		): Promise<void> => {
 			const opts = {
 				task: null,
-				cwd: root,
+				// Named for the conversation, so archiving it removes its checkout.
+				cwd: (id: string) => agentCheckouts.ready(id),
 				assigned: true,
 				automatic: true,
 				...(automation === undefined ? {} : { automation }),
@@ -350,25 +399,26 @@ export class Automations implements Resource {
 			actions: {
 				run: async (command, fired, id, name) => {
 					const url = this.#serverUrl?.() ?? null;
-					const { exitCode, stderr } = await ps.spawnCapture(
-						["sh", "-c", command],
-						{
-							cwd: root,
-							env: {
-								...envOf(fired),
-								SPLATES_HOOK: hookIdentity(id, name),
-								...(url === null ? {} : { SPLATES_DEV: url }),
-							},
-							// A shell hook runs for the server, never under a conversation or rig it may have inherited.
-							unset: [
-								"SPLATES_CONVERSATION",
-								"ARBOR_CONVERSATION",
-								"SPLATES_RIG",
-							],
-							...("signal" in fired
-								? { stdin: JSON.stringify(fired.payload ?? null) }
-								: {}),
-						},
+					const { exitCode, stderr } = await this.#checkouts.within(
+						`run-${crypto.randomUUID()}`,
+						(cwd) =>
+							ps.spawnCapture(["sh", "-c", command], {
+								cwd,
+								env: {
+									...envOf(fired),
+									SPLATES_HOOK: hookIdentity(id, name),
+									...(url === null ? {} : { SPLATES_DEV: url }),
+								},
+								// A shell hook runs for the server, never under a conversation or rig it may have inherited.
+								unset: [
+									"SPLATES_CONVERSATION",
+									"ARBOR_CONVERSATION",
+									"SPLATES_RIG",
+								],
+								...("signal" in fired
+									? { stdin: JSON.stringify(fired.payload ?? null) }
+									: {}),
+							}),
 					);
 					if (exitCode !== 0) {
 						throw new Error(

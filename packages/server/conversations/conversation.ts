@@ -39,7 +39,8 @@ import { ConversationLog, type Entry, type Live } from "./log";
 import { ConversationMedia } from "./media";
 import { sent } from "./messages";
 import { NoopHold } from "./noop-hold";
-import { postsPlan, refuseStalePlanDecision } from "./plan-decision";
+import { refuseStalePlanDecision } from "./plan-decision";
+import { isQuotaError } from "./quota-exhausted";
 import { AWAY, VISIT_KEPT } from "./reminder";
 import { ConversationSignals, type SignalAsk } from "./signals";
 import {
@@ -105,6 +106,8 @@ export class Conversation
 	private readonly leftRunning: LeftRunning;
 	/** Under way while the agent starts or comes back, for a prompt to wait on. */
 	opening: Promise<void> | null = null;
+	/** Non-zero while `close` flushes and tears down the process, preventing `ended` races. */
+	private closing = 0;
 	/** Stops the agent once it has sat idle `IDLE_STOP`; null while it works. */
 	private resting: Resource | null = null;
 	/** When the page last said it shows this, closer than the log keeps it; null since a restart. */
@@ -113,6 +116,8 @@ export class Conversation
 	private leftWorktreeDir: string | null = null;
 	/** Whether the task left this turn landed via merge, ready to archive once the turn ends. */
 	private landedForArchive = false;
+	/** Whether the task left this turn was deferred as blocked, ready to archive once the turn ends. */
+	private deferredForArchive = false;
 	/** Whether `finishArchiveAfterMerge` is already archiving this conversation. */
 	private archivingAfterMerge = false;
 	/** Sweeps leftover processes in a deleted worktree after leaving it mid-turn. */
@@ -166,6 +171,7 @@ export class Conversation
 			picks = {},
 			model = null,
 			sessionCwd = dir,
+			live = false,
 		}: From = {},
 	) {
 		this.files = new ConversationFiles(deps.storage, state.id, {
@@ -198,7 +204,9 @@ export class Conversation
 		this.evals = new ConversationEvals(this, deps, (text) =>
 			this.prompt(text, [], undefined, { told: SERVER_TOLD }),
 		);
-		void this.evals.load().catch(() => {});
+		if (!live) {
+			void this.evals.load().catch(() => {});
+		}
 		this.signals = new ConversationSignals(this, deps, (text) =>
 			this.prompt(text, [], undefined, { told: SERVER_TOLD }),
 		);
@@ -239,11 +247,13 @@ export class Conversation
 				await log.stopped(replayed);
 			}
 		}
+		const reattaching = taken !== null && agent !== null;
 		const conversation = new Conversation(state, log, deps, agent, cwd, {
 			session,
 			picks,
 			model,
 			sessionCwd,
+			live: reattaching,
 		});
 		// A turn cut short as it was read back carries on by itself, as one
 		// whose process is lost while the server runs does.
@@ -253,6 +263,7 @@ export class Conversation
 		conversation.unsaid = replayed.unsaid === true && taken === null;
 		if (taken !== null && agent !== null) {
 			conversation.grant = taken.hold;
+			void conversation.evals.follow().catch(() => {});
 			conversation.connection.reattach(agent, taken.process, taken.live);
 		}
 		return conversation;
@@ -388,6 +399,7 @@ export class Conversation
 			title = null,
 			automation,
 			ship,
+			handoffChain,
 		}: Opening,
 		deps: ConversationDeps,
 		from: From,
@@ -419,6 +431,9 @@ export class Conversation
 		if (ship !== undefined) {
 			state.ship = ship;
 		}
+		if (handoffChain !== undefined && handoffChain.length > 0) {
+			state.handoffChain = [...handoffChain];
+		}
 		const conversation = new Conversation(state, log, deps, agent, cwd, from);
 		log.write({
 			kind: "start",
@@ -438,6 +453,9 @@ export class Conversation
 			...(queuedTask === undefined ? {} : { queuedTask }),
 			...(automation === undefined ? {} : { automation }),
 			...(ship === undefined ? {} : { ship }),
+			...(handoffChain !== undefined && handoffChain.length > 0
+				? { handoffChain: [...handoffChain] }
+				: {}),
 		});
 		if (title !== null) {
 			const update: acp.SessionUpdate = {
@@ -532,10 +550,6 @@ export class Conversation
 					throw error;
 				}
 			}
-			if (this.state.archiveAfterMerge === true) {
-				this.landedForArchive = false;
-				this.setArchiveAfterMerge(false);
-			}
 		}
 		return this.say(text, files, from, opts);
 	}
@@ -573,8 +587,6 @@ export class Conversation
 
 	/** Stops the agent's turn for the person, and stays open for the next. */
 	cancel(): Promise<void> {
-		this.landedForArchive = false;
-		this.setArchiveAfterMerge(false);
 		return this.turns.cancel();
 	}
 
@@ -789,7 +801,10 @@ export class Conversation
 		cwd: string,
 		base: string | null = null,
 		caller: string | null = null,
-		{ merged = false }: { merged?: boolean } = {},
+		{
+			merged = false,
+			blocked = false,
+		}: { merged?: boolean; blocked?: boolean } = {},
 	): void {
 		// A running session keeps the directory it opened in, which a merge
 		// deletes under it. Stop once its turn (or an awaited background
@@ -806,13 +821,16 @@ export class Conversation
 			leaving &&
 			(this.state.status === "running" ||
 				(this.state.status === "idle" && awaited(this.state).length > 0));
-		const archive = merged && leftTask && this.state.archiveAfterMerge === true;
+		const archiveForMerge =
+			merged && leftTask && this.state.archiveAfterMerge === true;
+		const archiveForBlock = blocked && leftTask;
+		const waitToArchive =
+			waitForTurn ||
+			this.state.status !== "idle" ||
+			awaited(this.state).length > 0;
 		this.leftWorktreeDir = waitForTurn ? oldDir : null;
-		this.landedForArchive =
-			archive &&
-			(waitForTurn ||
-				this.state.status !== "idle" ||
-				awaited(this.state).length > 0);
+		this.landedForArchive = archiveForMerge && waitToArchive;
+		this.deferredForArchive = archiveForBlock && waitToArchive;
 		if (!merged && leftTask && this.state.archiveAfterMerge === true) {
 			this.landedForArchive = false;
 			this.setArchiveAfterMerge(false);
@@ -833,8 +851,9 @@ export class Conversation
 		});
 		if (leaving) {
 			if (stopNow) {
-				const archiveNow = archive && !this.waitsAfterMerge();
-				if (archive && !archiveNow) {
+				const archiveNow =
+					archiveForBlock || (archiveForMerge && this.cleanAfterMerge());
+				if (archiveForMerge && !archiveNow) {
 					this.setArchiveAfterMerge(false);
 				}
 				void (archiveNow ? this.finishArchiveAfterMerge() : this.stop()).then(
@@ -848,14 +867,14 @@ export class Conversation
 				void this.deps.machine.stopUnder(oldDir, exclude).catch(() => {});
 			}
 		} else if (
-			archive &&
+			(archiveForBlock || archiveForMerge) &&
 			this.state.status === "idle" &&
 			awaited(this.state).length === 0
 		) {
-			if (this.waitsAfterMerge()) {
-				this.setArchiveAfterMerge(false);
-			} else {
+			if (archiveForBlock || this.cleanAfterMerge()) {
 				void this.finishArchiveAfterMerge();
+			} else if (archiveForMerge) {
+				this.setArchiveAfterMerge(false);
 			}
 		}
 	}
@@ -1055,11 +1074,11 @@ export class Conversation
 
 	/**
 	 * Hands this conversation off to another agent: keeps its transcript, stops
-	 * its agent, moves it off its task when on one, and archives it so it is not
-	 * restarted by mistake. Answers the prompt that tells the next agent where
-	 * to pick up.
+	 * its agent, moves it off its task when on one, records `to` when handed off
+	 * to a known continuation, and archives it so it is not restarted by mistake.
+	 * Answers the prompt that tells the next agent where to pick up.
 	 */
-	async handOff(): Promise<string> {
+	async handOff({ to }: { to?: string } = {}): Promise<string> {
 		const { task, archived } = this.state;
 		if (archived) {
 			fail(
@@ -1078,6 +1097,10 @@ export class Conversation
 		await this.stop();
 		if (task !== null && root !== null) {
 			this.move(null, root);
+		}
+		if (to !== undefined) {
+			this.log.write({ kind: "handed-off", to });
+			this.set({ handedOffTo: to });
 		}
 		await this.archive();
 		return task === null
@@ -1334,6 +1357,9 @@ export class Conversation
 
 	/** Back to idle once a turn ends, then on to what was queued meanwhile. */
 	ended(error: string | null): void {
+		if (this.closing > 0) {
+			return;
+		}
 		if (error === null) {
 			this.reconnects = 0;
 		}
@@ -1352,12 +1378,31 @@ export class Conversation
 		if (this.detached) {
 			return;
 		}
+		this.closing += 1;
+		try {
+			await this.closeOnce(error, { unsaid, idle });
+		} finally {
+			this.closing -= 1;
+		}
+	}
+
+	private async closeOnce(
+		error: string | null,
+		{ unsaid = false, idle = false }: { unsaid?: boolean; idle?: boolean } = {},
+	): Promise<void> {
 		this.placing?.abort();
 		this.grant?.dispose();
 		this.grant = null;
 		this.letGo(false);
+		this.sweeping?.dispose();
+		this.sweeping = null;
+		const left = this.leftWorktreeDir;
+		this.leftWorktreeDir = null;
 		if (this.state.status === "stopped" || this.state.status === "failed") {
 			await this.log.flush();
+			if (left !== null) {
+				void this.deps.machine.stopUnder(left).catch(() => {});
+			}
 			return;
 		}
 		this.connection.close();
@@ -1372,6 +1417,13 @@ export class Conversation
 		});
 		await this.log.flush();
 		endBackground(this.state, this.now());
+		const willReconnect = cut && error !== null && this.canReconnect(error);
+		if (!willReconnect && this.landedForArchive) {
+			this.setArchiveAfterMerge(false);
+		}
+		if (!willReconnect && this.deferredForArchive) {
+			this.deferredForArchive = false;
+		}
 		this.set({
 			status: error === null ? "stopped" : "failed",
 			error,
@@ -1380,11 +1432,27 @@ export class Conversation
 			// Only a stop the idle wait made, and that nothing failed, says so.
 			stoppedIdle: idle && error === null ? this.now() : null,
 		});
+		if (left !== null) {
+			void this.deps.machine.stopUnder(left).catch(() => {});
+		}
 		// Lost rather than stopped: the person stopping it, or the server
-		// shutting down, ends it with no error.
-		if (cut && error !== null) {
+		// shutting down, ends it with no error. Exhausted quota hands off
+		// rather than reconnecting the same spent agent.
+		if (cut && error !== null && !isQuotaError(error)) {
 			this.reconnect();
 		}
+	}
+
+	/** Whether `reconnect()` can schedule an automatic reconnect after a cut turn. */
+	private canReconnect(error: string | null = this.state.error): boolean {
+		return (
+			!this.state.archived &&
+			this.state.checkpoint === null &&
+			this.reconnecting === null &&
+			this.reconnects < RECONNECTS &&
+			this.agent !== null &&
+			(error === null || !isQuotaError(error))
+		);
 	}
 
 	/**
@@ -1417,33 +1485,11 @@ export class Conversation
 		}, RECONNECT_WAIT.multiply(this.reconnects));
 	}
 
-	/**
-	 * Keeps, on a turn that posted a plan and went on with it unapproved, the
-	 * trust that let it, so the page says so the same way however trust
-	 * moves later. Nothing below ask-and-go, nor for a plan already stamped.
-	 */
-	private async stampPlanTrust(at: string): Promise<void> {
-		const read = this.deps.planTrust;
-		const last = this.state.messages.findLast((each) => each.role === "agent");
-		if (
-			read == null ||
-			last === undefined ||
-			last.trusted !== undefined ||
-			!postsPlan(last)
-		) {
-			return;
-		}
-		const trusted = await read(this).catch(() => null);
-		if (trusted === null || last.trusted !== undefined) {
-			return;
-		}
-		this.log.write({ kind: "plan-trust", at, ...trusted });
-		last.trusted = trusted;
-		this.changed();
-	}
-
 	/** Arms or clears archiving once the pending merge lands cleanly. */
-	private setArchiveAfterMerge(armed: boolean): void {
+	setArchiveAfterMerge(armed: boolean): void {
+		if (!armed) {
+			this.landedForArchive = false;
+		}
 		if ((this.state.archiveAfterMerge === true) === armed) {
 			return;
 		}
@@ -1456,9 +1502,13 @@ export class Conversation
 		}
 	}
 
-	/** Whether the finished reply left a card waiting on the person, holding archive back. */
-	private waitsAfterMerge(): boolean {
-		return need(null, this.state).kind === "waiting";
+	/** Whether the finished reply ended cleanly with no errors, interruption, or waiting cards. */
+	private cleanAfterMerge(): boolean {
+		return (
+			this.state.error === null &&
+			this.state.messages.at(-1)?.interrupted === undefined &&
+			need(null, this.state).kind !== "waiting"
+		);
 	}
 
 	/** Archives once the merged task's turn finishes, preventing duplicate runs. */
@@ -1486,25 +1536,29 @@ export class Conversation
 			this.log.write({ kind: "turn", running });
 			if (!running) {
 				finishObservation(this.state, at);
-				void this.stampPlanTrust(at);
 				void this.captureMedia();
 			}
 			void (running ? this.leftRunning.started() : this.leftRunning.ended());
 		}
 		Object.assign(this.state, next);
 		this.changed();
-		if (next.ask != null && this.state.archiveAfterMerge === true) {
-			this.landedForArchive = false;
-			this.setArchiveAfterMerge(false);
-		}
-		if (next.status === "idle" && this.leftWorktreeDir !== null) {
+		const hasQueued = this.state.messages.some((each) => each.queued);
+		if (
+			wasStatus === "running" &&
+			next.status === "idle" &&
+			this.leftWorktreeDir !== null
+		) {
 			const left = this.leftWorktreeDir;
 			this.leftWorktreeDir = null;
 			this.sweeping?.dispose();
 			this.sweeping = null;
+			const blocked = this.deferredForArchive;
+			this.deferredForArchive = false;
 			const armed =
 				this.landedForArchive && this.state.archiveAfterMerge === true;
-			const archive = armed && !this.waitsAfterMerge();
+			const archive =
+				(blocked && !hasQueued && this.state.error === null) ||
+				(armed && this.cleanAfterMerge());
 			this.landedForArchive = false;
 			if (armed && !archive) {
 				this.setArchiveAfterMerge(false);
@@ -1513,31 +1567,25 @@ export class Conversation
 				this.deps.machine.stopUnder(left).catch(() => {}),
 			);
 		} else if (
-			this.state.archiveAfterMerge === true &&
-			!this.archivingAfterMerge
+			(this.deferredForArchive ||
+				(this.state.archiveAfterMerge === true && this.landedForArchive)) &&
+			!this.archivingAfterMerge &&
+			wasStatus !== "starting" &&
+			!hasQueued &&
+			this.state.status === "idle" &&
+			awaited(this.state).length === 0
 		) {
+			const blocked = this.deferredForArchive;
+			this.deferredForArchive = false;
+			const armed =
+				this.landedForArchive && this.state.archiveAfterMerge === true;
+			this.landedForArchive = false;
 			if (
-				this.landedForArchive &&
-				this.state.status === "idle" &&
-				awaited(this.state).length === 0
+				(blocked && this.state.error === null) ||
+				(armed && this.cleanAfterMerge())
 			) {
-				this.landedForArchive = false;
-				if (this.waitsAfterMerge()) {
-					this.setArchiveAfterMerge(false);
-				} else {
-					void this.finishArchiveAfterMerge();
-				}
-			} else if (
-				!this.landedForArchive &&
-				this.opening === null &&
-				!this.state.messages.some((each) => each.queued) &&
-				(next.status === "stopped" ||
-					next.status === "failed" ||
-					(wasStatus === "running" &&
-						next.status === "idle" &&
-						awaited(this.state).length === 0 &&
-						!this.hasRunningMergeCommand()))
-			) {
+				void this.finishArchiveAfterMerge();
+			} else if (armed) {
 				this.setArchiveAfterMerge(false);
 			}
 		}
@@ -1798,6 +1846,8 @@ interface Opening {
 	automation?: string;
 	/** The ship whose adoption task it runs, by its id. */
 	ship?: string;
+	/** Exhausted plan keys already tried in this quota handoff chain. */
+	handoffChain?: string[];
 }
 
 /** What Autopick decided for a conversation to open on, its agent as `A` names it. */
@@ -1821,4 +1871,6 @@ interface From {
 	picks?: Record<string, string>;
 	/** The model to pick once the session offers it. */
 	model?: string | null;
+	/** Whether the conversation is reattaching to a process still running on a worker. */
+	live?: boolean;
 }

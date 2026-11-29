@@ -2,6 +2,7 @@ import type {
 	AutopickAgent,
 	AutopickRules,
 	AutopickRulesView,
+	Expiring,
 	Holdout,
 	Lineup,
 	LineupColor,
@@ -11,6 +12,7 @@ import type {
 } from "@splates/server/autopick";
 import {
 	cellLabel,
+	DEFAULT_EXPIRING,
 	DEFAULT_HOLDOUT,
 	DEFAULT_PACE,
 	DEFAULT_RULES,
@@ -118,6 +120,11 @@ export class RulesEditor implements Eventful<RulesEditorEvents> {
 		return this.draft.pace ?? DEFAULT_PACE;
 	}
 
+	/** When expiring weekly or monthly windows lift quota brakes, the defaults' when the rules name none. */
+	get expiring(): Expiring {
+		return this.draft.expiring ?? DEFAULT_EXPIRING;
+	}
+
 	/** Whether a share of tasks starts one difficulty easier, the default's when the rules name none. */
 	get holdout(): Holdout {
 		return this.draft.holdout ?? DEFAULT_HOLDOUT;
@@ -156,6 +163,20 @@ export class RulesEditor implements Eventful<RulesEditorEvents> {
 	/** How much of a window a pick may use at all, as a whole percent. */
 	setSpentPercent(percent: number): void {
 		this.editPace("spent", percent);
+	}
+
+	setExpiringOn(on: boolean): void {
+		this.edit((rules) => ({ ...rules, expiring: { ...this.expiring, on } }));
+	}
+
+	/** Final share of a weekly or monthly cycle before reset, as a whole percent. */
+	setExpiringLeadPercent(percent: number): void {
+		this.editExpiring("lead", percent);
+	}
+
+	/** Stopping cap on an expiring weekly or monthly window, as a whole percent. */
+	setExpiringSpentPercent(percent: number): void {
+		this.editExpiring("spent", percent);
 	}
 
 	setHeldOut(on: boolean): void {
@@ -408,6 +429,7 @@ export class RulesEditor implements Eventful<RulesEditorEvents> {
 					...base,
 					threshold: source.threshold,
 					pace: source.pace,
+					expiring: source.expiring,
 					holdout: source.holdout,
 				};
 			}
@@ -522,6 +544,16 @@ export class RulesEditor implements Eventful<RulesEditorEvents> {
 			this.edit((rules) => ({
 				...rules,
 				pace: { ...this.pace, [field]: clamped / 100 },
+			}));
+		}
+	}
+
+	private editExpiring(field: "lead" | "spent", percent: number): void {
+		if (Number.isFinite(percent)) {
+			const clamped = Math.min(100, Math.max(0, Math.round(percent)));
+			this.edit((rules) => ({
+				...rules,
+				expiring: { ...this.expiring, [field]: clamped / 100 },
 			}));
 		}
 	}

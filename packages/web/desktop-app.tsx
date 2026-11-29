@@ -19,30 +19,31 @@ import { SidebarHead } from "./sidebar-head";
 import type { Terminals } from "./terminals";
 import { TopBar, TopBarFrame } from "./top-bar";
 
+/** Shared centered column for standard pages under the slim top utility strip. */
+const STANDARD_PAGE =
+	"mx-auto flex w-full min-w-0 max-w-[840px] flex-col gap-6 px-5 pt-4 pb-10";
+
 /**
- * How each page sits beside a sidebar, under its integrated header band. The
- * board runs as wide as its lanes, the way a Trello board scrolls sideways.
+ * How each page sits beside a sidebar. Standard pages share one centered
+ * column (`max-w-[840px]`); full-viewport workspaces fill the inset panel.
  */
 const DESKTOP_PAGES: Record<Page, string> = {
-	boards: "mx-auto w-full min-w-0 max-w-3xl px-4 pt-5 pb-8",
+	boards: STANDARD_PAGE,
 	// As tall as the inset panel under its header band, so the board's scrollbar
 	// sits on the panel's bottom edge.
 	todos: "flex min-h-0 flex-col px-4 pt-3.5",
 	// A board too, as tall and as wide.
 	tasks: "flex min-h-0 flex-col px-4 pt-3.5",
-	stats: "mx-auto w-full min-w-0 max-w-3xl px-4 pt-5 pb-8",
-	ships: "mx-auto w-full min-w-0 max-w-3xl px-4 pt-5 pb-8",
-	// Rigs in one column, as on a phone.
-	rigs: "mx-auto w-full min-w-0 max-w-2xl px-4 pt-5 pb-8",
-	rec: "mx-auto w-full min-w-0 max-w-3xl px-4 pt-5 pb-8",
-	// Test reports sit beside a run sidebar, so wider than one column.
-	creds: "mx-auto w-full min-w-0 max-w-3xl px-4 pt-5 pb-8",
-	// A list beside a signal's detail, so wider than one column.
-	signals: "mx-auto w-full min-w-0 max-w-5xl px-4 pt-5 pb-8",
-	trust: "mx-auto w-full min-w-0 max-w-3xl px-4 pt-5 pb-8",
-	billing: "mx-auto w-full min-w-0 max-w-3xl px-4 pt-5 pb-8",
-	"auto-pick": "mx-auto w-full min-w-0 max-w-5xl px-4 pt-5 pb-8",
-	setup: "mx-auto w-full min-w-0 max-w-3xl px-4 pt-5 pb-8",
+	stats: STANDARD_PAGE,
+	resources: STANDARD_PAGE,
+	ships: STANDARD_PAGE,
+	rigs: STANDARD_PAGE,
+	rec: STANDARD_PAGE,
+	creds: STANDARD_PAGE,
+	signals: STANDARD_PAGE,
+	billing: STANDARD_PAGE,
+	"auto-pick": STANDARD_PAGE,
+	setup: STANDARD_PAGE,
 	welcome: "mx-auto w-full min-w-0 max-w-3xl px-4 pt-5 pb-8",
 	// A thread reaches across its right padding, so its scrollbar sits at the
 	// window's edge (`--thread-bleed-end`).
@@ -134,6 +135,8 @@ export function DesktopApp({
 				outdated={outdated}
 				offline={offline}
 				machine={menu.machine}
+				governor={menu.governor}
+				onOpenResources={() => go("resources")}
 			/>
 		),
 		menu: menu.items,
@@ -182,18 +185,20 @@ export function DesktopApp({
 						fullViewport ? "overflow-hidden" : "overflow-y-auto",
 					)}
 				>
-					{/* Welcome, saved runs, and loading use the slim toolbar. */}
+					{/* Workspaces use a slim calm strip; standard pages a slim top utility strip. */}
 					<header
 						ref={setSlot}
 						data-page-area={area?.area}
 						className={cn(
-							"z-30 shrink-0",
+							"sticky top-0 z-30 shrink-0",
 							area === null
 								? cn(
-										"sticky top-0 flex h-(--top-bar-height) items-center gap-1 bg-background pr-2 pl-4",
+										"flex h-(--top-bar-height) items-center gap-1 bg-background pr-2 pl-4",
 										!shown && "pl-(--top-bar-start)",
 									)
-								: "page-header-band sticky top-0 min-h-(--top-bar-height)",
+								: area.compact
+									? "bg-background"
+									: "bg-background/95 backdrop-blur",
 						)}
 					/>
 					<div ref={setBannerSlot} className="contents" />

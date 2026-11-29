@@ -1,4 +1,3 @@
-import type { PlanTrusted } from "@splates/server/conversations";
 import type { PlanCard, Question, TaskReport } from "@splates/server/plans";
 import {
 	type Answer,
@@ -29,6 +28,7 @@ import { useEnterWhileTaking } from "./enter-while-taking";
 import { EvalProposalCard } from "./eval-proposal-card";
 import { evalQuestionOf } from "./eval-question";
 import { MergeCardContext } from "./merge-card";
+import { useCloseSheet } from "./phone-sheets";
 import { PlanBody } from "./plan-body";
 import {
 	type PlanChoice,
@@ -61,7 +61,7 @@ export function QuestionCards({
 	stepped = false,
 	answer = null,
 	onSent,
-	wentAhead = null,
+	wentAhead = false,
 }: {
 	questions: Question[];
 	/** The escalation they end, which heads them in its place. */
@@ -98,13 +98,14 @@ export function QuestionCards({
 	/** Once the reply is sent from it. */
 	onSent?: () => void;
 	/**
-	 * The trust the agent went ahead on the plan with before the person
-	 * answered it: drawn as a line of splates's saying so, the card opening
-	 * from it for changes. Null while the plan waits, or has none.
+	 * Whether the agent carried on past the plan without waiting for approval:
+	 * drawn as a line of splates's saying so, the card opening from it for
+	 * changes. False while the plan waits, or has none.
 	 */
-	wentAhead?: PlanTrusted | null;
+	wentAhead?: boolean;
 }): JSX.Element {
 	const { reply, sent, askedAgain } = useCardReply();
+	const closeSheet = useCloseSheet();
 	// Answered, or asked again below, it is history: a line of splates's,
 	// as an approved review is. Show opens it again.
 	const [shown, setShown] = useState(false);
@@ -153,9 +154,8 @@ export function QuestionCards({
 		reviewRequired !== null
 			? true
 			: (reviewOverride ?? approvalDefaults?.review ?? false);
-	const archiveAfterMergeChoice = reviewBeforeMerge
-		? false
-		: (archiveOverride ?? approvalDefaults?.archive ?? false);
+	const archiveAfterMergeChoice =
+		archiveOverride ?? approvalDefaults?.archive ?? false;
 	const archiveAfterMergeArmed =
 		useContext(MergeCardContext)?.archiveAfterMerge === true;
 	const unansweredPlan = said.some((answer) => answer === null);
@@ -179,6 +179,7 @@ export function QuestionCards({
 				answer(said).then(() => {
 					kept.write("");
 					onSent?.();
+					closeSheet?.();
 				}),
 				"Not answered",
 			);
@@ -214,6 +215,7 @@ export function QuestionCards({
 					kept.write("");
 					boxFiles.clear();
 					onSent?.();
+					closeSheet?.();
 				}),
 				"Not sent",
 			).finally(() => setPending(false));
@@ -388,6 +390,16 @@ export function QuestionCards({
 				flat={paging}
 				stop={paging ? "decision" : undefined}
 				onNext={paging ? () => turn(reviewPage) : undefined}
+				// Showing all, the card's own Anything else box sits above it.
+				note={
+					paging
+						? {
+								value: written.more,
+								onValue: (more) => write({ ...written, more }),
+								files: files?.of(MORE) ?? null,
+							}
+						: undefined
+				}
 			/>
 		);
 	// Otherwise the evals its questions ask about, each its own card above
@@ -429,7 +441,6 @@ export function QuestionCards({
 					ruled={hasIntro}
 					deciding={decidePlan}
 					reviewing={hasReview}
-					roomy={sheet}
 					onTurn={(to) => turn(to)}
 					onWhole={stepping ? () => setWhole(true) : undefined}
 				/>
@@ -532,7 +543,7 @@ export function QuestionCards({
 			<CardShell
 				{...questionHeading(questions.length, escalation, undefined, planned)}
 				aside={
-					planned !== null && live && wentAhead === null ? (
+					planned !== null && live && !wentAhead ? (
 						<span className="text-muted-foreground text-xs">
 							Awaiting approval
 						</span>
@@ -557,16 +568,15 @@ export function QuestionCards({
 				{shell}
 			</div>
 		);
-	if (sent === null && !askedAgain && planned !== null && wentAhead !== null) {
-		// Gone ahead on trust: a line of splates's says the person did not
-		// approve it, its card opening below for changes.
+	if (sent === null && !askedAgain && planned !== null && wentAhead) {
+		// Carried on past the plan: a line of splates's says so, its card
+		// opening below for changes.
 		return (
 			<div className="my-6">
 				<SplatesEvent
 					event={{
-						mark: "trusted",
 						// One string, so it wraps on a phone rather than overflowing.
-						words: ["Plan approved on trust, not by you"],
+						words: ["Went ahead on plan"],
 						act: {
 							label: shown ? "Hide" : "Show",
 							run: () => {
@@ -603,7 +613,11 @@ export function QuestionCards({
 										: null,
 					words:
 						planned !== null && sent?.startsWith("Approve & review")
-							? ["Plan approved, review before merge"]
+							? [
+									archiveAfterMergeArmed
+										? "Plan approved, review before merge, archiving after merge"
+										: "Plan approved, review before merge",
+								]
 							: planned !== null && sent?.startsWith("Approve")
 								? [
 										archiveAfterMergeArmed

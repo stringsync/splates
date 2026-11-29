@@ -36,7 +36,7 @@ export const EXIT = {
 	no_runner: 31,
 	checks_failed: 32,
 	// 33 was `locked`, gone with the conversation lock: never reuse it.
-	unapproved: 34,
+	// 34 was `unapproved`, gone with trust: never reuse it.
 	review: 35,
 } as const;
 

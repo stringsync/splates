@@ -410,6 +410,22 @@ export async function archiveConversation(
 	});
 }
 
+/** Arms or disarms archiving conversation `id` once its task merges cleanly. */
+export async function setArchiveAfterMerge(
+	id: string,
+	armed: boolean,
+	project?: string,
+): Promise<ConversationState | undefined> {
+	const result = await sendJson(
+		scoped(`/api/conversations/${id}/archive-after-merge`, project),
+		"PUT",
+		{ armed },
+	);
+	return result !== null && typeof result === "object" && "id" in result
+		? (result as ConversationState)
+		: undefined;
+}
+
 /** Where the page reads `version` of the artifact `name` of conversation `id`. */
 export function conversationArtifact(
 	id: string,

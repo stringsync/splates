@@ -54,13 +54,18 @@ export function Drawer({
 		onOpenChange(false);
 	};
 	const statuses = useNavStatuses(snapshot);
+	const currentNav = navPage(page);
+	const allPages = [
+		...PAGES.filter(({ scope }) => scope === "project"),
+		...PAGES.filter(({ scope }) => scope === "everywhere"),
+	];
 	const entry = ({ value, label, Icon }: (typeof PAGES)[number]) => {
 		const status = statuses[value];
 		return (
 			<NavMenuItem
 				key={value}
 				size="lg"
-				current={navPage(page) === value}
+				current={currentNav === value}
 				onClick={() => go(value)}
 				icon={<NavIcon icon={Icon} status={status?.icon} size="lg" />}
 				label={label}
@@ -99,11 +104,12 @@ export function Drawer({
 								) : undefined
 							}
 						/>
-						<div className="px-3 pt-3 pb-1 font-medium text-muted-foreground text-xs">
-							Workspace
+						<div className="mt-2 border-t pt-2">
+							<div className="flex h-10 items-center px-3 font-medium text-muted-foreground text-xs uppercase tracking-wide">
+								Workspace
+							</div>
 						</div>
-						{PAGES.filter(({ scope }) => scope === "project").map(entry)}
-						{PAGES.filter(({ scope }) => scope === "everywhere").map(entry)}
+						{allPages.map(entry)}
 					</nav>
 					<div className="mt-auto shrink-0 border-t p-2">
 						<NavMenuItem

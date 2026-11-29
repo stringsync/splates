@@ -12,7 +12,6 @@ import {
 	MessageSquareIcon,
 	PencilIcon,
 	RadioIcon,
-	ShieldCheckIcon,
 	TerminalIcon,
 	XIcon,
 	ZapIcon,
@@ -103,7 +102,15 @@ export type Named =
 			/** More for its hover, such as why it was removed or who it went to. */
 			note?: string;
 	  }
-	| { kind: "todo"; id: number; subject: string; note?: string }
+	| {
+			kind: "todo";
+			id: number;
+			subject: string;
+			note?: string;
+			/** Another project's main tree and slug, for a foreign blocker chip. */
+			project?: string;
+			slug?: string;
+	  }
 	| {
 			kind: "todos";
 			todos: readonly { id: number; subject: string; note?: string }[];
@@ -125,9 +132,7 @@ export type Named =
 	| { kind: "signal"; name: string; label?: string }
 	| { kind: "automation"; name: string; scheduled?: boolean }
 	/** A shell command, as a run-command card asked to run it. */
-	| { kind: "command"; command: string }
-	/** A call an agent made, as its Assumed line says it: `Retry limit: 3`. */
-	| { kind: "pick"; pick: string };
+	| { kind: "command"; command: string };
 
 /**
  * What an event says, read in order: a verb and the thing it names, each
@@ -170,8 +175,7 @@ export interface SplatesEventView {
  * plan card's Approve wears, or sent back with changes, by its muted pencil;
  * or an
  * early warning of a conflict with the base or an overlap with another task,
- * each by its muted icon; or a call an agent made without asking, by a
- * shield, green for a plan it went ahead on with trust, unapproved.
+ * each by its muted icon.
  */
 export type Mark =
 	| "failed"
@@ -180,9 +184,7 @@ export type Mark =
 	| "plan-approved"
 	| "changes-requested"
 	| "conflict"
-	| "overlap"
-	| "assumed"
-	| "trusted";
+	| "overlap";
 
 /**
  * A wait an event counts down to `until`. Once what it waited on comes, it is
@@ -262,18 +264,6 @@ function Line({
 			)}
 			{mark === "overlap" && (
 				<FilesIcon aria-label="Overlap" className="size-3.5 shrink-0" />
-			)}
-			{mark === "assumed" && (
-				<ShieldCheckIcon
-					aria-label="Assumed"
-					className="size-3.5 shrink-0 text-primary"
-				/>
-			)}
-			{mark === "trusted" && (
-				<ShieldCheckIcon
-					aria-label="Approved on trust"
-					className="size-3.5 shrink-0 text-success"
-				/>
 			)}
 			<Words words={event.words} />
 			{event.secondary}
@@ -356,7 +346,22 @@ export function NamedChip({
 			);
 		}
 		case "todo": {
-			const { id, subject, note } = named;
+			const { id, subject, note, project, slug } = named;
+			if (project !== undefined) {
+				const where =
+					slug ?? project.split("/").filter(Boolean).at(-1) ?? project;
+				return (
+					<Chip
+						Icon={ListTodoIcon}
+						title={`#${id} in ${where}, another project${subject === "" ? "" : `: ${subject}`}`}
+						whole={whole}
+						className={GIVES_WAY_FIRST}
+					>
+						{where}#{id}
+						{subject === "" ? "" : ` ${subject}`}
+					</Chip>
+				);
+			}
 			return (
 				<Chip
 					Icon={ListTodoIcon}
@@ -451,18 +456,6 @@ export function NamedChip({
 				>
 					{named.command}
 				</Chip>
-			);
-		case "pick":
-			return (
-				<span
-					title={named.pick}
-					className={cn(
-						"flex h-6 max-w-80 items-center rounded-md border px-1.5 text-foreground max-sm:max-w-full",
-						GIVES_WAY_FIRST,
-					)}
-				>
-					<span className="min-w-0 truncate">{named.pick}</span>
-				</span>
 			);
 		case "conversation":
 			return <ConversationChip id={named.id} />;

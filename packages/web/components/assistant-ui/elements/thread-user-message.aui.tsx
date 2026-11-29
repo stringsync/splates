@@ -25,7 +25,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { OverturnedLine, overturnOf } from "#web/assumed-line.tsx";
 import { linkAttachments } from "#web/attachment-chips.tsx";
 import { Board } from "#web/board.ts";
 import { repliesToReview } from "#web/card-reply.tsx";
@@ -201,21 +200,6 @@ export const UserMessage: FC = () => {
 					<SplatesEvent key={JSON.stringify(line.words)} event={line} />
 				))}
 			</div>
-		);
-	}
-	const overturn = sent.length === 0 ? overturnOf(text) : null;
-	if (overturn !== null) {
-		// What the agent was told to switch to, as splates's line, where the
-		// turn it starts begins.
-		return (
-			<MessagePrimitive.Root
-				data-slot="aui_user-message-root"
-				data-message-id={id}
-				className="px-2"
-				data-role="user"
-			>
-				<OverturnedLine {...overturn} at={at} />
-			</MessagePrimitive.Root>
 		);
 	}
 	if (sole !== null && sent.length === 0 && isBare(sole)) {

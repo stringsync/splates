@@ -79,7 +79,7 @@ describe("App's billing sources", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Billing/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Billing/ })),
 		);
 		const link = await waitFor(() =>
 			view.getByRole("link", { name: /OPENAI_ADMIN_KEY/ }),
@@ -113,7 +113,7 @@ describe("App's billing sources", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Billing/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Billing/ })),
 		);
 		const retry = await waitFor(() =>
 			view.getByRole("button", { name: "Retry" }),
@@ -167,7 +167,7 @@ describe("App's billing sources", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Billing/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Billing/ })),
 		);
 		await waitFor(() => view.getByText("Plan detected"));
 		expect(

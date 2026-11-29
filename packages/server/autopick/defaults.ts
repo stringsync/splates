@@ -1,4 +1,4 @@
-import { DEFAULT_PACE, RULES_FORMAT } from "./cells";
+import { DEFAULT_EXPIRING, DEFAULT_PACE, RULES_FORMAT } from "./cells";
 import { DEFAULT_LINEUPS } from "./default-lineups";
 import type { AutopickRules } from "./rules";
 
@@ -49,4 +49,5 @@ export const DEFAULT_RULES: AutopickRules = {
 		},
 	},
 	pace: DEFAULT_PACE,
+	expiring: DEFAULT_EXPIRING,
 };

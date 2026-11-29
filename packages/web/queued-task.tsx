@@ -14,37 +14,34 @@ import { cn } from "#web/lib/utils.ts";
 import { useAdapters } from "./adapters";
 import { AgentQueuedBanner } from "./agent-queued-banner";
 import { assignTodo, queueTodo } from "./api";
-import { BlockersCard } from "./blockers-card";
 import { Board } from "./board";
 import { assigned, queued } from "./board-expectations";
 import { filesOf, said } from "./composer-drafts";
+import { QueuedWaitBar } from "./conversation-wait-bars";
 import { AssigneeMenu, Dispatching } from "./dispatching";
 import { useExpectSnapshot, usePendingSnapshot } from "./expecting";
 import { TaskCard } from "./queued-card";
-import { WaitingPanel } from "./queued-status";
 import { Refusal, type Refuse, useRefusal } from "./refusal";
 import { SignalBar } from "./signal-card";
-import { shownStage } from "./todo-queue";
 import { type BarAction, BarButton, TopBar } from "./top-bar";
 
 const NO_MESSAGES: ThreadMessageLike[] = [];
 
 /**
- * What a queued task's page shows above its composer: who queued it when an
- * agent did, the task, and what holds it back or where it stands in line.
+ * What a queued task's page shows above its thread: who queued it when an
+ * agent did and the task card itself. Its waiting bar sits above the composer.
  */
-export function QueuedTaskCards({ todo }: { todo: TaskRecord }): JSX.Element {
-	const { todos } = useContext(Board);
-	const blocked = shownStage(todo, todos) === "blocked";
+export function QueuedTaskCards({
+	todo,
+	onOpen,
+}: {
+	todo: TaskRecord;
+	onOpen?: (address: string) => void;
+}): JSX.Element {
 	return (
 		<div className="flex flex-col gap-3">
-			<AgentQueuedBanner todo={todo} />
+			<AgentQueuedBanner todo={todo} onOpen={onOpen} />
 			<TaskCard todo={todo} />
-			{todo.closesOn !== undefined ? null : blocked ? (
-				<BlockersCard task={todo} label="Blocked" />
-			) : (
-				<WaitingPanel todo={todo} />
-			)}
 		</div>
 	);
 }
@@ -60,6 +57,7 @@ export function QueuedTask({
 	onBack,
 	onLeft,
 	onStarted,
+	onOpen,
 }: {
 	id: number;
 	/** Back to the list, on a phone; null beside a sidebar. */
@@ -68,6 +66,8 @@ export function QueuedTask({
 	onLeft: () => void;
 	/** Opens the conversation started from this page in place. */
 	onStarted?: (id: string) => void;
+	/** Opens another conversation or queued task address. */
+	onOpen?: (address: string) => void;
 }): JSX.Element {
 	const { todos } = useContext(Board);
 	const expect = useExpectSnapshot();
@@ -124,6 +124,7 @@ export function QueuedTask({
 					refusal={refusal}
 					refuse={refuse}
 					onStarted={onStarted}
+					onOpen={onOpen}
 				/>
 			</div>
 		</section>
@@ -140,11 +141,13 @@ function QueuedThread({
 	refusal,
 	refuse,
 	onStarted,
+	onOpen,
 }: {
 	todo: TaskRecord;
 	refusal: string | null;
 	refuse: (title: string, error: unknown) => void;
 	onStarted?: (id: string) => void;
+	onOpen?: (address: string) => void;
 }): JSX.Element {
 	const expect = useExpectSnapshot();
 	const adapters = useAdapters();
@@ -186,11 +189,13 @@ function QueuedThread({
 				<ThreadView
 					docked
 					welcomeAtTop
-					welcome={<QueuedTaskCards todo={todo} />}
+					welcome={<QueuedTaskCards todo={todo} onOpen={onOpen} />}
 					above={
 						<>
-							{todo.closesOn !== undefined && (
+							{todo.closesOn !== undefined ? (
 								<SignalBar wait={closingWait(todo.closesOn)} />
+							) : (
+								<QueuedWaitBar todo={todo} />
 							)}
 							<Refusal refusal={refusal} className="px-2" />
 						</>
@@ -221,6 +226,7 @@ function QueuedThread({
 export function useQueuedTaskInThread(
 	conversation: ConversationState,
 	refused: Refuse,
+	onOpen?: (address: string) => void,
 ): {
 	todoId: number | null;
 	actions: BarAction[];
@@ -260,10 +266,12 @@ export function useQueuedTaskInThread(
 				busy: pending,
 			},
 		],
-		before: <QueuedTaskCards todo={todo} />,
+		before: <QueuedTaskCards todo={todo} onOpen={onOpen} />,
 		signal:
-			todo.closesOn === undefined ? null : (
+			todo.closesOn !== undefined ? (
 				<SignalBar wait={closingWait(todo.closesOn)} />
+			) : (
+				<QueuedWaitBar todo={todo} />
 			),
 	};
 }

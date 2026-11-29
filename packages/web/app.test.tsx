@@ -65,7 +65,7 @@ describe("App", () => {
 		);
 	});
 
-	it("collapses secondary workspace pages behind More and keeps that choice across visits", async () => {
+	it("opens secondary workspace pages from a menu beside More, and goes to the one picked", async () => {
 		testing.talk = { agents: [], conversations: [] };
 		const view = await testing.open();
 
@@ -73,13 +73,28 @@ describe("App", () => {
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: /^More \(7\)/ })),
 		);
-		expect(view.getByRole("tab", { name: /Stats/ }).hidden).toBe(false);
-		expect(localStorage.getItem("splates.sidebarMorePages")).toBe("1");
+		const menu = await view.findByRole("menu");
+		expect(
+			within(menu)
+				.getAllByRole("menuitem")
+				.map((item) => item.textContent),
+		).toEqual([
+			"Creds",
+			"Autopick",
+			"Resources",
+			"Stats",
+			"Rigs",
+			"Billing",
+			"Setup",
+		]);
+		expect(view.queryByRole("button", { name: /^Less/ })).toBeNull();
 		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: /^Less/ })),
+			fireEvent.click(within(menu).getByRole("menuitem", { name: "Stats" })),
 		);
-		expect(view.queryByRole("tab", { name: /Stats/ })).toBeNull();
-		expect(localStorage.getItem("splates.sidebarMorePages")).toBeNull();
+		await waitFor(() => expect(view.queryByRole("menu")).toBeNull());
+		expect(
+			view.getByRole("tab", { name: /Stats/ }).getAttribute("aria-current"),
+		).toBe("page");
 	});
 
 	it("places Conversations above Workspace in the desktop sidebar inside an inset shell", async () => {
@@ -136,14 +151,20 @@ describe("App", () => {
 		).toBeTruthy();
 	});
 
-	it("opens Settings from the desktop sidebar footer below Archived with its shortcut hint while keeping the page menu entry", async () => {
+	it("ends the desktop conversation list with Archived, above Workspace, and opens Settings from the footer with its shortcut hint", async () => {
 		testing.talk = { agents: [], conversations: [] };
 		const view = await testing.open();
 
 		expect(await menuItem(view, "Settings")).toBeTruthy();
 
 		const archived = view.getByRole("button", { name: "Archived" });
+		const boards = view.getByRole("tab", { name: /Boards/ });
 		const settings = view.getByRole("button", { name: "Settings" });
+		expect(archived.parentElement?.lastElementChild).toBe(archived);
+		expect(
+			archived.compareDocumentPosition(boards) &
+				Node.DOCUMENT_POSITION_FOLLOWING,
+		).toBeTruthy();
 		expect(
 			archived.compareDocumentPosition(settings) &
 				Node.DOCUMENT_POSITION_FOLLOWING,

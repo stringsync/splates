@@ -57,7 +57,7 @@ describe("App coming back to a project", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Creds/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Creds/ })),
 		);
 		await waitFor(() => expect(location.hash).toBe("#creds"));
 		await pick(view, "/code/shop");
@@ -73,7 +73,9 @@ describe("App coming back to a project", () => {
 			await act(async () => fireEvent.click(more));
 		}
 		await act(async () =>
-			fireEvent.click(back.getByRole("tab", { name: /Creds/ })),
+			fireEvent.click(
+				back.getByRole(more === null ? "tab" : "menuitem", { name: /Creds/ }),
+			),
 		);
 		await waitFor(() => expect(location.hash).toBe("#creds"));
 		await pick(back, "/code/wren");
@@ -115,7 +117,7 @@ describe("App coming back to a project", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Creds/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Creds/ })),
 		);
 		await waitFor(() => expect(location.hash).toBe("#creds"));
 		sessionStorage.setItem(

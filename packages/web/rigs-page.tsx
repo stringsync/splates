@@ -5,13 +5,29 @@ import type {
 	RunView,
 } from "@splates/server/rigs/browser";
 import { useReactive, useResource } from "core/react";
-import { ChevronRightIcon, RefreshCwIcon } from "lucide-react";
-import { type JSX, useEffect, useState } from "react";
+import {
+	BoxIcon,
+	ChevronRightIcon,
+	GaugeIcon,
+	GlobeIcon,
+	LayersIcon,
+	PlayIcon,
+	RefreshCwIcon,
+	ServerIcon,
+} from "lucide-react";
+import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { renderAnsiLine } from "./ansi-line";
 import { rigsPage, stopRun } from "./api/rigs";
-import { Button } from "./components/ui/button";
-import { Card, CardHeader, CardList } from "./components/ui/card";
+import { Card, CardList } from "./components/ui/card";
+import {
+	GalleryCard,
+	GalleryCardAction,
+	GalleryGrid,
+	type IconBadgeTone,
+} from "./gallery-card";
+import { PageHeaderIconButton } from "./page-header";
 import { PageSection } from "./page-section";
+import { FilterPill, FilterPills } from "./page-tabs";
 import { RigRunPage } from "./rig-run-page";
 import { RigStartDialog } from "./rig-start-dialog";
 import { RunDot } from "./rig-state";
@@ -48,6 +64,13 @@ export function RigsPage({
 	const toList = () => {
 		location.hash = LIST;
 	};
+	const [project, setProject] = useState<string | null>(null);
+	const groups = listing?.groups ?? [];
+	const shown =
+		project !== null && groups.some((group) => group.name === project)
+			? project
+			: null;
+	const refresh = () => void flow.refresh(true);
 
 	return (
 		<>
@@ -69,15 +92,47 @@ export function RigsPage({
 						/>
 					)
 				}
-				actions={[
-					{
-						label: "Read the rigs again",
-						icon: <RefreshCwIcon />,
-						run: () => void flow.refresh(true),
-					},
-				]}
+				utility={
+					open === null ? (
+						<PageHeaderIconButton label="Read the rigs again" onClick={refresh}>
+							<RefreshCwIcon />
+						</PageHeaderIconButton>
+					) : undefined
+				}
+				filters={
+					open === null && groups.length > 1 ? (
+						<FilterPills label="Rig projects">
+							<FilterPill
+								active={shown === null}
+								onClick={() => setProject(null)}
+							>
+								All
+							</FilterPill>
+							{groups.map((group) => (
+								<FilterPill
+									key={group.name}
+									active={shown === group.name}
+									onClick={() => setProject(group.name)}
+								>
+									{group.label ?? group.name}
+								</FilterPill>
+							))}
+						</FilterPills>
+					) : undefined
+				}
+				actions={
+					open === null
+						? []
+						: [
+								{
+									label: "Read the rigs again",
+									icon: <RefreshCwIcon />,
+									run: refresh,
+								},
+							]
+				}
 			/>
-			<div className="mx-auto flex w-full max-w-2xl flex-col gap-6">
+			<div className="flex w-full min-w-0 flex-col gap-6">
 				{failed !== null && listing === null && (
 					<p className="text-destructive text-sm">{failed}</p>
 				)}
@@ -100,6 +155,7 @@ export function RigsPage({
 				{listing !== null && open === null && (
 					<Listing
 						listing={listing}
+						project={shown}
 						onStart={(group, rig) => flow.startForm(group, rig)}
 					/>
 				)}
@@ -168,18 +224,27 @@ function RunOrGone({
 
 function Listing({
 	listing,
+	project,
 	onStart,
 }: {
 	listing: RigsListing;
+	/** The project the pills picked, or null for all of them. */
+	project: string | null;
 	onStart: (group: Group, rig: Rig) => void;
 }): JSX.Element {
 	const label = (name: string) =>
 		listing.groups.find((group) => group.name === name)?.label ?? name;
 	// Exited runs sink below the live ones, which are what the user came for.
+	const picked = listing.runs.filter(
+		(run) => project === null || run.group === project,
+	);
 	const runs = [
-		...listing.runs.filter((run) => run.state !== "exited"),
-		...listing.runs.filter((run) => run.state === "exited"),
+		...picked.filter((run) => run.state !== "exited"),
+		...picked.filter((run) => run.state === "exited"),
 	];
+	const groups = listing.groups.filter(
+		(group) => project === null || group.name === project,
+	);
 	return (
 		<>
 			{runs.length > 0 && (
@@ -207,23 +272,18 @@ function Listing({
 			{listing.groups.length === 0 && listing.errors.length === 0 ? (
 				<NoRigs />
 			) : (
-				<PageSection
-					title={listing.runs.length > 0 ? "Can start" : undefined}
-					description="Dev servers each project declares. A run on a task's worktree stops when the task ends."
-				>
-					{listing.groups.map((group) => (
-						<RigGroup
-							key={group.name}
-							group={group}
-							running={
-								listing.runs.filter(
-									(run) => run.group === group.name && run.state !== "exited",
-								).length
-							}
-							onStart={(rig) => onStart(group, rig)}
-						/>
-					))}
-				</PageSection>
+				groups.map((group) => (
+					<RigGroup
+						key={group.name}
+						group={group}
+						running={
+							listing.runs.filter(
+								(run) => run.group === group.name && run.state !== "exited",
+							).length
+						}
+						onStart={(rig) => onStart(group, rig)}
+					/>
+				))
 			)}
 		</>
 	);
@@ -268,7 +328,7 @@ function RunRow({ run, group }: { run: RunView; group: string }): JSX.Element {
 	);
 }
 
-/** The rigs one command declares, as Signals groups a project's signals. */
+/** The rigs one command declares, as a calm gallery of cards each with Start. */
 function RigGroup({
 	group,
 	running,
@@ -278,51 +338,71 @@ function RigGroup({
 	running: number;
 	onStart: (rig: Rig) => void;
 }): JSX.Element {
+	const name = group.label ?? group.name;
 	return (
-		<Card
-			render={<section />}
-			aria-label={`rigs of ${group.label ?? group.name}`}
+		<PageSection
+			title={name}
+			label={`rigs of ${name}`}
+			count={`${group.rigs.length} rig${group.rigs.length === 1 ? "" : "s"}${running > 0 ? ` · ${running} running` : ""}`}
 		>
-			<CardHeader
-				render={<header />}
-				variant="muted"
-				className="items-baseline"
-			>
-				<h3 className="font-bold font-mono text-[15px]">
-					{group.label ?? group.name}
-				</h3>
-				{running > 0 && (
-					<span className="text-muted-foreground text-xs">
-						{running} running
-					</span>
-				)}
-			</CardHeader>
-			<CardList>
+			<GalleryGrid as="ul">
 				{group.rigs.map((rig) => (
-					<li
-						key={rig.name}
-						className="flex min-h-14 items-center gap-3 px-4 py-2.5"
-					>
-						<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-							<span className="font-medium text-sm">{rig.label}</span>
-							{rig.description !== undefined && (
-								<span className="text-muted-foreground text-xs">
-									{rig.description}
-								</span>
-							)}
-						</span>
-						<Button
-							variant="outline"
-							aria-label={`Start ${rig.label}`}
-							onClick={() => onStart(rig)}
-						>
-							Start
-						</Button>
+					<li key={rig.name} className="list-none">
+						<GalleryCard
+							icon={rigIcon(rig)}
+							tone={rigTone(rig)}
+							title={rig.label}
+							description={rig.description}
+							trailing={
+								<GalleryCardAction
+									aria-label={`Start ${rig.label}`}
+									onClick={() => onStart(rig)}
+								>
+									Start
+								</GalleryCardAction>
+							}
+						/>
 					</li>
 				))}
-			</CardList>
-		</Card>
+			</GalleryGrid>
+		</PageSection>
 	);
+}
+
+/** Icons a rig takes by a word in its name or label, first match winning. */
+const RIG_ICONS: [RegExp, ReactNode][] = [
+	[/play/i, <PlayIcon key="play" />],
+	[/perf|bench/i, <GaugeIcon key="gauge" />],
+	[/site|web|page/i, <GlobeIcon key="globe" />],
+	[/stack|docker|compose/i, <BoxIcon key="box" />],
+	[/conform|test|suite/i, <LayersIcon key="layers" />],
+];
+
+/** The icon a rig's name suggests, or a server. */
+function rigIcon(rig: Rig): ReactNode {
+	const words = `${rig.name} ${rig.label}`;
+	return (
+		RIG_ICONS.find(([pattern]) => pattern.test(words))?.[1] ?? <ServerIcon />
+	);
+}
+
+const RIG_TONES: IconBadgeTone[] = [
+	"blue",
+	"green",
+	"violet",
+	"amber",
+	"teal",
+	"rose",
+	"indigo",
+];
+
+/** A rig's tone, kept by its name. */
+function rigTone(rig: Rig): IconBadgeTone {
+	let hash = 0;
+	for (const char of rig.name) {
+		hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+	}
+	return RIG_TONES[hash % RIG_TONES.length] ?? "neutral";
 }
 
 function NoRigs(): JSX.Element {

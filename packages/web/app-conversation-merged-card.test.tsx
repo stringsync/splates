@@ -41,12 +41,15 @@ describe("App's merged card actions", () => {
 		testing.dispose();
 	});
 
-	it("leads with the record's Before and After open, the agent's words above the card", async () => {
+	it("puts the summary inside the card and bookends Before and After on the Timeline without Checks", async () => {
 		testing.landed.header = {
 			outcome: {
 				...header(),
-				outcome:
-					"## Before\n\nThe header wraps.\n\n## After\n\nThe header stays on one line.\n\nChecked at 390px.",
+				outcome: [
+					"## Before\n\nThe header wraps.",
+					"## After\n\nThe header stays on one line.\n\nChecked at 390px.",
+					"## Checks\n\n- [x] Checked at 390px\n- [ ] Not tried in Safari\n  No Mac to hand.",
+				].join("\n\n"),
 			},
 			baseline: null,
 		};
@@ -63,57 +66,60 @@ describe("App's merged card actions", () => {
 		const card = await waitFor(() =>
 			view.getByRole("region", { name: "merged header" }),
 		);
-		const before = within(card).getByRole("region", { name: "before" });
+		const summary = within(card).getByRole("region", { name: "Summary" });
+		expect(within(summary).getByText("The report's words.")).not.toBeNull();
+		const timeline = within(card).getByRole("region", { name: "Timeline" });
+		const before = within(timeline).getByRole("listitem", { name: "before" });
 		expect(within(before).getByText("The header wraps.")).not.toBeNull();
-		const after = within(card).getByRole("region", { name: "after" });
+		const after = within(timeline).getByRole("listitem", { name: "after" });
 		expect(within(after).getByText("Checked at 390px.")).not.toBeNull();
 		expect(
-			within(card).getByText("The header stays on one line."),
+			within(after).getByText("The header stays on one line."),
 		).not.toBeNull();
-		expect(within(card).queryByText("The report's words.")).toBeNull();
-		expect(view.getByText("The report's words.")).not.toBeNull();
 		expect(within(card).queryByRole("region", { name: "checks" })).toBeNull();
+		expect(within(card).queryByText("No Mac to hand.")).toBeNull();
 	});
 
-	it("opens the record's Checks to each with its note, folding to their counts", async () => {
+	it("renders Pivot, Decision, and Caveat callouts on the Timeline between Before and After", async () => {
 		testing.landed.header = {
 			outcome: {
 				...header(),
-				outcome: [
-					"## Before\n\nThe header wraps.",
-					"## After\n\nThe header stays on one line.",
-					"## Checks\n\n- [x] Checked at 390px\n- [ ] Not tried in Safari\n  No Mac to hand.",
-				].join("\n\n"),
+				outcome:
+					"## Before\n\nThe header wraps.\n\n## After\n\nThe header stays on one line.",
 			},
 			baseline: null,
 		};
 		const view = await testing.openConversations([
 			conversation({
-				messages: [message("agent", "## ✅ Merged header onto main\n\nDone.")],
+				messages: [
+					message(
+						"agent",
+						[
+							"## ✅ Merged header onto main",
+							"",
+							"Headers stay single-row on phones.",
+							"",
+							"**Timeline:**",
+							"- **Shrank padding first.** Still wrapped at 390px.",
+							"- Pivot: **Added an overflow menu.** Keeps header fixed-height.",
+							"- Decision: **Kept Archive outside on desktop.** One click away.",
+							"- Caveat: **Not tested on iOS Safari.** Checked in headless Chrome only.",
+						].join("\n"),
+					),
+				],
 			}),
 		]);
-		const checks = await waitFor(() =>
-			view.getByRole("region", { name: "checks" }),
+		const card = await waitFor(() =>
+			view.getByRole("region", { name: "merged header" }),
 		);
-		expect(within(checks).getByText("No Mac to hand.")).not.toBeNull();
-
-		fireEvent.click(within(checks).getByRole("button", { name: "Checks" }));
-		expect(checks.textContent).toContain("✓ 1 passed");
-		expect(checks.textContent).toContain("! 1 not checked");
-		expect(within(checks).queryByText("No Mac to hand.")).toBeNull();
-
-		fireEvent.click(within(checks).getByRole("button", { name: "Checks" }));
-		expect(
-			within(checks).getByRole("listitem", {
-				name: "passed: Checked at 390px",
-			}),
-		).not.toBeNull();
-		expect(
-			within(checks).getByRole("listitem", {
-				name: "not checked: Not tried in Safari",
-			}),
-		).not.toBeNull();
-		expect(within(checks).getByText("No Mac to hand.")).not.toBeNull();
+		const list = within(card).getByRole("list", { name: "timeline" });
+		const items = within(list).getAllByRole("listitem");
+		expect(items).toHaveLength(6);
+		expect(items[0]?.textContent).toContain("Before");
+		expect(items[2]?.textContent).toContain("Pivot");
+		expect(items[3]?.textContent).toContain("Decision");
+		expect(items[4]?.textContent).toContain("Caveat");
+		expect(items[5]?.textContent).toContain("After");
 	});
 
 	it("names the companions of a shared landing gate", async () => {
@@ -164,7 +170,7 @@ describe("App's merged card actions", () => {
 		expect(within(went).queryByText("Decisions")).toBeNull();
 	});
 
-	it("shows an older outcome in full under its own Summary, the agent's words above the card", async () => {
+	it("shows an older outcome in full under its own Summary alongside the agent's report", async () => {
 		testing.landed.header = {
 			outcome: {
 				...header(),
@@ -181,8 +187,7 @@ describe("App's merged card actions", () => {
 		expect(
 			within(card).getByRole("heading", { name: "Summary" }),
 		).not.toBeNull();
-		expect(within(card).queryByText("Done.")).toBeNull();
-		expect(view.getByText("Done.")).not.toBeNull();
+		expect(within(card).getByText("Done.")).not.toBeNull();
 		expect(within(card).getByText("Moved the header.")).not.toBeNull();
 		const outcome = await waitFor(() =>
 			view.getByRole("region", { name: "outcome" }),

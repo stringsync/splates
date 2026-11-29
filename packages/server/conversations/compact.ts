@@ -187,7 +187,11 @@ function readsOf(input: unknown): string[] {
 	}
 	const each = input as Record<string, unknown>;
 	const reads: string[] = [];
-	if (typeof each.command === "string" || Array.isArray(each.command)) {
+	if (
+		typeof each.command === "string" ||
+		Array.isArray(each.command) ||
+		(typeof each.CommandLine === "string" && each.CommandLine.trim() !== "")
+	) {
 		reads.push("command");
 	}
 	if (typeof (each.pattern ?? each.query ?? each.url) === "string") {

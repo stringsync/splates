@@ -108,7 +108,7 @@ describe("TopBar", () => {
 		expect(bar.getAllByRole("button")).toHaveLength(ACTIONS.length);
 	});
 
-	it("renders the integrated desktop area header with scope pill, description, and docked tabs", () => {
+	it("renders a slim desktop top utility strip with tabs and an in-flow calm PageHeader for standard pages", () => {
 		const slot = document.createElement("header");
 		document.body.appendChild(slot);
 		try {
@@ -128,24 +128,66 @@ describe("TopBar", () => {
 								<a href="#signals">All signals</a>
 							</nav>
 						}
+						primaryAction={<button type="button">New poll script</button>}
 					/>
 				</TopBarFrame>,
 			);
 
 			expect(bar.getAllByRole("heading", { name: "Signals" })).toHaveLength(1);
-			expect(slot.textContent).toContain("All projects");
-			expect(slot.textContent).toContain(
-				"Named events and poll scripts that wake waiting agents",
-			);
+			// Scope pill is dropped on standard pages.
+			expect(slot.textContent).not.toContain("All projects");
+			expect(
+				slot.querySelector('[data-slot="top-utility-strip"]'),
+			).toBeTruthy();
 			expect(
 				slot.querySelector("nav[aria-label='signals views']"),
 			).toBeTruthy();
+			// Calm page header renders in-flow inside the page column, not in the top strip.
+			expect(
+				bar.container.querySelector('[data-slot="page-header"]'),
+			).toBeTruthy();
+			expect(bar.container.textContent).toContain(
+				"Named events and poll scripts that wake waiting agents",
+			);
+			expect(bar.getByRole("button", { name: "New poll script" })).toBeTruthy();
 		} finally {
 			slot.remove();
 		}
 	});
 
-	it("renders the integrated phone area header inside titleSlot without repeating the title in slot", () => {
+	it("omits the second stacked phone header band on standard pages without tabs or breadcrumbs", () => {
+		resize(390, 844);
+		const slot = document.createElement("div");
+		const titleSlot = document.createElement("div");
+		document.body.append(slot, titleSlot);
+		try {
+			const bar = render(
+				<TopBarFrame
+					value={{
+						slot,
+						titleSlot,
+						untitled: true,
+						project: "mono",
+						area: { page: "resources" },
+					}}
+				>
+					<TopBar title="Resources" />
+				</TopBarFrame>,
+			);
+
+			expect(slot.textContent).not.toContain("Resources");
+			expect(titleSlot.childElementCount).toBe(0);
+			expect(
+				bar.container.querySelector('[data-slot="page-header"]'),
+			).toBeTruthy();
+			expect(bar.getByRole("heading", { name: "Resources" })).toBeTruthy();
+		} finally {
+			slot.remove();
+			titleSlot.remove();
+		}
+	});
+
+	it("renders the slim phone workspace strip inside titleSlot for compact workspaces", () => {
 		resize(390, 844);
 		const slot = document.createElement("div");
 		const titleSlot = document.createElement("div");
@@ -168,9 +210,13 @@ describe("TopBar", () => {
 			expect(slot.textContent).not.toContain("splates");
 			expect(titleSlot.textContent).toContain("splates");
 			expect(titleSlot.textContent).toContain("2 lanes · 9 tasks");
-			expect(titleSlot.textContent).toContain(
+			expect(titleSlot.textContent).not.toContain(
 				"Organize lanes, block dependencies, and queue tasks for agents.",
 			);
+			expect(
+				titleSlot.querySelector('[data-slot="workspace-strip-count"]')
+					?.textContent,
+			).toBe("2 lanes · 9 tasks");
 		} finally {
 			slot.remove();
 			titleSlot.remove();

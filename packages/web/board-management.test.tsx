@@ -2,7 +2,7 @@ import "./register-dom";
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { BoardRecord } from "@splates/server/board/browser";
 import { type BoardActions, BoardSwitcher } from "./board-switcher";
-import { cleanup, fireEvent, render, waitFor } from "./testing-library";
+import { cleanup, fireEvent, render, waitFor, within } from "./testing-library";
 
 describe("Board index and board header", () => {
 	afterEach(cleanup);
@@ -58,11 +58,14 @@ describe("Board index and board header", () => {
 		expect(builtIn.textContent).toContain("Default");
 		expect(builtIn.textContent).not.toContain("Website");
 		expect(view.queryByRole("button", { name: "Drag Default" })).toBeNull();
-		expect(view.getByRole("button", { name: "Add board" })).toBeTruthy();
+		expect(view.queryByRole("button", { name: "Add board" })).toBeNull();
+		expect(
+			view.getByRole("region", { name: "Your boards" }).textContent,
+		).toContain("1");
 		expect(view.getByRole("button", { name: "Website actions" })).toBeTruthy();
 		expect(view.getByRole("button", { name: "Default actions" })).toBeTruthy();
 	});
-	it("shows the inline naming field inside a card when adding a board", async () => {
+	it("names a new board in a card at the end of Your boards, started from the header", async () => {
 		const added: string[] = [];
 		const view = render(
 			<BoardSwitcher
@@ -71,6 +74,11 @@ describe("Board index and board header", () => {
 				current={1}
 				tasks={[]}
 				onPick={() => {}}
+				header={(newBoard) => (
+					<button type="button" onClick={newBoard}>
+						New board
+					</button>
+				)}
 				actions={{
 					...actions,
 					addBoard: async (name) => {
@@ -79,9 +87,14 @@ describe("Board index and board header", () => {
 				}}
 			/>,
 		);
-		fireEvent.click(view.getByRole("button", { name: "Add board" }));
+		fireEvent.click(view.getByRole("button", { name: "New board" }));
 		const field = view.getByRole("textbox", { name: "Board name" });
-		expect(field.closest('[data-slot="card"]')).not.toBeNull();
+		expect(
+			within(view.getByRole("region", { name: "Your boards" })).getByRole(
+				"textbox",
+				{ name: "Board name" },
+			),
+		).toBe(field);
 		fireEvent.change(field, { target: { value: "Roadmap" } });
 		fireEvent.click(view.getByRole("button", { name: "Save" }));
 		await waitFor(() => expect(added).toEqual(["Roadmap"]));

@@ -6,7 +6,7 @@ import {
 	chainRows,
 	tokensShort,
 } from "@splates/server/queue/browser";
-import { BotIcon, ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon } from "lucide-react";
 import {
 	createContext,
 	type JSX,
@@ -27,9 +27,15 @@ import {
 import { cn } from "#web/lib/utils.ts";
 import { readAgentChain } from "./api";
 import { arriveAtQueued } from "./arrivals";
-import { Board } from "./board";
+import {
+	BranchInHandoffCard,
+	CHAIN_DOT,
+	CHAIN_SAID,
+	displayAgent,
+	parentFinishMeta,
+} from "./auto-queued-rail";
 import { queuedAddress } from "./conversation-address";
-import { ThreadBar } from "./thread-bar";
+import { useNow } from "./hooks/use-now";
 
 /** How often a conversation in a chain asks the server for the chain again. */
 const REFRESH_MS = 15_000;
@@ -73,25 +79,33 @@ const ChainContext = createContext<ChainState | null>(null);
 
 /**
  * For an inline list of the queued tasks `ids`: whether the thread just
- * arrived at one of them, and what opens the chain's tree, null outside a chain.
+ * arrived at one of them, which task id arrived, the chain's total size, and
+ * what opens the chain's tree, null outside a chain.
  */
 export function useQueuedTree(ids: readonly number[]): {
 	arrived: boolean;
+	arrivedTask: number | null;
+	chainSize: number | null;
 	openTree: (() => void) | null;
 } {
 	const shared = useContext(ChainContext);
+	const arrivedTask =
+		shared !== null &&
+		shared.arrivedTask !== null &&
+		ids.includes(shared.arrivedTask)
+			? shared.arrivedTask
+			: null;
 	return {
-		arrived:
-			shared !== null &&
-			shared.arrivedTask !== null &&
-			ids.includes(shared.arrivedTask),
+		arrived: arrivedTask !== null,
+		arrivedTask,
+		chainSize: shared?.chain != null ? shared.chain.nodes.length + 1 : null,
 		openTree: shared?.chain != null ? shared.openTree : null,
 	};
 }
 
 /**
  * Shares a conversation's task chain and its tree dialog between the top
- * `ChainBanner` and any inline `QueuedBar`s in the thread.
+ * `ChainBanner` and any inline queued rails in the thread.
  */
 export function ChainProvider({
 	conversation,
@@ -129,7 +143,7 @@ export function ChainProvider({
 	);
 }
 
-function ChainDialog({
+export function ChainDialog({
 	open,
 	onOpenChange,
 	chain,
@@ -165,81 +179,16 @@ function ChainDialog({
 }
 
 /** Where a chain task opens: its conversation, or its queued page while it waits. */
-function addressOf(node: ChainNode): string {
+export function addressOf(node: ChainNode): string {
 	return node.conversation ?? queuedAddress(node.id);
 }
 
-/** "#14", "#14 and #15", or "#14, #15 and 2 more". */
-function listed(nodes: readonly { id: number }[]): string {
-	const ids = nodes.map((node) => `#${node.id}`);
-	if (ids.length <= 2) {
-		return ids.join(" and ");
-	}
-	return `${ids.slice(0, 2).join(", ")} and ${ids.length - 2} more`;
-}
-
 /**
- * The inline bar where an agent enqueued tasks in a conversation, using the
- * shared `ThreadBar` (`Queued #4626, #4627 and 2 more` + ghost `View ›`) and
- * opening the connected conversations tree dialog on click.
- */
-export function QueuedBar({
-	tasks,
-}: {
-	tasks: readonly { id: number; subject: string }[];
-}): JSX.Element {
-	const shared = useContext(ChainContext);
-	const board = useContext(Board);
-	const arrived =
-		shared !== null &&
-		shared.arrivedTask !== null &&
-		tasks.some((task) => task.id === shared.arrivedTask);
-	const openTask = (id: number) => {
-		const node = shared?.chain?.nodes.find((each) => each.id === id);
-		if (node !== undefined && shared !== null) {
-			shared.onOpen(addressOf(node));
-			return;
-		}
-		const todo = board.todos.find((each) => each.id === id);
-		if (board.openQueuedConversation?.(id, todo?.takenBy ?? null, null)) {
-			return;
-		}
-		if (shared !== null) {
-			shared.onOpen(queuedAddress(id));
-			return;
-		}
-		board.open(id);
-	};
-	const firstTask = tasks[0];
-	const onPress =
-		shared?.chain != null
-			? shared.openTree
-			: firstTask !== undefined && tasks.length === 1
-				? () => openTask(firstTask.id)
-				: undefined;
-	return (
-		<div
-			role="status"
-			aria-label="queued tasks"
-			data-queued-tasks={tasks.map((task) => task.id).join(",")}
-			className="my-4"
-		>
-			<ThreadBar
-				Icon={BotIcon}
-				iconTone="neutral"
-				label={`Queued ${listed(tasks)}`}
-				cta={onPress !== undefined ? "View" : undefined}
-				onPress={onPress}
-				className={arrived ? "ring-2 ring-primary/60" : undefined}
-			/>
-		</div>
-	);
-}
-
-/**
- * The banner atop a conversation in a task chain, saying what it is connected
- * to on a single-line `ThreadBar`, whose click opens the whole tree and the
- * chain's budget in a dialog. Nothing for a conversation in no chain.
+ * The branch-in handoff card atop an auto-queued conversation, connecting it
+ * visually to its parent conversation, showing why it was queued and any
+ * sibling tasks, and opening the chain tree dialog. Nothing on a root
+ * conversation (whose inline branch-out rail carries the chain link) or one in
+ * no chain.
  */
 export function ChainBanner({
 	conversation,
@@ -253,6 +202,7 @@ export function ChainBanner({
 	const ownChain = useChain(usesShared ? null : conversation);
 	const chain = usesShared ? shared.chain : ownChain;
 	const [open, setOpen] = useState(false);
+	const now = useNow(chain !== null);
 	if (chain === null) {
 		return null;
 	}
@@ -260,25 +210,48 @@ export function ChainBanner({
 	const parentOf = (node: ChainNode) =>
 		node.parent !== null && known.has(node.parent) ? node.parent : null;
 	const self = chain.nodes.find((node) => node.conversation === conversation);
-	const isRoot = self === undefined;
-	const queued = chain.nodes.filter(
-		(node) => parentOf(node) === (self?.id ?? null),
-	);
+	if (self === undefined) {
+		return null;
+	}
+	const parentKey = parentOf(self);
 	const by =
-		self === undefined
+		parentKey === null
 			? undefined
-			: chain.nodes.find((node) => node.id === parentOf(self));
-	const label = isRoot
-		? `Queued ${listed(queued)}`
-		: `Queued by ${by === undefined ? chain.root.title : `#${by.id} ${by.title}`}${queued.length > 0 ? ` · queued ${queued.length} more` : ""}`;
+			: chain.nodes.find((node) => node.id === parentKey);
+	const parentTitle =
+		by === undefined ? chain.root.title : `#${by.id} ${by.title}`;
+	const parentConversation =
+		self.parentConversation ?? by?.conversation ?? chain.root.conversation;
+	const parentMeta =
+		by === undefined
+			? parentFinishMeta(chain.root.ended, chain.root.endedAt, now)
+			: by.status === "merged" || by.status === "removed"
+				? parentFinishMeta(by.status, by.endedAt, now)
+				: null;
+	const siblings = chain.nodes.filter(
+		(node) => node.id !== self.id && parentOf(node) === parentKey,
+	);
+	const openParent =
+		parentConversation === ""
+			? null
+			: () => {
+					arriveAtQueued(parentConversation, self.id);
+					onOpen(parentConversation);
+				};
+	const openTree = () => (usesShared ? shared.openTree() : setOpen(true));
 	return (
 		<div role="status" aria-label="task chain" className="md:mx-2">
-			<ThreadBar
-				Icon={BotIcon}
-				iconTone="neutral"
-				label={label}
-				cta="View"
-				onPress={() => (usesShared ? shared.openTree() : setOpen(true))}
+			<BranchInHandoffCard
+				taskId={self.id}
+				parentTitle={parentTitle}
+				parentMeta={parentMeta}
+				agentLabel={displayAgent(self.queuedByAgent)}
+				why={self.why}
+				siblings={siblings}
+				chainCount={chain.nodes.length + 1}
+				onOpenParent={openParent}
+				onOpenChain={openTree}
+				onOpenSibling={(sibling) => onOpen(addressOf(sibling))}
 			/>
 			{!usesShared && (
 				<ChainDialog
@@ -293,21 +266,8 @@ export function ChainBanner({
 	);
 }
 
-const DOT: Record<ChainNode["status"], string> = {
-	running: "bg-blue-500",
-	merged: "bg-green-600",
-	queued: "border border-muted-foreground",
-	held: "bg-orange-500",
-	removed: "bg-muted-foreground/50",
-};
-
-const SAID: Record<ChainNode["status"], string> = {
-	running: "running",
-	merged: "merged",
-	queued: "queued",
-	held: "reserve",
-	removed: "removed",
-};
+const DOT = CHAIN_DOT;
+const SAID = CHAIN_SAID;
 
 function share(chain: ChainView): number {
 	return chain.budget > 0 ? Math.min(1, chain.spent / chain.budget) : 1;

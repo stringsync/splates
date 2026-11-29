@@ -8,7 +8,7 @@ import { CallAnswer, type CallRequest, READ_PART } from "./call-host";
 import type { WorkerChannel } from "./channel";
 import type { WorkerMachine, WorkerRead } from "./machine";
 import { WorkerProcess } from "./process";
-import type { Json } from "./protocol";
+import { type Json, STOP_UNDER_EXCLUDE } from "./protocol";
 import type { WorkerSession } from "./session";
 
 /** Where and how big a shell on a worker starts, as `Pty` takes it. */
@@ -190,12 +190,22 @@ export class ConnectedWorker implements WorkerMachine {
 	}
 
 	async stopUnder(path: string, exclude?: readonly number[]): Promise<void> {
+		const excluded = exclude !== undefined && exclude.length > 0;
+		const negotiated = this.session.negotiated;
+		if (
+			excluded &&
+			(negotiated?.ok !== true ||
+				!negotiated.capabilities.includes(STOP_UNDER_EXCLUDE))
+		) {
+			// Older workers strip `exclude` on decode and would kill the running
+			// agent itself; skip the mid-turn sweep and let the post-stop sweep
+			// clean up once the turn ends.
+			return;
+		}
 		await this.call({
 			method: "stopUnder",
 			path,
-			...(exclude !== undefined && exclude.length > 0
-				? { exclude: [...exclude] }
-				: {}),
+			...(excluded ? { exclude: [...exclude] } : {}),
 		});
 	}
 

@@ -271,7 +271,7 @@ describe("remove", () => {
 		]);
 	});
 
-	it("takes what it took out of the queue, so the runner does not start it again", async () => {
+	it("keeps blocked-deferred tasks queued behind their blockers so a fresh conversation picks them up", async () => {
 		const started = await deps.tasks.add("Retry on 413", null);
 		const taken = await deps.tasks.add("Log the retries", null);
 		await queueAdd(deps, [started.id, taken.id]);
@@ -288,12 +288,12 @@ describe("remove", () => {
 			(await deps.tasks.find(started.id)).state,
 			(await deps.tasks.find(taken.id)).state,
 		]).toMatchObject([
-			{ stage: "available", takenBy: null },
-			{ stage: "available", takenBy: null },
+			{ stage: "queued", takenBy: null },
+			{ stage: "queued", takenBy: null },
 		]);
 	});
 
-	it("gives work started with no board task one of its own to hold its deferral", async () => {
+	it("gives work started with no board task a queued one of its own to hold its deferral", async () => {
 		const blocker = await deps.tasks.add("Build the client", null);
 		await add(deps, "alpha");
 		const worktree = (await deps.service.find("alpha")).path;
@@ -315,7 +315,7 @@ describe("remove", () => {
 			subject: "Stop uploads retrying a 413",
 			slug: "alpha",
 			from: "alpha",
-			stage: "available",
+			stage: "queued",
 			takenBy: null,
 			deferred: {
 				why: "It needs the client.",

@@ -1,6 +1,6 @@
 import type { Snapshot } from "@splates/server/tasks";
 import { useReactive } from "core/react";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon, HistoryIcon } from "lucide-react";
 import { type JSX, useEffect, useRef, useState } from "react";
 import {
 	shipCurrent,
@@ -13,9 +13,10 @@ import {
 } from "./api/ship";
 import { Button } from "./components/ui/button";
 import type { ConversationFeed } from "./conversation-feed";
-import { HistoryRow, PLANNER_COLUMN } from "./history-row";
+import { PLANNER_COLUMN } from "./history-row";
 import { cn } from "./lib/utils";
 import { SHIP_HISTORY, shipRunAddress } from "./page-address";
+import { PageHeaderIconButton } from "./page-header";
 import { PageSection } from "./page-section";
 import { RouteTrail } from "./route-trail";
 import { ShipAgents } from "./ship-agents";
@@ -25,7 +26,7 @@ import { ShipHeading } from "./ship-heading";
 import { backToShipDepth, shipDepth, useShipHistory } from "./ship-history";
 import { ShipNeededFirst } from "./ship-needed-first";
 import { ShipPastRuns, ShipRunList } from "./ship-past-runs";
-import { chosen, ShipPickList } from "./ship-pick-list";
+import { chosen, ShipPickList, ShipPickLoading } from "./ship-pick-list";
 import { recapSeen } from "./ship-recap-seen";
 import { ShipReview } from "./ship-review";
 import { SHIP_BUS } from "./ship-run-bus";
@@ -244,8 +245,25 @@ export function ShipsPage({
 						/>
 					)
 				}
+				utility={
+					stage.at === "pick" ? (
+						<PageHeaderIconButton
+							label="History"
+							onClick={() => {
+								location.hash = SHIP_HISTORY;
+							}}
+						>
+							<HistoryIcon />
+						</PageHeaderIconButton>
+					) : undefined
+				}
 			/>
-			<div className={cn(PLANNER_COLUMN, "gap-5")}>
+			<div
+				className={cn(
+					stage.at === "pick" ? "flex min-w-0 flex-col" : PLANNER_COLUMN,
+					"gap-5",
+				)}
+			>
 				{stage.at === "needed" && (
 					<ShipHeading
 						title="Ship these first?"
@@ -274,11 +292,7 @@ export function ShipsPage({
 								Could not read the ship targets: {failed}
 							</p>
 						)}
-						{listing === null && failed === null && (
-							<p className="text-muted-foreground text-sm">
-								Reading the targets…
-							</p>
-						)}
+						{listing === null && failed === null && <ShipPickLoading />}
 						{listing !== null && listing.targets.length === 0 && (
 							<p className="text-muted-foreground text-sm">
 								No ship targets: list ship commands under <code>ships</code> in
@@ -390,9 +404,6 @@ export function ShipsPage({
 							</Button>
 						)}
 					</div>
-				)}
-				{stage.at === "pick" && (
-					<HistoryRow href={SHIP_HISTORY} summary={null} />
 				)}
 			</div>
 		</>

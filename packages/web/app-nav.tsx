@@ -1,7 +1,20 @@
 import type { Snapshot } from "@splates/server/tasks";
 import { useReactive } from "core/react";
-import { ChevronUpIcon, MoreHorizontalIcon, SettingsIcon } from "lucide-react";
-import { type JSX, type ReactNode, useSyncExternalStore } from "react";
+import { MoreHorizontalIcon, SettingsIcon } from "lucide-react";
+import {
+	type JSX,
+	type ReactNode,
+	useLayoutEffect,
+	useRef,
+	useState,
+	useSyncExternalStore,
+} from "react";
+import {
+	DropdownMenu,
+	DropdownMenuContent,
+	DropdownMenuItem,
+	DropdownMenuTrigger,
+} from "#web/components/ui/dropdown-menu.tsx";
 import { Kbd } from "#web/components/ui/kbd.tsx";
 import { TabsList, TabsTrigger } from "#web/components/ui/tabs.tsx";
 import { cn } from "#web/lib/utils.ts";
@@ -33,8 +46,10 @@ const SECONDARY_PAGES = PAGES.filter(
 
 /**
  * The wide screen's sidebar: New conversation and active conversations stay
- * prominent near the top, with Workspace pages below (secondary ones tucked
- * behind More), and Archived and Settings at the foot. A phone uses `PhoneApp`.
+ * prominent near the top, with Archived as the list's last row, Workspace
+ * pages below (secondary ones in a menu that More opens to its right, unless
+ * there is room for them all), and Settings at the foot. A phone uses
+ * `PhoneApp`.
  */
 export function AppNav({
 	available,
@@ -68,14 +83,52 @@ export function AppNav({
 	const moreKey = useShortcutLabel("shortcuts.sidebarPages");
 	const settingsKey = useShortcutLabel("shortcuts.settings");
 
-	const { shown, moreShown } = useReactive(
+	const { shown, moreOpen } = useReactive(
 		sidebar,
 		(sidebar) => ({
 			shown: sidebar.shown,
-			moreShown: sidebar.moreShown,
+			moreOpen: sidebar.moreOpen,
 		}),
 		["changed"],
 	);
+	// Whether the conversations leave room for every Workspace page; until
+	// measured, More stays.
+	const [roomy, setRoomy] = useState(false);
+	const scrollerRef = useRef<HTMLDivElement>(null);
+	const contentRef = useRef<HTMLDivElement>(null);
+	const pagesRef = useRef<HTMLDivElement>(null);
+	// Reruns when the conversations list mounts, which the refs alone do not say.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: available and snapshot only say when the refs fill
+	useLayoutEffect(() => {
+		const scroller = scrollerRef.current;
+		const content = contentRef.current;
+		if (scroller === null || content === null) {
+			setRoomy(false);
+			return;
+		}
+		const measure = () => {
+			const row = pagesRef.current?.firstElementChild;
+			if (!(row instanceof HTMLElement) || row.offsetHeight === 0) {
+				return;
+			}
+			const style = getComputedStyle(scroller);
+			const padding =
+				Number.parseFloat(style.paddingTop) +
+				Number.parseFloat(style.paddingBottom);
+			const slack = scroller.clientHeight - padding - content.offsetHeight;
+			// Showing the pages swaps the More row for the rest of them.
+			const extra = (SECONDARY_PAGES.length - 1) * (row.offsetHeight + 4);
+			setRoomy((was) => (was ? slack >= 0 : slack >= extra));
+		};
+		measure();
+		if (typeof ResizeObserver === "undefined") {
+			return;
+		}
+		const observer = new ResizeObserver(measure);
+		observer.observe(scroller);
+		observer.observe(content);
+		return () => observer.disconnect();
+	}, [available, snapshot !== null]);
 	const statuses = useNavStatuses(snapshot);
 	const currentNav = navPage(page);
 	const tab = (
@@ -96,7 +149,7 @@ export function AppNav({
 					}
 				}}
 				aria-current={value === currentNav ? "page" : undefined}
-				// Collapsed, a tab stays mounted so its shortcut and selection still resolve.
+				// Tucked behind More, a tab stays mounted so its shortcut and selection still resolve.
 				hidden={hidden}
 				className={cn(
 					navMenuItemClass({
@@ -124,7 +177,7 @@ export function AppNav({
 	};
 
 	const hiddenAttention =
-		!moreShown &&
+		!roomy &&
 		SECONDARY_PAGES.some(
 			({ value }) => value !== currentNav && statuses[value] !== undefined,
 		);
@@ -154,6 +207,7 @@ export function AppNav({
 						{/* Up and Down move between these rows; the tabs around them would take the keys too. */}
 						{/* biome-ignore lint/a11y/noStaticElementInteractions: only keeps keys from the tabs */}
 						<div
+							ref={scrollerRef}
 							className="-mx-3 flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pt-1 pb-3"
 							onKeyDown={(event) => {
 								if (event.key === "ArrowUp" || event.key === "ArrowDown") {
@@ -161,84 +215,105 @@ export function AppNav({
 								}
 							}}
 						>
-							<NextWaiting
-								feed={talk}
-								tasks={snapshot.tasks}
-								todos={snapshot.todos}
-								here={{
-									root: snapshot.root,
-									repo: snapshot.repo,
-									trunk: snapshot.trunk,
-								}}
-								open={page === "conversations" ? open : null}
-								onOpen={onOpen}
-							/>
-							<ConversationList
-								feed={talk}
-								terminals={terminals}
-								tasks={snapshot.tasks}
-								todos={snapshot.todos}
-								lanes={snapshot.lanes}
-								boards={snapshot.boards}
-								here={{
-									root: snapshot.root,
-									repo: snapshot.repo,
-									trunk: snapshot.trunk,
-									queueError: snapshot.queueError,
-								}}
-								open={page === "conversations" ? open : null}
-								onOpen={onOpen}
-							/>
+							<div ref={contentRef} className="flex flex-col gap-3">
+								<NextWaiting
+									feed={talk}
+									tasks={snapshot.tasks}
+									todos={snapshot.todos}
+									here={{
+										root: snapshot.root,
+										repo: snapshot.repo,
+										trunk: snapshot.trunk,
+									}}
+									open={page === "conversations" ? open : null}
+									onOpen={onOpen}
+								/>
+								<ConversationList
+									feed={talk}
+									terminals={terminals}
+									tasks={snapshot.tasks}
+									todos={snapshot.todos}
+									lanes={snapshot.lanes}
+									boards={snapshot.boards}
+									here={{
+										root: snapshot.root,
+										repo: snapshot.repo,
+										trunk: snapshot.trunk,
+										queueError: snapshot.queueError,
+									}}
+									open={page === "conversations" ? open : null}
+									onOpen={onOpen}
+								/>
+								<ArchivedEntry
+									open={page === "conversations" ? open : null}
+									onOpen={onOpen}
+								/>
+							</div>
 						</div>
 					</div>
 				)}
-				<div className="flex shrink-0 flex-col gap-1 pt-1">
-					<div className="px-2.5 pt-1 pb-1 font-medium text-muted-foreground text-xs">
+				<div className="-mx-3 flex shrink-0 flex-col border-t px-3 pt-1.5 pb-1">
+					<div className="px-2 py-1 font-medium text-[11px] text-muted-foreground uppercase tracking-wide">
 						Workspace
 					</div>
 					<div
+						ref={pagesRef}
 						data-sidebar-pages=""
-						className={cn(
-							"-mx-3 flex flex-col gap-1 px-3",
-							moreShown && "max-h-[42dvh] overflow-y-auto",
-						)}
+						className="-mx-3 flex flex-col gap-1 px-3 pt-1"
 					>
-						{PRIMARY_PAGES.map((entry) => tab(entry, false))}
+						{PRIMARY_PAGES.map((entry) => tab(entry))}
 						{SECONDARY_PAGES.map((entry) =>
-							tab(entry, !moreShown && entry.value !== currentNav),
+							tab(entry, !roomy && entry.value !== currentNav),
 						)}
-						<NavMenuItem
-							muted
-							aria-expanded={moreShown}
-							title={moreTitle}
-							onClick={() => sidebar.toggleMore()}
-							icon={
-								moreShown ? (
-									<ChevronUpIcon aria-hidden />
-								) : (
-									<MoreHorizontalIcon aria-hidden />
-								)
-							}
-							label={moreShown ? "Less" : `More (${SECONDARY_PAGES.length})`}
-							badge={
-								hiddenAttention ? (
-									<span
-										role="img"
-										aria-label="More pages need attention"
-										className="size-1.5 rounded-full bg-warning"
-									/>
-								) : undefined
-							}
-						/>
+						{!roomy && (
+							<DropdownMenu
+								open={moreOpen}
+								onOpenChange={(open) => sidebar.setMore(open)}
+							>
+								<DropdownMenuTrigger
+									render={
+										<NavMenuItem
+											muted
+											// Tinted as on hover while its menu is open.
+											className="data-popup-open:bg-muted/60 data-popup-open:text-foreground"
+											title={moreTitle}
+											icon={<MoreHorizontalIcon aria-hidden />}
+											label={`More (${SECONDARY_PAGES.length})`}
+											badge={
+												hiddenAttention ? (
+													<span
+														role="img"
+														aria-label="More pages need attention"
+														className="size-1.5 rounded-full bg-warning"
+													/>
+												) : undefined
+											}
+										/>
+									}
+								/>
+								<DropdownMenuContent
+									side="right"
+									align="end"
+									sideOffset={12}
+									className="w-52"
+								>
+									{SECONDARY_PAGES.map(({ value, label, Icon }) => (
+										<DropdownMenuItem
+											key={value}
+											onClick={() => onPage(value)}
+											aria-current={value === currentNav ? "page" : undefined}
+											className="h-9 gap-2.5 px-2.5"
+										>
+											<NavIcon icon={Icon} status={statuses[value]?.icon} />
+											<span className="flex-1">{label}</span>
+										</DropdownMenuItem>
+									))}
+								</DropdownMenuContent>
+							</DropdownMenu>
+						)}
 					</div>
 				</div>
 				<div className="-mx-3 mt-auto flex flex-col gap-1 border-t px-3 py-2 empty:hidden">
-					{available && snapshot !== null && (
-						<ArchivedEntry
-							open={page === "conversations" ? open : null}
-							onOpen={onOpen}
-						/>
-					)}
 					<NavMenuItem
 						onClick={onSettings}
 						icon={<SettingsIcon aria-hidden />}

@@ -37,6 +37,7 @@ import { SnapshotExpecting, Talking } from "./expecting";
 import type { Feed } from "./feed";
 import { FinishedReferencesProvider } from "./finished-references";
 import { FreshnessContext, useFeedsFreshness } from "./freshness";
+import { GovernorContext } from "./governor-inline";
 import { ShortcutSettings } from "./hooks/use-shortcut";
 import { WatchMerge } from "./merge-card";
 import { MigrationFailed } from "./migration-failed";
@@ -274,11 +275,13 @@ export function App({
 	const [settingsCategory, setSettingsCategory] = useState<Category>(
 		CATEGORIES[0],
 	);
+	const openResources = useCallback(() => go("resources"), [go]);
 	const pageMenu = usePageMenu({
 		snapshot,
 		outdated,
 		offline,
 		onSettings: () => setSetting(true),
+		onResources: openResources,
 		onInvestigateStuck: available ? investigateStuck : undefined,
 	});
 
@@ -391,6 +394,8 @@ export function App({
 			outdated={outdated}
 			offline={offline}
 			machine={pageMenu.machine}
+			governor={pageMenu.governor}
+			onOpenResources={openResources}
 		/>
 	);
 
@@ -464,108 +469,123 @@ export function App({
 																												toggleTerminal(shown.id)
 																								}
 																							/>
-																							<TooltipProvider>
-																								<ConversationCheckpoint
-																									feed={talk}
-																									every={checkpointEvery}
-																									restartShown={
-																										checkpointRestartShown
-																									}
-																									reload={reload}
-																									autoRestart={autoRestart}
-																									timer={timer}
-																								>
-																									{setting ? (
-																										<SettingsPage
-																											settings={settings}
-																											wide={wide}
-																											picked={settingsCategory}
-																											onPick={
-																												setSettingsCategory
-																											}
-																											onClose={() =>
-																												setSetting(false)
-																											}
-																											onWelcome={() => {
-																												setSetting(false);
-																												go("welcome");
-																											}}
-																											project={name}
-																										/>
-																									) : (
-																										<>
-																											{wide ? (
-																												<DesktopApp
-																													page={page}
-																													open={open}
-																													go={go}
-																													name={name}
-																													bodies={bodies}
-																													opening={opening}
-																													paned={paned}
-																													available={available}
-																													snapshot={snapshot}
-																													outdated={outdated}
-																													offline={offline}
-																													talk={talk}
-																													drafts={drafts}
-																													terminals={terminals}
-																													menu={pageMenu}
-																													onSettings={() =>
-																														setSetting(true)
-																													}
-																												/>
-																											) : (
-																												<PhoneApp
-																													page={page}
-																													open={open}
-																													go={go}
-																													name={name}
-																													header={header}
-																													offline={offline}
-																													body={
-																														bodies === null ? (
-																															opening
-																														) : (
-																															<div
-																																className={
-																																	PHONE_PAGES[
-																																		page
-																																	]
-																																}
-																															>
-																																{bodies[page]}
-																															</div>
-																														)
-																													}
-																													available={available}
-																													waiting={
-																														counted
-																															? waiting
-																															: 0
-																													}
-																													snapshot={snapshot}
-																													talk={talk}
-																													drafts={drafts}
-																													terminals={terminals}
-																													pageMenu={pageMenu}
-																													onSettings={() =>
-																														setSetting(true)
-																													}
-																												/>
-																											)}
-																											{pane}
-																										</>
-																									)}
-																									<SearchDialog
-																										handle={searchDialog}
-																										searched={searched}
+																							<GovernorContext
+																								value={pageMenu.governor}
+																							>
+																								<TooltipProvider>
+																									<ConversationCheckpoint
 																										feed={talk}
-																										pick={pick}
-																									/>
-																									<WelcomeLanding go={go} />
-																								</ConversationCheckpoint>
-																							</TooltipProvider>
+																										every={checkpointEvery}
+																										restartShown={
+																											checkpointRestartShown
+																										}
+																										reload={reload}
+																										autoRestart={autoRestart}
+																										timer={timer}
+																									>
+																										{setting ? (
+																											<SettingsPage
+																												settings={settings}
+																												wide={wide}
+																												picked={
+																													settingsCategory
+																												}
+																												onPick={
+																													setSettingsCategory
+																												}
+																												onClose={() =>
+																													setSetting(false)
+																												}
+																												onWelcome={() => {
+																													setSetting(false);
+																													go("welcome");
+																												}}
+																												project={name}
+																											/>
+																										) : (
+																											<>
+																												{wide ? (
+																													<DesktopApp
+																														page={page}
+																														open={open}
+																														go={go}
+																														name={name}
+																														bodies={bodies}
+																														opening={opening}
+																														paned={paned}
+																														available={
+																															available
+																														}
+																														snapshot={snapshot}
+																														outdated={outdated}
+																														offline={offline}
+																														talk={talk}
+																														drafts={drafts}
+																														terminals={
+																															terminals
+																														}
+																														menu={pageMenu}
+																														onSettings={() =>
+																															setSetting(true)
+																														}
+																													/>
+																												) : (
+																													<PhoneApp
+																														page={page}
+																														open={open}
+																														go={go}
+																														name={name}
+																														header={header}
+																														offline={offline}
+																														body={
+																															bodies ===
+																															null ? (
+																																opening
+																															) : (
+																																<div
+																																	className={
+																																		PHONE_PAGES[
+																																			page
+																																		]
+																																	}
+																																>
+																																	{bodies[page]}
+																																</div>
+																															)
+																														}
+																														available={
+																															available
+																														}
+																														waiting={
+																															counted
+																																? waiting
+																																: 0
+																														}
+																														snapshot={snapshot}
+																														talk={talk}
+																														drafts={drafts}
+																														terminals={
+																															terminals
+																														}
+																														pageMenu={pageMenu}
+																														onSettings={() =>
+																															setSetting(true)
+																														}
+																													/>
+																												)}
+																												{pane}
+																											</>
+																										)}
+																										<SearchDialog
+																											handle={searchDialog}
+																											searched={searched}
+																											feed={talk}
+																											pick={pick}
+																										/>
+																										<WelcomeLanding go={go} />
+																									</ConversationCheckpoint>
+																								</TooltipProvider>
+																							</GovernorContext>
 																						</ShortcutSettings>
 																					</OpenTerminalPage>
 																				</ShowTerminal>

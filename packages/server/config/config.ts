@@ -71,7 +71,9 @@ export interface Config {
 	 */
 	afterBump: string | null;
 	/**
-	 * Commands run on task events, via `sh -c` in the main tree, with the
+	 * Commands run on task events, via `sh -c` in a detached checkout of
+	 * trunk's tip readied with `postCheckout` and removed once the command
+	 * exits, never the main tree (keep state in the git common dir), with the
 	 * event in `$SPLATES_EVENT`, its tasks' numbers in `$SPLATES_TASKS`, comma
 	 * separated, the started task's name, if any, in `$SPLATES_TASK`, and the
 	 * hook's identity in `$SPLATES_HOOK` (allowing `splates signal fire` without

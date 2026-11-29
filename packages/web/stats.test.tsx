@@ -7,6 +7,7 @@ import {
 import { StatsPage } from "./stats";
 import { StatsReport } from "./stats-report";
 import { act, fireEvent, render, waitFor } from "./testing-library";
+import { TopBarFrame } from "./top-bar";
 
 const tally = {
 	...combine([]),
@@ -190,29 +191,33 @@ describe("StatsPage", () => {
 			skill: [],
 			baselines: [],
 		};
+		const slot = document.createElement("div");
+		document.body.append(slot);
 		const page = render(
-			<StatsPage
-				report={
-					new StatsReport({
-						stats: async (period) => {
-							asked.push(period);
-							return stats;
-						},
-					})
-				}
-			/>,
+			<TopBarFrame value={{ slot, project: "mono", area: { page: "stats" } }}>
+				<StatsPage
+					report={
+						new StatsReport({
+							stats: async (period) => {
+								asked.push(period);
+								return stats;
+							},
+						})
+					}
+				/>
+			</TopBarFrame>,
 		);
 		await waitFor(() => page.getByText(/^2 tasks ended/));
 
 		await act(async () =>
-			fireEvent.click(page.getByRole("radio", { name: "All time" })),
+			fireEvent.click(page.getByRole("tab", { name: "All time" })),
 		);
 
 		await waitFor(() =>
 			expect(
 				page
-					.getByRole("radio", { name: "All time" })
-					.getAttribute("aria-checked"),
+					.getByRole("tab", { name: "All time" })
+					.getAttribute("aria-selected"),
 			).toBe("true"),
 		);
 		expect(asked).toEqual(["1d", "all"]);

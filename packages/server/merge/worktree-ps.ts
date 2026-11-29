@@ -4,6 +4,7 @@ import type {
 	StartOptions,
 	TerminalOptions,
 } from "core/system";
+import { mergeMarker, WORKLOAD_ENV } from "../governor";
 import type { MergeAsk } from "./served";
 
 /**
@@ -17,7 +18,7 @@ export class WorktreePs implements Ps {
 
 	constructor(
 		private readonly inner: Ps,
-		private readonly ask: Pick<MergeAsk, "cwd" | "env">,
+		private readonly ask: Pick<MergeAsk, "cwd" | "env" | "task">,
 	) {
 		this.dir = ask.cwd;
 	}
@@ -80,11 +81,14 @@ export class WorktreePs implements Ps {
 		return this.inner.once(event, handler);
 	}
 
+	// Each process the merge starts says in its environment it is the merge's,
+	// for the host telemetry, which cannot see the pids of what it spawns.
 	private options<T extends StartOptions>(opts?: T): T {
-		return {
-			...opts,
-			cwd: opts?.cwd ?? this.dir,
-			env: { ...this.ask.env, ...opts?.env },
-		} as T;
+		const env: Record<string, string> = {
+			...this.ask.env,
+			[WORKLOAD_ENV]: mergeMarker(this.ask.task),
+			...opts?.env,
+		};
+		return { ...opts, cwd: opts?.cwd ?? this.dir, env } as T;
 	}
 }

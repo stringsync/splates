@@ -346,20 +346,40 @@ describe("agent queue settings and authorization", () => {
 			deps.storage.document("agent-queue.json"),
 		);
 		await settings.update({ level: "any", chainBudget: 2_000_000 });
-		const state = (id: string, task: string | null, output: number) => ({
+		const state = (
+			id: string,
+			task: string | null,
+			output: number,
+			extra?: { agent?: string; messages?: unknown[] },
+		) => ({
 			state: {
 				id,
 				task,
 				lastTask: task,
 				name: null,
 				title: null,
+				agent: extra?.agent ?? "claude",
+				messages: extra?.messages ?? [],
 				usage: { input: 0, cached: 0, output },
 			},
 		});
 		const conversations = {
 			list: async () => [
-				state("conv-root", "root-slug", 9e9),
-				state("conv-child", "child-slug", 400_000),
+				state("conv-root", "root-slug", 9e9, {
+					agent: "claude",
+					messages: [
+						{
+							role: "agent",
+							parts: [
+								{
+									type: "text",
+									text: "## 🤖 Queued #2: Child\n\nWhy: merge gate flaked twice; one test file.",
+								},
+							],
+						},
+					],
+				}),
+				state("conv-child", "child-slug", 400_000, { agent: "gemini" }),
 				state("conv-loner", null, 0),
 			],
 		} as unknown as Conversations;
@@ -406,10 +426,20 @@ describe("agent queue settings and authorization", () => {
 					id: 2,
 					status: "running",
 					parent: 1,
+					parentConversation: "conv-root",
+					queuedByAgent: "claude",
+					why: "merge gate flaked twice; one test file.",
 					conversation: "conv-child",
 					tokens: 400_000,
 				},
-				{ id: 3, status: "held", parent: 2, conversation: null },
+				{
+					id: 3,
+					status: "held",
+					parent: 2,
+					parentConversation: "conv-child",
+					queuedByAgent: "gemini",
+					conversation: null,
+				},
 			],
 		});
 	});

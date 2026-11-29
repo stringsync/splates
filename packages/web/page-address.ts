@@ -298,6 +298,9 @@ function pageIn(hash: string): Page {
 	if (hash === "#stats") {
 		return "stats";
 	}
+	if (hash === "#resources" || hash.startsWith("#resources/")) {
+		return "resources";
+	}
 	if (hash === "#rigs" || hash.startsWith("#rigs/")) {
 		return "rigs";
 	}
@@ -312,9 +315,6 @@ function pageIn(hash: string): Page {
 	}
 	if (hash === "#signals" || hash.startsWith("#signals/")) {
 		return "signals";
-	}
-	if (hash === "#trust") {
-		return "trust";
 	}
 	if (hash === "#billing" || hash === "#budget") {
 		return "billing";

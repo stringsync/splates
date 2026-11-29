@@ -2,13 +2,15 @@ import type { CredRequest, Provider } from "@splates/server/creds";
 import { KeyRoundIcon, PlusIcon } from "lucide-react";
 import { type JSX, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
-import { Card, CardHeader, CardList } from "#web/components/ui/card.tsx";
+import { Card } from "#web/components/ui/card.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { dismissCred, type KeptCreds, keptCreds, saveCred } from "./api";
 import { RequestBody } from "./cred-how";
 import { Paste } from "./cred-paste";
 import { ProviderPicker, ScopeChip } from "./cred-scope";
+import { GalleryGrid, IconBadge } from "./gallery-card";
 import { AddCred, KeptRow } from "./kept-creds";
+import { PageHeaderCta } from "./page-header";
 import { PageSection } from "./page-section";
 import { usePendingWrites } from "./pending";
 import { TaskChip } from "./reference-chip";
@@ -42,31 +44,42 @@ function RequestRow({
 			render={<li />}
 			aria-label={`requested ${request.name}`}
 			data-cred={request.name}
-			className={cn(picked && "ring-2 ring-ring")}
+			className={cn("border-warning/40", picked && "ring-2 ring-ring")}
 		>
-			<CardHeader render={<header />} variant="warning">
-				<KeyRoundIcon className="size-4 text-warning" />
-				<code className="font-medium font-mono text-[13px]">
-					{request.name}
-				</code>
-				<ScopeChip
-					scope={request.scope}
-					project={project}
-					provider={request.provider}
-				/>
+			<header className="flex min-w-0 items-center gap-3 px-3.5 pt-3">
+				<IconBadge tone="amber">
+					<KeyRoundIcon />
+				</IconBadge>
+				<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+					<code
+						title={request.name}
+						className="min-w-0 truncate font-medium font-mono text-[13px] leading-[1.3]"
+					>
+						{request.name}
+					</code>
+					<span className="flex min-w-0 items-center gap-2 truncate text-muted-foreground text-xs">
+						<ScopeChip
+							scope={request.scope}
+							project={project}
+							provider={request.provider}
+						/>
+						{request.task !== null && (
+							<span className="flex min-w-0 items-center gap-1.5">
+								for <TaskChip task={request.task} inline />
+							</span>
+						)}
+					</span>
+				</div>
 				<ProviderPicker
 					providers={providers}
 					provider={provider}
 					onPick={setProvider}
 				/>
-				{request.task !== null && (
-					<span className="ml-auto flex items-center gap-1.5 text-muted-foreground text-xs">
-						for <TaskChip task={request.task} inline />
-					</span>
-				)}
-			</CardHeader>
-			<RequestBody request={request} />
-			<div className="px-4 pb-4">
+			</header>
+			<div className="[&>div]:px-3.5">
+				<RequestBody request={request} />
+			</div>
+			<div className="px-3.5 pb-3.5">
 				<Paste
 					name={request.name}
 					save={(value) => saveCred(request.name, value, undefined, provider)}
@@ -91,7 +104,7 @@ function RequestRow({
 				/>
 			</div>
 			{error !== null && (
-				<p role="alert" className="px-4 pb-3 text-destructive text-xs">
+				<p role="alert" className="px-3.5 pb-3 text-destructive text-xs">
 					{error}
 				</p>
 			)}
@@ -158,10 +171,21 @@ export function CredsPage({
 			aria-label="creds"
 			className="flex min-w-0 flex-col gap-8"
 		>
-			<TopBar title="Creds" />
+			<TopBar
+				title="Creds"
+				primaryAction={
+					<PageHeaderCta
+						aria-expanded={adding}
+						onClick={() => setAdding(!adding)}
+					>
+						<PlusIcon aria-hidden />
+						Add credential
+					</PageHeaderCta>
+				}
+			/>
 			{open.length > 0 && (
 				<PageSection title="Requested" count={open.length}>
-					<ul className="flex flex-col gap-4">
+					<ul className="flex flex-col gap-2.5">
 						{open.map((request) => (
 							<RequestRow
 								key={`${request.name}:${request.requestedAt}`}
@@ -182,16 +206,7 @@ export function CredsPage({
 						? `in ${system}. Values never come back to this page.`
 						: undefined
 				}
-				aside={
-					<Button
-						variant="outline"
-						size="sm"
-						aria-expanded={adding}
-						onClick={() => setAdding(!adding)}
-					>
-						<PlusIcon /> Add
-					</Button>
-				}
+				count={kept === null ? undefined : kept.kept.length}
 			>
 				{(adding || unkept) && (
 					<AddCred
@@ -215,29 +230,26 @@ export function CredsPage({
 				{kept !== null &&
 					(kept.kept.length === 0 ? (
 						<p className="text-muted-foreground text-sm">
-							Nothing kept yet. Agents request what they need here, or Add one.
+							Nothing kept yet. Agents request what they need here, or add one.
 						</p>
 					) : (
-						// On a phone, the inbox's rows out to the screen's edges.
-						<Card className="max-md:-mx-4 max-md:rounded-none max-md:border-x-0">
-							<CardList>
-								{kept.kept.map((each) => (
-									<KeptRow
-										key={`${each.provider}:${each.scope}:${each.name}`}
-										{...each}
-										picked={each.name === cred}
-										project={project}
-										request={requests.find(
-											(request) =>
-												request.name === each.name &&
-												request.scope === each.scope &&
-												request.status === "saved",
-										)}
-										onChanged={read}
-									/>
-								))}
-							</CardList>
-						</Card>
+						<GalleryGrid as="ul">
+							{kept.kept.map((each) => (
+								<KeptRow
+									key={`${each.provider}:${each.scope}:${each.name}`}
+									{...each}
+									picked={each.name === cred}
+									project={project}
+									request={requests.find(
+										(request) =>
+											request.name === each.name &&
+											request.scope === each.scope &&
+											request.status === "saved",
+									)}
+									onChanged={read}
+								/>
+							))}
+						</GalleryGrid>
 					))}
 			</PageSection>
 		</section>

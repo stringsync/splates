@@ -7,7 +7,6 @@ import type { OpenCodeUsage } from "../models";
 import { stretches } from "../plans/browser";
 import type { Event } from "../records";
 import type { SignalProbe, SignalWait } from "../signals/types";
-import type { TrustBand } from "../trust/types";
 import type { EvalRun } from "./evals";
 
 /** What a session has used before its agent says anything of it. */
@@ -239,6 +238,16 @@ export interface ConversationState {
 	 * with a ship. Absent for any other.
 	 */
 	ship?: string;
+	/**
+	 * The replacement conversation that took over after an automatic quota
+	 * handoff; absent when this conversation was not handed off to one.
+	 */
+	handedOffTo?: string;
+	/**
+	 * Plan keys already exhausted earlier in an automatic quota handoff chain,
+	 * used to prevent crash-looping back onto spent plans; absent otherwise.
+	 */
+	handoffChain?: string[];
 }
 
 /**
@@ -391,24 +400,12 @@ export interface Message {
 	dictated?: true;
 	/** The id the page gave it as it sent it, so it knows its own copy when it comes back. */
 	id?: string;
-	/**
-	 * For an agent's turn that posted a plan and carried on without the
-	 * person's approval, the trust that let it: its band and score as the
-	 * turn ended. Absent for any other.
-	 */
-	trusted?: PlanTrusted;
 	// Set only by the page, on its own copy, never by the server.
 	/**
 	 * Set while it is on its way: when the page sent it, as epoch ms, which
 	 * the line under it counts its timeout from.
 	 */
 	sending?: number;
-}
-
-/** The trust an agent went ahead on a plan with, unapproved: its band and score. */
-export interface PlanTrusted {
-	band: TrustBand;
-	score: number;
 }
 
 /** One piece of what someone in a conversation said or did. */

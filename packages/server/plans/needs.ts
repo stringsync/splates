@@ -318,7 +318,7 @@ function askedIn(conversation: ConversationState): Question[] {
 
 /**
  * The index of the last part in the agent's final reply whose plan is already
- * settled: either because the agent went ahead on trust after posting it, or
+ * settled: either because the agent carried on after posting it, or
  * because the turn ended with a terminal outcome (merged, done, or removed).
  * Returns -1 when no plan in the reply is settled.
  */
@@ -335,7 +335,7 @@ function settledPlanPart(conversation: ConversationState): number {
 	if (at === -1) {
 		return -1;
 	}
-	if (last.trusted !== undefined && at < last.parts.length - 1) {
+	if (at < last.parts.length - 1) {
 		return at;
 	}
 	return endedWithOutcome(conversation) ? at : -1;

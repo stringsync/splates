@@ -62,6 +62,7 @@ export {
 	isUpdate,
 	leadingDirectives,
 	MERGE,
+	quotaHandOffReference,
 	RECONNECT,
 	RESUME,
 	RETRIED,
@@ -75,6 +76,7 @@ export {
 	UNTRIAGED,
 } from "./prompts";
 export type { QueuedCard, QueuedLane, QueuedTask } from "./queued";
+export { groupQueued, queuedLanesOf } from "./queued";
 export type { Answer } from "./reply";
 export {
 	answerIn,
@@ -85,6 +87,8 @@ export {
 	replyOf,
 	takenOf,
 } from "./reply";
+export type { ReportBody, TimelineItem, TimelineKind } from "./report-body";
+export { parseTimeline, reportBody } from "./report-body";
 export type { Steps } from "./steps";
 export { PlanStore } from "./store";
 export { openCards, unanswered, waitsOnYou } from "./unanswered";

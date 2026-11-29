@@ -289,20 +289,30 @@ export class ConversationRoutes {
 	// names the base is written, and handing out a part leaves it be as well.
 	readonly moveConversation = async (request: Request): Promise<Response> => {
 		const conversation = await this.conversationAt(request);
-		const { task, from, base: sent, ended } = await body(request);
+		const { task, from, base: sent, ended, reason } = await body(request);
 		const [named, cwd, recorded, caller, autoQueued] = await this.treeFor(task);
 		const base = typeof sent === "string" ? sent : recorded;
 		const leaving = from === undefined || from === conversation.state.task;
 		if (leaving && !(await this.isPartOf(base, conversation.state.task))) {
+			const finished =
+				named === null &&
+				conversation.state.task !== null &&
+				(ended === undefined || (ended === "removed" && reason === undefined))
+					? (await this.projectService().finished.list()).find(
+							(each) => each.task === conversation.state.task,
+						)
+					: undefined;
 			const merged =
 				named === null &&
 				(ended === "merged" ||
-					(ended === undefined &&
-						conversation.state.task !== null &&
-						(await this.projectService().finished.list()).find(
-							(each) => each.task === conversation.state.task,
-						)?.ended === "merged"));
-			conversation.move(named, cwd, base, caller, { merged });
+					(ended === undefined && finished?.ended === "merged"));
+			const blocked =
+				named === null &&
+				(reason === "blocked" ||
+					(reason === undefined &&
+						finished?.ended === "removed" &&
+						finished?.reason === "blocked"));
+			conversation.move(named, cwd, base, caller, { merged, blocked });
 			if (named !== null) {
 				conversation.markAutoQueued(autoQueued);
 			}
@@ -513,6 +523,15 @@ export class ConversationRoutes {
 		const conversation = await this.conversationAt(request);
 		const { pinned } = await body(request);
 		await conversation.pin(pinned === true);
+		return Response.json(conversation.state);
+	};
+
+	readonly setArchiveAfterMerge = async (
+		request: Request,
+	): Promise<Response> => {
+		const conversation = await this.conversationAt(request);
+		const { armed } = await body(request);
+		conversation.setArchiveAfterMerge(armed === true);
 		return Response.json(conversation.state);
 	};
 

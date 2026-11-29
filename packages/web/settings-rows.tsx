@@ -42,7 +42,7 @@ export function SettingsGroup({
 	return (
 		<div className="flex flex-col gap-2">
 			{heading !== undefined && (
-				<div className="px-1 text-muted-foreground text-xs font-medium">
+				<div className="px-1 font-medium text-[13px] text-muted-foreground">
 					{heading}
 				</div>
 			)}
@@ -83,7 +83,7 @@ export function ThemeCardPicker({
 
 	return (
 		<div className="flex flex-col gap-2.5">
-			<div className="px-1 text-muted-foreground text-xs font-medium">
+			<div className="px-1 font-medium text-[13px] text-muted-foreground">
 				<Marked text={definition.title} query={query} />
 			</div>
 			<fieldset
@@ -97,7 +97,7 @@ export function ThemeCardPicker({
 						<label
 							key={choice.value}
 							className={cn(
-								"group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-card transition-all focus-within:ring-2 focus-within:ring-ring",
+								"group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border bg-card focus-within:ring-2 focus-within:ring-ring",
 								checked
 									? "border-primary ring-2 ring-primary/35"
 									: "border-border hover:border-foreground/25",
@@ -116,7 +116,7 @@ export function ThemeCardPicker({
 							<ThemePreview mode={choice.value} />
 							<span
 								className={cn(
-									"flex items-center justify-center border-t border-border/60 py-2 text-xs font-medium transition-colors",
+									"flex items-center justify-center border-t border-border/60 py-2 text-xs font-medium",
 									checked
 										? "text-foreground"
 										: "text-muted-foreground group-hover:text-foreground",

@@ -2,22 +2,40 @@
 
 The Merged, Removed, Blocked and Done cards, and what any task outcome says,
 are in SKILL.md (step 7 and Core formats). This guide covers the rest. A few
-extras for those four: a Merged card for a visual or flow change includes Before
-and After as two separate, labelled visuals (`#### Before` and `#### After`,
-each with its own attached screenshot or `d2` fence, never combined into one and
-never only one side), with the After visual also under `## After` in
-`SPLATES.md`; a Done whose result is something to see, such as a
-flow you traced, puts a `d2` diagram under its colon line (see
-[showing.md](showing.md), Pictures in plans), as two separate labelled Before
-and After `d2` diagrams when it changed anything; a merge report names any artifact the task made as
-`Artifact: <name>` rather than inlining it; and when a task that took a
-queued board task waits briefly on another task without ending,
-`splates blocker add <#id | "subject">` links the blocker and keeps the
-conversation open (`splates merge` refuses while any is open, and
-`[SPLATES BLOCKERS CLEARED]` arrives when the last ends; a subject adds a
-Backlog task, so end with its queue card). `splates remove --detail`
-rewrites a deferred task's detail for whoever takes it next, as
-[queue.md](queue.md) says.
+extras for those four:
+
+- **Summary and Timeline (`Merged`, `Done`, `Removed`):** The card renders its
+  opening paragraph(s) (along with the title's colon reason on `Removed` and
+  `Done`) as `Summary`, followed by a connected `Timeline` rail from
+  `**Timeline:**` in the reply or `## Timeline` in `SPLATES.md` (when both are
+  present, the reply's `**Timeline:**` wins). Write Timeline bullets as
+  `- **Bold lead.** Muted one-sentence description.`, using `Pivot:` when the
+  approach changed, `Decision:` for a notable choice or constraint settled, and
+  `Caveat:` for an unverified case or limit (routine steps carry no prefix);
+  unverified cases or edge-case caveats belong here with `Caveat:` rather than a
+  `## Checks` section. On `Merged` cards, `Before` and
+  `After` (from `SPLATES.md` and/or `#### Before` / `#### After`) bookend the
+  Timeline rail, reusing the lightbox gallery and Expected/Actual toggle.
+- **Visuals and diagrams:** A Merged card for a visual or flow change includes
+  Before and After as two separate, labelled visuals (`#### Before` and
+  `#### After`, each with its own attached screenshot or `d2` fence, never
+  combined into one and never only one side), with the After visual also under
+  `## After` in `SPLATES.md`; a Done whose result is something to see, such as
+  a flow you traced, puts a `d2` diagram under its colon line (see
+  [showing.md](showing.md), Pictures in plans), as two separate labelled Before
+  and After `d2` diagrams when it changed anything.
+- **Artifacts and blockers:** A merge report names any artifact the task made
+  as `Artifact: <name>` rather than inlining it. Linking blockers with
+  `splates blocker add <#id | "subject">` holds a merge (`[SPLATES BLOCKERS
+  CLEARED]` arrives when the last ends) but puts no wait card in the
+  conversation, so never end a turn on `blocker add` plus prose or `Queued`
+  cards alone: defer the task with `splates remove <task> --reason blocked
+  --blocked-by <id>` and a `## ⏸ Blocked` card when waiting on queued tasks or
+  a long wait, or pair a brief in-conversation wait with a visible
+  `splates signal wait` card (a subject adds a Backlog task, so also include
+  its queue permission card if it could not be auto-queued). `splates remove
+  --detail` rewrites a deferred task's detail for whoever takes it next, as
+  [queue.md](queue.md) says.
 
 A turn that ends on questions, with a task open or not, needs no title: say in a line or two where the
 work stands, then end with every open question, those left open from earlier

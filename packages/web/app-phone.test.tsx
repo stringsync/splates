@@ -747,7 +747,19 @@ describe("App on a phone", () => {
 				.getAllByRole("listitem")
 				.map((card) => card.getAttribute("aria-label"));
 		expect(shown()).toEqual(["question 1"]);
-		expect(sheet.textContent).toContain("Question 1 of 3");
+		const nav = within(sheet).getByRole("navigation", {
+			name: "question steps",
+		});
+		expect(
+			within(nav)
+				.getAllByRole("button", { name: /^question / })
+				.map((step) => step.textContent),
+		).toEqual(["1", "2", "3"]);
+		expect(
+			within(nav)
+				.getByRole("button", { name: /^question 1,/ })
+				.getAttribute("aria-current"),
+		).toBe("step");
 		// What else to say waits for a screen of its own, opened when asked.
 		expect(
 			within(sheet).queryByRole("textbox", { name: "Anything else" }),
@@ -1127,6 +1139,7 @@ describe("App on a phone", () => {
 		await waitFor(() =>
 			expect(testing.posted("/api/conversations/c1/prompt")).toHaveLength(1),
 		);
+		await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
 	});
 
 	it("steps a plan sheet through Decide then Review & send with desktop step pills, disabled Send, and undo-decision behavior", async () => {
@@ -1171,10 +1184,10 @@ describe("App on a phone", () => {
 		expect(
 			within(steps).queryByRole("button", { name: "Show all" }),
 		).toBeNull();
-		// Decide step has no Anything else box beside it.
+		// Decide step takes a note under its choices, whichever is picked.
 		expect(
-			within(sheet).queryByRole("textbox", { name: "Anything else" }),
-		).toBeNull();
+			within(sheet).getByRole("textbox", { name: "Anything else" }),
+		).toBeTruthy();
 
 		// Jumping to Review before picking a decision keeps pinned Send disabled.
 		await act(async () =>
@@ -1231,6 +1244,106 @@ describe("App on a phone", () => {
 		expect(sendAfterUndo.disabled).toBe(true);
 		await act(async () => fireEvent.click(sendAfterUndo));
 		expect(testing.posted("/api/conversations/c1/prompt")).toEqual([]);
+	});
+
+	it("closes a question sheet on Send even when the agent is running and queues the reply", async () => {
+		const view = await testing.openConversations(
+			[
+				conversation({
+					id: "c1",
+					title: "Header",
+					status: "running",
+					taking: "queue",
+					messages: [
+						message("user", "fix the header"),
+						{
+							...message(
+								"agent",
+								"1. Keep the old endpoint?\n   - (a) Yes (chosen)\n   - (b) No",
+							),
+							parts: [
+								{
+									type: "text",
+									text: "1. Keep the old endpoint?\n   - (a) Yes (chosen)\n   - (b) No",
+								},
+								...message("agent", tool({ id: "t1", command: "ls" })).parts,
+							],
+						},
+					],
+				}),
+			],
+			"c1",
+		);
+		await clickShown(() =>
+			within(
+				view.getByRole("complementary", { name: "Waiting on you" }),
+			).getByRole("button", { name: /1 question for you/ }),
+		);
+		const sheet = await waitFor(() =>
+			view.getByRole("dialog", { name: "1 question for you" }),
+		);
+		await act(async () =>
+			fireEvent.click(within(sheet).getByRole("button", { name: "Next" })),
+		);
+		await act(async () =>
+			fireEvent.click(within(sheet).getByRole("button", { name: "Send" })),
+		);
+
+		await waitFor(() =>
+			expect(testing.posted("/api/conversations/c1/prompt")).toHaveLength(1),
+		);
+		await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+	});
+
+	it("closes a plan sheet on Send even when the agent is running and queues the reply", async () => {
+		const plan = [
+			"## 📝 Plan: retry uploads",
+			"",
+			"**Goal:** Retry failed uploads once.",
+		].join("\n");
+		const view = await testing.openConversations(
+			[
+				conversation({
+					id: "c1",
+					title: "Uploads",
+					status: "running",
+					taking: "queue",
+					messages: [
+						message("user", "retry uploads"),
+						{
+							...message("agent", plan),
+							parts: [
+								{ type: "text", text: plan },
+								...message("agent", tool({ id: "t1", command: "ls" })).parts,
+							],
+						},
+					],
+				}),
+			],
+			"c1",
+		);
+		await clickShown(() =>
+			within(
+				view.getByRole("complementary", { name: "Waiting on you" }),
+			).getByRole("button", { name: /A plan for you/ }),
+		);
+		const sheet = await waitFor(() =>
+			view.getByRole("dialog", { name: "A plan for you" }),
+		);
+		await act(async () =>
+			fireEvent.click(within(sheet).getByRole("button", { name: "Approve" })),
+		);
+		await act(async () =>
+			fireEvent.click(within(sheet).getByRole("button", { name: "Next" })),
+		);
+		await act(async () =>
+			fireEvent.click(within(sheet).getByRole("button", { name: "Send" })),
+		);
+
+		await waitFor(() =>
+			expect(testing.posted("/api/conversations/c1/prompt")).toHaveLength(1),
+		);
+		await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
 	});
 
 	it("leaves a sheet closed when the inbox opens a message with words beside its questions", async () => {

@@ -93,7 +93,6 @@ export function EvalLiveCard({
 				title={label}
 				tone={running ? "eval" : "neutral"}
 				ringed={false}
-				sheet={{ title: label, action: "Open" }}
 				aside={
 					<span className="text-[11.5px] text-muted-foreground">
 						{aside.join(" · ")}
@@ -155,15 +154,6 @@ export function EvalLiveCard({
 				{cancelled ? (
 					<CardFooter
 						note={
-							<span className="inline-flex items-center gap-2 text-foreground">
-								<CircleSlashIcon aria-hidden className="size-3.5 shrink-0" />
-								Cancelled by you
-								{live.cancelled !== null &&
-									` at ${elapsed(Math.max(0, Math.round((live.cancelled - live.startedAt) / 1000)))}`}{" "}
-								· the agent was told
-							</span>
-						}
-						sheetNote={
 							<span className="inline-flex items-center gap-2 text-foreground">
 								<CircleSlashIcon aria-hidden className="size-3.5 shrink-0" />
 								Cancelled by you

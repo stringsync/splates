@@ -5,7 +5,7 @@ import { cleanup, render } from "./testing-library";
 afterEach(cleanup);
 
 describe("PageSection", () => {
-	it("renders an uppercase muted h2 eyebrow and labels the section region from a string title", () => {
+	it("renders a calm sentence-case muted h2 heading and labels the section region from a string title", () => {
 		const view = render(
 			<PageSection title="Running">
 				<p>Content</p>
@@ -19,10 +19,9 @@ describe("PageSection", () => {
 		expect(region.className).toContain("min-w-0");
 		expect(region.className).toContain("flex-col");
 		expect(region.className).toContain("gap-3");
-		expect(heading.className).toContain("text-xs");
-		expect(heading.className).toContain("font-semibold");
-		expect(heading.className).toContain("uppercase");
-		expect(heading.className).toContain("tracking-wide");
+		expect(heading.className).toContain("text-[13px]");
+		expect(heading.className).toContain("font-medium");
+		expect(heading.className).not.toContain("uppercase");
 		expect(heading.className).toContain("text-muted-foreground");
 	});
 

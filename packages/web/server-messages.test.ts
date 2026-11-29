@@ -3,6 +3,7 @@ import {
 	conversationHandOffReference,
 	eventReference,
 	handOffReference,
+	quotaHandOffReference,
 	scheduleReference,
 	taskReference,
 } from "@splates/server/plans";
@@ -53,6 +54,10 @@ describe("server-authored message lines", () => {
 			"Started",
 			{ kind: "task", task: "fix-it" },
 		]);
+		expect(words("[SPLATES TASK #7]")).toEqual([
+			"Resumed",
+			{ kind: "todo", id: 7, subject: "Fix upload" },
+		]);
 		const handoff = handOffReference(
 			"fix-it",
 			"/tmp/with spaces/conversations/c-2/transcript.md",
@@ -83,6 +88,28 @@ describe("server-authored message lines", () => {
 			handOffLines(handOffReference("fix-it", "transcript.md"), null)?.[0]
 				?.words,
 		).toEqual(["Handoff", { kind: "task", task: "fix-it" }]);
+
+		const quotaTask = quotaHandOffReference(
+			"fix-it",
+			"/repo/.git/splates/conversations/c-3/transcript.md",
+			"Claude",
+		);
+		expect(words(quotaTask)).toEqual([
+			"Handed off from",
+			{ kind: "conversation", id: "c-3" },
+			"(Claude out of quota)",
+		]);
+
+		const quotaChat = quotaHandOffReference(
+			null,
+			"/repo/.git/splates/conversations/c-4/transcript.md",
+			"Codex",
+		);
+		expect(words(quotaChat)).toEqual([
+			"Handed off from",
+			{ kind: "conversation", id: "c-4" },
+			"(Codex out of quota)",
+		]);
 	});
 
 	it("words a completed wait as a finished wait with its outcome", () => {

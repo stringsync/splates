@@ -416,8 +416,12 @@ export class Tasks {
 									blockersLanded: [
 										...(state.blockersLanded ?? []),
 										typeof landed === "string"
-											? { ...blocker, commit: landed }
-											: { ...blocker, fired: landed },
+											? {
+													...blocker,
+													at: new Date().toISOString(),
+													commit: landed,
+												}
+											: { ...blocker, at: landed.at, fired: landed },
 									],
 								}),
 					};

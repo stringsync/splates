@@ -33,10 +33,10 @@ export interface RemoveOptions {
  * than a hard rebase, so this is meant to be used freely.
  *
  * What it took leaves the board too, unless blocked work is being deferred.
- * Deferred work goes back to available, outside the queue and
- * any queued lane until the person queues it again, holding why it stopped
- * and what it waits on; work that took no board task gets one of its own,
- * available, so the deferral is kept somewhere.
+ * Deferred work goes back to the board queued behind its blockers so a fresh
+ * conversation picks it up once they clear, holding why it stopped and what it
+ * waits on; work that took no board task gets one of its own so the deferral
+ * is kept somewhere.
  */
 export async function remove(
 	{
@@ -124,7 +124,7 @@ export async function remove(
 	const discarded = await worktree.discard("removed", {
 		conversation,
 		reason,
-		unqueue: true,
+		unqueue: reason !== "blocked",
 	});
 	if (discarded.code !== 0) {
 		fail("usage", `discarding '${task}' failed: ${discarded.stderr}`, {
@@ -139,10 +139,13 @@ export async function remove(
 		reason === "blocked" ? [...taken, ...(held === null ? [] : [held])] : [];
 	for (const each of taken) {
 		if (reason === "blocked") {
-			await each.release({ unqueue: true });
+			await each.release({ queue: true });
 		} else {
 			await each.remove();
 		}
+	}
+	if (reason === "blocked" && held !== null) {
+		await held.release({ queue: true });
 	}
 	if (reason !== "blocked") {
 		await queue.endLanes(
@@ -174,8 +177,8 @@ export async function remove(
 	for (const each of released) {
 		lines.push(
 			each === held
-				? `  task ${each.id} holds the deferred work, available and out of the queue until queued by hand: ${each.subject}`
-				: `  task ${each.id} is open again, out of the queue until queued by hand: ${each.subject}`,
+				? `  task ${each.id} holds the deferred work, queued until its blockers land: ${each.subject}`
+				: `  task ${each.id} is open again, queued until its blockers land: ${each.subject}`,
 		);
 	}
 	if (reason === "blocked") {

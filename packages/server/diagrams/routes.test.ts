@@ -60,6 +60,26 @@ describe("DiagramRoutes", () => {
 			message: "missing closing brace",
 		});
 	});
+
+	test("formats @terrastruct/d2 JSON error arrays in 422 responses", async () => {
+		const renderer = new FakeDiagramRenderer();
+		renderer.failure = new Error(
+			JSON.stringify([
+				{
+					range: "index,2:0:37-2:4:41",
+					errmsg: 'index:3:1: reserved field "Near" must have a value',
+				},
+			]),
+		);
+		const routes = new DiagramRoutes(renderer);
+
+		const response = await routes.render(post({ source: "Near -> Green" }));
+		expect(response.status).toBe(422);
+		expect(await response.json()).toEqual({
+			reason: "invalid_d2",
+			message: 'line 3:1: reserved field "Near" must have a value',
+		});
+	});
 });
 
 class FakeDiagramRenderer implements DiagramRenderer {

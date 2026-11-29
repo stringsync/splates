@@ -219,7 +219,10 @@ function Part({
 }): JSX.Element {
 	return (
 		<section aria-label={title} className="flex min-w-0 flex-col gap-1">
-			<h3 className="font-medium text-muted-foreground text-xs">{title}</h3>
+			{
+				// vet-ignore splates-page-section-card: compact subsection inside a thread merge-failure detail panel, not a PageSection
+				<h3 className="font-medium text-muted-foreground text-xs">{title}</h3>
+			}
 			{children}
 		</section>
 	);
@@ -267,8 +270,6 @@ function worded(event: MergeEvent): string {
 			return "The worktree had uncommitted changes.";
 		case "blocked":
 			return "It was not ready to land: open questions under Blocked, unchecked steps under Next, or something else to settle first. No attempt was spent.";
-		case "unapproved":
-			return "Its plan had not been approved yet. No attempt was spent.";
 		case "review":
 			return "It waits for your review, as Approve & review asked. No attempt was spent.";
 		case "budget_exhausted":

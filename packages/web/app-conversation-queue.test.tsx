@@ -145,6 +145,63 @@ describe("App's composer queue", () => {
 		expect(within(queuedRow).getByText("queued")).toBeTruthy();
 	});
 
+	it("renders adjacent Queued lane headings in one reply as a single unified multi-lane rail", async () => {
+		const view = await testing.openConversations(
+			[
+				conversation({
+					id: "c1",
+					title: "VexML behind bars",
+					messages: [
+						message("user", "Queue the sections"),
+						message(
+							"agent",
+							[
+								"## 🤖 Queued lane 417: Behind Bars pp. 479–510",
+								"",
+								"## 🤖 Queued lane 418: Behind Bars pp. 511–538",
+							].join("\n"),
+						),
+					],
+				}),
+			],
+			"c1",
+			{
+				lanes: [
+					{ id: 417, name: "Behind Bars pp. 479–510" },
+					{ id: 418, name: "Behind Bars pp. 511–538" },
+				],
+				todos: [
+					todo({
+						id: 4842,
+						subject: "Extract Behind Bars rules pp. 495–510",
+						lane: 417,
+						stage: "running",
+						takenBy: "engraving-extract-495-510",
+					}),
+					todo({
+						id: 4844,
+						subject: "Extract Behind Bars rules pp. 511–524",
+						lane: 418,
+						stage: "queued",
+					}),
+				],
+				tasks: [],
+			},
+		);
+
+		const region = await view.findByRole("region", {
+			name: "auto-queued lanes 417,418",
+		});
+		expect(region.textContent).toContain("Auto-queued 2 lanes");
+		expect(region.textContent).toContain("Behind Bars pp. 479–510");
+		expect(region.textContent).toContain("Behind Bars pp. 511–538");
+		expect(within(region).getByText("#4842")).toBeTruthy();
+		expect(within(region).getByText("#4844")).toBeTruthy();
+		expect(
+			within(region).getAllByRole("button", { name: "Board" }),
+		).toHaveLength(2);
+	});
+
 	it("opens a finished queued task's conversation from its bar", async () => {
 		testing.finished = [
 			{

@@ -63,7 +63,7 @@ export function Sources({
 			)}
 			{(plans.length > 0 || providers.length > 0) && (
 				<Card>
-					<CardList>
+					<CardList className="*:hover:bg-surface-hover">
 						{plans.map((plan) => (
 							<PlanRow
 								key={`plan:${plan.provider}`}

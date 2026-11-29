@@ -189,7 +189,7 @@ describe("needs", () => {
 		).toMatchObject({ kind: "idle" });
 	});
 
-	it("waits on nobody for a plan the agent went ahead on with trust, but on one its turn ended on", () => {
+	it("waits on nobody for a plan the agent carried on past, but on one its turn ended on", () => {
 		const at = "2026-11-27T10:07:00.000Z";
 		const plan =
 			"## 📝 Plan: retry uploads\n\n**Goal:** Retry once.\n\n1. How many retries?\n   Fewer keeps uploads quick.\n   - (a) One (chosen)\n   - (b) Three";
@@ -208,7 +208,6 @@ describe("needs", () => {
 						plan: null,
 						at,
 						until: at,
-						trusted: { band: "ask-and-go", score: 78 },
 					},
 				],
 			});
@@ -247,7 +246,6 @@ describe("needs", () => {
 					plan: null,
 					at,
 					until: at,
-					trusted: { band: "ask-and-go", score: 78 },
 				},
 			],
 		});
@@ -266,7 +264,6 @@ describe("needs", () => {
 					plan: null,
 					at,
 					until: at,
-					trusted: { band: "ask-and-go", score: 78 },
 				},
 			],
 		});
@@ -279,7 +276,7 @@ describe("needs", () => {
 		});
 	});
 
-	it("clears an earlier plan once the turn ends on a terminal outcome, even without a trust stamp", () => {
+	it("clears an earlier plan once the turn ends on a terminal outcome", () => {
 		const at = "2026-11-27T10:07:00.000Z";
 		const plan =
 			"## 📝 Plan: retry uploads\n\n**Goal:** Retry once.\n\n1. How many retries?\n   Fewer keeps uploads quick.\n   - (a) One (chosen)\n   - (b) Three";
@@ -316,7 +313,6 @@ describe("needs", () => {
 					plan: null,
 					at,
 					until: at,
-					trusted: { band: "ask-and-go", score: 78 },
 				},
 			],
 		});

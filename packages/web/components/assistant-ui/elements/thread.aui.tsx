@@ -198,7 +198,9 @@ const ThreadRoot: FC<{
 				>
 					<AuiIf condition={isNew}>
 						{docked ? (
-							<div className={welcomeAtTop ? "mb-auto" : "my-auto"}>
+							// At the top, a turn's gap below it keeps it off the footer
+							// once it fills the screen, as a thread's first message would.
+							<div className={welcomeAtTop ? "mb-auto pb-6" : "my-auto"}>
 								{welcome ?? <Welcome />}
 							</div>
 						) : (

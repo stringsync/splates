@@ -1,7 +1,33 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { SignalOverview } from "@splates/server/signals";
+import { type JSX, useState } from "react";
 import { SignalsPage, signalsAt } from "./signals-page";
 import { cleanup, fireEvent, render, waitFor, within } from "./testing-library";
+import { TopBarFrame } from "./top-bar";
+import { forgetSignals } from "./use-signals";
+
+/** The page as the desktop shell holds it: its strip in a slot, its header in the page. */
+function renderPage(): ReturnType<typeof render> {
+	return render(<Framed />);
+}
+
+/** A slot of its own for the page's strip, made and dropped with the render. */
+function Framed(): JSX.Element {
+	const [slot, setSlot] = useState<HTMLElement | null>(null);
+	return (
+		<>
+			<header ref={setSlot} />
+			<TopBarFrame value={{ slot, area: { page: "signals" } }}>
+				{slot !== null && (
+					<SignalsPage
+						onOpen={() => {}}
+						opens={{ todo: () => {}, task: () => {} }}
+					/>
+				)}
+			</TopBarFrame>
+		</>
+	);
+}
 
 describe("signals page", () => {
 	const real = globalThis.fetch;
@@ -16,6 +42,7 @@ describe("signals page", () => {
 	afterEach(() => {
 		globalThis.fetch = real;
 		cleanup();
+		forgetSignals();
 	});
 
 	it("reads which signal or check form the address shows", () => {
@@ -46,31 +73,24 @@ describe("signals page", () => {
 		});
 	});
 
-	it("cleans up idle signals and revives a hidden one", async () => {
+	it("revives a hidden signal, the page's kebab holding Clean up idle", async () => {
 		const calls: string[] = [];
 		let hidden = [{ name: "mono.old.poll", at: new Date().toISOString() }];
 		globalThis.fetch = (async (input: Request | string | URL) => {
 			const url =
 				typeof input === "object" && "url" in input ? input.url : input;
 			calls.push(String(url));
-			if (String(url).includes("/cleanup")) {
-				return Response.json({ removed: ["mono.a", "mono.b"] });
-			}
 			if (String(url).includes("/revive")) {
 				hidden = [];
 				return Response.json({ name: "mono.old.poll", revived: true });
 			}
 			return Response.json({ signals: SIGNALS, hidden, subscribers: 0 });
 		}) as unknown as typeof fetch;
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		await page.findByRole("region", { name: "project mono" });
-		fireEvent.click(page.getByRole("button", { name: "Clean up idle" }));
-		expect(await page.findByText("Hid 2 idle signals.")).toBeTruthy();
+		// Opening a menu inside this page stalls happy-dom, as on main, so only the kebab is checked here.
+		expect(page.getByRole("button", { name: "More" })).toBeTruthy();
+		expect(page.queryByRole("button", { name: "Clean up idle" })).toBeNull();
 		fireEvent.click(await page.findByRole("button", { name: /Hidden \(1\)/ }));
 		fireEvent.click(
 			await page.findByRole("button", { name: "Revive mono.old.poll" }),
@@ -81,13 +101,61 @@ describe("signals page", () => {
 		expect(calls.some((each) => each.includes("/revive"))).toBe(true);
 	});
 
+	it("heads the index with one Poll script action and holds the list's place while reading", async () => {
+		let answer = (_: Response) => {};
+		globalThis.fetch = (() =>
+			new Promise<Response>((resolve) => {
+				answer = resolve;
+			})) as unknown as typeof fetch;
+		const page = renderPage();
+		expect(page.getByRole("heading", { name: "Signals" })).toBeTruthy();
+		expect(page.getByRole("button", { name: /Poll script/ })).toBeTruthy();
+		expect(page.getByRole("region", { name: "reading signals" })).toBeTruthy();
+		answer(Response.json({ signals: SIGNALS, subscribers: 0 }));
+		await page.findByRole("region", { name: "project mono" });
+		expect(page.queryByRole("region", { name: "reading signals" })).toBeNull();
+	});
+
+	it("narrows the index with the Automations and Idle pills", async () => {
+		const automation = {
+			kind: "automation" as const,
+			id: "a1",
+			label: "Ship vexml",
+			state: "active" as const,
+			live: true,
+			project: "mono",
+		};
+		const old = new Date(Date.now() - 3 * 86_400_000).toISOString();
+		globalThis.fetch = (async () =>
+			Response.json({
+				signals: [
+					{ ...SIGNALS[1], subscribers: [automation] },
+					{
+						name: "vexml.visual-changed",
+						project: "vexml",
+						probe: null,
+						subscribers: [],
+						raises: [{ at: old, by: "hook", payload: {} }],
+					},
+				],
+				subscribers: 1,
+			})) as unknown as typeof fetch;
+		const page = renderPage();
+		await page.findByRole("region", { name: "project mono" });
+		fireEvent.click(page.getByRole("tab", { name: "Automations" }));
+		expect(
+			page.getByRole("link", { name: "signal mono.task.started" }),
+		).toBeTruthy();
+		expect(page.queryByRole("region", { name: "project vexml" })).toBeNull();
+		fireEvent.click(page.getByRole("tab", { name: "Idle" }));
+		expect(
+			page.getByRole("link", { name: "signal vexml.visual-changed" }),
+		).toBeTruthy();
+		expect(page.queryByRole("region", { name: "project mono" })).toBeNull();
+	});
+
 	it("lists each signal in its project's card, a family folded to one row that opens to its signals", async () => {
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		const card = await page.findByRole("region", { name: "project mono" });
 		expect(page.queryByRole("region", { name: /^signal / })).toBeNull();
 		const family = within(card).getByRole("button", {
@@ -106,11 +174,9 @@ describe("signals page", () => {
 	});
 
 	it("filters the list by name, opening the families that match", async () => {
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
+		const page = renderPage();
+		fireEvent.click(
+			await page.findByRole("button", { name: "Search signals" }),
 		);
 		fireEvent.change(await page.findByLabelText("Filter signals"), {
 			target: { value: "done" },
@@ -125,12 +191,7 @@ describe("signals page", () => {
 
 	it("puts the last poll's outcome and when it ran on top of a polled signal's page", async () => {
 		location.hash = "#signals/s2s.prod-at-edge";
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		const glance = await page.findByRole("status", { name: "how it stands" });
 		expect(glance.textContent).toContain("Not yet");
 		expect(glance.textContent).toContain("Last poll 2m ago");
@@ -140,12 +201,7 @@ describe("signals page", () => {
 
 	it("shows what a signal means when it fires above how it stands", async () => {
 		location.hash = "#signals/s2s.prod-at-edge";
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		await page.findByRole("status", { name: "how it stands" });
 		expect(page.getByText("Fires when")).toBeTruthy();
 		expect(page.getByText("prod ship parked at edge-aliases")).toBeTruthy();
@@ -170,12 +226,7 @@ describe("signals page", () => {
 				init,
 			)) as unknown as typeof fetch;
 		location.hash = "#signals/s2s.prod-at-edge";
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		fireEvent.click(await page.findByRole("button", { name: "Poll history" }));
 		fireEvent.click(await page.findByRole("button", { name: "Poll now" }));
 		const busy = await page.findByRole("button", { name: "Polling…" });
@@ -187,12 +238,7 @@ describe("signals page", () => {
 
 	it("lists each poll in Poll history, a row opening to what it printed", async () => {
 		location.hash = "#signals/s2s.prod-at-edge";
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		fireEvent.click(await page.findByRole("button", { name: "Poll history" }));
 		const table = await page.findByRole("table", { name: "polls" });
 		const rows = within(table).getAllByRole("button", { name: /^poll / });
@@ -209,12 +255,7 @@ describe("signals page", () => {
 
 	it("shows a signal's firings once its Firings row opens", async () => {
 		location.hash = "#signals/mono.task.started";
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		const glance = await page.findByRole("status", { name: "how it stands" });
 		expect(glance.textContent).toContain("By splates · 2 times this week");
 		fireEvent.click(page.getByRole("button", { name: "Firings" }));
@@ -227,12 +268,7 @@ describe("signals page", () => {
 
 	it("returns from a signal deep link to the index through the breadcrumb", async () => {
 		location.hash = "#signals/mono.task.done";
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		await page.findByRole("region", { name: "signal mono.task.done" });
 		fireEvent.click(page.getByRole("button", { name: "Signals" }));
 		await waitFor(() => expect(location.hash).toBe("#signals"));
@@ -264,24 +300,14 @@ describe("signals page", () => {
 				signals: [{ ...SIGNALS[1], subscribers: [automation, wait] }],
 				subscribers: 2,
 			})) as unknown as typeof fetch;
-		const again = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const again = renderPage();
 		const row = await again.findByRole("link", {
 			name: "signal mono.task.started",
 		});
 		expect(row.textContent).toContain("1 waiting · 1 automation");
 		again.unmount();
 		location.hash = "#signals/mono.task.started";
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		const glance = await page.findByRole("status", { name: "how it stands" });
 		expect(glance.textContent).toContain("2subscribers");
 		const summary = page.getByRole("button", { name: "Subscribers" });
@@ -320,12 +346,7 @@ describe("signals page", () => {
 				subscribers: 0,
 			})) as unknown as typeof fetch;
 		location.hash = "#signals/mono.task.started";
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		const summary = await page.findByRole("button", { name: "Subscribers" });
 		expect(summary.textContent).toContain("1 subscriber");
 		fireEvent.click(summary);
@@ -337,12 +358,7 @@ describe("signals page", () => {
 
 	it("opens a firing to its raw payload", async () => {
 		location.hash = "#signals/mono.task.started";
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		fireEvent.click(await page.findByRole("button", { name: "Firings" }));
 		fireEvent.click(await page.findByText("proposal-as-question"));
 		expect(page.getByText(/"task": "proposal-as-question"/)).toBeTruthy();
@@ -359,12 +375,7 @@ describe("signals page", () => {
 			});
 		}) as unknown as typeof fetch;
 		location.hash = "#signals/mono.task.started";
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		fireEvent.click(await page.findByRole("button", { name: "More actions" }));
 		fireEvent.click(
 			await page.findByRole("menuitem", { name: /Add automation/ }),
@@ -390,12 +401,7 @@ describe("signals page", () => {
 
 	it("shows the signal the address names", async () => {
 		location.hash = "#signals/mono.task.done";
-		const page = render(
-			<SignalsPage
-				onOpen={() => {}}
-				opens={{ todo: () => {}, task: () => {} }}
-			/>,
-		);
+		const page = renderPage();
 		expect(
 			await page.findByRole("region", { name: "signal mono.task.done" }),
 		).toBeTruthy();

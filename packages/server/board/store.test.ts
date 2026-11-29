@@ -69,7 +69,7 @@ describe.concurrent("TaskStore", () => {
 			subject: "support dark mode",
 			lane: 1,
 			takenBy: null,
-			stage: "available",
+			stage: "queued",
 		});
 		expect(record).not.toHaveProperty("task");
 		expect(record).not.toHaveProperty("status");

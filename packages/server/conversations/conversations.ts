@@ -25,7 +25,6 @@ import { installedVersion } from "../server/shared";
 import type { Used } from "../spend";
 import type { Adherence, Outcomes } from "../stats";
 import { FsStorage, type Storage } from "../storage";
-import type { RuleSuggestions, TrustStore } from "../trust";
 import { LocalWorkerMachine, type WorkerMachine } from "../workers";
 import { archivedNewestFirst } from "./archive";
 import { Conversation, type Picked } from "./conversation";
@@ -34,7 +33,6 @@ import type {
 	ConversationPlacer,
 	ConversationsEvents,
 	Lift,
-	PlanTrust,
 	ProjectRoster,
 } from "./host";
 import { NoopProjectRoster } from "./noop-project-roster";
@@ -84,9 +82,6 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 	readonly health: Health | null;
 	private readonly adherence: Adherence | null;
 	private readonly outcomes: Outcomes | null;
-	private readonly trust: TrustStore | null;
-	private readonly trustFiles: ConversationsOptions["trustFiles"];
-	private readonly rules: RuleSuggestions | null;
 	private readonly spend: NonNullable<ConversationsOptions["spend"]> | null;
 	private readonly readLimits: ((agent: Agent) => Promise<Limit[]>) | null;
 	private readonly root: string | null;
@@ -106,8 +101,6 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 	url: string | null = null;
 	/** What looks again at what the person says in a conversation Autopick started; null for nothing. */
 	lift: Lift | null = null;
-	/** What reads the trust an agent went ahead on a plan with; null for nothing. */
-	planTrust: PlanTrust | null = null;
 
 	/** Replaces the agents new conversations can start with; running ones keep theirs. */
 	refreshRoster(agents: Agent[]): void {
@@ -138,9 +131,6 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 		this.health = opts.health ?? null;
 		this.adherence = opts.adherence ?? null;
 		this.outcomes = opts.outcomes ?? null;
-		this.trust = opts.trust ?? null;
-		this.trustFiles = opts.trustFiles;
-		this.rules = opts.rules ?? null;
 		this.spend = opts.spend ?? null;
 		this.readLimits = opts.readLimits ?? null;
 		this.root = opts.root ?? null;
@@ -170,9 +160,6 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 			},
 			get lift() {
 				return conversations.lift;
-			},
-			get planTrust() {
-				return conversations.planTrust;
 			},
 			fs: this.fs,
 			kimiHome: this.kimiHome,
@@ -267,6 +254,24 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 		);
 	}
 
+	/**
+	 * Asks one agent (`agentId`) for its fresh plan limits without waiting on
+	 * `LIMITS_FRESH`, updating stored limits when any are returned.
+	 */
+	async refreshAgentLimits(agentId: string): Promise<Limit[]> {
+		const read = this.readLimits;
+		const agent = this.agents.find((each) => each.id === agentId);
+		if (read === null || agent === undefined) {
+			return [];
+		}
+		this.asked.set(agent.id, this.clock.now());
+		const limits = await read(agent).catch((): Limit[] => []);
+		if (limits.length > 0) {
+			await this.limited?.replace(agent.id, limits).catch(() => {});
+		}
+		return limits;
+	}
+
 	/** Every conversation, newest first. */
 	async list(): Promise<Conversation[]> {
 		await this.load();
@@ -344,6 +349,8 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 			automation?: string;
 			/** The ship whose adoption task it runs, by its id. */
 			ship?: string;
+			/** Exhausted plan keys already tried in this quota handoff chain. */
+			handoffChain?: string[];
 			/**
 			 * What Autopick decides, once it has, to open on in place of
 			 * `agent`, `model` and `settings`, which it shows meanwhile.
@@ -529,9 +536,6 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 					{
 						adherence: this.adherence,
 						outcomes: this.outcomes,
-						trust: this.trust,
-						trustFiles: this.trustFiles,
-						rules: this.rules,
 						spend: this.spend,
 						storage: this.storage,
 						root: this.root,

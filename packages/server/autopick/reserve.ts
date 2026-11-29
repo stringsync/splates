@@ -1,6 +1,8 @@
 import { CAP_PREFIX } from "../agents";
 import type { Limit } from "../conversations";
 import { type AgentPick, antigravityLimitsForModel } from "../models";
+import { DEFAULT_EXPIRING } from "./cells";
+import { isExpiringWindow } from "./expiring";
 import { type AutopickRules, planOf } from "./rules";
 
 /** Why an agent-queued task is held: each quota plan it could go to is inside the reserve. */
@@ -46,12 +48,15 @@ export function reserveHold({
 	if (picks.length === 0) {
 		return null;
 	}
+	const expiring = rules.expiring ?? DEFAULT_EXPIRING;
 	const agents: ReserveHold["agents"] = [];
 	for (const pick of picks) {
 		const relevant = relevantLimits(pick, limits[pick.agent] ?? []);
 		const tight = relevant
 			.filter(
-				(window) => window.resets === null || new Date(window.resets) > now,
+				(window) =>
+					(window.resets === null || new Date(window.resets) > now) &&
+					!isExpiringWindow(window, now, expiring),
 			)
 			.map((window) => ({
 				agent: pick.agent,

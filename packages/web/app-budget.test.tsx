@@ -21,7 +21,7 @@ describe("App's budget", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Billing/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Billing/ })),
 		);
 		return view;
 	};
@@ -70,7 +70,10 @@ describe("App's budget", () => {
 		testing.readingBudgets = new Promise(() => {});
 
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Billing/ })),
+			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
+		);
+		await act(async () =>
+			fireEvent.click(view.getByRole("menuitem", { name: /Billing/ })),
 		);
 
 		expect((await card(view, "som")).textContent).toContain("4.2m of 7m");

@@ -38,15 +38,32 @@ describe("machine", () => {
 		expect(cwdPids(output, "/work/task/")).toEqual([10, 11, 14, 15]);
 	});
 
-	it("stops processes under a folder while skipping excluded pids and itself", async () => {
+	it("stops processes under a folder while skipping excluded pids, their descendants, and itself", async () => {
 		const ps = new FakePs();
 		ps.pid = 900;
+		ps.setProcesses([
+			{ pid: 1, ppid: 0, pgid: 1, tpgid: 0, command: "init" },
+			{ pid: 1000, ppid: 900, pgid: 1000, tpgid: 0, command: "bunx agent-acp" },
+			{
+				pid: 1003,
+				ppid: 1000,
+				pgid: 1000,
+				tpgid: 0,
+				command: "node agent-acp",
+			},
+			{ pid: 1004, ppid: 1003, pgid: 1000, tpgid: 0, command: "agent-child" },
+			{ pid: 1001, ppid: 1, pgid: 1001, tpgid: 0, command: "vite" },
+		]);
 		ps.setCaptureOutput(
 			[
 				"p900",
 				"n/work/task",
 				"p1000",
 				"n/work/task",
+				"p1003",
+				"n/work/task",
+				"p1004",
+				"n/work/task/sub",
 				"p1001",
 				"n/work/task/web",
 				"p1002",

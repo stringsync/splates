@@ -24,6 +24,12 @@ it costs little.
 
 ## When you cannot go on
 
+Never end a turn in limbo (plain prose or `## 🤖 Queued` cards alone with no
+clear status or next action): every turn ends on a terminal outcome card
+(`Merged`, `Removed`, `Blocked`, or `Done`), a user action (questions, Plan,
+Permission, Ready to merge, Steps, or cred request), or a visible
+`splates signal wait` card.
+
 When questions are still open once everything else is done, or you cannot go
 on without the user (access, a decision, a test only they can run), stop and
 ask. A secret, such as an API token, is a cred to request instead (see

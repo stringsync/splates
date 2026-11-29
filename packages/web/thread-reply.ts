@@ -1,8 +1,8 @@
 import type { ThreadMessageLike } from "@assistant-ui/react";
-import type { PlanTrusted } from "@splates/server/conversations";
 import {
-	type PlanCard,
+	groupQueued,
 	type QueuedCard,
+	queuedLanesOf,
 	type Review,
 	type Stretch,
 	stretches,
@@ -10,8 +10,6 @@ import {
 } from "@splates/server/plans/browser";
 import type { Event } from "@splates/server/records";
 import { isEscalation } from "@splates/server/records/browser";
-import { assumedLines, parseAssumedLine } from "@splates/server/trust/browser";
-import type { AssumedData } from "./assumed-line";
 import type { Written } from "./escalation-card";
 import type { QuestionsData } from "./message-questions";
 
@@ -32,7 +30,7 @@ export function withoutQueuedBars(parts: LikePart[]): LikePart[] {
 	if (listed.length === 0) {
 		return parts;
 	}
-	return parts.filter((part, index) => {
+	const filtered = parts.filter((part, index) => {
 		if (part.type !== "data-event") {
 			return true;
 		}
@@ -47,12 +45,20 @@ export function withoutQueuedBars(parts: LikePart[]): LikePart[] {
 			}
 			const { queued } = later.data as { queued: QueuedCard };
 			return (
-				queued.lane !== undefined ||
+				queuedLanesOf(queued).length > 0 ||
 				queued.tasks.some((task) => ids.has(task.id))
 			);
 		});
 		return !after;
 	});
+	return groupQueued(
+		filtered,
+		(part) =>
+			part.type === "data-queued"
+				? (part.data as { queued: QueuedCard }).queued
+				: null,
+		(queued): LikePart => ({ type: "data-queued", data: { queued } }),
+	);
 }
 
 /**
@@ -202,88 +208,9 @@ function withoutQuestionsTitle(text: string): string {
 		.trimEnd();
 }
 
-/** A plan as the markdown it was written in. */
-function planText({ title, body }: PlanCard): string {
-	const heading = title === "" ? "## 📝 Plan" : `## 📝 Plan: ${title}`;
-	return body === "" ? heading : `${heading}\n\n${body}`;
-}
-
 /** The reply's turn: the task it ran in, null where the log cannot say. */
 export interface Turn {
 	task: string | null;
-	/**
-	 * How many Assumed lines the conversation's agent wrote before this
-	 * reply, so each of its own is numbered as `[SPLATES OVERTURN <n>]`
-	 * counts them; 0 when unset.
-	 */
-	assumedBefore?: number;
-	/**
-	 * The trust the agent went ahead on the reply's plan with, unapproved,
-	 * as the server kept it once the turn ended; null or unset for none.
-	 */
-	trusted?: PlanTrusted | null;
-}
-
-/**
- * `text` with each Assumed line in it drawn as its own part, numbered on
- * from `before`, and the text between as text parts; and how many it held.
- */
-export function withAssumed(
-	text: string,
-	before: number,
-): { parts: LikePart[]; count: number } {
-	const parts: LikePart[] = [];
-	let held: string[] = [];
-	let count = 0;
-	let fenced = false;
-	const flush = () => {
-		const chunk = held.join("\n").trim();
-		if (chunk !== "") {
-			parts.push({ type: "text", text: chunk });
-		}
-		held = [];
-	};
-	for (const line of text.split("\n")) {
-		if (/^[ \t]*(```|~~~)/.test(line)) {
-			fenced = !fenced;
-		}
-		const assumed = fenced ? null : parseAssumedLine(line);
-		if (assumed === null) {
-			held.push(line);
-			continue;
-		}
-		flush();
-		count += 1;
-		parts.push({
-			type: "data-assumed",
-			data: { ...assumed, number: before + count } satisfies AssumedData,
-		});
-	}
-	flush();
-	if (count === 0) {
-		return { parts: text === "" ? [] : [{ type: "text", text }], count };
-	}
-	return { parts, count };
-}
-
-/** How many Assumed lines a card's text holds, which the server counts as well. */
-function assumedIn(stretch: Stretch): number {
-	switch (stretch.type) {
-		case "plan":
-			return assumedLines(planText(stretch.plan)).length;
-		case "questions":
-			return assumedLines(
-				stretch.questions
-					.flatMap((asked) => [
-						asked.text,
-						asked.body,
-						...asked.choices.flatMap((choice) => [choice.text, choice.body]),
-					])
-					.join("\n"),
-			).length;
-		default:
-			return 0;
-	}
 }
 
 /**
@@ -302,22 +229,16 @@ export function replied(
 		return held === "" ? [] : [{ type: "text", text: held }];
 	}
 	const all = stretches(text);
-	let assumed = turn.assumedBefore ?? 0;
 	return all.flatMap((stretch, at): LikePart[] => {
 		const before = all[at - 1];
 		const after = all[at + 1];
-		if (stretch.type !== "text") {
-			assumed += assumedIn(stretch);
-		}
 		switch (stretch.type) {
 			case "text": {
-				const text =
+				const body =
 					after?.type === "questions"
 						? withoutQuestionsTitle(stretch.text)
 						: stretch.text;
-				const split = withAssumed(text, assumed);
-				assumed += split.count;
-				return split.parts;
+				return body === "" ? [] : [{ type: "text", text: body }];
 			}
 			case "questions": {
 				return [
@@ -328,7 +249,6 @@ export function replied(
 							escalation: escalatedIn(before),
 							task: turn.task,
 							plan: before?.type === "plan" ? before.plan : null,
-							trusted: before?.type === "plan" ? (turn.trusted ?? null) : null,
 						} satisfies QuestionsData,
 					},
 				];
@@ -364,7 +284,6 @@ export function replied(
 									plan: stretch.plan,
 									escalation: null,
 									task: turn.task,
-									trusted: turn.trusted ?? null,
 								} satisfies QuestionsData,
 							},
 						];

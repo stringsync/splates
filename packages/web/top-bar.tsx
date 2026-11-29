@@ -18,10 +18,11 @@ import { useWide } from "./app-nav";
 import { useFit } from "./bar-fit";
 import { RefreshStatus } from "./freshness";
 import { pageArea } from "./page-areas";
-import { DesktopPageHeaderBand, PhonePageHeaderBand } from "./page-header-band";
+import { PageHeader } from "./page-header";
 import type { Page } from "./page-route";
 import { ProjectSwitcher } from "./projects";
 import { RestartButton } from "./restart-button";
+import { DesktopWorkspaceStrip, PhoneWorkspaceStrip } from "./workspace-strip";
 
 export const TopBarFrame = createContext<BarFrame | null>(null);
 
@@ -33,6 +34,10 @@ export function TopBar({
 	description,
 	badge,
 	tabs,
+	utility,
+	primaryAction,
+	filters,
+	hero = true,
 	actions = [],
 	project: named = false,
 	className,
@@ -44,10 +49,18 @@ export function TopBar({
 	detail?: ReactNode;
 	/** Replaces the page area's default description; pass null to omit it. */
 	description?: ReactNode;
-	/** Optional opaque pill shown beside the title (defaults to the area's scope pill on full headers). */
+	/** Optional opaque pill shown beside the title on compact workspace headers. */
 	badge?: ReactNode;
-	/** Sub-page tabs docked flush onto the header's neutral bottom hairline. */
+	/** Top-tier sub-page underline tabs rendered in the slim top utility strip. */
 	tabs?: ReactNode;
+	/** Optional quiet icon button(s) rendered in the calm page header on standard pages. */
+	utility?: ReactNode;
+	/** At most one crisp pill primary CTA rendered in the calm page header on standard pages. */
+	primaryAction?: ReactNode;
+	/** Optional inline filter pills rendered directly below the calm page header. */
+	filters?: ReactNode;
+	/** Render the in-flow calm `PageHeader` on standard pages (defaults to `true`). */
+	hero?: boolean;
 	actions?: BarAction[];
 	/** Whether a phone names the project under the title: a conversation's bar. */
 	project?: boolean;
@@ -183,13 +196,16 @@ export function TopBar({
 		</>
 	);
 
+	const compactBand = styled && area?.compact;
+	const standardPage = styled && area !== null && !area.compact;
+	const isBreadcrumb = typeof title !== "string";
+	const hasStripLeft = Boolean(tabs) || isBreadcrumb || Boolean(detail);
+
 	const desktopBand =
-		styled && area !== null && frame?.untitled !== true ? (
-			<DesktopPageHeaderBand
-				area={area}
+		compactBand && area !== null && frame?.untitled !== true ? (
+			<DesktopWorkspaceStrip
 				title={title}
 				badge={resolvedBadge}
-				description={resolvedDescription}
 				detail={detail}
 				status={frame?.status}
 				tabs={tabs}
@@ -202,15 +218,81 @@ export function TopBar({
 			/>
 		) : null;
 
+	const desktopUtilityStrip =
+		standardPage && frame?.untitled !== true ? (
+			<div
+				data-slot="top-utility-strip"
+				className={cn(
+					"flex h-(--top-bar-height) w-full min-w-0 items-center justify-between gap-3 px-4",
+					frame?.area?.sidebarHidden && "pl-(--top-bar-start)",
+					hasStripLeft && "border-b",
+				)}
+			>
+				<div
+					ref={room}
+					className="flex h-full min-w-0 flex-1 items-center gap-3"
+				>
+					<div ref={titled} className="flex h-full min-w-0 items-center gap-2">
+						{isBreadcrumb ? title : null}
+						{tabs}
+					</div>
+					{Boolean(detail) && (
+						<div
+							ref={detailed}
+							className="flex min-w-0 max-w-60 shrink-0 items-center text-muted-foreground"
+						>
+							{detail}
+						</div>
+					)}
+				</div>
+				<div className="flex shrink-0 items-center gap-1">
+					<div
+						ref={stated}
+						className="flex shrink-0 items-center gap-2 empty:hidden"
+					>
+						{frame?.status}
+					</div>
+					{controls}
+				</div>
+			</div>
+		) : null;
+
 	const phoneBand =
-		styled && area !== null && frame?.untitled === true ? (
-			<PhonePageHeaderBand
-				area={area}
+		compactBand && area !== null && frame?.untitled === true ? (
+			<PhoneWorkspaceStrip title={title} badge={resolvedBadge} tabs={tabs} />
+		) : null;
+
+	const phoneUtilityStrip =
+		standardPage &&
+		frame?.untitled === true &&
+		(Boolean(tabs) || isBreadcrumb) ? (
+			<div
+				data-slot="phone-utility-strip"
+				className="flex w-full min-w-0 items-center gap-2 border-b bg-background px-4"
+			>
+				{isBreadcrumb && (
+					<div className="flex min-h-10 min-w-0 flex-1 items-center py-1">
+						{title}
+					</div>
+				)}
+				{tabs}
+			</div>
+		) : null;
+
+	const pageHero =
+		standardPage &&
+		hero &&
+		!isBreadcrumb &&
+		typeof title === "string" &&
+		title !== "" ? (
+			<PageHeader
 				title={title}
-				badge={resolvedBadge}
 				description={resolvedDescription}
-				tabs={tabs}
-			/>
+				utility={utility}
+				primaryAction={primaryAction}
+			>
+				{filters}
+			</PageHeader>
 		) : null;
 
 	if (frame?.slot !== undefined) {
@@ -218,14 +300,19 @@ export function TopBar({
 		if (frame.slot === null) {
 			return null;
 		}
+		const titlePortal = standardPage
+			? phoneUtilityStrip
+			: (phoneBand ?? pageTitle);
 		return (
 			<>
-				{createPortal(desktopBand ?? row, frame.slot)}
+				{createPortal(desktopUtilityStrip ?? desktopBand ?? row, frame.slot)}
 				{frame.titleSlot &&
-					createPortal(phoneBand ?? pageTitle, frame.titleSlot)}
+					titlePortal !== null &&
+					createPortal(titlePortal, frame.titleSlot)}
 				{frame.bannerSlot != null &&
 					frame.banner !== undefined &&
 					createPortal(frame.banner, frame.bannerSlot)}
+				{pageHero}
 			</>
 		);
 	}

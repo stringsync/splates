@@ -6,6 +6,7 @@ import { launcherOf, launch as launchHere } from "../agents/process";
 import {
 	AutopickRoutes,
 	contextOf,
+	ExhaustedPlans,
 	lifting,
 	QueueAutopick,
 	reserveHold,
@@ -22,6 +23,12 @@ import {
 } from "../conversations";
 import { CredRoutes } from "../creds";
 import { fail } from "../exit";
+import {
+	type AdmissionGate,
+	conversationRoots,
+	rigRoots,
+	TRIAGE_SUBSCRIPTION,
+} from "../governor";
 import type { AgentPick } from "../models";
 import {
 	BLOCKERS_CLEARED,
@@ -35,6 +42,7 @@ import {
 	AgentQueueRoutes,
 	AgentQueueSettingsStore,
 	QUEUE_SWEEP,
+	type QueueAdmission,
 	QueueCapacity,
 	QueueRunner,
 } from "../queue";
@@ -67,9 +75,10 @@ import { BusyRunWatch } from "./busy-run-watch";
 import { ConflictWatch } from "./conflict-watch";
 import { EventWaitWatch } from "./event-wait-watch";
 import { heldFor } from "./held";
-import { MergeRoutes, planTrusting } from "./merges";
+import { MergeRoutes } from "./merges";
 import type { DevContext, Project, Served } from "./project-types";
 import { ProjectWatch, SETTLE } from "./project-watch";
+import { QuotaHandoffWatch } from "./quota-handoff-watch";
 import { ShipFixFollowUp } from "./ship-fix-follow-up";
 
 /**
@@ -129,7 +138,7 @@ export async function serveProject(
 	let events: Resource | null = null;
 	if (conversations !== null) {
 		const capacity = new QueueCapacity();
-		const machine = new Machine(new OsSensors(project.fs));
+		const machine = context.machine ?? new Machine(new OsSensors(project.fs));
 		queueRunner = QueueRunner.watch({
 			queued: () => project.tasks.stored(),
 			settle: async () => {
@@ -152,27 +161,19 @@ export async function serveProject(
 					held,
 				}),
 			resume: async (task) => {
-				const id = task.deferred?.conversation;
+				if (task.takenBy === null || task.deferred?.notify !== true) {
+					return false;
+				}
+				const id = task.deferred.conversation;
 				const conversation = (await conversations.list()).find(
 					(each) => each.state.id === id,
 				);
-				if (conversation === undefined) {
+				if (conversation === undefined || conversation.state.archived) {
 					return false;
 				}
-				const notice = task.deferred?.notify === true;
-				if (notice) {
-					await (await project.tasks.find(task.id)).noticed();
-				}
-				if (conversation.state.archived) {
-					await conversation.unarchive();
-				}
+				await (await project.tasks.find(task.id)).noticed();
 				void conversation
-					.prompt(
-						notice ? BLOCKERS_CLEARED : taskNumberReference(task.id),
-						[],
-						undefined,
-						{ told: SERVER_TOLD },
-					)
+					.prompt(BLOCKERS_CLEARED, [], undefined, { told: SERVER_TOLD })
 					.catch((error: unknown) =>
 						log.error(`could not resume task ${task.id}: ${String(error)}`),
 					);
@@ -180,9 +181,19 @@ export async function serveProject(
 			},
 			held: heldFor(conversations, service, log),
 			paused: () => context.paused(),
+			benchmark: () => context.benchmarkHold?.() ?? null,
 			overloaded: async () =>
 				capacity.overloaded(project.config.queueLoad, await machine.read()),
 			capacity: () => capacity.reading,
+			// Its changes reach the queue as the scheduler's, which it also gates.
+			...(context.admission === undefined
+				? {}
+				: {
+						admission: queueAdmission(
+							context.admission,
+							project.service.git.root,
+						),
+					}),
 			reserve: async (queued) => {
 				const { quotaReserve } = await agentSettings.read();
 				const now = new Date();
@@ -203,17 +214,40 @@ export async function serveProject(
 		const unwatch = context.onWorkerRoom(() => void queueRunner?.sweep());
 		const stopRuns = BusyRunWatch.begin(project, conversations, machine);
 		const stopWaits = EventWaitWatch.begin(project, conversations, machine);
+		const stopQuotaHandoff = QuotaHandoffWatch.beginForProject(
+			project,
+			conversations,
+			context.exhaustedPlans ?? new ExhaustedPlans(),
+			slug,
+		);
 		unwatchRoom = () => {
 			unwatch();
 			stopRuns();
 			stopWaits();
+			stopQuotaHandoff();
 		};
 		events = await JournalEvents.follow({ journal, conversations, log });
 		await automations.start(conversations, journal);
+		// The governor's triage agent, where the project carries its skill.
+		await automations
+			.seed(
+				TRIAGE_SUBSCRIPTION.key,
+				async () => {
+					const root = project.service.git.root;
+					for (const skill of TRIAGE_SUBSCRIPTION.skills) {
+						if (await project.fs.exists(`${root}/${skill}`)) {
+							return true;
+						}
+					}
+					return false;
+				},
+				TRIAGE_SUBSCRIPTION,
+			)
+			.catch((error: unknown) =>
+				log.error(`setting the governor triage subscription: ${String(error)}`),
+			);
 		conversations.url = context.url;
 		conversations.lift = lifting(project, conversations, { slug });
-		conversations.planTrust =
-			context.trust === undefined ? null : planTrusting(project, context.trust);
 		const startAll = (): void => {
 			starting = starting
 				.then(() => startDispatched({ service, conversations, log }))
@@ -434,7 +468,8 @@ export async function serveProject(
 			project,
 			undefined,
 			conversations,
-			context.trust ?? null,
+			context.gateHeadroom ?? null,
+			context.diagrams ?? null,
 		),
 		...new BoardRoutes(project, talks, watch, {
 			boards: context.boards,
@@ -549,6 +584,10 @@ export async function serveProject(
 		kept: async (name) =>
 			(await project.creds.credentials.get(name)) !== undefined,
 		refresh: watch.changed,
+		roots: async () => [
+			...conversationRoots((await conversations?.list()) ?? []),
+			...rigRoots(rigRuns.live()),
+		],
 		signalFunctions: () => project.config.signals ?? {},
 		expireSignal: (name, why) => automations.expireSignal(name, why),
 		retireFamilies: (known) => automations.retireFamilies(known),
@@ -580,6 +619,18 @@ export async function serveProject(
 			);
 		},
 		shipPrompts: async () => (await shipEngine.list()).flatMap(waitingIn),
+		governorSight: async () => {
+			const { tasks, todos } = await watch.current();
+			return {
+				slug: await slug(),
+				tasks,
+				todos,
+				conversations: ((await conversations?.list()) ?? []).map(
+					({ state }) => state,
+				),
+				demand: queueRunner?.demand() ?? null,
+			};
+		},
 		needing: async () => {
 			const { tasks, todos } = await watch.current();
 			return {
@@ -662,6 +713,25 @@ export async function serveProject(
  * `splates server` then starts its agent, holding a worker's slot. Throws
  * with what `add` said on a refusal.
  */
+/** The governor's gate as the queue of the project at `root` asks it: every queued task is Normal. */
+function queueAdmission(gate: AdmissionGate, root: string): QueueAdmission {
+	const id = (task: number) => `task:${root}#${task}`;
+	return {
+		governing: () => gate.governing,
+		ask: (queued, take) =>
+			gate.ask(
+				{
+					id: id(queued.id),
+					label: `Queued task #${queued.id} ${queued.subject}`,
+					class: "normal",
+					task: null,
+				},
+				{ take },
+			),
+		withdraw: (task) => gate.withdraw(id(task)),
+	};
+}
+
 async function startQueuedTask(
 	{ ps, service }: Project,
 	url: string | null,

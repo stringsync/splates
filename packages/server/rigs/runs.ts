@@ -285,6 +285,15 @@ export class RigRuns {
 		};
 	}
 
+	/** The pid of each live run, by its id and tree, for the host telemetry to attribute its processes to. */
+	live(): { id: string; task: string; pid: number }[] {
+		return [...this.#runs.values()].flatMap((held) =>
+			held.state !== "exited" && held.process.pid !== null
+				? [{ id: held.id, task: held.tree.name, pid: held.process.pid }]
+				: [],
+		);
+	}
+
 	/** The pid of each live tunnel-exposed run, by its tree, so its ports are found as the tree's. */
 	owners(): { task: string; pid: number }[] {
 		return [...this.#runs.values()].flatMap((held) =>

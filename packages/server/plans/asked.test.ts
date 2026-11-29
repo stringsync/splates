@@ -100,9 +100,26 @@ describe("stretches", () => {
 				task: "<task>",
 				base: "<base>",
 				reason: null,
-				body: "Cards on a phone now drag on a long press. Restart `splates server` to pick it up.",
-				source:
-					"## ✅ Merged <task> onto <base>\n\nCards on a phone now drag on a long press. Restart `splates server` to pick it up.",
+				body: [
+					"Cards on a phone now drag on a long press. Restart `splates server` to pick it up.",
+					"",
+					"**Timeline:**",
+					"- **Tried shrinking the handle first.** Still conflicted with page scroll.",
+					"- Pivot: **Switched to a long-press gesture.** Keeps scrolling smooth on touchscreens.",
+					"- Decision: **Kept click-to-drag on desktop.** Preserves existing mouse behavior.",
+					"- Caveat: **Verified in mobile emulation only.** Not tested on physical iOS Safari.",
+				].join("\n"),
+				source: [
+					"## ✅ Merged <task> onto <base>",
+					"",
+					"Cards on a phone now drag on a long press. Restart `splates server` to pick it up.",
+					"",
+					"**Timeline:**",
+					"- **Tried shrinking the handle first.** Still conflicted with page scroll.",
+					"- Pivot: **Switched to a long-press gesture.** Keeps scrolling smooth on touchscreens.",
+					"- Decision: **Kept click-to-drag on desktop.** Preserves existing mouse behavior.",
+					"- Caveat: **Verified in mobile emulation only.** Not tested on physical iOS Safari.",
+				].join("\n"),
 			},
 		});
 		expect(stretches(removed)[0]).toEqual({

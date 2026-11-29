@@ -74,9 +74,9 @@ describe("App's billing spend", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Billing/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Billing/ })),
 		);
-		await waitFor(() => view.getByLabelText("range"));
+		await waitFor(() => view.getByLabelText("Range"));
 		await waitFor(() => view.getByText("Updated", { exact: false }));
 		const total = view.getByLabelText("total");
 		expect(total.textContent).toContain("$203");
@@ -96,7 +96,7 @@ describe("App's billing spend", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Billing/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Billing/ })),
 		);
 		await waitFor(() => view.getByLabelText("total"));
 		const title = () => view.getByLabelText("total").textContent ?? "";
@@ -142,7 +142,7 @@ describe("App's billing spend", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Billing/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Billing/ })),
 		);
 		await waitFor(() => view.getByLabelText("unused quota"));
 

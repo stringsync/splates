@@ -8,7 +8,6 @@ import {
 	MessageSquareIcon,
 	RadioIcon,
 	ServerCogIcon,
-	ShieldCheckIcon,
 	ShipIcon,
 	SparklesIcon,
 	VideoIcon,
@@ -22,9 +21,9 @@ export type PageAreaId =
 	| "auto-pick"
 	| "rigs"
 	| "stats"
+	| "resources"
 	| "ships"
 	| "signals"
-	| "trust"
 	| "rec"
 	| "billing"
 	| "setup"
@@ -103,6 +102,14 @@ export const PAGE_AREAS: Record<Page, PageArea> = {
 		scope: "everywhere",
 		compact: false,
 	},
+	resources: {
+		area: "resources",
+		Icon: GaugeIcon,
+		description:
+			"Keeps this Mac near its CPU target so agents, merges and this page stay quick.",
+		scope: "everywhere",
+		compact: false,
+	},
 	ships: {
 		area: "ships",
 		Icon: ShipIcon,
@@ -116,14 +123,6 @@ export const PAGE_AREAS: Record<Page, PageArea> = {
 		Icon: RadioIcon,
 		description:
 			"Named events and poll scripts that wake waiting agents and unblock queued tasks.",
-		scope: "everywhere",
-		compact: false,
-	},
-	trust: {
-		area: "trust",
-		Icon: ShieldCheckIcon,
-		description:
-			"Earned autonomy by project and model. Ships, spending, deletions, and security always ask.",
 		scope: "everywhere",
 		compact: false,
 	},

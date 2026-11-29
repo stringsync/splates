@@ -1,3 +1,5 @@
+// vet-ignore-file splates-page-section-card: compact popover/menu readout, not a page section
+import type { GovernorState } from "@splates/server/governor";
 import { DEGREES, SHARE, strained } from "@splates/server/workers/browser";
 import { WindowBackgroundObserver } from "core/browser";
 import { Duration, SystemTimer } from "core/time";
@@ -8,7 +10,12 @@ import {
 	PopoverTrigger,
 } from "#web/components/ui/popover.tsx";
 import { cn } from "#web/lib/utils.ts";
-import { type MachineStatus, machine } from "./api";
+import {
+	type GovernorEnvelope,
+	governorState,
+	type MachineStatus,
+	machine,
+} from "./api";
 import { STATUS_PILL } from "./status-pill";
 
 /** How often the page asks how the machine is doing, while in front. */
@@ -28,6 +35,41 @@ export function useMachine(): MachineStatus | null {
 	const [reading, setReading] = useState<MachineStatus | null>(null);
 	useAsking(EVERY, setReading);
 	return reading;
+}
+
+/**
+ * The host governor's summary, asked on the same cadence as `useMachine`
+ * while the page is in front; null before the first answer or where the
+ * server does not run a governor.
+ */
+export function useGovernorSummary(): GovernorEnvelope | null {
+	const [state, setState] = useState<GovernorEnvelope | null>(null);
+	useEffect(() => {
+		const observer = new WindowBackgroundObserver();
+		const ask = () => {
+			if (!observer.isBackgrounded()) {
+				governorState().then(
+					(next) =>
+						setState(
+							next?.settings !== undefined && next?.breaker !== undefined
+								? next
+								: null,
+						),
+					() => setState(null),
+				);
+			}
+		};
+		ask();
+		observer.events.on("change", ask);
+		addEventListener(ASK_NOW, ask);
+		const tick = new SystemTimer().setInterval(ask, EVERY);
+		return () => {
+			tick.dispose();
+			observer.dispose();
+			removeEventListener(ASK_NOW, ask);
+		};
+	}, []);
+	return state;
 }
 
 /** A reading, and when it came, as epoch ms. */
@@ -245,14 +287,103 @@ function Meter({
 }
 
 /**
- * "Busy" in the header while the machine is strained, and nothing
- * otherwise, as Offline is silent while connected; tapped, the numbers.
+ * Header status pill for the host: shows "Governor tripped" in red after a
+ * breaker trip, "Holding N" (or "Governing") while the governor is active and
+ * intervening, or today's "Busy" pill in off/observe/simulate when strained.
+ * Silent when calm. Tapped, shows CPU/memory bars and a link to Resources.
  */
 export function MachineBadge({
 	reading,
+	governor,
+	onOpenResources,
+	// vet-ignore objects-over-callbacks: a React component's props
 }: {
 	reading: MachineStatus | null;
+	governor?: GovernorState | null;
+	onOpenResources?: () => void;
 }): JSX.Element | null {
+	if (governor?.breaker?.tripped) {
+		return (
+			<Popover>
+				<PopoverTrigger
+					role="status"
+					className={`${STATUS_PILL} border-destructive/30 bg-destructive/10 text-destructive`}
+				>
+					<span className="size-1.5 rounded-full bg-destructive" />
+					Governor tripped
+				</PopoverTrigger>
+				<PopoverContent align="start" className="w-72 space-y-2.5">
+					<MachineStats reading={reading} />
+					<p className="text-muted-foreground text-xs">
+						{governor.breaker.last?.reason ??
+							"Circuit breaker tripped and returned to observe."}
+					</p>
+					{onOpenResources && (
+						<button
+							type="button"
+							onClick={onOpenResources}
+							className="font-medium text-info text-xs hover:underline"
+						>
+							Open Resources
+						</button>
+					)}
+				</PopoverContent>
+			</Popover>
+		);
+	}
+
+	if (
+		governor?.settings?.mode === "active" &&
+		(governor.mode ?? "active") === "active"
+	) {
+		const held = governor.held.length;
+		const lowered = governor.lowered.length;
+		if (held === 0 && lowered === 0) {
+			return null;
+		}
+		const targetPct = Math.round(governor.settings.target * 100);
+		return (
+			<Popover>
+				<PopoverTrigger
+					role="status"
+					className={`${STATUS_PILL} border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400`}
+				>
+					<span className="size-1.5 rounded-full bg-amber-500" />
+					{held > 0 ? `Holding ${held}` : "Governing"}
+				</PopoverTrigger>
+				<PopoverContent align="start" className="w-72 space-y-2.5">
+					<div className="flex items-center justify-between gap-2">
+						<span className="font-medium text-xs">
+							This {reading?.kind ?? "Mac"}
+						</span>
+						<span className="rounded-full border border-info/30 bg-info/10 px-2 py-0.5 font-medium text-[11px] text-info">
+							Governing
+						</span>
+					</div>
+					<MachineStats reading={reading} />
+					<p className="text-muted-foreground text-xs">
+						{held > 0
+							? `Holding ${governor.held.map((each) => each.label).join(", ")} until CPU drops under the ${targetPct}% target.`
+							: null}
+						{held > 0 && lowered > 0 ? " " : null}
+						{lowered > 0
+							? `${lowered} ${lowered === 1 ? "workload" : "workloads"} on efficiency cores.`
+							: null}
+					</p>
+					{onOpenResources && (
+						<button
+							type="button"
+							onClick={onOpenResources}
+							className="font-medium text-info text-xs hover:underline"
+						>
+							Open Resources
+						</button>
+					)}
+				</PopoverContent>
+			</Popover>
+		);
+	}
+
 	if (reading === null || !strained(reading)) {
 		return null;
 	}
@@ -265,12 +396,21 @@ export function MachineBadge({
 				<span className="size-1.5 rounded-full bg-amber-500" />
 				Busy
 			</PopoverTrigger>
-			<PopoverContent align="start" className="w-64">
+			<PopoverContent align="start" className="w-64 space-y-2">
 				<MachineStats reading={reading} />
 				<p className="text-muted-foreground text-xs">
 					Load {reading.load.toFixed(1)} on {reading.cores} cores. Agents may
 					run slowly.
 				</p>
+				{onOpenResources && (
+					<button
+						type="button"
+						onClick={onOpenResources}
+						className="font-medium text-info text-xs hover:underline"
+					>
+						Open Resources
+					</button>
+				)}
 			</PopoverContent>
 		</Popover>
 	);

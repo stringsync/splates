@@ -1,12 +1,11 @@
 import { afterEach, expect, test } from "bun:test";
-import { BeforeAfter } from "./before-after";
 import { BlockersCard } from "./blockers-card";
 import { Board, NO_BOARD } from "./board";
 import { CardBody } from "./card-shell";
-import { ChecksSection } from "./checks-section";
 import { details, todo } from "./fixtures";
 import { LiveMergeCard } from "./merge-card";
 import { OwnQueueCard } from "./permission-card";
+import { TerminalBody, terminalContent } from "./report-timeline";
 import { ReviewPanel } from "./review-panel";
 import { cleanup, render } from "./testing-library";
 
@@ -38,13 +37,17 @@ test("a rule sits above each header's section after a lead, and not above the fi
 	expect(ruled(bare.container)).toEqual(["Two"]);
 });
 
-test("the merged card has one rule between Before, After and Checks each", () => {
+test("the terminal card has one rule between Summary and Timeline", () => {
 	const { container } = render(
-		<BeforeAfter record={{ before: "Was.", after: "Is." }} folds>
-			<ChecksSection text="- [x] Tests pass" />
-		</BeforeAfter>,
+		<TerminalBody
+			content={terminalContent({
+				reason: null,
+				body: "Fixed wrapping.",
+				record: { before: "Was.", after: "Is." },
+			})}
+		/>,
 	);
-	expect(ruled(container)).toEqual(["after", "checks"]);
+	expect(ruled(container)).toEqual(["Timeline"]);
 });
 
 test("a card body draws a d2 fence as a diagram, not plain code", () => {

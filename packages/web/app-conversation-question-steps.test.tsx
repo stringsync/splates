@@ -7,6 +7,7 @@ import {
 	fireEvent,
 	message,
 	Testing,
+	typeIn,
 	waitFor,
 	within,
 } from "./testing";
@@ -75,7 +76,11 @@ describe("App's question cards one question at a time on a desktop", () => {
 			"question 3, unanswered",
 			"question 4, unanswered",
 		]);
-		expect(view.getByText("Question 1 of 4")).toBeTruthy();
+		expect(
+			within(view.getByRole("navigation", { name: "question steps" }))
+				.getByRole("button", { name: "question 1, answered and seen" })
+				.getAttribute("aria-current"),
+		).toBe("step");
 	});
 
 	it("turns with Next and Back, marking a question seen once turned to, and leaves the plan on the first", async () => {
@@ -224,11 +229,14 @@ describe("App's question cards one question at a time on a desktop", () => {
 		expect(view.queryByRole("textbox", { name: "Anything else" })).toBeNull();
 		expect(view.queryByRole("button", { name: "Send" })).toBeNull();
 
-		// Dedicated Decide step: only the decision choices, no Anything else or answer list.
+		// Dedicated Decide step: the decision choices and a note box, no answer list.
 		await click(view, /^Next$/);
 		expect(view.queryByRole("list", { name: "questions" })).toBeNull();
 		expect(view.getByText("Approve this plan?")).toBeTruthy();
-		expect(view.queryByRole("textbox", { name: "Anything else" })).toBeNull();
+		await typeIn(
+			view.getByRole("textbox", { name: "Anything else" }),
+			"Keep the logo.",
+		);
 		expect(view.queryByRole("list", { name: "your answers" })).toBeNull();
 		expect(view.queryByRole("button", { name: "Send" })).toBeNull();
 		const decide = view.getByRole("button", { name: "plan decision" });
@@ -250,7 +258,10 @@ describe("App's question cards one question at a time on a desktop", () => {
 		const answers = view.getByRole("list", { name: "your answers" });
 		expect(answers.textContent).toContain("Which pages need it?");
 		expect(answers.textContent).toContain("Todos");
-		expect(view.getByRole("textbox", { name: "Anything else" })).toBeTruthy();
+		// The note written on Decide is the one Review shows.
+		expect(
+			view.getByRole("textbox", { name: "Anything else" }).textContent,
+		).toContain("Keep the logo.");
 
 		// Clicking the highlighted Decision card jumps back to Decide to change it.
 		await act(async () => fireEvent.click(decisionSummary));
@@ -262,6 +273,31 @@ describe("App's question cards one question at a time on a desktop", () => {
 			body: { text: string };
 		}[];
 		expect(sent?.body.text).toStartWith("Approve: wrap the header");
+		expect(sent?.body.text).toContain("Keep the logo.");
+	});
+
+	it("takes a note on the Decide step whichever choice is picked", async () => {
+		const view = await testing.openConversations([
+			asked(
+				"## 📝 Plan: wrap the header\n\n**Goal:** The header overflows.\n\n1. Which pages need it?\n   - (a) Todos (chosen)\n   - (b) Tasks",
+			),
+		]);
+		await waitFor(() => view.getByRole("button", { name: "plan decision" }));
+		await click(view, "plan decision");
+		expect(view.getByRole("textbox", { name: "Anything else" })).toBeTruthy();
+		await act(async () =>
+			fireEvent.click(view.getByRole("button", { name: "Request changes" })),
+		);
+		await typeIn(
+			view.getByRole("textbox", { name: "Anything else" }),
+			"Wrap tablets too.",
+		);
+		await click(view, "review and send");
+		await click(view, "Send");
+		const [sent] = testing.posted("/api/conversations/c1/prompt") as {
+			body: { text: string };
+		}[];
+		expect(sent?.body.text).toContain("Wrap tablets too.");
 	});
 
 	it("shows a lone question as it is, with no steps", async () => {

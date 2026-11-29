@@ -1,10 +1,12 @@
-import { ArrowDownIcon, SendIcon } from "lucide-react";
+import { LightbulbIcon } from "lucide-react";
 import { type JSX, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
+import { Card } from "#web/components/ui/card.tsx";
 import {
 	dismissAutopickImprovements,
 	sendAutopickImprovements,
 } from "./autopick-api";
+import { GalleryCardAction, IconBadge } from "./gallery-card";
 import { PageSection } from "./page-section";
 import {
 	refreshAutopickImprovements,
@@ -40,50 +42,48 @@ export function AutopickImprovements(): JSX.Element | null {
 	};
 	return (
 		<PageSection title="Possible improvements">
-			<div className="flex flex-wrap items-center gap-3.5 rounded-lg border border-warning/35 bg-warning/10 px-4 py-3.5">
-				<span className="flex size-8 flex-none items-center justify-center rounded-lg bg-warning/20 text-warning">
-					<ArrowDownIcon aria-hidden className="size-4" />
-				</span>
-				<div className="min-w-40 flex-1">
-					<p className="font-medium text-sm">
+			<Card className="group/gallery-card interactive-surface flex min-w-0 items-center gap-3 px-3.5 py-3 shadow-none">
+				<IconBadge tone="amber">
+					<LightbulbIcon />
+				</IconBadge>
+				<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+					<p className="m-0 truncate font-medium text-[14px] leading-[1.3]">
 						Autopick found possible improvements
 					</p>
-					<p className="text-muted-foreground text-xs">
+					<p className="m-0 truncate text-[12.5px] text-muted-foreground leading-[1.35]">
 						An agent can review them and propose changes to the rules.
 					</p>
 					{refused !== null && (
-						<p role="alert" className="text-destructive text-xs">
+						<p role="alert" className="m-0 text-destructive text-xs">
 							{refused}
 						</p>
 					)}
 				</div>
-				<div className="ml-auto flex items-center gap-2">
-					{sent === null ? (
-						<>
-							<Button
-								size="sm"
-								disabled={busy}
-								onClick={() => void respond("send")}
-							>
-								<SendIcon aria-hidden data-icon="inline-start" />
-								Send to agent
-							</Button>
-							<Button
-								size="sm"
-								variant="outline"
-								disabled={busy}
-								onClick={() => void respond("dismiss")}
-							>
-								Dismiss
-							</Button>
-						</>
-					) : (
-						<span className="text-muted-foreground text-sm">
-							Sent as task #{sent}
-						</span>
-					)}
-				</div>
-			</div>
+				{sent === null ? (
+					<>
+						{/* On a desktop Dismiss shows on hover; a phone always shows it. */}
+						<Button
+							size="sm"
+							variant="ghost"
+							className="shrink-0 text-muted-foreground sm:opacity-0 sm:group-focus-within/gallery-card:opacity-100 sm:group-hover/gallery-card:opacity-100"
+							disabled={busy}
+							onClick={() => void respond("dismiss")}
+						>
+							Dismiss
+						</Button>
+						<GalleryCardAction
+							disabled={busy}
+							onClick={() => void respond("send")}
+						>
+							Send to agent
+						</GalleryCardAction>
+					</>
+				) : (
+					<span className="shrink-0 text-muted-foreground text-sm">
+						Sent as task #{sent}
+					</span>
+				)}
+			</Card>
 		</PageSection>
 	);
 }

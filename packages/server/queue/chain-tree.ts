@@ -1,35 +1,3 @@
-/** How one agent-queued task in a chain stands. */
-export type ChainStatus = "running" | "queued" | "merged" | "held" | "removed";
-
-/** One agent-queued task in a chain, with the task whose agent queued it. */
-export interface ChainNode {
-	id: number;
-	title: string;
-	status: ChainStatus;
-	/** The board task whose agent queued it, or null when the chain's root did. */
-	parent: number | null;
-	/** The conversation that works or worked it, or null while it waits. */
-	conversation: string | null;
-	/** Fresh input and output tokens its conversation spent, cache reads left out. */
-	tokens: number;
-}
-
-/** A chain as its conversations show it: the budget, the tree and Stop auto. */
-export interface ChainView {
-	/** What the chain is called: its root's task, or its root conversation. */
-	name: string;
-	root: { conversation: string; title: string };
-	spent: number;
-	budget: number;
-	stopped: boolean;
-	nodes: ChainNode[];
-}
-
-/** A row of the drawn tree: a task at a depth, or the fold of what lies deeper. */
-export type ChainRow =
-	| { kind: "task"; node: ChainNode; depth: number }
-	| { kind: "more"; count: number; under: number; depth: number };
-
 /** Levels shown below the root before deeper tasks fold. */
 export const CHAIN_VISIBLE_DEPTH = 3;
 
@@ -71,6 +39,53 @@ export function chainRows(nodes: readonly ChainNode[]): ChainRow[] {
 	walk(null, 1);
 	return rows;
 }
+
+/** How one agent-queued task in a chain stands. */
+export type ChainStatus = "running" | "queued" | "merged" | "held" | "removed";
+
+/** One agent-queued task in a chain, with the task whose agent queued it. */
+export interface ChainNode {
+	id: number;
+	title: string;
+	status: ChainStatus;
+	/** The board task whose agent queued it, or null when the chain's root did. */
+	parent: number | null;
+	/** The conversation that works or worked it, or null while it waits. */
+	conversation: string | null;
+	/** Fresh input and output tokens its conversation spent, cache reads left out. */
+	tokens: number;
+	/** The conversation whose agent queued this task. */
+	parentConversation?: string;
+	/** The agent id of the parent conversation that queued this task, when known. */
+	queuedByAgent?: string;
+	/** The parent agent's one-line Why: reason for queueing this task, when written. */
+	why?: string;
+	/** When this task finished (merged or removed), as an ISO timestamp. */
+	endedAt?: string;
+}
+
+/** A chain as its conversations show it: the budget, the tree and Stop auto. */
+export interface ChainView {
+	/** What the chain is called: its root's task, or its root conversation. */
+	name: string;
+	root: {
+		conversation: string;
+		title: string;
+		/** Whether the root's task merged or was removed, when known. */
+		ended?: "merged" | "removed";
+		/** When the root's task ended, as an ISO timestamp. */
+		endedAt?: string;
+	};
+	spent: number;
+	budget: number;
+	stopped: boolean;
+	nodes: ChainNode[];
+}
+
+/** A row of the drawn tree: a task at a depth, or the fold of what lies deeper. */
+export type ChainRow =
+	| { kind: "task"; node: ChainNode; depth: number }
+	| { kind: "more"; count: number; under: number; depth: number };
 
 /** How many of the chain's tasks stand in each status. */
 export function chainStats(

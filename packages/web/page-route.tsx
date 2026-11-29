@@ -8,7 +8,6 @@ import {
 	ListChecksIcon,
 	type LucideIcon,
 	RadioIcon,
-	ShieldCheckIcon,
 	ShipIcon,
 	SparklesIcon,
 	VideoIcon,
@@ -76,7 +75,7 @@ export function usePageRoute(): PageRoute {
  * `#tasks/<name>` for one open), `#conversations` (or `#conversations/<id>`
  * for one open), `#lanes/<id>` for the board opened on a lane, `#todos/<N>`
  * for it with todo N open, `#stats`, `#rigs` (or `#rigs/<run>` for a run), `#ships` (or `#ships/<run>` for a run),
- * `#creds`, `#signals`, `#trust`, `#billing` (`#budget` too), `#auto-pick`
+ * `#creds`, `#signals`, `#billing` (`#budget` too), `#auto-pick`
  * (or `#auto-pick/<kind>.<depth>` set on a cell; `#automations` opens it too),
  * `#setup`, or the board.
  */
@@ -86,12 +85,12 @@ export type Page =
 	| "tasks"
 	| "conversations"
 	| "stats"
+	| "resources"
 	| "ships"
 	| "rigs"
 	| "rec"
 	| "creds"
 	| "signals"
-	| "trust"
 	| "billing"
 	| "auto-pick"
 	| "setup"
@@ -127,6 +126,12 @@ export const PAGES: {
 		scope: "project",
 	},
 	{
+		value: "resources",
+		label: "Resources",
+		Icon: GaugeIcon,
+		scope: "everywhere",
+	},
+	{
 		value: "stats",
 		label: "Stats",
 		Icon: ChartColumnIcon,
@@ -148,12 +153,6 @@ export const PAGES: {
 		primary: true,
 	},
 	{
-		value: "trust",
-		label: "Trust",
-		Icon: ShieldCheckIcon,
-		scope: "everywhere",
-	},
-	{
 		value: "rec",
 		label: "Rec",
 		Icon: VideoIcon,
@@ -170,23 +169,25 @@ export function navPage(page: Page): Page {
 }
 
 /** The classes that lay each page out on a phone, under its bar. */
+const STANDARD_PHONE_PAGE = "flex min-w-0 flex-col gap-5 px-4 pt-4 pb-6";
+
 export const PHONE_PAGES: Record<Page, string> = {
-	boards: "min-w-0 px-4 pt-4 pb-6",
+	boards: STANDARD_PHONE_PAGE,
 	// As tall as the screen under its bar and compact area header, so the board's
 	// scrollbar sits on the screen's bottom edge.
 	todos:
 		"flex h-[calc(100dvh-var(--top-bar-height)-var(--phone-header-height,2.75rem)-1px-env(safe-area-inset-top))] min-w-0 flex-col px-4 pt-3.5",
 	tasks: "px-4 pt-4 pb-6",
-	stats: "min-w-0 px-4 pt-4 pb-6",
-	ships: "min-w-0 px-4 pt-4 pb-6",
-	rigs: "min-w-0 px-4 pt-4 pb-6",
-	rec: "min-w-0 px-4 pt-4 pb-6",
-	creds: "min-w-0 px-4 pt-4 pb-6",
-	signals: "min-w-0 px-4 pt-4 pb-6",
-	trust: "min-w-0 px-4 pt-4 pb-6",
-	billing: "min-w-0 px-4 pt-4 pb-6",
-	"auto-pick": "min-w-0 px-4 pt-4 pb-6",
-	setup: "min-w-0 px-4 pt-4 pb-6",
+	stats: STANDARD_PHONE_PAGE,
+	resources: STANDARD_PHONE_PAGE,
+	ships: STANDARD_PHONE_PAGE,
+	rigs: STANDARD_PHONE_PAGE,
+	rec: STANDARD_PHONE_PAGE,
+	creds: STANDARD_PHONE_PAGE,
+	signals: STANDARD_PHONE_PAGE,
+	billing: STANDARD_PHONE_PAGE,
+	"auto-pick": STANDARD_PHONE_PAGE,
+	setup: STANDARD_PHONE_PAGE,
 	welcome: "min-w-0 px-4 pt-4 pb-6",
 	conversations: "flex min-h-0 flex-1 flex-col",
 };

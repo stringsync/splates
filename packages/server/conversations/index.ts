@@ -33,7 +33,6 @@ export type {
 	ConversationsEvents,
 	Lift,
 	PlaceRequest,
-	PlanTrust,
 	ProjectRef,
 } from "./host";
 export { listing } from "./listing";
@@ -54,6 +53,14 @@ export { NoopConversations } from "./noop-conversations";
 export type { ConversationsOptions } from "./options";
 export type { ReviewHold } from "./plan-decision";
 export { planApproved, reviewHold, reviewPending } from "./plan-decision";
+export type { QuotaExhaustion } from "./quota-exhausted";
+export {
+	activeQuotaExhausted,
+	currentModelOf,
+	isQuotaError,
+	isQuotaRefusalReply,
+	quotaExhaustedTurn,
+} from "./quota-exhausted";
 export { conversationReference } from "./reference";
 export { ConversationRoutes } from "./routes";
 export type { Said } from "./search";
@@ -81,7 +88,6 @@ export type {
 	Limit,
 	Message,
 	Part,
-	PlanTrusted,
 	QueueSpot,
 	Reminder,
 	ReminderCard,

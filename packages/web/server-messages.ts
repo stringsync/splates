@@ -20,6 +20,10 @@ export function serverToldLines(
 	if (start !== null) {
 		return [startLine(start, board.lanes, at, text)];
 	}
+	const quota = quotaHandOffLines(text, at);
+	if (quota !== null) {
+		return quota;
+	}
 	if (handOffOf(text) !== null) {
 		return [handOffLine("Restarted", handOffOf(text) ?? "", at, text)];
 	}
@@ -68,7 +72,13 @@ export function serverToldLines(
 	}
 	const task = TASK.exec(text);
 	if (task !== null) {
-		return [view(["Started", { kind: "task", task: task[1] ?? "" }], at, text)];
+		const ref = task[1] ?? "";
+		if (/^#\d+$/u.test(ref)) {
+			const id = Number(ref.slice(1));
+			const subject = board.todos.find((todo) => todo.id === id)?.subject ?? "";
+			return [view(["Resumed", { kind: "todo", id, subject }], at, text)];
+		}
+		return [view(["Started", { kind: "task", task: ref }], at, text)];
 	}
 	const outcome = waitOutcome(text);
 	if (outcome !== null) {
@@ -102,6 +112,10 @@ export function handOffLines(
 	text: string,
 	at: string | null,
 ): SplatesEventView[] | null {
+	const quota = quotaHandOffLines(text, at);
+	if (quota !== null) {
+		return quota;
+	}
 	const task = handOffOf(text);
 	if (task === null && !isConversationHandOff(text)) {
 		return null;
@@ -117,6 +131,36 @@ export function handOffLines(
 		: [handOffLine("Handoff", task, at, text)];
 }
 
+/** The line an automatic quota handoff prompt draws, or null for another message. */
+function quotaHandOffLines(
+	text: string,
+	at: string | null,
+): SplatesEventView[] | null {
+	const taskMatch = QUOTA_TASK_HAND_OFF.exec(text);
+	const chatMatch =
+		taskMatch === null ? QUOTA_CONVERSATION_HAND_OFF.exec(text) : null;
+	if (taskMatch === null && chatMatch === null) {
+		return null;
+	}
+	const task = taskMatch?.[1] ?? null;
+	const fromAgent = taskMatch?.[2] ?? chatMatch?.[1] ?? null;
+	const note =
+		fromAgent === null ? "(out of quota)" : `(${fromAgent} out of quota)`;
+	const from = handedFrom(text);
+	if (from !== null) {
+		return [
+			view(
+				["Handed off from", { kind: "conversation", id: from }, note],
+				at,
+				text,
+			),
+		];
+	}
+	return task === null
+		? [view([`Handoff ${note}`], at, text)]
+		: [view(["Handoff", { kind: "task", task }, note], at, text)];
+}
+
 /**
  * The conversation a handoff prompt came from, by its id, read from the path
  * of the transcript it kept, which lies in that conversation's own folder
@@ -128,12 +172,16 @@ function handedFrom(text: string): string | null {
 
 /** The task a restart or handoff prompt continues, or null for another message. */
 export function handOffOf(text: string): string | null {
-	return HAND_OFF.exec(text)?.[1] ?? null;
+	return (
+		HAND_OFF.exec(text)?.[1] ?? QUOTA_TASK_HAND_OFF.exec(text)?.[1] ?? null
+	);
 }
 
 /** Whether `text` is a server-generated non-task conversation handoff prompt. */
 export function isConversationHandOff(text: string): boolean {
-	return CONVERSATION_HAND_OFF.test(text);
+	return (
+		CONVERSATION_HAND_OFF.test(text) || QUOTA_CONVERSATION_HAND_OFF.test(text)
+	);
 }
 
 function handOffLine(
@@ -155,8 +203,12 @@ function view(
 
 const HAND_OFF =
 	/^\[SPLATES TASK (\S+)\]\n\nThe agent before you on this task stopped without handing it over, so its SPLATES\.md may be behind\./u;
+const QUOTA_TASK_HAND_OFF =
+	/^\[SPLATES TASK (\S+)\]\n\nThe previous agent \(([^)]+)\) ran out of quota and handed this task off automatically, so its SPLATES\.md may be behind\./u;
 const CONVERSATION_HAND_OFF =
 	/^This conversation continues one handed off from another agent\./u;
+const QUOTA_CONVERSATION_HAND_OFF =
+	/^This conversation continues one handed off automatically because (.+?) ran out of quota\./u;
 const HANDED_FROM = /\/conversations\/([^/\s]+)\/transcript\.md: read its end/u;
 const AUTOMATION = /^\[SPLATES EVENT ([^\]\n]+)\]/u;
 const SCHEDULE = /^\[SPLATES SCHEDULE ([^\]\n]+)\]/u;

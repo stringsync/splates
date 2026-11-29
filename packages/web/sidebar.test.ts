@@ -57,15 +57,14 @@ describe("Sidebar", () => {
 		expect(new Sidebar(localStorage).shown).toBe(true);
 		expect(new Sidebar().shown).toBe(true);
 	});
-	it("collapses secondary workspace pages by default and remembers More when expanded", () => {
-		expect(sidebar.moreShown).toBe(false);
+	it("opens and closes the More menu, always starting closed on the next visit", () => {
+		expect(sidebar.moreOpen).toBe(false);
 
 		sidebar.toggleMore();
-		expect(sidebar.moreShown).toBe(true);
-		expect(new Sidebar(localStorage).moreShown).toBe(true);
-		sidebar.toggleMore();
-		expect(new Sidebar(localStorage).moreShown).toBe(false);
-		expect(new Sidebar().moreShown).toBe(false);
+		expect(sidebar.moreOpen).toBe(true);
+		expect(new Sidebar(localStorage).moreOpen).toBe(false);
+		sidebar.setMore(false);
+		expect(sidebar.moreOpen).toBe(false);
 	});
 	// vet-ignore simple-test-setup: only the drag case mounts a handle and counts pointer-driven changes; Sidebar is shared in beforeEach
 	it("updates the DOM during a drag and commits the clamped width only on release", () => {

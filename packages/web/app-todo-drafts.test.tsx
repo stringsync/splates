@@ -152,7 +152,7 @@ async function away(view: View): Promise<void> {
 		fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 	);
 	await act(async () =>
-		fireEvent.click(view.getByRole("tab", { name: /Stats/ })),
+		fireEvent.click(view.getByRole("menuitem", { name: /Stats/ })),
 	);
 	await act(async () =>
 		fireEvent.click(view.getByRole("tab", { name: /Board/ })),

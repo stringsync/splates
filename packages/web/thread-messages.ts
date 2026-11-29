@@ -8,7 +8,6 @@ import type {
 import type { TaskReport } from "@splates/server/plans/browser";
 import type { Event } from "@splates/server/records";
 import { isEscalation } from "@splates/server/records/browser";
-import { assumedLines } from "@splates/server/trust/browser";
 import { useReactive } from "core/react";
 import { Duration } from "core/time";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -122,7 +121,6 @@ export function useThreadMessages(
 		const resumed = starting
 			? said.findLastIndex((each) => each.role === "agent")
 			: -1;
-		const assumedBefore = assumedCounts(said);
 		const waitBackground = conversation.background.some(
 			(each) => each.state === "running" && isWaitCommand(each.command),
 		);
@@ -144,7 +142,6 @@ export function useThreadMessages(
 						: null,
 					said[index + 1]?.steered === true || index === resumed,
 					cardsIn[index],
-					assumedBefore[index],
 					waitBackground,
 				),
 			),
@@ -371,7 +368,6 @@ export function like(...args: Parameters<typeof convert>): ThreadMessageLike {
 		waiting = null,
 		cut = false,
 		cards = [],
-		assumedBefore = 0,
 		waitBackground = false,
 	] = args;
 	let cache = conversions.get(conversation);
@@ -394,7 +390,6 @@ export function like(...args: Parameters<typeof convert>): ThreadMessageLike {
 		task,
 		waiting,
 		cut,
-		assumedBefore,
 		waitBackground,
 		cards.length,
 		...cards,
@@ -438,8 +433,6 @@ function convert(
 	cut = false,
 	/** The progress cards that began in this message, as `<time> <id>`. */
 	cards: readonly string[] = [],
-	/** How many Assumed lines the agent wrote in earlier messages. */
-	assumedBefore = 0,
 	/** Whether a backgrounded splates wait command is still running in this conversation. */
 	waitBackground = false,
 ): ThreadMessageLike {
@@ -505,17 +498,8 @@ function convert(
 			return { at: card.slice(0, space), id: card.slice(space + 1) };
 		}),
 	);
-	// Each Assumed line numbered as the server counts them, in order.
-	let assumed = assumedBefore;
-	const said = (text: string, done: boolean): LikePart[] => {
-		const parts = replied(text, done, {
-			task,
-			assumedBefore: assumed,
-			trusted: message.trusted ?? null,
-		});
-		assumed += assumedLines(text).length;
-		return parts;
-	};
+	const said = (text: string, done: boolean): LikePart[] =>
+		replied(text, done, { task });
 	return {
 		id,
 		role: "assistant",
@@ -595,25 +579,6 @@ function embeddedArtifacts(message: Message): Set<string> {
 		}
 	}
 	return found;
-}
-
-/**
- * How many Assumed lines the agent wrote before each message, counted from
- * all its words as the server counts them.
- */
-function assumedCounts(messages: readonly Message[]): number[] {
-	let count = 0;
-	return messages.map((message) => {
-		const before = count;
-		if (message.role === "agent") {
-			count += assumedLines(
-				message.parts
-					.flatMap((part) => (part.type === "text" ? [part.text] : []))
-					.join(""),
-			).length;
-		}
-		return before;
-	});
 }
 
 /**

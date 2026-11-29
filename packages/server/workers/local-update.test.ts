@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
+import { FakeFs, FakePs } from "core/system/testing";
 import { FakeClock, FakeTimer } from "core/time/testing";
+import { WorkerCallHost } from "./call-host";
 import { WORKER_CAPABILITIES } from "./daemon";
 import { LocalWorkerUpdate } from "./local-update";
-import { UPDATE } from "./protocol";
+import { LocalWorkerMachine } from "./machine";
+import { STOP_UNDER_EXCLUDE, UPDATE } from "./protocol";
 import { WorkerRecords } from "./records";
 import { WorkerRegistry } from "./registry";
 import { WorkerSession } from "./session";
 import { WorkerSocketPair } from "./testing";
-import type { WorkerKind } from "./worker";
+import type { ConnectedWorker, WorkerKind } from "./worker";
 
 describe("LocalWorkerUpdate", () => {
 	let timer: FakeTimer;
@@ -254,5 +257,62 @@ describe("LocalWorkerUpdate", () => {
 
 		expect(forgot).toEqual(["local-1.0.0"]);
 		expect(told.get("local-1.0.0")).toEqual(["2.0.0"]);
+	});
+
+	it("skips excluded stopUnder sweeps on a worker lacking stop-under-exclude, and runs them once supported", async () => {
+		const calls: { path: string; exclude?: readonly number[] }[] = [];
+		class RecordingMachine extends LocalWorkerMachine {
+			override async stopUnder(
+				path: string,
+				exclude?: readonly number[],
+			): Promise<void> {
+				calls.push({ path, exclude });
+			}
+		}
+		const serve = async (capabilities: string[]) => {
+			const pair = new WorkerSocketPair();
+			const session = new WorkerSession("worker", {
+				capabilities,
+				timer,
+				clock,
+			});
+			sessions.push(session);
+			session.events.on("channel", (channel) => {
+				if (channel.kind === "calls") {
+					new WorkerCallHost(
+						channel,
+						new RecordingMachine(new FakePs(), new FakeFs()),
+					);
+				}
+			});
+			const joined = new Promise<ConnectedWorker>((resolve) =>
+				registry.events.on("joined", resolve, { once: true }),
+			);
+			const connecting = session.connect(pair.worker, {
+				id: `w-${capabilities.length}`,
+				info: { build: "1.0.0" },
+			});
+			await registry.accept(pair.coordinator, "local");
+			await connecting;
+			return await joined;
+		};
+
+		const legacy = await serve(["process", "pty", "calls", UPDATE]);
+		await legacy.stopUnder("/work/task", [1000]);
+		await legacy.stopUnder("/work/task");
+
+		const current = await serve([
+			"process",
+			"pty",
+			"calls",
+			UPDATE,
+			STOP_UNDER_EXCLUDE,
+		]);
+		await current.stopUnder("/work/task", [1000]);
+
+		expect(calls).toEqual([
+			{ path: "/work/task", exclude: undefined },
+			{ path: "/work/task", exclude: [1000] },
+		]);
 	});
 });

@@ -93,7 +93,7 @@ export function QueueRow({
 			{...pendingRow(
 				pending,
 				showPending,
-				"flex flex-col gap-1 rounded-lg border border-border/60 bg-card p-2 pl-3 text-card-foreground text-sm transition-colors hover:border-border",
+				"flex flex-col gap-1 rounded-lg border border-border/60 bg-card p-2 pl-3 text-card-foreground text-sm interactive-surface",
 			)}
 		>
 			<span className="flex min-w-0 items-start gap-1.5">

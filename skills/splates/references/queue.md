@@ -274,7 +274,7 @@ opens with no Design task, and it is the user's request split up or work
 their approved work implies; otherwise card the whole lane, naming the
 failing task and criterion. A lane you may not queue yourself, or of more
 than 5 tasks, is proposed first in a `## 📝 Plan: lane <name>` card listing
-its tasks one line each under Details, ending your turn whatever your trust;
+its tasks one line each under Details, ending your turn;
 approval lets you create it (if you already started a task, remove it
 `--reason superseded` once they are added). A task added to a lane already
 queued is not queued with it: queue or card it.
@@ -287,6 +287,17 @@ queued; the page groups a reply's headings into one card:
 
 Why: the merge gate failed on it twice while landing this; one test file.
 ```
+
+A `## 🤖 Queued` block is never a turn ending by itself: still end the turn
+with your own task's outcome (`Merged`, `Removed`, `Blocked`, or `Done`), a
+user action (questions, Plan, Permission, Ready to merge, or Steps), or a
+visible `splates signal wait` card. When your open task must wait for the
+tasks you just queued to land, defer it with `splates remove <task> --reason
+blocked --blocked-by <ids> --why "..." --detail "<findings and what's left>"`
+(put any findings in `--detail` rather than keeping the worktree open with
+`splates blocker add`, and never write `## ⏸ Blocked` without running `splates
+remove --reason blocked`), or use `splates signal wait` for a brief
+in-conversation wait.
 
 **The cap** is at most the number the setting names (default 5) queued from
 this conversation; `queue add` says when you reach it, and past it you card.
@@ -363,7 +374,7 @@ it needs in each.
 ## Grooming a task an automation hands you
 
 `[SPLATES EVENT task.created #N]` can ask you to groom task N. Organize it
-and never do it: work in the main tree, change no code, start, merge and
+and never do it: work in the checkout the automation started you in, change no code, start, merge and
 queue nothing.
 
 1. **Look at it.** `splates task show N`. When it is taken, change only its

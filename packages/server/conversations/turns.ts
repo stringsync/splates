@@ -302,7 +302,7 @@ export class ConversationTurns {
 	ended(error: string | null): void {
 		const { host } = this;
 		const { state } = host;
-		if (state.status !== "running") {
+		if (state.status !== "running" || !this.connection.connected) {
 			return;
 		}
 		host.personChose = false;

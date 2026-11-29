@@ -32,6 +32,7 @@ import { UnusedQuota } from "./billing-unused-quota";
 import { Meter } from "./meter";
 import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
+import { FilterPill, FilterPills } from "./page-tabs";
 
 const RANGES: { range: Range; label: string }[] = [
 	{ range: "day", label: "Today" },
@@ -47,19 +48,10 @@ const BREAKDOWN_COLUMNS =
 	"grid-cols-[9.5rem_1fr_5.5rem_6.5rem] max-md:grid-cols-[minmax(0,1fr)_auto]";
 
 /**
- * The money spent in a range, from the ledger: one figure for the whole
- * range, stepping back or forward a day, week or month at a time, comparing
- * what was paid against what the same usage would cost at API list prices,
- * with where this month is headed; then each agent's plan limits and unused
- * quota; then each provider's share, opening onto its services; then the
- * days; then agent plans and where billed amounts come from.
+ * The Billing page's spend controller, opened while the page is shown and
+ * resuming on what it last read, so it opens on that and reads behind.
  */
-export function SpendSection({
-	planLimits,
-}: {
-	planLimits?: ReactNode;
-}): JSX.Element {
-	// What it last read, kept across visits, so it opens on that and reads behind.
+export function useSpendController(): SpendController {
 	const last = useReading("spend", () => ({
 		range: "month" as Range,
 		back: 0,
@@ -71,6 +63,46 @@ export function SpendSection({
 		controller.open();
 		return () => controller.dispose();
 	}, [controller]);
+	return controller;
+}
+
+/** Today, 7 days, This month and Custom as instant filter pills for the page header. */
+export function RangePills({
+	controller,
+}: {
+	controller: SpendController;
+}): JSX.Element {
+	const range = useReactive(controller, (each) => each.range, ["changed"]);
+	return (
+		<FilterPills label="Range">
+			{RANGES.map((each) => (
+				<FilterPill
+					key={each.range}
+					active={range === each.range}
+					onClick={() => controller.setRange(each.range)}
+				>
+					{each.label}
+				</FilterPill>
+			))}
+		</FilterPills>
+	);
+}
+
+/**
+ * The money spent in a range, from the ledger: one figure for the whole
+ * range, stepping back or forward a day, week or month at a time, comparing
+ * what was paid against what the same usage would cost at API list prices,
+ * with where this month is headed; then each agent's plan limits and unused
+ * quota; then each provider's share, opening onto its services; then the
+ * days; then agent plans and where billed amounts come from.
+ */
+export function SpendSection({
+	controller,
+	planLimits,
+}: {
+	controller: SpendController;
+	planLimits?: ReactNode;
+}): JSX.Element {
 	const {
 		range,
 		back,
@@ -111,33 +143,7 @@ export function SpendSection({
 			: spanTitle(range, Date.now(), back);
 	return (
 		<Currency.Provider value={report?.currency ?? "USD"}>
-			<PageSection
-				aria-label="spend"
-				title="Spend"
-				aside={
-					<fieldset
-						aria-label="range"
-						className="flex flex-wrap items-center gap-0.5 rounded-lg bg-muted p-0.5"
-					>
-						{RANGES.map((each) => (
-							<button
-								key={each.range}
-								type="button"
-								aria-pressed={range === each.range}
-								onClick={() => controller.setRange(each.range)}
-								className={cn(
-									"rounded-md px-2.5 py-1 text-xs",
-									range === each.range
-										? "bg-background font-medium shadow-xs"
-										: "text-muted-foreground hover:text-foreground",
-								)}
-							>
-								{each.label}
-							</button>
-						))}
-					</fieldset>
-				}
-			>
+			<PageSection aria-label="spend" title="Spend">
 				{range === "custom" && (
 					<div className="flex flex-wrap items-center gap-2 text-xs">
 						<input
@@ -302,7 +308,7 @@ function ProviderRow({
 				type="button"
 				aria-expanded={open}
 				onClick={() => setOpen(!open)}
-				className="col-span-full grid grid-cols-subgrid items-center py-3 text-left max-md:gap-y-2"
+				className="col-span-full -mx-2 grid grid-cols-subgrid items-center rounded-lg px-2 py-3 text-left hover:bg-surface-hover max-md:gap-y-2"
 			>
 				<span className="flex min-w-0 items-center gap-2">
 					<span

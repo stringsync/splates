@@ -149,6 +149,9 @@ export class ConversationLog implements Eventful<ConversationLogEvents> {
 		if (start.ship !== undefined) {
 			state.ship = start.ship;
 		}
+		if (start.handoffChain !== undefined && start.handoffChain.length > 0) {
+			state.handoffChain = [...start.handoffChain];
+		}
 		const replayed: Replayed = {
 			state,
 			session: null,
@@ -211,11 +214,6 @@ export class ConversationLog implements Eventful<ConversationLogEvents> {
 					agentTurn(state, entry.until);
 				}
 				tells ||= result(entry.update);
-			} else if (entry.kind === "plan-trust") {
-				const last = state.messages.findLast((each) => each.role === "agent");
-				if (last !== undefined) {
-					last.trusted = { band: entry.band, score: entry.score };
-				}
 			} else if (entry.kind === "observed-turn") {
 				state.usage.opencode?.turns.push(entry.turn);
 			} else if (entry.kind === "usage") {
@@ -277,6 +275,8 @@ export class ConversationLog implements Eventful<ConversationLogEvents> {
 				} else {
 					delete state.archiveAfterMerge;
 				}
+			} else if (entry.kind === "handed-off") {
+				state.handedOffTo = entry.to;
 			} else if (entry.kind === "rename") {
 				state.name = entry.name;
 			} else if (entry.kind === "pin") {

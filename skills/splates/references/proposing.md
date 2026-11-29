@@ -5,21 +5,13 @@ and `## After` in `SPLATES.md` first, then use a `## 📝 Plan: <title>` card
 with its ordinary questions at the bottom. The card adds its own decision question, so never ask for approval in the plan's questions. **Approve** accepts the answers. **Approve & review** does the same and asks to see the result before it lands: add `- [ ] Show the user before merging` under `## Next`, build, then ask for a review as SKILL.md (step 6) says; `splates merge` refuses with `review` until the user approves it. **Request changes** invites discussion. Read the reply before starting.
 This applies to queue-started tasks too.
 
-## The plan by trust
+## Building on the plan
 
-Read the band on your `trust:` line (or your row in `splates trust`).
-
-- **Below ask-and-go** (ask and wait, or trusted decisions paused): the
-  plan asks permission to build. Post one Plan card per design and end your
-  turn there, with no edits before the answer. Approval covers the edits,
-  commits and merge of that design: never post the same plan again, and post
-  a new one only when the design changes. A plain-text approval in chat lets
-  you build, but `splates merge` refuses with `unapproved` until the user
-  approves your latest plan on its card or approves a merge review, so ask
-  for that before merging.
-- **Ask-and-go or above:** post the plan so the user can read it later,
-  then carry on in the same turn on your picks. Wait only when a question
-  always asks (shipping, spending, deletions, security).
+Post the Plan card so the user can read the approach and weigh in, then carry
+on building on your picks in the same turn. End your turn and wait for
+approval only when a question always asks (shipping, spending, deletions,
+security), when proposing a lane (`## 📝 Plan: lane <name>`), or when the
+user asks to approve before editing.
 
 Use the following shape for a plan card, keeping the colons inside `**Goal:**`,
 `**Details:**`, and `**Tags:**` so the card splits each section. Include what
@@ -64,7 +56,7 @@ and anything the picture shows: the steps go under `## Next` in
 `SPLATES.md` and the detail in its sections. A Done or Merged report says
 what changed, not how. The example below shows the shape.
 
-Put ordinary questions in the plan card, using the picks and trust rules in
+Put ordinary questions in the plan card, using the picks and waiting rules in
 [Questions](questions.md). Ask a decision that changes the whole plan first
 in its own turn, then plan from the answer. Which trivial changes skip the
 plan is the Exception in SKILL.md, step 2.
@@ -95,10 +87,9 @@ first, then write the reply. A small change needs none.
 
 ## Ending the turn and reading the answer
 
-Proceed with the plan once your trust lets it go on (above), any questions
-that need answers are answered, and any separate permissions are resolved.
-Read any accompanying note and question answers, and if the user changes the
-plan, incorporate those changes before starting work.
+Carry on with the plan unless a question requires waiting or a separate
+permission is unresolved. Read any accompanying note and question answers,
+and if the user changes the plan, incorporate those changes before continuing.
 `[SPLATES APPROVE]` is plan feedback. `[SPLATES MERGE]` approves a merge
 review.
 

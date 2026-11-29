@@ -14,7 +14,6 @@ import type {
 	Image,
 	LiftReason,
 	Limit,
-	PlanTrusted,
 	Reminder,
 	Setting,
 } from "./state";
@@ -67,6 +66,8 @@ type Said =
 			automation?: string;
 			/** The ship whose adoption task it runs, by its id; missing for any other. */
 			ship?: string;
+			/** Exhausted plan keys already tried in this quota handoff chain. */
+			handoffChain?: string[];
 	  }
 	| { kind: "session"; session: string; cwd?: string }
 	| { kind: "model-request"; model: string }
@@ -139,6 +140,8 @@ type Said =
 			with?: string;
 	  }
 	| { kind: "archive-after-merge"; armed: boolean }
+	/** Handed off automatically to replacement conversation `to`. */
+	| { kind: "handed-off"; to: string }
 	| { kind: "rename"; name: string | null }
 	| { kind: "unread"; unread: boolean }
 	| { kind: "read"; read: number }
@@ -172,8 +175,6 @@ type Said =
 	| { kind: "stopped"; at: string }
 	/** The agent's turn ended early, its connection lost or its process gone. */
 	| { kind: "interrupted"; at: string }
-	/** The agent's last turn posted a plan and went on with it on this trust, unapproved. */
-	| ({ kind: "plan-trust"; at: string } & PlanTrusted)
 	/** A turn started or ended, so one a dead process left running shows as cut short. */
 	| { kind: "turn"; running: boolean; at?: string }
 	| { kind: "observed-turn"; turn: ObservedTurn }

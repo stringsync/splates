@@ -104,6 +104,74 @@ describe("holdout", () => {
 		]);
 		expect(held(DEEP_DESIGN, rules).holdout).toBeUndefined();
 	});
+
+	it("skips holdout when the chosen pick has an expiring weekly or monthly window", () => {
+		const expiringLimits = {
+			claude: [
+				{
+					window: "seven_day",
+					used: 0.5,
+					resets: "2026-10-20T00:00:00Z",
+					at: null,
+				},
+			],
+		};
+		const context = {
+			...BASE,
+			rules: on(),
+			limits: expiringLimits,
+			offered: {},
+		};
+		const decision = holdBack(
+			decide({ ...context, classification: DEEP_DESIGN }),
+			context,
+			42,
+		);
+		expect(decision.lineup).toBe("careful");
+		expect(decision.pick).toEqual({
+			agent: "claude",
+			model: "opus",
+			effort: "high",
+		});
+		expect(decision.holdout).toBeUndefined();
+
+		// Still holds out when expiring burn-down is disabled.
+		const disabledContext = {
+			...context,
+			rules: { ...on(), expiring: { on: false, lead: 0.15, spent: 0.95 } },
+		};
+		expect(
+			holdBack(
+				decide({ ...disabledContext, classification: DEEP_DESIGN }),
+				disabledContext,
+				42,
+			).holdout,
+		).toBeDefined();
+
+		// Still holds out when only a 5-hour window is near reset.
+		const shortContext = {
+			...BASE,
+			rules: on(),
+			limits: {
+				claude: [
+					{
+						window: "five_hour",
+						used: 0.2,
+						resets: "2026-10-19T12:15:00Z",
+						at: null,
+					},
+				],
+			},
+			offered: {},
+		};
+		expect(
+			holdBack(
+				decide({ ...shortContext, classification: DEEP_DESIGN }),
+				shortContext,
+				42,
+			).holdout,
+		).toBeDefined();
+	});
 });
 
 /** A design task the judge takes for deep work. */

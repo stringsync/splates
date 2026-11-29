@@ -1,5 +1,6 @@
 import { fail } from "../exit";
 import { type Handler, refuse } from "../server/shared";
+import { formatD2Error } from "./validate";
 
 /** Longest D2 source the server accepts for a single diagram render. */
 export const MAX_D2_SOURCE = 50_000;
@@ -46,8 +47,7 @@ export class DiagramRoutes {
 			const svg = await this.renderer.render(source, salt);
 			return Response.json({ svg });
 		} catch (error) {
-			const message = error instanceof Error ? error.message : String(error);
-			return refuse(422, "invalid_d2", message);
+			return refuse(422, "invalid_d2", formatD2Error(error));
 		}
 	};
 }

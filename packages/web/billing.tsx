@@ -22,7 +22,7 @@ import {
 	resumeBudget,
 	setBudget,
 } from "./api";
-import { SpendSection } from "./billing-spend";
+import { RangePills, SpendSection, useSpendController } from "./billing-spend";
 import { EditForm, ends, PauseForm, RaiseForm } from "./budget-forms";
 import { BudgetReading } from "./budget-reading";
 import type { ConversationFeed } from "./conversation-feed";
@@ -72,10 +72,14 @@ export function BillingPage({ talk }: { talk: ConversationFeed }): JSX.Element {
 	// Read each time the page is shown, behind the last answer.
 	useEffect(() => void reading.refresh(), [reading]);
 	const changed = (change: Promise<Budgets>) => reading.changed(change);
+	const spend = useSpendController();
 	return (
 		<section aria-label="billing" className="flex min-w-0 flex-col gap-8">
-			<TopBar title="Billing" />
-			<SpendSection planLimits={<PlanSection talk={talk} />} />
+			<TopBar title="Billing" filters={<RangePills controller={spend} />} />
+			<SpendSection
+				controller={spend}
+				planLimits={<PlanSection talk={talk} />}
+			/>
 			<PageSection
 				title="vet budgets"
 				description="Input tokens a check may spend here, on this device."
@@ -181,7 +185,7 @@ function RoleCard({
 		<Card
 			render={<li />}
 			aria-label={`${role.role} budget`}
-			{...pendingRow(writes.pending(), showPending)}
+			{...pendingRow(writes.pending(), showPending, "interactive-surface")}
 		>
 			<CardHeader render={<header />}>
 				<div className="flex min-w-0 flex-col">

@@ -19,6 +19,7 @@ export function fill(
 	const input = update.rawInput as
 		| {
 				command?: unknown;
+				CommandLine?: unknown;
 				pattern?: unknown;
 				query?: unknown;
 				url?: unknown;
@@ -33,6 +34,11 @@ export function fill(
 		tool.command = input.command;
 	} else if (Array.isArray(input?.command)) {
 		tool.command = input.command.join(" ");
+	} else if (
+		typeof input?.CommandLine === "string" &&
+		input.CommandLine.trim() !== ""
+	) {
+		tool.command = input.CommandLine;
 	}
 	const target = input?.pattern ?? input?.query ?? input?.url;
 	if (typeof target === "string") {

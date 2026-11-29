@@ -8,14 +8,20 @@ const EVERY = Duration.secs(10);
 
 const NONE: Signals = { signals: [], hidden: [], subscribers: 0 };
 
-/** Every signal on the server, asked every few seconds while anything listens. */
-export function useSignals(): Signals & { read: () => Promise<void> } {
+/**
+ * Every signal on the server, asked every few seconds while anything
+ * listens; `loaded` once the first answer came.
+ */
+export function useSignals(): Signals & {
+	read: () => Promise<void>;
+	loaded: boolean;
+} {
 	const now = useSyncExternalStore(
 		SHARED.subscribe,
 		SHARED.current,
 		() => NONE,
 	);
-	return { ...now, read: SHARED.read };
+	return { ...now, read: SHARED.read, loaded: now !== NONE };
 }
 
 /** Forgets the signals read so far, for a test to start from none. */

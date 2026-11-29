@@ -34,6 +34,7 @@ export const RESERVED_PREFIXES = [
 	"task.",
 	"machine.",
 	"quota.",
+	"governor.",
 ] as const;
 
 const QUOTA: Record<string, SignalFunctionField> = {
@@ -140,6 +141,44 @@ export const STANDARD_SIGNAL_FUNCTIONS: Record<string, SignalFunction> = {
 		args: QUOTA,
 		main: "agent",
 		examples: ['quota.restored({ agent: "claude", window: "seven_day" })'],
+	},
+	"governor.tripped": {
+		description:
+			"The resource governor's breaker tripped: back to observe, every priority restored",
+		examples: ["governor.tripped"],
+	},
+	"governor.regressed": {
+		description:
+			"The governor lost its alternating trials against legacy; its capabilities lock",
+		examples: ["governor.regressed"],
+	},
+	"governor.verdict": {
+		description:
+			"The governor's trials against legacy reached a call (not worse or regressed) for the capabilities on trial",
+		examples: ["governor.verdict"],
+	},
+	"governor.locked": {
+		description:
+			"A governor capability was switched off and locked, for a regression or repeated trips",
+		examples: ["governor.locked"],
+	},
+	"governor.starved": {
+		description:
+			"The governor held a start or kept a tree in background QoS past its limit",
+		examples: ["governor.starved"],
+	},
+	"governor.memory-critical": {
+		description: "Host memory turned critical under the governor",
+		examples: ["governor.memory-critical"],
+	},
+	"governor.benchmark-inconclusive": {
+		description: "An exclusive benchmark run was contaminated or cut short",
+		examples: ["governor.benchmark-inconclusive"],
+	},
+	"governor.triage": {
+		description:
+			"A governor incident worth an agent's look: a regression, a lock or repeated trips, at most twice a day",
+		examples: ["governor.triage"],
 	},
 };
 

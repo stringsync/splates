@@ -127,6 +127,9 @@ export const SetupPage = onDemand(async () => ({
 export const StatsPage = onDemand(async () => ({
 	default: (await import("./stats")).StatsPage,
 }));
+export const ResourcesPage = onDemand(async () => ({
+	default: (await import("./resources-page")).ResourcesPage,
+}));
 export const ShipsPage = onDemand(async () => ({
 	default: (await import("./ships-page")).ShipsPage,
 }));
@@ -138,9 +141,6 @@ export const RecPage = onDemand(async () => ({
 }));
 export const SignalsPage = onDemand(async () => ({
 	default: (await import("./signals-page")).SignalsPage,
-}));
-export const TrustPage = onDemand(async () => ({
-	default: (await import("./trust-page")).TrustPage,
 }));
 
 export const BackgroundPane = onDemand(async () => ({

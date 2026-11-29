@@ -97,6 +97,9 @@ export function evalRunOf(name: string, text: string): EvalRun | null {
 export class ConversationEvals {
 	private watching: Resource | null = null;
 	private settling: Resource | null = null;
+	private disposed = false;
+	/** Runs found unfinished while the agent was not live, kept stopped until they finish. */
+	private readonly stopped = new Set<string>();
 	/** When the person asked to cancel each run, by progress file name, until it ends. */
 	private readonly cancelling = new Map<string, string>();
 
@@ -111,17 +114,31 @@ export class ConversationEvals {
 		return evalsDir(this.deps.dir, this.host.state.id);
 	}
 
-	/** Reads the runs already there, marking any left unfinished as stopped. */
-	async load(): Promise<void> {
-		if (!(await this.deps.fs.exists(this.dir))) {
+	/**
+	 * Reads the runs already there, marking any left unfinished as stopped
+	 * unless the agent is still `live` (reattaching after a restart).
+	 */
+	async load({ live = false }: { live?: boolean } = {}): Promise<void> {
+		if (
+			this.disposed ||
+			this.watching !== null ||
+			!(await this.deps.fs.exists(this.dir))
+		) {
 			return;
 		}
 		const runs = await this.read();
-		this.host.state.evals = runs.map((run) =>
-			run.report === null && run.cancelled === undefined
-				? { ...run, stopped: true }
-				: run,
-		);
+		if (this.disposed || this.watching !== null) {
+			return;
+		}
+		this.host.state.evals = live
+			? runs
+			: runs.map((run) => {
+					if (run.report === null && run.cancelled === undefined) {
+						this.stopped.add(run.name);
+						return { ...run, stopped: true };
+					}
+					return run;
+				});
 		if (runs.length > 0) {
 			this.host.state.hasEvals = true;
 			this.host.changed();
@@ -159,14 +176,19 @@ export class ConversationEvals {
 
 	/** Follows the folder from now on, while the agent runs. */
 	async follow(): Promise<void> {
-		if (this.watching !== null) {
+		if (this.disposed || this.watching !== null) {
 			return;
 		}
 		await this.deps.fs.mkdir(this.dir);
+		if (this.disposed || this.watching !== null) {
+			return;
+		}
 		this.watching = this.deps.fs.watch(this.dir, () => this.soon());
+		await this.refresh();
 	}
 
 	dispose(): void {
+		this.disposed = true;
 		this.watching?.dispose();
 		this.watching = null;
 		this.settling?.dispose();
@@ -174,7 +196,7 @@ export class ConversationEvals {
 	}
 
 	private soon(): void {
-		if (this.settling !== null) {
+		if (this.disposed || this.settling !== null) {
 			return;
 		}
 		this.settling = this.deps.timer.setTimeout(() => {
@@ -184,17 +206,30 @@ export class ConversationEvals {
 	}
 
 	private async refresh(): Promise<void> {
+		if (this.disposed) {
+			return;
+		}
 		const runs = await this.read();
+		if (this.disposed) {
+			return;
+		}
 		for (const run of runs) {
-			const at = this.cancelling.get(run.name);
-			if (at === undefined) {
+			const finished = run.report !== null || run.cancelled !== undefined;
+			if (finished) {
+				this.stopped.delete(run.name);
+				this.cancelling.delete(run.name);
 				continue;
 			}
-			if (run.report === null && run.cancelled === undefined) {
-				run.cancelling = at;
-			} else {
-				this.cancelling.delete(run.name);
+			if (this.stopped.has(run.name)) {
+				run.stopped = true;
 			}
+			const at = this.cancelling.get(run.name);
+			if (at !== undefined) {
+				run.cancelling = at;
+			}
+		}
+		if (runs.length === 0 && (this.host.state.evals?.length ?? 0) === 0) {
+			return;
 		}
 		this.host.state.evals = runs;
 		if (runs.length > 0) {

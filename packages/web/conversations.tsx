@@ -223,6 +223,28 @@ export const Conversations = memo(function Conversations({
 	// What is open now, for a start refused after its thread opened.
 	const opened = useRef(open);
 	opened.current = open;
+	// Follow an automatic quota handoff when the currently open conversation
+	// hands off live; never bounce away if the user intentionally opens an
+	// already-archived handed-off conversation from Archived.
+	const watchedHandoff = useRef<{
+		id: string;
+		handedOffTo: string | undefined;
+	} | null>(null);
+	useEffect(() => {
+		const id = shown?.id ?? null;
+		const to = shown?.handedOffTo;
+		const prev = watchedHandoff.current;
+		watchedHandoff.current = id === null ? null : { id, handedOffTo: to };
+		if (
+			id !== null &&
+			to !== undefined &&
+			prev !== null &&
+			prev.id === id &&
+			prev.handedOffTo === undefined
+		) {
+			onOpen(to, "replace");
+		}
+	}, [shown?.id, shown?.handedOffTo, onOpen]);
 	useRead(shown);
 	// What a new conversation starts with. Its picks are for one agent's
 	// settings, and its draft for one tree, so it starts over for another.
@@ -303,6 +325,7 @@ export const Conversations = memo(function Conversations({
 						onBack={phone ? () => onOpen(null) : null}
 						onLeft={() => onOpen(null, "replace")}
 						onStarted={(id) => onOpen(id, "replace")}
+						onOpen={onOpen}
 					/>
 				) : shelled !== null ? (
 					shelledIn === null ? (

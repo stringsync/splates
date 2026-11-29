@@ -117,4 +117,49 @@ describe("thread-reply", () => {
 		expect(withoutQueuedBars([bar, other])).toEqual([bar, other]);
 		expect(withoutQueuedBars([task, bar])).toEqual([task, bar]);
 	});
+
+	test("merges adjacent queued lane cards after stripping intervening queue add bars", () => {
+		const event = {
+			id: "e1",
+			at: "2026-11-26T18:00:00Z",
+			action: "queue add",
+			reason: null,
+			task: null,
+			conversation: "c1",
+			tasks: [{ id: 12, subject: "Extract rules" }],
+		} as Event;
+		const bar = { type: "data-event" as const, data: { event } };
+		const lane1 = {
+			type: "data-queued" as const,
+			data: {
+				queued: {
+					tasks: [],
+					lane: { id: 417, name: "Behind Bars pp. 479–510", why: "" },
+				},
+			},
+		};
+		const lane2 = {
+			type: "data-queued" as const,
+			data: {
+				queued: {
+					tasks: [],
+					lane: { id: 418, name: "Behind Bars pp. 511–538", why: "" },
+				},
+			},
+		};
+		expect(withoutQueuedBars([lane1, bar, lane2])).toEqual([
+			{
+				type: "data-queued",
+				data: {
+					queued: {
+						tasks: [],
+						lanes: [
+							{ id: 417, name: "Behind Bars pp. 479–510", why: "" },
+							{ id: 418, name: "Behind Bars pp. 511–538", why: "" },
+						],
+					},
+				},
+			},
+		]);
+	});
 });

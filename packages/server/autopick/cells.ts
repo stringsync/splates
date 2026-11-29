@@ -40,6 +40,9 @@ export type LineupColor = (typeof LINEUP_COLORS)[number];
 /** The pace a mapping without one takes. */
 export const DEFAULT_PACE = { on: true, slack: 0.1, spent: 0.95 } as const;
 
+/** The expiring-quota policy a mapping without one takes: on, last 15% of weekly/monthly cycle, 95% cap. */
+export const DEFAULT_EXPIRING = { on: true, lead: 0.15, spent: 0.95 } as const;
+
 /** The holdout a mapping without one takes: off, a tenth of tasks once on. */
 export const DEFAULT_HOLDOUT = { on: false, share: 0.1 } as const;
 

@@ -90,7 +90,7 @@ function WelcomeGroup({
 }): JSX.Element {
 	return (
 		<div className="flex flex-col gap-2">
-			<h2 className="flex items-center gap-3 px-3 font-medium text-muted-foreground text-xs uppercase tracking-wide">
+			<h2 className="flex items-center gap-3 px-3 font-medium text-[13px] text-muted-foreground">
 				{heading}
 				{loading && (
 					<Spinner
@@ -125,7 +125,7 @@ function WelcomeRow({
 			<button
 				type="button"
 				aria-label={label}
-				className="flex w-full cursor-pointer items-center gap-4 rounded-lg px-3 py-3 text-left outline-none hover:bg-muted/60 focus-visible:bg-muted/60"
+				className="flex w-full cursor-pointer items-center gap-4 rounded-lg px-3 py-3 text-left outline-none hover:bg-surface-hover focus-visible:bg-surface-hover"
 				onClick={onClick}
 			>
 				<span className="flex size-5 shrink-0 items-center justify-center text-muted-foreground [&>svg]:size-5">

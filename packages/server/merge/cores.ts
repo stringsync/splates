@@ -57,6 +57,28 @@ export interface GateSizing {
 	load: number;
 }
 
+/** Performance-core headroom the governor offers a merge gate. */
+export interface GateHeadroom {
+	/** Logical performance cores on the host. */
+	cores: number;
+	/** Smoothed performance cores not used by Protected or Normal trees. */
+	headroom: number;
+}
+
+/** Reads governor headroom while admission governs; null falls back to `loadavg`. */
+export interface GateHeadroomSource {
+	headroom(): GateHeadroom | null;
+}
+
+/** Sizes a merge gate from governor performance-core headroom instead of load average. */
+export function sizingFromHeadroom({
+	cores,
+	headroom,
+}: GateHeadroom): GateSizing {
+	const load = Math.max(0, cores - headroom);
+	return { workers: gateCores(cores, load), cores, load };
+}
+
 /**
  * What a run of `workers` that took `ran`, and ended `since` ago, still adds
  * to the one-minute load average: the share it had built up by its end,

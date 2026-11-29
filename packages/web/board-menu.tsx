@@ -19,7 +19,7 @@ import {
 /**
  * A board's ⋯ menu: rename it, move it up or down among the others, or
  * delete it. The default board offers only rename and moves. `onTile`
- * draws the button for a colored board tile.
+ * draws the compact button for a board's gallery card.
  */
 export function BoardMenu({
 	board,
@@ -51,7 +51,7 @@ export function BoardMenu({
 						title="Board actions"
 						className={
 							onTile
-								? "size-7 text-white/90 hover:bg-white/15 hover:text-white aria-expanded:bg-white/15 aria-expanded:text-white max-md:size-9"
+								? "size-7 text-muted-foreground hover:text-foreground aria-expanded:text-foreground max-md:size-9"
 								: "max-md:size-11"
 						}
 					/>

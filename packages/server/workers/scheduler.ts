@@ -6,8 +6,8 @@ import type { WallClock } from "core/time";
  * Places agents on workers at once, however many run: nothing caps how
  * many agents run. An agent waits
  * only while no worker is up, or, for one splates starts on its own, while
- * the pool is paused, first come, first served, in an order the person can
- * change.
+ * the pool is paused or the governor's admission gate holds it, first
+ * come, first served, in an order the person can change.
  */
 export class Scheduler implements Eventful<SchedulerEvents>, Resource {
 	private readonly dispatcher = new Dispatcher<SchedulerEvents>();
@@ -18,6 +18,12 @@ export class Scheduler implements Eventful<SchedulerEvents>, Resource {
 	private drained = new Set<string>();
 	/** Whether the pool was paused when last poked, so a pause or a resume alone is told. */
 	private wasPaused = false;
+	/** What automatic starts wait for before they are placed; none until `admitThrough`. */
+	private gate: StartGate | null = null;
+	private unlistenGate: (() => void) | null = null;
+	/** Whether `place` runs now, and whether it is to run again once done. */
+	private placing = false;
+	private placeAgain = false;
 
 	constructor(
 		private readonly pool: Pool,
@@ -46,12 +52,27 @@ export class Scheduler implements Eventful<SchedulerEvents>, Resource {
 				const at = this.waiting.indexOf(waiting);
 				if (at >= 0) {
 					this.waiting.splice(at, 1);
+					// Out of line first, so the gate's change does not ask for it again.
+					this.gate?.withdraw(gateId(request));
 					this.changed();
 				}
 				reject(signal?.reason);
 			};
 			signal?.addEventListener("abort", abort, { once: true });
 			this.waiting.push(waiting);
+			this.place();
+			this.changed();
+		});
+	}
+
+	/**
+	 * Has every automatic start ask `gate` before it is placed, the
+	 * person's own never; each change at the gate places again.
+	 */
+	admitThrough(gate: StartGate): void {
+		this.unlistenGate?.();
+		this.gate = gate;
+		this.unlistenGate = gate.events.on("changed", () => {
 			this.place();
 			this.changed();
 		});
@@ -69,14 +90,17 @@ export class Scheduler implements Eventful<SchedulerEvents>, Resource {
 	queue(): QueueEntry[] {
 		const workers = this.pool.workers();
 		const paused = this.paused();
-		return this.waiting.map(({ request, since }, at) => ({
+		return this.waiting.map(({ request, since, governed }, at) => ({
 			id: request.id,
 			project: request.project,
 			task: request.task,
 			agent: request.agent,
 			position: at + 1,
-			since,
-			reason: paused && request.automatic ? "paused" : reasonFor(workers),
+			since: governed?.since ?? since,
+			reason:
+				paused && request.automatic
+					? "paused"
+					: (governed?.reason ?? reasonFor(workers)),
 		}));
 	}
 
@@ -180,18 +204,53 @@ export class Scheduler implements Eventful<SchedulerEvents>, Resource {
 	}
 
 	dispose(): void {
+		this.unlistenGate?.();
+		this.unlistenGate = null;
 		this.waiting.length = 0;
 		this.dispatcher.dispose();
 	}
 
 	/** Places each waiting agent, in order, that may start now; answers whether any did. */
 	private place(): boolean {
+		// The gate tells of a change as it is asked, which places again: that
+		// pass runs once this one ends, so no start is granted twice.
+		if (this.placing) {
+			this.placeAgain = true;
+			return false;
+		}
+		this.placing = true;
+		let placed = false;
+		try {
+			do {
+				this.placeAgain = false;
+				placed = this.placeEach() || placed;
+			} while (this.placeAgain);
+		} finally {
+			this.placing = false;
+		}
+		return placed;
+	}
+
+	private placeEach(): boolean {
 		let placed = false;
 		for (const waiting of [...this.waiting]) {
 			const worker = this.pick(waiting.request);
 			if (worker === null) {
 				continue;
 			}
+			// Asked only once a worker could take it, so an admission is never
+			// spent on a start with nowhere to go.
+			if (waiting.request.automatic && this.gate !== null) {
+				const admission = this.gate.ask(startAsk(waiting.request));
+				if (!admission.admitted) {
+					waiting.governed = {
+						reason: admission.reason,
+						since: admission.since,
+					};
+					continue;
+				}
+			}
+			waiting.governed = undefined;
 			this.waiting.splice(this.waiting.indexOf(waiting), 1);
 			waiting.placed(this.grant(waiting.request, worker));
 			placed = true;
@@ -317,8 +376,36 @@ export interface StartRequest {
 	automatic: boolean;
 }
 
-/** Why a queued agent waits. */
-export type QueueReason = "no worker up" | "worker draining" | "paused";
+/**
+ * Why a queued agent waits: no worker to run on, the pool paused, or the
+ * governor pacing automatic starts, saying why (`waits on the governor: …`).
+ */
+export type QueueReason =
+	| "no worker up"
+	| "worker draining"
+	| "paused"
+	| `waits on the governor${string}`;
+
+/**
+ * What automatic starts wait for before they are placed: the governor's
+ * admission gate, which admits every ask while it does not govern.
+ */
+export interface StartGate {
+	readonly events: Eventful<{ changed: undefined }>["events"];
+	ask(start: {
+		id: string;
+		label: string;
+		class: "normal" | "background";
+		task: string | null;
+	}):
+		| { admitted: true }
+		| {
+				admitted: false;
+				reason: `waits on the governor${string}`;
+				since: number;
+		  };
+	withdraw(id: string): void;
+}
 
 /** One agent waiting to start, first in line first. */
 export interface QueueEntry {
@@ -375,7 +462,31 @@ interface Holding {
 interface Waiting {
 	request: StartRequest;
 	since: number;
+	/** Why the governor holds it, and since when; absent while it does not. */
+	governed?: { reason: `waits on the governor${string}`; since: number };
 	placed(grant: Grant): void;
+}
+
+/** The gate's id for `request`'s start: its conversation, as the governor's workloads name it. */
+function gateId(request: StartRequest): string {
+	return `conversation:${request.id}`;
+}
+
+/**
+ * `request` as it asks the gate: one in no task (an automation, a hook,
+ * the groomer) is Background, yielding to agents on tasks.
+ */
+function startAsk(request: StartRequest) {
+	return {
+		id: gateId(request),
+		label:
+			request.task === null
+				? `Automatic agent ${request.id}`
+				: `Agent on ${request.task}`,
+		class:
+			request.task === null ? ("background" as const) : ("normal" as const),
+		task: request.task,
+	};
 }
 
 /** Why an agent waits while not paused: no worker up, or one that only drains. */

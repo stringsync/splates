@@ -1,10 +1,10 @@
 import { useReactive } from "core/react";
 import { type JSX, useEffect, useState } from "react";
-import { Button } from "#web/components/ui/button.tsx";
 import { Card, CardList } from "#web/components/ui/card.tsx";
 import { quarantined } from "./api";
 import { ReadFailed, ReadingNow } from "./countdown";
 import { PageSection } from "./page-section";
+import { FilterPill, FilterPills } from "./page-tabs";
 import { TasksByBoard } from "./stats-boards";
 import { BY_MODEL } from "./stats-columns";
 import { CostPerTask } from "./stats-cost";
@@ -50,27 +50,22 @@ export function StatsPage({ report }: { report: StatsReport }): JSX.Element {
 
 	return (
 		<section aria-label="stats" className="flex min-w-0 flex-col gap-6">
-			<TopBar title="Stats" />
-			{/* Not Tabs: under the app's vertical Tabs it would lay out as a column. */}
-			<div
-				role="radiogroup"
-				aria-label="Period"
-				className="sticky top-0 z-10 -mt-2 flex justify-center gap-1 overflow-x-auto bg-background py-2"
-			>
-				{PERIODS.map((each) => (
-					<Button
-						key={each.id}
-						type="button"
-						role="radio"
-						aria-checked={each.id === period.id}
-						variant={each.id === period.id ? "secondary" : "ghost"}
-						size="sm"
-						onClick={() => void report.choose(each)}
-					>
-						{each.label}
-					</Button>
-				))}
-			</div>
+			<TopBar
+				title="Stats"
+				filters={
+					<FilterPills label="Period">
+						{PERIODS.map((each) => (
+							<FilterPill
+								key={each.id}
+								active={each.id === period.id}
+								onClick={() => void report.choose(each)}
+							>
+								{each.label}
+							</FilterPill>
+						))}
+					</FilterPills>
+				}
+			/>
 			{error !== null && (
 				<ReadFailed error={error} onRetry={() => void report.refresh()} />
 			)}
@@ -151,7 +146,10 @@ function ModelStats({ rows }: { rows: Row[] }): JSX.Element {
 					</thead>
 					<tbody>
 						{rows.map((row) => (
-							<tr key={row.name} className="border-b text-right last:border-0">
+							<tr
+								key={row.name}
+								className="border-b text-right last:border-0 hover:bg-surface-hover"
+							>
 								<th
 									scope="row"
 									className="wrap-anywhere py-2 pr-2 text-left font-normal"
@@ -199,7 +197,7 @@ function QuarantinedTests(): JSX.Element | null {
 	return (
 		<PageSection title="Quarantined tests" as="h3">
 			<Card>
-				<CardList className="text-sm">
+				<CardList className="text-sm *:hover:bg-surface-hover">
 					{tests.map((test) => (
 						<li
 							key={`${test.file ?? ""}:${test.name}`}

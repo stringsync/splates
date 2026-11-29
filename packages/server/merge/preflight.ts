@@ -2,15 +2,16 @@ import type { Logger } from "core/log";
 import type { Fs } from "core/system";
 import type { Config } from "../config";
 import { LEGACY_PLAN_FILE } from "../config";
+import { type DiagramRenderer, validateD2Blocks } from "../diagrams";
 import { fail } from "../exit";
 import type { Git } from "../git";
 import { PLAN_FILE, Plans, ready, unfinished, whatIsLeft } from "../plans";
 import type { Worktree } from "../tasks";
 
 /**
- * Refuses a merge before it spends anything: a plan still waiting for approval, a review the user asked for and has not
- * approved, a dirty tree, a branch tracking the plan, an exhausted budget, a lease held elsewhere, or
- * unchecked questions and steps.
+ * Refuses a merge before it spends anything: a review the user asked for and has not
+ * approved, a dirty tree, a branch tracking the plan, an exhausted budget, a lease held elsewhere,
+ * unchecked questions and steps, or invalid D2 diagrams in `SPLATES.md`.
  */
 export async function refuseUnready(
 	{ git, fs, config }: { git: Git; fs: Fs; config: Config; log: Logger },
@@ -19,18 +20,12 @@ export async function refuseUnready(
 	asking: () => Promise<string[]> = async () => [],
 	/** What the task's work is blocked on that has not ended, each as a line. */
 	blockers: () => Promise<string[]> = async () => [],
-	/** Why the task's plan still needs the user's approval; null when it does not. */
-	unapproved: () => Promise<string | null> = async () => null,
 	/** Why the task waits for the user's merge review; null when it does not. */
 	unreviewed: () => Promise<string | null> = async () => null,
+	/** Shared D2 renderer for validating `d2` blocks in `SPLATES.md`; absent creates one only when needed. */
+	diagrams?: DiagramRenderer,
 ): Promise<void> {
 	const { task, base } = worktree;
-	const unapprovedWhy = await unapproved();
-	if (unapprovedWhy !== null) {
-		fail("unapproved", `${unapprovedWhy} No merge attempt was spent.`, {
-			task,
-		});
-	}
 	const unreviewedWhy = await unreviewed();
 	if (unreviewedWhy !== null) {
 		fail("review", `${unreviewedWhy} No merge attempt was spent.`, {
@@ -100,7 +95,8 @@ export async function refuseUnready(
 	// An unchecked question is one the user has yet to answer, or an answer
 	// the agent has yet to act on; an unchecked step is work not yet done.
 	// A legacy `## Blocked` still counts beside the conversation's own cards.
-	const found = unfinished((await new Plans(fs).read(worktree.path)) ?? "");
+	const plan = (await new Plans(fs).read(worktree.path)) ?? "";
+	const found = unfinished(plan);
 	const asked = (await asking()).filter(
 		(number) => !found.questions.includes(number),
 	);
@@ -110,6 +106,14 @@ export async function refuseUnready(
 			"blocked",
 			`'${task}' is not ready to merge: ${whatIsLeft(left)}. Act on each answer and check it off, or ask the user and end your turn; finish each step and check it off, or \`splates task add\` it and drop it; then merge again`,
 			{ task, blocked: left.questions, steps: left.steps },
+		);
+	}
+	const badDiagrams = await validateD2Blocks(plan, diagrams);
+	if (badDiagrams.length > 0) {
+		fail(
+			"blocked",
+			`'${task}' has invalid D2 diagrams in ${PLAN_FILE}:\n${badDiagrams.map((each) => `  - ${each}`).join("\n")}\nFix each diagram in ${PLAN_FILE} and merge again. No merge attempt was spent.`,
+			{ task, diagrams: badDiagrams },
 		);
 	}
 }

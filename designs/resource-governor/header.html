@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Resources · Header indicator</title>
+<link rel="stylesheet" href="shared.css">
+<link rel="stylesheet" href="gov.css">
+<script>if(location.hash.includes("phone")){document.documentElement.classList.add("phone");}</script>
+<style>
+body { padding: 16px; }
+.frame { background: var(--card); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.topbar { display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--border); font-size: 13px; }
+.topbar .crumb { font-weight: 500; }
+.state { font-size: 11.5px; color: var(--muted-foreground); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; margin: 14px 2px 6px; }
+.state:first-of-type { margin-top: 0; }
+.pillx { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 12px; font-weight: 500; border: 1px solid var(--border); background: var(--card); white-space: nowrap; }
+.pillx .d { width: 6px; height: 6px; border-radius: 50%; }
+.pillx.amber { color: oklch(0.5 0.14 58); background: color-mix(in oklab, var(--warning) 12%, var(--card)); border-color: color-mix(in oklab, var(--warning) 32%, var(--card)); }
+.pillx.amber .d { background: var(--warning); }
+.pillx.red { color: oklch(0.5 0.18 27); background: color-mix(in oklab, var(--destructive) 9%, var(--card)); border-color: color-mix(in oklab, var(--destructive) 28%, var(--card)); }
+.pillx.red .d { background: var(--destructive); }
+.pillx.calm .d { background: var(--area-hue); }
+.mini { width: 36px; height: 5px; border-radius: 999px; background: var(--muted); position: relative; overflow: hidden; }
+.mini b { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: var(--area-hue); }
+.mini b.warn { background: var(--warning); }
+.pop { margin: 8px 14px 14px auto; width: 290px; border: 1px solid var(--border); border-radius: 12px; background: var(--card); box-shadow: 0 8px 24px rgb(0 0 0 / .08); }
+html.phone .pop { margin: 8px 10px 12px; width: auto; }
+.both { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.tag { position: fixed; bottom: 8px; right: 10px; }
+</style>
+</head>
+<body>
+<div id="root"></div>
+<span class="mock-badge tag" id="badge"></span>
+<script>
+const variant = location.hash.includes("b") ? "b" : "a";
+document.getElementById("badge").textContent = variant === "a" ? "Mock · Header A · always shown" : "Mock · Header B · only when acting";
+const phone = document.documentElement.classList.contains("phone");
+const lead = phone ? '<span>← Menu</span><span class="grow"></span>' : '<span class="crumb">mono</span><span class="muted">/ Conversations</span><span class="grow"></span>';
+function chipA(state) {
+	if (state === "calm") { return `<span class="pillx calm"><span class="mini"><b style="width:62%"></b></span>CPU 62%</span>`; }
+	if (state === "acting") { return `<span class="pillx amber"><span class="mini"><b class="warn" style="width:91%"></b></span>CPU 91% · Holding 1</span>`; }
+	return `<span class="pillx red"><span class="d"></span>Governor tripped</span>`;
+}
+function chipB(state) {
+	if (state === "calm") { return `<span class="xs muted">(nothing shown)</span>`; }
+	if (state === "acting") { return `<span class="pillx amber"><span class="d"></span>Holding 1</span>`; }
+	return `<span class="pillx red"><span class="d"></span>Governor tripped</span>`;
+}
+const chip = variant === "a" ? chipA : chipB;
+const rows = [["calm", "Calm"], ["acting", "Governing"], ["tripped", "Breaker tripped"]];
+let html = "";
+for (const [state, label] of rows) {
+	html += `<div class="state">${label}</div><div class="frame"><div class="topbar">${lead}${chip(state)}${phone ? "" : '<span class="muted">⋯</span>'}</div>`;
+	if (state === "acting") {
+		html += `<div class="pop"><div class="pad stack" style="gap:8px">
+			<div class="row" style="justify-content:space-between"><span class="med sm">This Mac</span><span class="badge info">Governing</span></div>
+			<div class="row sm"><span style="width:56px">CPU</span><span class="grow mini" style="height:5px"><b class="warn" style="width:91%"></b></span><span class="tabnum">91%</span></div>
+			<div class="row sm"><span style="width:56px">Memory</span><span class="grow mini" style="height:5px"><b style="width:64%"></b></span><span class="tabnum">64%</span></div>
+			<p class="desc">Holding <b>fix-tuplet-beam</b> until CPU drops under the 85% target. 1 workload on efficiency cores.</p>
+			<span class="link sm">Open Resources</span></div></div>`;
+	}
+	html += `</div>`;
+}
+document.getElementById("root").innerHTML = html;
+</script>
+</body>
+</html>

@@ -21,6 +21,7 @@ import { useAged } from "./aged";
 import { FailedUI } from "./agent-failed";
 import { AgentQueuedUI } from "./agent-queued-card";
 import { AgentWaitBar } from "./agent-wait-bar";
+import { ArchiveAfterMergeBanner } from "./archive-after-merge-banner";
 import {
 	ArchiveBar,
 	ArchiveConversation,
@@ -38,9 +39,8 @@ import {
 import { ArtifactViewer } from "./artifact-open";
 import { ArtifactsCard } from "./artifacts-card";
 import { AskPanel } from "./ask-panel";
-import { AssumedUI } from "./assumed-line";
 import { BackgroundCard, BackgroundUI } from "./background";
-import { BlockedPanel } from "./blocked-panel";
+import { BlockerWaitBar } from "./blocker-wait-bar";
 import { ReplyContext } from "./card-reply";
 import { ChainBanner, ChainProvider } from "./chain-card";
 import { useReply, useTyped } from "./composer-drafts";
@@ -55,10 +55,12 @@ import { NEW } from "./conversation-address";
 import { markRead } from "./conversation-api";
 import type { ConversationFeed } from "./conversation-feed";
 import { useNameOf } from "./conversation-names";
+import { BackgroundWaitBar, MergeWaitBar } from "./conversation-wait-bars";
 import { HiddenTalkTask } from "./directives";
 import type { Drafts } from "./drafts";
 import { EvalRuns, EvalRunUI } from "./eval-live-card";
 import { EventUI } from "./event-lines";
+import { GovernorThreadBar } from "./governor-inline";
 import { useTouch } from "./hooks/use-touch";
 import { IdleBanner } from "./idle-banner";
 import {
@@ -336,7 +338,7 @@ function Conversation({
 	const widgets = useWidgets(section);
 	const imagePreviews = useConversationImagePreviews(id);
 	const nameOf = useNameOf();
-	const queuedTask = useQueuedTaskInThread(conversation, refused);
+	const queuedTask = useQueuedTaskInThread(conversation, refused, onOpen);
 	return (
 		<>
 			{onBack !== null && archivable && (
@@ -375,7 +377,23 @@ function Conversation({
 					onNew={() => onOpen(`${NEW}/${conversation.agent}`)}
 					onBack={onBack}
 				/>
-				{archived && <ArchivedBanner key={id} phone={onBack !== null} />}
+				{archived && (
+					<ArchivedBanner
+						key={id}
+						phone={onBack !== null}
+						handedOffTo={conversation.handedOffTo}
+						onOpen={onOpen}
+					/>
+				)}
+				{!archived && conversation.archiveAfterMerge === true && (
+					<ArchiveAfterMergeBanner
+						key={id}
+						id={id}
+						feed={feed}
+						refused={refused}
+						phone={onBack !== null}
+					/>
+				)}
 				{archive.confirm}
 				{task !== null && (
 					<Dialog open={details} onOpenChange={setDetails}>
@@ -436,7 +454,6 @@ function Conversation({
 																<StepsUI />
 																<WorkUI />
 																<EventUI />
-																<AssumedUI />
 																<StoppedUI />
 																<CompactionUI />
 																<BackgroundUI />
@@ -519,19 +536,33 @@ function Conversation({
 																											refused={refused}
 																										/>
 																									}
-																									after={
-																										<BlockedPanel
-																											conversation={
-																												conversation
-																											}
-																										/>
-																									}
 																									above={
 																										<>
 																											{queuedTask.signal}
 																											<NeedsYouBar />
 																											<WaitBar />
 																											<AgentWaitBar />
+																											{queuedTask.todoId ===
+																												null && (
+																												<BlockerWaitBar
+																													conversation={
+																														conversation
+																													}
+																												/>
+																											)}
+																											<BackgroundWaitBar
+																												conversation={
+																													conversation
+																												}
+																											/>
+																											<MergeWaitBar
+																												task={task}
+																											/>
+																											<GovernorThreadBar
+																												conversation={
+																													conversation
+																												}
+																											/>
 																											<Refusal
 																												refusal={refusal}
 																												className="px-2"

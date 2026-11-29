@@ -21,11 +21,9 @@ export function navMenuItemClass({
 			? "h-12 gap-3 px-3 text-base text-muted-foreground hover:bg-muted/60 hover:text-foreground active:bg-accent dark:text-muted-foreground dark:hover:text-foreground [&>svg]:size-5 [&_[data-nav-icon]]:size-5"
 			: "h-9 gap-2.5 px-2.5 py-2 text-muted-foreground text-sm hover:bg-muted/60 hover:text-foreground active:bg-foreground/[0.08] dark:text-muted-foreground dark:hover:text-foreground [&>svg]:size-4 [&_[data-nav-icon]]:size-4",
 		muted && "text-muted-foreground",
+		// A selected item's icon stays the color of its label, never the accent.
 		current &&
 			"bg-accent font-medium text-foreground hover:bg-accent hover:text-foreground active:bg-accent dark:text-foreground",
-		current &&
-			size === "lg" &&
-			"[&>svg]:text-primary [&_[data-nav-icon]]:text-primary",
 	);
 }
 

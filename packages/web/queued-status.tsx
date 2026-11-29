@@ -4,6 +4,7 @@ import { type JSX, type ReactNode, useContext } from "react";
 import { cn } from "#web/lib/utils.ts";
 import { upNext } from "./blocked-fix";
 import { Board } from "./board";
+import { GovernorQueuedHold } from "./governor-inline";
 import { ReserveBanner, useQuotaReserve } from "./quota-reserve";
 import { TONES } from "./task-sections";
 import { type Wait, waitsOn } from "./waits-on";
@@ -26,20 +27,23 @@ export function WaitingPanel({ todo }: { todo: TaskRecord }): JSX.Element {
 		return <ReserveBanner hold={hold} />;
 	}
 	return (
-		<section
-			role="status"
-			aria-label="Queued"
-			className="mb-3 flex flex-col gap-3 rounded-2xl border border-foreground/10 px-4 py-3 text-sm"
-		>
-			<div className="flex items-center gap-3">
-				<HourglassIcon
-					aria-hidden
-					className="size-5 shrink-0 animate-pulse text-primary motion-reduce:animate-none"
-				/>
-				<Place ahead={ahead} />
-			</div>
-			<WaitList waits={waitsOn(todo, todos, lanes)} />
-		</section>
+		<div className="flex flex-col gap-2">
+			<GovernorQueuedHold todo={todo} />
+			<section
+				role="status"
+				aria-label="Queued"
+				className="mb-3 flex flex-col gap-3 rounded-2xl border border-foreground/10 px-4 py-3 text-sm"
+			>
+				<div className="flex items-center gap-3">
+					<HourglassIcon
+						aria-hidden
+						className="size-5 shrink-0 animate-pulse text-primary motion-reduce:animate-none"
+					/>
+					<Place ahead={ahead} />
+				</div>
+				<WaitList waits={waitsOn(todo, todos, lanes)} />
+			</section>
+		</div>
 	);
 }
 

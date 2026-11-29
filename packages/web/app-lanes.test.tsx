@@ -59,9 +59,7 @@ describe("App's lanes", () => {
 			],
 		});
 		await act(async () =>
-			fireEvent.click(
-				await view.findByRole("button", { name: /^Main \d+ tasks?\b/ }),
-			),
+			fireEvent.click(await view.findByRole("button", { name: "Open Main" })),
 		);
 		expect(view.queryByRole("region", { name: "Untriaged" })).toBeNull();
 		const backlog = within(view.getByRole("region", { name: "Backlog" }));
@@ -289,7 +287,7 @@ describe("App's lanes", () => {
 		});
 		await act(async () =>
 			fireEvent.click(
-				await view.findByRole("button", { name: /^Default \d+ tasks?\b/ }),
+				await view.findByRole("button", { name: "Open Default" }),
 			),
 		);
 
@@ -330,7 +328,7 @@ describe("App's lanes", () => {
 		});
 		await act(async () =>
 			fireEvent.click(
-				await view.findByRole("button", { name: /^Default \d+ tasks?\b/ }),
+				await view.findByRole("button", { name: "Open Default" }),
 			),
 		);
 		await act(async () =>

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { SHIP_BUS } from "./ship-run-bus";
 import { ShipsPage } from "./ships-page";
 import { cleanup, fireEvent, render, waitFor, within } from "./testing-library";
+import { TopBarFrame } from "./top-bar";
 
 const realFetch = globalThis.fetch;
 
@@ -566,7 +567,7 @@ describe("ShipsPage", () => {
 		expect(view.getByRole("button", { name: "Approve" })).toBeTruthy();
 	});
 
-	test("past runs are listed on the History page, each linking to its run, and the pick only links there", async () => {
+	test("past runs are listed on the History page, the pick heading a History button to it while its cards hold their place", async () => {
 		globalThis.fetch = (async (url: string) =>
 			String(url) === "/api/ship/runs"
 				? Response.json({
@@ -583,11 +584,25 @@ describe("ShipsPage", () => {
 						],
 					})
 				: Response.json(listed)) as unknown as typeof fetch;
-		const pick = render(<ShipsPage />);
+		const slot = document.createElement("header");
+		document.body.append(slot);
+		const pick = render(
+			<TopBarFrame value={{ slot, area: { page: "ships" } }}>
+				<ShipsPage />
+			</TopBarFrame>,
+		);
+		expect(pick.getByRole("heading", { name: "Ships" })).toBeTruthy();
 		expect(
-			(await pick.findByRole("link", { name: /History/ })).getAttribute("href"),
-		).toBe("#ships/history");
+			pick.getByRole("region", { name: "reading the targets" }),
+		).toBeTruthy();
+		await pick.findByRole("checkbox", { name: "net-staging" });
+		expect(
+			pick.queryByRole("region", { name: "reading the targets" }),
+		).toBeNull();
+		fireEvent.click(pick.getByRole("button", { name: "History" }));
+		expect(location.hash).toBe("#ships/history");
 		pick.unmount();
+		slot.remove();
 		location.hash = "#ships/history";
 		const view = render(<ShipsPage />);
 		const runs = await view.findByRole("region", { name: "Runs" });

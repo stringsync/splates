@@ -107,6 +107,9 @@ export const UPDATE = "update";
 /** The capability of a server that frees what a worker runs when the worker sends `leaving`, as a spot reclaim's notice does. */
 export const LEAVING = "leaving";
 
+/** The capability of a worker whose `stopUnder` honors `exclude` and its descendants. */
+export const STOP_UNDER_EXCLUDE = "stop-under-exclude";
+
 /** A JSON value, as control frames carry them. */
 export type Json =
 	| string

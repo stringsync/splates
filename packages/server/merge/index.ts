@@ -8,9 +8,10 @@ export {
 } from "./branches";
 export type { ServedOutcome } from "./client";
 export { mergeOnServer } from "./client";
+export type { GateHeadroom, GateHeadroomSource } from "./cores";
 export type { MergeEstimates } from "./estimates";
 export { ESTIMATED_FROM, mergeEstimates } from "./estimates";
-export type { GateRun } from "./gate";
+export type { GateRun, MergeGateOptions } from "./gate";
 export { MergeGate } from "./gate";
 export type { GitHubRepo, InstallationToken } from "./github-app";
 export {

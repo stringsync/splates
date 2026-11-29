@@ -83,7 +83,13 @@ describe("App's pages and the project switcher", () => {
 		const head = view
 			.getByRole("button", { name: /^Switch project/ })
 			.closest("header") as HTMLElement;
-		const tabs = view.getByRole("tablist");
+		// The sidebar's page tabs, not a page's own filter pills.
+		const tabs = view
+			.getAllByRole("tablist")
+			.find((each) => within(each).queryByRole("tab", { name: /Boards/ }));
+		if (tabs === undefined) {
+			throw new Error("Expected the sidebar's page tabs");
+		}
 		expect([
 			within(head).getByRole("button", { name: /^Switch project/ }).textContent,
 			within(head).queryByRole("heading", { name: "splates" }),
@@ -100,13 +106,8 @@ describe("App's pages and the project switcher", () => {
 				"Signals",
 				"Ships",
 				"Rec",
-				"Creds",
-				"Autopick",
+				// The page open from More shows in the list; the rest stay in its menu.
 				"Stats",
-				"Rigs",
-				"Trust",
-				"Billing",
-				"Setup",
 			],
 		]);
 	});
@@ -273,17 +274,20 @@ async function goTo(
 	name: string,
 ): Promise<void> {
 	const more = view.queryByRole("button", { name: /^More \(/ });
-	if (view.queryByRole("tab", { name: new RegExp(name) }) === null && more) {
+	// A page tucked behind More is an item in the menu it opens.
+	const role =
+		view.queryByRole("tab", { name: new RegExp(name) }) === null && more
+			? "menuitem"
+			: "tab";
+	if (role === "menuitem" && more) {
 		await act(async () => fireEvent.click(more));
 	}
 	await act(async () =>
-		fireEvent.click(view.getByRole("tab", { name: new RegExp(name) })),
+		fireEvent.click(view.getByRole(role, { name: new RegExp(name) })),
 	);
 	await waitFor(
 		() =>
-			expect(
-				view.getAllByRole("heading", { level: 2, name }).length,
-			).toBeGreaterThan(0),
+			expect(view.getAllByRole("heading", { name }).length).toBeGreaterThan(0),
 		{ timeout: 4000 },
 	);
 }
@@ -298,14 +302,13 @@ async function openDrawer(
 	return waitFor(() => view.getByRole("dialog", { name: "Pages" }));
 }
 
-/** The bar atop the page shown, once its title is in it. */
-async function barOf(view: ReturnType<typeof within>): Promise<HTMLElement> {
+/** The bar atop the desktop page shown. */
+async function barOf(): Promise<HTMLElement> {
 	return waitFor(
 		() => {
-			const heading = view
-				.queryAllByRole("heading", { level: 2 })
-				.find((each: HTMLElement) => each.closest("header") !== null);
-			const bar = heading?.closest("header");
+			const bar = document.querySelector<HTMLElement>(
+				"[data-desktop-panel] > header",
+			);
 			expect(bar).toBeTruthy();
 			return bar as HTMLElement;
 		},
@@ -319,7 +322,7 @@ async function switcherOn(
 	name: string,
 ): Promise<string | null> {
 	await goTo(view, name);
-	const bar = await barOf(view);
+	const bar = await barOf();
 	return (
 		within(bar).queryByRole("button", { name: /^Switch project/ })
 			?.textContent ?? null

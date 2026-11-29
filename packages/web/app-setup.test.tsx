@@ -38,7 +38,7 @@ describe("App's setup", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Setup$/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Setup$/ })),
 		);
 		if (journey !== null) {
 			await clickShown(() =>
@@ -72,7 +72,9 @@ describe("App's setup", () => {
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
-		const tab = await waitFor(() => view.getByRole("tab", { name: /Setup$/ }));
+		const tab = await waitFor(() =>
+			view.getByRole("menuitem", { name: /Setup$/ }),
+		);
 		await waitFor(() =>
 			within(tab).getByRole("img", { name: "setup unfinished" }),
 		);
@@ -85,7 +87,9 @@ describe("App's setup", () => {
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
-		const tab = await waitFor(() => view.getByRole("tab", { name: /Setup$/ }));
+		const tab = await waitFor(() =>
+			view.getByRole("menuitem", { name: /Setup$/ }),
+		);
 		expect(
 			within(tab).queryByRole("img", { name: "setup unfinished" }),
 		).toBeNull();
@@ -196,7 +200,10 @@ describe("App's setup", () => {
 		});
 		expect(location.hash).toBe("#tasks");
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Setup$/ })),
+			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
+		);
+		await act(async () =>
+			fireEvent.click(view.getByRole("menuitem", { name: /Setup$/ })),
 		);
 
 		expect(location.hash).toBe("#setup/agents/agents");

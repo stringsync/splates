@@ -61,7 +61,7 @@ describe("App's billing unused quota", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Billing/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Billing/ })),
 		);
 		await waitFor(() => view.getByLabelText("unused quota"));
 
@@ -88,7 +88,7 @@ describe("App's billing unused quota", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Billing/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Billing/ })),
 		);
 		await waitFor(() => view.getByLabelText("unused quota window"));
 

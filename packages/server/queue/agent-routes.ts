@@ -1,7 +1,8 @@
 import { z } from "zod";
 import type { ChainRoot, QueuedBy } from "../board";
-import type { Conversations } from "../conversations";
+import type { Conversations, Message } from "../conversations";
 import { fail } from "../exit";
+import { stretches } from "../plans";
 import type { Project } from "../server/shared";
 import { body } from "../server/shared";
 import type { AgentChainStore } from "./agent-chains";
@@ -236,6 +237,20 @@ export class AgentQueueRoutes {
 		const nodes: ChainNode[] = members.map(([key, from]) => {
 			const id = Number(key);
 			const parent = from.fromTask ?? null;
+			const parentConv = all.find(
+				(each) => each.state.id === from.conversation,
+			);
+			const queuedByAgent =
+				typeof parentConv?.state.agent === "string" &&
+				parentConv.state.agent !== ""
+					? parentConv.state.agent
+					: undefined;
+			const why = queuedWhyOf(parentConv?.state.messages, id);
+			const provenance = {
+				parentConversation: from.conversation,
+				...(queuedByAgent === undefined ? {} : { queuedByAgent }),
+				...(why === undefined ? {} : { why }),
+			};
 			const task = open.find((each) => each.id === id);
 			if (task !== undefined) {
 				const running = task.takenBy !== null;
@@ -250,6 +265,7 @@ export class AgentQueueRoutes {
 					parent,
 					conversation: conversationId,
 					tokens: tokensOf(conversationId),
+					...provenance,
 				};
 			}
 			const done = finished.find((each) =>
@@ -262,12 +278,19 @@ export class AgentQueueRoutes {
 				parent,
 				conversation: done?.conversation ?? null,
 				tokens: tokensOf(done?.conversation ?? null),
+				...(done === undefined ? {} : { endedAt: done.endedAt }),
+				...provenance,
 			};
 		});
 		const settings = await this.#settings.read();
 		const reading = await this.#reading(root, settings.chainBudget);
 		const rootConversation = all.find(
 			(each) => each.state.id === root.conversation,
+		);
+		const rootFinished = finished.find(
+			(each) =>
+				each.conversation === root.conversation ||
+				(root.task !== null && each.task === root.task),
 		);
 		const view: ChainView = {
 			name: reading.name,
@@ -278,6 +301,9 @@ export class AgentQueueRoutes {
 					rootConversation?.state.title ??
 					root.task ??
 					"this conversation",
+				...(rootFinished === undefined
+					? {}
+					: { ended: rootFinished.ended, endedAt: rootFinished.endedAt }),
 			},
 			spent: reading.spent,
 			budget: reading.budget,
@@ -384,4 +410,39 @@ export class AgentQueueRoutes {
 			root,
 		};
 	}
+}
+
+/**
+ * The parent agent's one-line `Why:` written under `## 🤖 Queued #<id>:` in
+ * `messages`, reading newest first; undefined when none was written.
+ */
+function queuedWhyOf(
+	messages: readonly Message[] | undefined,
+	id: number,
+): string | undefined {
+	if (messages === undefined) {
+		return undefined;
+	}
+	for (let i = messages.length - 1; i >= 0; i -= 1) {
+		const message = messages[i];
+		if (message?.role !== "agent") {
+			continue;
+		}
+		for (let j = message.parts.length - 1; j >= 0; j -= 1) {
+			const part = message.parts[j];
+			if (part?.type !== "text") {
+				continue;
+			}
+			for (const stretch of stretches(part.text)) {
+				if (stretch.type !== "queued") {
+					continue;
+				}
+				const found = stretch.queued.tasks.find((each) => each.id === id);
+				if (found !== undefined && found.why !== "") {
+					return found.why;
+				}
+			}
+		}
+	}
+	return undefined;
 }

@@ -1,8 +1,9 @@
 import type { Avoided } from "@splates/server/autopick";
+import { BanIcon } from "lucide-react";
 import { type JSX, useEffect, useState } from "react";
-import { Button } from "#web/components/ui/button.tsx";
 import { Card } from "#web/components/ui/card.tsx";
 import { autopickAvoided, clearAvoided } from "./autopick-api";
+import { GalleryCardAction, GalleryGrid, IconBadge } from "./gallery-card";
 import { PageSection } from "./page-section";
 
 /**
@@ -30,39 +31,42 @@ export function AutopickAvoided(): JSX.Element | null {
 			label="Avoided models"
 			title={`Avoiding ${rows.length} ${rows.length === 1 ? "model" : "models"}`}
 		>
-			<Card render={<ul />} className="flex flex-col gap-3 p-4 text-sm">
+			<GalleryGrid as="ul">
 				{rows.map((row) => (
-					<li
+					<Card
+						render={<li />}
 						key={`${row.agent}/${row.model ?? ""}`}
-						className="flex flex-col gap-1"
+						className="interactive-surface flex min-w-0 items-center gap-3 px-3.5 py-3 shadow-none"
 					>
-						<span>
-							{row.agent}
-							{row.model === null ? "" : ` ${row.model}`}, skipped until{" "}
-							{new Date(row.until).toLocaleTimeString([], {
-								hour: "2-digit",
-								minute: "2-digit",
-							})}
-						</span>
-						<span className="text-muted-foreground text-xs">
-							{row.errors} provider {row.errors === 1 ? "error" : "errors"} in
-							the last 30 minutes
-							{row.last.status === null ? "" : `, last ${row.last.status}`}
-							{row.incident === null ? "" : ` · status page: ${row.incident}`}
-						</span>
-						<Button
-							variant="outline"
-							size="sm"
-							className="self-start"
+						<IconBadge tone="rose">
+							<BanIcon />
+						</IconBadge>
+						<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+							<span className="truncate font-medium text-[14px] leading-[1.3]">
+								{row.agent}
+								{row.model === null ? "" : ` ${row.model}`}, skipped until{" "}
+								{new Date(row.until).toLocaleTimeString([], {
+									hour: "2-digit",
+									minute: "2-digit",
+								})}
+							</span>
+							<span className="truncate text-[12.5px] text-muted-foreground leading-[1.35]">
+								{row.errors} provider {row.errors === 1 ? "error" : "errors"} in
+								the last 30 minutes
+								{row.last.status === null ? "" : `, last ${row.last.status}`}
+								{row.incident === null ? "" : ` · status page: ${row.incident}`}
+							</span>
+						</div>
+						<GalleryCardAction
 							onClick={() =>
 								void clearAvoided(row.agent, row.model).then(setRows, () => {})
 							}
 						>
 							Use anyway
-						</Button>
-					</li>
+						</GalleryCardAction>
+					</Card>
 				))}
-			</Card>
+			</GalleryGrid>
 		</PageSection>
 	);
 }

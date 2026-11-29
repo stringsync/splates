@@ -76,6 +76,20 @@ export function conversationHandOffReference(transcript: string): string {
 }
 
 /**
+ * What opens a conversation handed off automatically because `fromAgent` ran
+ * out of quota mid-turn, with its last turns at `transcript`.
+ */
+export function quotaHandOffReference(
+	task: string | null,
+	transcript: string,
+	fromAgent: string,
+): string {
+	return task === null
+		? `This conversation continues one handed off automatically because ${fromAgent} ran out of quota. What was said and done last is in ${transcript}: read its end and continue where it left off.`
+		: `${taskReference(task)}\n\nThe previous agent (${fromAgent}) ran out of quota and handed this task off automatically, so its SPLATES.md may be behind. What it said and did last is in ${transcript}: read its end and continue where it left off.`;
+}
+
+/**
  * What opens a project's conversation that carries on from a General one,
  * whose turns are at `transcript`: it reads them, then works in the project,
  * where the splates skill has it add a task before changing code.

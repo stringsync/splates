@@ -3,8 +3,10 @@ import { dirname } from "node:path";
 import type { Resource } from "core/disposable";
 import type { Logger } from "core/log";
 import { FileLock, type Fs, type Ps } from "core/system";
+import { LEASE_MARKER } from "../governor";
 import { splatesHome } from "../models";
 import { MACHINE_HOME } from "../ports";
+import { LeaseGatedLock } from "./lease-gated-lock";
 import {
 	type PlacedAcquireOptions,
 	type PlacedLock,
@@ -141,20 +143,28 @@ export function premergeLockOfProject({
 }): PlacedLock {
 	const home = ps.env(MACHINE_HOME) ?? splatesHome(ps);
 	const key = createHash("sha256").update(root).digest("hex").slice(0, 12);
-	return new TimedLock(
-		new TicketedLock(
-			new FileLock(`${home}/premerge-${key}.lock`, {
-				fs,
-				ps,
-				log,
-				pidOnly: true,
-			}),
-			`${home}/premerge-${key}.queue`,
-			{ fs, ps, log },
+	return new LeaseGatedLock(
+		new TimedLock(
+			new TicketedLock(
+				new FileLock(`${home}/premerge-${key}.lock`, {
+					fs,
+					ps,
+					log,
+					pidOnly: true,
+				}),
+				`${home}/premerge-${key}.queue`,
+				{ fs, ps, log },
+			),
+			holdMs,
+			log,
 		),
-		holdMs,
-		log,
+		{ fs, path: leaseMarkerPath(ps), log },
 	);
+}
+
+/** Where the machine's exclusive lease is announced, beside the premerge locks. */
+export function leaseMarkerPath(ps: Ps): string {
+	return `${ps.env(MACHINE_HOME) ?? splatesHome(ps)}/${LEASE_MARKER}`;
 }
 
 /** The main tree of the project `cwd` is in, whichever worktree that is. */

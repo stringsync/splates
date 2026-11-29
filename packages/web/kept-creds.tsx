@@ -2,6 +2,7 @@ import type { CredRequest, Provider, Scope } from "@splates/server/creds";
 import { EllipsisIcon, KeyRoundIcon } from "lucide-react";
 import { type JSX, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
+import { Card } from "#web/components/ui/card.tsx";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -16,15 +17,16 @@ import { touchItems } from "./board";
 import { RequestBody } from "./cred-how";
 import { Paste } from "./cred-paste";
 import { ProviderPicker, ScopeChip, scopeLabel } from "./cred-scope";
+import { GalleryCardAction, IconBadge } from "./gallery-card";
 import { usePendingWrites } from "./pending";
-import { PHONE_TILE } from "./phone-rows";
 
 /**
  * A kept cred: its name and scope, with Replace and Remove, and How, which
  * shows what it was asked for with, as Replace does, so getting it again on
  * another machine or after it expires needs no hunting. On a phone it is
  * one of the inbox's rows, led by a key, its scope under its name and its
- * actions in a menu.
+ * actions in a menu. On desktop it is a calm gallery card whose one action
+ * is Replace, with How and Remove shown on hover.
  */
 export function KeptRow({
 	name,
@@ -69,41 +71,65 @@ export function KeptRow({
 	const saved = savedBy !== null && (
 		<span className="text-muted-foreground text-xs">saved by {savedBy}</span>
 	);
+	const open = replacing || showing || removing;
 	return (
-		<li
+		<Card
+			render={<li />}
 			aria-label={name}
 			data-cred={name}
 			className={cn(
-				"flex flex-col gap-2 px-4 py-2.5 text-sm",
-				picked && "bg-muted ring-2 ring-ring ring-inset",
-				"max-md:min-h-16 max-md:justify-center max-md:active:bg-muted",
+				"group/gallery-card interactive-surface flex min-w-0 flex-col gap-2 overflow-visible px-3.5 py-3 text-sm shadow-none",
+				picked && "ring-2 ring-ring",
+				// Open, it takes the grid's whole row, so its field has room.
+				open && "sm:col-span-2",
 			)}
 		>
-			{wide ? (
-				<div className="flex flex-wrap items-center gap-3">
-					<code className="font-mono text-[13px]">{name}</code>
-					<ScopeChip scope={scope} project={project} provider={provider} />
-					{saved}
-					<span className="ml-auto flex gap-1">
-						{removing ? (
-							<>
-								<Button
-									variant="ghost"
-									size="sm"
-									className="text-destructive"
-									disabled={busy}
-									onClick={remove}
-								>
-									Remove {name}
-								</Button>
-								{keep}
-							</>
-						) : (
-							<>
+			<div className="flex min-w-0 items-center gap-3">
+				<IconBadge>
+					<KeyRoundIcon />
+				</IconBadge>
+				<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+					<code
+						title={name}
+						className="min-w-0 truncate font-medium font-mono text-[13px] leading-[1.3]"
+					>
+						{name}
+					</code>
+					<span className="flex min-w-0 items-center gap-2 truncate">
+						<ScopeChip scope={scope} project={project} provider={provider} />
+						{saved}
+					</span>
+				</div>
+				{wide ? (
+					removing ? (
+						<span className="flex shrink-0 items-center gap-1">
+							<Button
+								variant="ghost"
+								size="sm"
+								className="text-destructive"
+								disabled={busy}
+								onClick={remove}
+							>
+								Remove {name}
+							</Button>
+							{keep}
+						</span>
+					) : (
+						<>
+							{/* How and Remove show on hover; Replace is the card's one action. */}
+							<span
+								className={cn(
+									"flex shrink-0 items-center",
+									// Out of the way until hovered, so the name has the room.
+									!open &&
+										"hidden group-focus-within/gallery-card:flex group-hover/gallery-card:flex",
+								)}
+							>
 								{request !== undefined && (
 									<Button
 										variant="ghost"
 										size="sm"
+										className="text-muted-foreground"
 										aria-expanded={showing}
 										onClick={() => setShowing(!showing)}
 									>
@@ -113,35 +139,21 @@ export function KeptRow({
 								<Button
 									variant="ghost"
 									size="sm"
-									aria-expanded={replacing}
-									onClick={() => setReplacing(!replacing)}
-								>
-									Replace
-								</Button>
-								<Button
-									variant="ghost"
-									size="sm"
 									className="text-muted-foreground hover:text-destructive"
 									onClick={() => setRemoving(true)}
 								>
 									Remove
 								</Button>
-							</>
-						)}
-					</span>
-				</div>
-			) : (
-				<div className="flex items-center gap-3">
-					<span aria-hidden className={PHONE_TILE}>
-						<KeyRoundIcon />
-					</span>
-					<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-						<code className="truncate font-mono text-[13px]">{name}</code>
-						<span className="flex min-w-0 items-center gap-2">
-							<ScopeChip scope={scope} project={project} provider={provider} />
-							{saved}
-						</span>
-					</span>
+							</span>
+							<GalleryCardAction
+								aria-expanded={replacing}
+								onClick={() => setReplacing(!replacing)}
+							>
+								Replace
+							</GalleryCardAction>
+						</>
+					)
+				) : (
 					<DropdownMenu>
 						<DropdownMenuTrigger
 							render={
@@ -149,7 +161,7 @@ export function KeptRow({
 									variant="ghost"
 									size="icon"
 									aria-label={`Actions on ${name}`}
-									className="size-10 shrink-0 text-muted-foreground"
+									className="-mr-1.5 size-10 shrink-0 text-muted-foreground"
 								/>
 							}
 						>
@@ -180,8 +192,8 @@ export function KeptRow({
 							</DropdownMenuItem>
 						</DropdownMenuContent>
 					</DropdownMenu>
-				</div>
-			)}
+				)}
+			</div>
 			{!wide && removing && (
 				// As a request's footer: the way out, then the red one last.
 				<div className="flex justify-end gap-2 [&>button]:h-10 [&>button]:px-4">
@@ -198,7 +210,7 @@ export function KeptRow({
 				</div>
 			)}
 			{request !== undefined && (showing || replacing) && (
-				<div className="-mx-4 [&>div]:py-1">
+				<div className="-mx-3.5 [&>div]:px-3.5 [&>div]:py-1">
 					<RequestBody request={request} />
 				</div>
 			)}
@@ -230,7 +242,7 @@ export function KeptRow({
 					{error}
 				</p>
 			)}
-		</li>
+		</Card>
 	);
 }
 /**
@@ -256,7 +268,7 @@ export function AddCred({
 	const [scope, setScope] = useState<Scope>(initial?.scope ?? "project");
 	const [provider, setProvider] = useState<Provider>("system");
 	return (
-		<div className="flex flex-col gap-2 rounded-xl border bg-card px-4 py-3">
+		<Card className="flex flex-col gap-2 px-4 py-3">
 			<div className="flex flex-wrap items-center gap-2">
 				<Input
 					aria-label="Name"
@@ -304,6 +316,6 @@ export function AddCred({
 					}}
 				/>
 			)}
-		</div>
+		</Card>
 	);
 }

@@ -52,7 +52,9 @@ in the splates repository) documents each one, and its defaults are in
 
 ## Task events
 
-`on` maps a task event to a shell command, run in the main tree:
+`on` maps a task event to a shell command, run in a throwaway detached
+checkout of trunk's tip (readied with `postCheckout`, removed once it exits,
+so keep any state in the git common dir), never the main tree:
 `on: { "task.done": "./notify-team" }`. The events are `task.created`,
 `task.updated`, `task.queued`, `task.started`, `task.done` and
 `task.dropped`. The command gets the event in `$SPLATES_EVENT`, its tasks'

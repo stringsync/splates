@@ -1,5 +1,4 @@
 import { makeAssistantDataUI, useAuiState } from "@assistant-ui/react";
-import type { PlanTrusted } from "@splates/server/conversations";
 import type { PlanCard, Question, TaskReport } from "@splates/server/plans";
 import { isUpdate } from "@splates/server/plans/browser";
 import type { Event } from "@splates/server/records";
@@ -21,12 +20,6 @@ export interface QuestionsData {
 	task: string | null;
 	/** The plan they decide, which heads them; null or unset for none. */
 	plan?: PlanCard | null;
-	/**
-	 * The trust the agent went ahead on the plan with, unapproved, as the
-	 * server kept it when the turn ended; null or unset for none, or while
-	 * the turn runs.
-	 */
-	trusted?: PlanTrusted | null;
 }
 
 /**
@@ -49,7 +42,6 @@ export function MessageQuestions({
 	questions,
 	escalation,
 	plan = null,
-	trusted = null,
 }: QuestionsData): JSX.Element {
 	const message = useAuiState((state) => state.message.id);
 	// The drafts of the questions asked before these since the person last
@@ -82,26 +74,27 @@ export function MessageQuestions({
 	const stamp = useAuiState((state) => state.message.metadata.custom.at);
 	const sheeted = useSheeted();
 	const { reply, sent, askedAgain } = useCardReply();
-	// Gone ahead on: anything after the plan, in its message or a later one,
-	// shows the agent carried on without the person's word.
-	const followed = useAuiState((state) => {
+	// Carried on past: anything after the plan once the turn has ended shows
+	// the agent went ahead without waiting for the person's word.
+	const wentAhead = useAuiState((state) => {
+		if (plan === null || state.thread.isRunning) {
+			return false;
+		}
 		const content = state.message.content;
 		const at = content.findLastIndex(
 			(part) => part.type === "data" && part.name === "questions",
 		);
 		return (
-			plan !== null &&
-			(at < content.length - 1 ||
-				state.message.index < state.thread.messages.length - 1)
+			at < content.length - 1 ||
+			state.message.index < state.thread.messages.length - 1
 		);
 	});
-	const wentAhead = followed ? (trusted ?? null) : null;
 	const awaitingPlan =
 		plan !== null &&
 		sent === null &&
 		!askedAgain &&
 		reply !== null &&
-		wentAhead === null;
+		!wentAhead;
 	const count = `${questions.length} ${questions.length === 1 ? "question" : "questions"}`;
 	const cards = (paged: boolean) => (
 		<QuestionCards
@@ -116,9 +109,9 @@ export function MessageQuestions({
 			wentAhead={wentAhead}
 		/>
 	);
-	// Gone ahead on trust, it waits on nobody: its line stays in the thread,
+	// Carried on past the plan, it waits on nobody: its line stays in the thread,
 	// with no sheet or bar above the composer, on a phone too.
-	if (wentAhead !== null) {
+	if (wentAhead) {
 		return cards(false);
 	}
 	return (

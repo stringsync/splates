@@ -4,8 +4,8 @@ import type { Action, Event } from "@splates/server/records";
 import { isEscalation } from "@splates/server/records/browser";
 import type { JSX } from "react";
 import { AddedLine } from "./added-line";
+import { QueuedCommandRail } from "./agent-queued-card";
 import { AutopickLine } from "./autopick-line";
-import { QueuedBar } from "./chain-card";
 import { EscalationCard, type Written } from "./escalation-card";
 import { useNow } from "./hooks/use-now";
 import { InlineHtmlArtifact } from "./inline-artifact";
@@ -352,7 +352,7 @@ function OneLine({
 		event.reason === null &&
 		event.tasks.length > 0
 	) {
-		return <QueuedBar tasks={event.tasks} />;
+		return <QueuedCommandRail tasks={event.tasks} />;
 	}
 	return <SplatesEvent event={view} />;
 }

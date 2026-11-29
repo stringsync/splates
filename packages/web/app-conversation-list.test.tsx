@@ -220,6 +220,13 @@ describe("App's conversation list", () => {
 			name: "archived conversations",
 		});
 
+		const header = within(archived).getByRole("heading", {
+			level: 1,
+			name: "Archived",
+		});
+		expect(header.closest("[data-slot=page-header]")?.textContent).toContain(
+			"Conversations archived across every project, newest first",
+		);
 		expect(
 			within(archived)
 				.getAllByRole("listitem")

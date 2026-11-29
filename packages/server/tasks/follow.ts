@@ -4,6 +4,8 @@ import type { Git } from "../git";
 import type { Projects } from "../projects";
 import { serverOf } from "../workers";
 
+import type { RemoveReason } from "./worktree";
+
 /**
  * How long a server is waited on before it counts as unreachable: one that
  * stalled would otherwise hold the task command for fetch's own five minutes.
@@ -28,6 +30,7 @@ export async function follow(
 		from,
 		base,
 		ended,
+		reason,
 	}: {
 		/** The task being left; given, the conversation moves only out of it. */
 		from?: string;
@@ -38,6 +41,8 @@ export async function follow(
 		base?: string;
 		/** How `from` ended when `task` is null (`merged` or `removed`). */
 		ended?: "merged" | "removed";
+		/** Why `from` was removed when `ended` is `removed`. */
+		reason?: RemoveReason;
 	} = {},
 ): Promise<void> {
 	const id = ps.env("SPLATES_CONVERSATION");
@@ -57,6 +62,7 @@ export async function follow(
 				from,
 				base,
 				...(ended === undefined ? {} : { ended }),
+				...(reason === undefined ? {} : { reason }),
 			}),
 			signal: AbortSignal.timeout(SERVER_WAIT_MS),
 		});

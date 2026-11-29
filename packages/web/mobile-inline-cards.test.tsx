@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import { evalRunOf } from "@splates/server/conversations/browser";
 import type { Event } from "@splates/server/records";
 import type { SignalProbe } from "@splates/server/signals";
 import { ListPlusIcon, TriangleAlertIcon } from "lucide-react";
@@ -9,6 +10,8 @@ import { BlockersCard } from "./blockers-card";
 import { Board, NO_BOARD } from "./board";
 import { ReplyContext } from "./card-reply";
 import { Drafts } from "./drafts";
+import { evalLiveOf } from "./eval-live";
+import { EvalLiveCard } from "./eval-live-card";
 import { conversation, details, todo } from "./fixtures";
 import { LANDED } from "./landed-outcomes";
 import { EndedMergeCard, LiveMergeCard } from "./merge-card";
@@ -16,14 +19,7 @@ import { PhoneSheets } from "./phone-sheets";
 import { ProbeCard } from "./probe-card";
 import { ReportCard } from "./report-cards";
 import { RunCommandCard } from "./run-command-card";
-import {
-	act,
-	cleanup,
-	fireEvent,
-	render,
-	waitFor,
-	within,
-} from "./testing-library";
+import { cleanup, render, waitFor } from "./testing-library";
 
 afterEach(() => {
 	cleanup();
@@ -76,7 +72,7 @@ describe("compact conversation cards on mobile", () => {
 		expect(ended.getByRole("button", { name: "Why" })).toBeTruthy();
 	});
 
-	it("keeps Done, Removed, and Escalated reports inline, while Merged reports still open in a sheet", async () => {
+	it("keeps Done, Removed, Escalated, and Merged reports inline", async () => {
 		const done = renderOnPhone(
 			<ReportCard
 				report={{
@@ -141,15 +137,10 @@ describe("compact conversation cards on mobile", () => {
 				}}
 			/>,
 		);
-		const bar = await waitFor(() =>
-			merged.getByRole("button", { name: /Done · alpha.*Open/ }),
+		await waitFor(() =>
+			expect(merged.getByText("Landed the fix.")).toBeTruthy(),
 		);
-		expect(bar.hasAttribute("data-thread-bar")).toBe(true);
-		await act(async () => {
-			fireEvent.click(bar);
-		});
-		const dialog = await waitFor(() => merged.getByRole("dialog"));
-		expect(within(dialog).getByText("Done · alpha")).toBeTruthy();
+		expect(merged.container.querySelector("[data-thread-bar]")).toBeNull();
 	});
 
 	it("keeps BlockersCard and ProbeCard inline on mobile", () => {
@@ -266,5 +257,91 @@ describe("compact conversation cards on mobile", () => {
 		expect(runView.getByText("bun test")).toBeTruthy();
 		expect(runView.getByRole("button", { name: "Allow" })).toBeTruthy();
 		expect(runView.getByRole("button", { name: "Deny" })).toBeTruthy();
+	});
+
+	it("keeps EvalLiveCard inline while running, cancelled, or stopped, and sheets its finished report", () => {
+		const start = {
+			type: "start",
+			at: "2026-11-26T12:00:00.000Z",
+			eval: "keeps the live eval card open inline",
+			group: "web",
+			agent: "claude:sonnet",
+			seeded: 0,
+			turns: 1,
+			checks: [{ id: "inline", about: "card renders inline on mobile" }],
+			judge: null,
+		};
+		const runningText = [
+			start,
+			{ type: "line", line: { who: "user", text: "Open the eval." } },
+		]
+			.map((event) => `${JSON.stringify(event)}\n`)
+			.join("");
+		const run = evalRunOf("run.jsonl", runningText);
+		if (run === null) {
+			throw new Error("no live eval");
+		}
+
+		const running = renderOnPhone(
+			<EvalLiveCard
+				live={evalLiveOf({ ...run, cancellable: true })}
+				onCancel={async () => {}}
+			/>,
+		);
+		expect(running.container.querySelector("[data-thread-bar]")).toBeNull();
+		expect(running.getByText("Eval running")).toBeTruthy();
+		expect(running.getByText("Open the eval.")).toBeTruthy();
+		expect(running.getByRole("button", { name: /Cancel eval/ })).toBeTruthy();
+		cleanup();
+
+		const cancelled = renderOnPhone(
+			<EvalLiveCard
+				live={evalLiveOf({
+					...run,
+					cancellable: true,
+					cancelled: "2026-11-26T12:00:30.000Z",
+				})}
+				onCancel={async () => {}}
+			/>,
+		);
+		expect(cancelled.container.querySelector("[data-thread-bar]")).toBeNull();
+		expect(cancelled.getByText("Eval cancelled")).toBeTruthy();
+		cleanup();
+
+		const stopped = renderOnPhone(
+			<EvalLiveCard live={evalLiveOf({ ...run, stopped: true })} />,
+		);
+		expect(stopped.container.querySelector("[data-thread-bar]")).toBeNull();
+		expect(stopped.getByText("Eval stopped")).toBeTruthy();
+		cleanup();
+
+		const doneRun = evalRunOf(
+			"run.jsonl",
+			`${runningText}${JSON.stringify({
+				type: "done",
+				report: {
+					eval: start.eval,
+					agent: "claude:sonnet",
+					status: "pass",
+					error: null,
+					transcript: [{ who: "user", text: "Open the eval." }],
+					checks: [
+						{
+							id: "inline",
+							about: "card renders inline on mobile",
+							pass: true,
+						},
+					],
+					judge: null,
+					usage: { usd: 0.1, turns: 1, seconds: 12 },
+					fault: null,
+				},
+			})}\n`,
+		);
+		if (doneRun === null) {
+			throw new Error("no finished eval");
+		}
+		const finished = renderOnPhone(<EvalLiveCard live={evalLiveOf(doneRun)} />);
+		expect(finished.container.querySelector("[data-thread-bar]")).toBeTruthy();
 	});
 });

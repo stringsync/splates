@@ -8,7 +8,7 @@ import {
 	type RosterAgent,
 } from "../models";
 import { type Catalog, inputKey } from "../prices";
-import { cellLabel, DEFAULT_PACE } from "./cells";
+import { cellLabel, DEFAULT_EXPIRING, DEFAULT_PACE } from "./cells";
 import {
 	CLARITIES,
 	type ClarityId,
@@ -20,9 +20,21 @@ import {
 	type TaskClass,
 } from "./classes";
 import type { Classification } from "./classify";
+import {
+	type ExpiringWindow,
+	expiringWindow,
+	isExpiringWindow,
+	lengthOf,
+} from "./expiring";
 import { type Avoided, avoidedBy } from "./health";
 import type { HeldOut } from "./holdout";
-import { type AutopickRules, type Lineup, lineupFor } from "./rules";
+import {
+	type AutopickRules,
+	type Expiring,
+	type Lineup,
+	lineupFor,
+	planOf,
+} from "./rules";
 
 /**
  * Picks the agent for a task from how the judge classified it: the first
@@ -101,6 +113,8 @@ export interface DecideContext {
 	sights?: Record<string, boolean>;
 	/** The models failing for now, `Health.avoided()`: a pick of one is passed over. */
 	avoided?: readonly Avoided[];
+	/** Plans to skip (already exhausted in this handoff chain or held out). */
+	excludePlans?: ReadonlySet<string>;
 }
 
 /** What `decide` reads. */
@@ -180,8 +194,33 @@ export function decideEasier(
 }
 
 /**
+ * Picks an untried, healthy replacement with quota left below Autopick's
+ * stopping cap from the routed (or explicitly named) lineup; returns null
+ * when every candidate is excluded, failing, or spent.
+ */
+export function decideAvailable(
+	input: DecideContext,
+	{
+		kind,
+		depth,
+		clarity,
+		lineup,
+		judged,
+	}: {
+		kind: KindId | null;
+		depth: DepthId | null;
+		clarity?: ClarityId | null;
+		lineup?: Lineup;
+		judged: string;
+	},
+): AutopickDecision | null {
+	return choose(input, kind, depth, judged, clarity, lineup, [], true);
+}
+
+/**
  * The lineup of `kind` at `depth`, or `lineup` when given, and the first of
- * its picks with plan left.
+ * its picks with plan left. When `requireQuota` is true, returns null rather
+ * than falling back to excluded, failing, or spent picks.
  */
 function choose(
 	input: DecideContext,
@@ -190,8 +229,29 @@ function choose(
 	judged: string,
 	clarity?: ClarityId | null,
 	lineup?: Lineup,
+	carried?: string[],
+	requireQuota?: false,
+): AutopickDecision;
+function choose(
+	input: DecideContext,
+	kind: KindId | null,
+	depth: DepthId | null,
+	judged: string,
+	clarity: ClarityId | null | undefined,
+	lineup: Lineup | undefined,
+	carried: string[],
+	requireQuota: true,
+): AutopickDecision | null;
+function choose(
+	input: DecideContext,
+	kind: KindId | null,
+	depth: DepthId | null,
+	judged: string,
+	clarity?: ClarityId | null,
+	lineup?: Lineup,
 	carried: string[] = [],
-): AutopickDecision {
+	requireQuota = false,
+): AutopickDecision | null {
 	const matched = lineup ?? lineupFor(input.rules, kind, depth);
 	if (matched === undefined) {
 		// Checked rules route every cell to a lineup, so only rules no check saw land here.
@@ -206,6 +266,7 @@ function choose(
 	];
 
 	const pace = input.rules.pace ?? DEFAULT_PACE;
+	const expiring = input.rules.expiring ?? DEFAULT_EXPIRING;
 	// Picks that cannot see the task's images, kept for when no other pick is left.
 	const blind: Candidate[] = [];
 	// Picks of a model failing for now, kept for when no other pick is left.
@@ -242,16 +303,29 @@ function choose(
 			return [];
 		}
 		const { model: _, ...rest } = pick;
+		const resolvedPick = model === undefined ? rest : { ...rest, model };
+		if (input.excludePlans?.has(planOf(resolvedPick))) {
+			reasons.push(
+				`passed over ${agent.name}: quota exhausted in this handoff chain`,
+			);
+			return [];
+		}
 		const limits = limitsForModel(
 			agent,
 			input.limits[agent.id] ?? [],
 			isAntigravity(agent) ? (model ?? "gemini") : model,
 		);
-		const candidate = {
-			pick: model === undefined ? rest : { ...rest, model },
+		const expiringLimit = expiringWindow(limits, input.now, expiring);
+		const candidate: Candidate = {
+			pick: resolvedPick,
 			agent,
 			pressure: pressed(limits, input.now),
-			fast: pace.on ? fastest(limits, input.now, pace.slack) : undefined,
+			capped: cappedBy(limits, input.now, pace.spent, expiring),
+			fast:
+				expiringLimit === undefined && pace.on
+					? fastest(limits, input.now, pace.slack)
+					: undefined,
+			expiring: expiringLimit,
 		};
 		const failed = avoidedBy(input.avoided ?? [], agent.id, model);
 		if (failed !== undefined) {
@@ -276,6 +350,9 @@ function choose(
 	});
 	let usable = picks;
 	if (picks.length === 0 && blind[0] === undefined && failing.length > 0) {
+		if (requireQuota) {
+			return null;
+		}
 		const fallback = lineupFor(input.rules, null, null);
 		if (
 			lineup === undefined &&
@@ -300,7 +377,7 @@ function choose(
 		usable = [blind[0]];
 	}
 
-	const left = usable.filter((each) => (each.pressure?.used ?? 0) < pace.spent);
+	const left = usable.filter((each) => each.capped === undefined);
 	const paced = left.find((each) => each.fast === undefined);
 	let chosen = paced ?? left[0];
 	for (const each of usable.slice(
@@ -309,9 +386,7 @@ function choose(
 	)) {
 		reasons.push(
 			`passed over ${each.agent.name}: ${
-				(each.pressure?.used ?? 0) < pace.spent
-					? ahead(each.fast)
-					: plan(each.pressure)
+				each.capped === undefined ? ahead(each.fast) : plan(each.capped)
 			}`,
 		);
 	}
@@ -321,16 +396,27 @@ function choose(
 		);
 	}
 	if (chosen === undefined) {
+		if (requireQuota) {
+			return null;
+		}
 		chosen = [...usable].sort(
 			(left, right) => (left.pressure?.used ?? 0) - (right.pressure?.used ?? 0),
 		)[0];
 		if (chosen !== undefined) {
+			const allSameCap = usable.every(
+				(each) => each.capped?.cap === pace.spent,
+			);
 			reasons.push(
-				`every pick is past ${Math.round(pace.spent * 100)}% of a plan, so the least used: ${chosen.agent.name}, ${plan(chosen.pressure)}`,
+				allSameCap
+					? `every pick is past ${Math.round(pace.spent * 100)}% of a plan, so the least used: ${chosen.agent.name}, ${plan(chosen.pressure)}`
+					: `every pick is past its stopping cap, so the least used: ${chosen.agent.name}, ${plan(chosen.pressure)}`,
 			);
 		}
 	}
 	if (chosen === undefined) {
+		if (requireQuota) {
+			return null;
+		}
 		const first = input.agents.find((each) => input.runnable.includes(each.id));
 		if (first === undefined) {
 			throw new Error("the roster lists no agent splates can run here");
@@ -342,8 +428,15 @@ function choose(
 			pick: { agent: first.id },
 			agent: first,
 			pressure: undefined,
+			capped: undefined,
 			fast: undefined,
+			expiring: undefined,
 		};
+	}
+	if (chosen.expiring !== undefined && chosen.capped === undefined) {
+		reasons.push(
+			`expiring quota: ${chosen.expiring.window} at ${Math.round(chosen.expiring.used * 100)}% before reset (pace bypassed, cap ${Math.round(expiring.spent * 100)}%)`,
+		);
 	}
 
 	const pick = withEffort(
@@ -368,7 +461,9 @@ interface Candidate {
 	pick: AgentPick;
 	agent: RosterAgent;
 	pressure: { used: number; window: string } | undefined;
+	capped: { used: number; window: string; cap: number } | undefined;
 	fast: Overrun | undefined;
+	expiring: ExpiringWindow | undefined;
 }
 
 /**
@@ -488,6 +583,34 @@ function pressed(
 		: { used: most.used, window: most.window };
 }
 
+/**
+ * The most-used active window that has reached its stopping cap: `expiring.spent`
+ * for an expiring weekly or monthly window, `normalCap` for every other window.
+ */
+function cappedBy(
+	limits: readonly Limit[],
+	now: Date,
+	normalCap: number,
+	expiring: Expiring,
+): { used: number; window: string; cap: number } | undefined {
+	let worst: { used: number; window: string; cap: number } | undefined;
+	for (const limit of limits) {
+		if (limit.resets !== null && Date.parse(limit.resets) <= now.getTime()) {
+			continue;
+		}
+		const cap = isExpiringWindow(limit, now, expiring)
+			? expiring.spent
+			: normalCap;
+		if (limit.used < cap) {
+			continue;
+		}
+		if (worst === undefined || limit.used > worst.used) {
+			worst = { used: limit.used, window: limit.window, cap };
+		}
+	}
+	return worst;
+}
+
 /** How far into a window its use is, and how far into its time. */
 interface Overrun {
 	window: string;
@@ -529,50 +652,6 @@ function fastest(
 					: most,
 			undefined,
 		);
-}
-
-const COUNTS: Record<string, number> = {
-	one: 1,
-	two: 2,
-	three: 3,
-	four: 4,
-	five: 5,
-	six: 6,
-	seven: 7,
-	eight: 8,
-	nine: 9,
-	ten: 10,
-	twelve: 12,
-	thirty: 30,
-};
-
-const UNITS: Record<string, number> = {
-	minute: 60_000,
-	hour: 3_600_000,
-	day: 86_400_000,
-	week: 604_800_000,
-};
-
-/**
- * A window's length in milliseconds from its name, as Claude names them
- * (`five_hour`, `seven_day_opus`), Codex's that splates names (`300_minutes`),
- * and Antigravity's grouped windows (`Gemini Models · Five Hour`, `Weekly`);
- * null for a name that gives none.
- */
-function lengthOf(window: string): number | null {
-	const suffix = window.split(" · ").at(-1)?.trim().toLowerCase() ?? "";
-	if (suffix === "weekly") {
-		return UNITS.week ?? null;
-	}
-	if (suffix === "daily") {
-		return UNITS.day ?? null;
-	}
-	const [count, unit] = suffix.split(/[_\s-]+/);
-	const times = /^\d+$/.test(count ?? "") ? Number(count) : COUNTS[count ?? ""];
-	const each = UNITS[unit?.replace(/s$/, "") ?? ""];
-	return times === undefined || each === undefined || times === 0
-		? null
-		: times * each;
 }
 
 /** An agent's pace in words: `60% of five_hour used, 20% of it gone`. */

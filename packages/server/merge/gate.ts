@@ -17,7 +17,12 @@ import {
 } from "../server/shared";
 import type { LivePhase } from "../tasks";
 import type { Shell } from "../terminal";
-import { type GateTrail, gateDeadline } from "./cores";
+import {
+	type GateHeadroomSource,
+	type GateTrail,
+	gateDeadline,
+	sizingFromHeadroom,
+} from "./cores";
 import { OutputFile } from "./output";
 import { TimedPhases } from "./phases";
 import type { MergeTiming } from "./timing";
@@ -50,12 +55,24 @@ export interface GateRun {
 	deadlineMs?: number;
 }
 
+/** Optional settings for a `MergeGate`. */
+export interface MergeGateOptions {
+	timeoutMs?: number;
+	phasesEveryMs?: number;
+	/** Reads governor performance-core headroom while admission governs; null falls back to `loadavg`. */
+	headroom?: GateHeadroomSource | null;
+}
+
 /**
  * Runs merge checks on this machine, including isolated retests: one merge's
  * gate at a time, holding the machine's premerge lock, each killed past
  * `timeoutMs`, which a whole gate stretches by its load (`gateDeadline`).
  */
 export class MergeGate {
+	private readonly timeoutMs: number;
+	private readonly phasesEveryMs: number;
+	private readonly headroom: GateHeadroomSource | null;
+
 	constructor(
 		private readonly git: Git,
 		private readonly shell: Shell,
@@ -65,9 +82,12 @@ export class MergeGate {
 		private readonly premerge: PlacedLock,
 		/** Sizes each run's workers, by the load less the gate before's share. */
 		private readonly trail: GateTrail,
-		private readonly timeoutMs: number = PREMERGE_TIMEOUT_MS,
-		private readonly phasesEveryMs: number = PHASES_EVERY_MS,
-	) {}
+		opts: MergeGateOptions = {},
+	) {
+		this.timeoutMs = opts.timeoutMs ?? PREMERGE_TIMEOUT_MS;
+		this.phasesEveryMs = opts.phasesEveryMs ?? PHASES_EVERY_MS;
+		this.headroom = opts.headroom ?? null;
+	}
 
 	/**
 	 * Holds the machine's premerge lock for a gate run, waiting for any other
@@ -335,8 +355,12 @@ export class MergeGate {
 						`--reporter-outfile=${quoted(report)}`,
 						...files.map((file) => quoted(`./${file}`)),
 					].join(" ");
-		const load = loadavg()[0] ?? 0;
-		const sizing = await this.trail.sizing();
+		const fromGovernor = this.headroom?.headroom() ?? null;
+		const sizing =
+			fromGovernor !== null
+				? sizingFromHeadroom(fromGovernor)
+				: await this.trail.sizing();
+		const load = fromGovernor !== null ? sizing.load : (loadavg()[0] ?? 0);
 		const { workers } = sizing;
 		const timeoutMs =
 			files === undefined ? gateDeadline(this.timeoutMs, sizing) : 180_000;

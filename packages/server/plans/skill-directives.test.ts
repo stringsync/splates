@@ -33,7 +33,6 @@ describe("the splates skill's Directives table", () => {
 				RETRIED,
 				"[SPLATES SIGNAL <name>]",
 				"[SPLATES EVAL CANCELLED <eval>]",
-				"[SPLATES OVERTURN <n>]",
 			].toSorted(),
 		);
 	});

@@ -59,7 +59,7 @@ describe("checkPlan", () => {
 	it("flags a ## Done left from before the git log kept steps done", () => {
 		const old = GOOD.replace("## Next", "## Done\n- [x] wrote it\n\n## Next");
 		expect(checkPlan(old, { task: "alpha" })).toEqual([
-			'unexpected section "## Done" (line 9): keep to Before, After, Details, Next, Checks, Blocked',
+			'unexpected section "## Done" (line 9): keep to Before, After, Timeline, Details, Next, Blocked',
 		]);
 	});
 
@@ -121,9 +121,11 @@ Open the card.
 		);
 	});
 
-	it("keeps Checks beside Before and After", () => {
-		expect(outcomeOf(`${GOOD}## Checks\n\n- [x] Tests pass\n`)).toBe(
-			"## Before\n\nshow checks nothing about the plan.\n\n## After\n\nTeach show to check the plan.\n\n## Checks\n\n- [x] Tests pass",
+	it("keeps Timeline beside Before and After, and omits legacy Checks", () => {
+		const plan = `${GOOD}## Timeline\n\n- Pivot: **Changed parser.** Kept it linear.\n\n## Checks\n\n- [x] Tests pass\n`;
+		expect(checkPlan(plan, { task: "alpha" })).toEqual([]);
+		expect(outcomeOf(plan)).toBe(
+			"## Before\n\nshow checks nothing about the plan.\n\n## After\n\nTeach show to check the plan.\n\n## Timeline\n\n- Pivot: **Changed parser.** Kept it linear.",
 		);
 	});
 

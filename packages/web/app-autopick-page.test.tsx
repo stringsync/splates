@@ -441,7 +441,7 @@ describe("App's Autopick page", () => {
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
-		const back = () => view.getByRole("tab", { name: /Stats/ });
+		const back = () => view.getByRole("menuitem", { name: /Stats/ });
 		const unloading = new Event("beforeunload", { cancelable: true });
 		window.dispatchEvent(unloading);
 		expect(unloading.defaultPrevented).toBe(true);

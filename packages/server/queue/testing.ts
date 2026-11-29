@@ -39,3 +39,5 @@ export class FakePicker implements QueuePicker {
 		};
 	};
 }
+
+export { FakeAdmission, GOVERNED, GOVERNED_SINCE } from "./fake-admission";

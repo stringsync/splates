@@ -73,7 +73,10 @@
 	--info: oklch(0.588 0.158 241.966);
 	--border: oklch(0 0 0 / 8%);
 	--input: oklch(0 0 0 / 12%);
+	--rail: #8e8e9a;
 	--ring: var(--brand);
+	--surface-hover: #f2f2f5;
+	--surface-hover-border: oklch(0 0 0 / 13%);
 	/* The Stats page's decision line: the first slot of the dataviz
 	   reference palette, validated on each surface. */
 	--series-you: #2a78d6;
@@ -116,6 +119,9 @@
 	--info: oklch(0.746 0.16 232.661);
 	--border: oklch(1 0 0 / 9%);
 	--input: oklch(1 0 0 / 14%);
+	--rail: #6c6c78;
+	--surface-hover: #28282e;
+	--surface-hover-border: oklch(1 0 0 / 15%);
 	--series-you: #3987e5;
 	--series-1: #3987e5;
 	--series-2: #d95926;
@@ -232,7 +238,10 @@
 	--color-info: var(--info);
 	--color-border: var(--border);
 	--color-input: var(--input);
+	--color-rail: var(--rail);
 	--color-ring: var(--ring);
+	--color-surface-hover: var(--surface-hover);
+	--color-surface-hover-border: var(--surface-hover-border);
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-lg: var(--radius);
@@ -354,25 +363,15 @@
 	cursor: default;
 }
 
-/* Restrained monochrome page header band with a neutral bottom hairline and
-   subtle card-framed icon box. */
-.page-header-band {
-	overflow: hidden;
-	background: var(--background);
-	border-bottom: 1px solid var(--border);
-}
-.page-header-icon {
-	border: 1px solid var(--border);
-	background: var(--card);
-	color: color-mix(in oklab, var(--foreground) 78%, var(--card));
-}
-.page-header-pill {
-	border: 1px solid var(--border);
-	background: var(--card);
-	color: var(--muted-foreground);
-}
-.page-header-desc {
-	color: var(--muted-foreground);
+/* Uniform unmistakable hover fill shared by interactive cards and rows across
+   standard pages, scoped to hover-capable pointers so touch taps never stick. */
+@utility interactive-surface {
+	@media (hover: hover) {
+		&:hover {
+			background-color: var(--surface-hover);
+			border-color: var(--surface-hover-border);
+		}
+	}
 }
 
 /* Scorecard verdicts use the theme's status colors on the page's card surface. */

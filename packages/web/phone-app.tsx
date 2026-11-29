@@ -103,6 +103,7 @@ export function PhoneApp({
 		return () => resized.disconnect();
 	}, [titleSlot]);
 	const showPageHeader = page !== "welcome";
+	const compactBand = showPageHeader && pageArea(page).compact;
 	useHomeIsInbox(page, go);
 	const menu = () => setDrawer(true);
 	// The page menu, in every bar's kebab, so it is always at hand.
@@ -218,8 +219,12 @@ export function PhoneApp({
 					{showPageHeader && (
 						<div
 							ref={setTitleSlot}
-							data-page-area={pageArea(page).area}
-							className="page-header-band relative flex min-w-0 items-center [&>nav]:w-full"
+							data-page-area={compactBand ? pageArea(page).area : undefined}
+							className={
+								compactBand
+									? "relative flex min-w-0 items-center [&>nav]:w-full"
+									: "relative flex min-w-0 items-center empty:hidden [&>nav]:w-full"
+							}
 						/>
 					)}
 					<TopBarFrame

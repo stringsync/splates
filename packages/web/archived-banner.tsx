@@ -5,12 +5,17 @@ import { bleed } from "./bleed";
 
 /**
  * Atop an archived conversation, across the pane's padding to its edges,
- * saying so and how it comes back.
+ * saying so and how it comes back, or linking to its continuation after an
+ * automatic handoff.
  */
 export function ArchivedBanner({
 	phone,
+	handedOffTo,
+	onOpen,
 }: {
 	phone: boolean;
+	handedOffTo?: string;
+	onOpen?: (id: string) => void;
 }): JSX.Element | null {
 	const [dismissed, setDismissed] = useState(false);
 	if (dismissed) {
@@ -26,10 +31,29 @@ export function ArchivedBanner({
 		>
 			<ArchiveIcon className="size-4 shrink-0" />
 			<span className="min-w-0 flex-1">
-				<span className="font-medium text-foreground">
-					This conversation is archived.
-				</span>{" "}
-				Sending a message unarchives it.
+				{handedOffTo !== undefined ? (
+					<>
+						<span className="font-medium text-foreground">
+							This conversation was handed off after running out of quota.
+						</span>{" "}
+						{onOpen !== undefined && (
+							<button
+								type="button"
+								onClick={() => onOpen(handedOffTo)}
+								className="cursor-pointer font-medium text-foreground underline underline-offset-2 hover:text-primary"
+							>
+								Open continuation
+							</button>
+						)}
+					</>
+				) : (
+					<>
+						<span className="font-medium text-foreground">
+							This conversation is archived.
+						</span>{" "}
+						Sending a message unarchives it.
+					</>
+				)}
 			</span>
 			<button
 				type="button"

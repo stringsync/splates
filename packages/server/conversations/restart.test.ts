@@ -6,6 +6,7 @@ import { FakeAgent, FakeAgentPs, say } from "../agents/testing";
 import { ConnectedWorker, WorkerProcessHost, WorkerSession } from "../workers";
 import { WorkerSocketPair } from "../workers/testing";
 import type { Conversation } from "./conversation";
+import { evalsDir } from "./evals";
 import { Conversations } from "./index";
 import type { Entry } from "./log";
 import { eventually, until } from "./testing";
@@ -292,5 +293,60 @@ describe("A conversation on a worker across a coordinator restart", () => {
 		await eventually(() => after?.state.status === "stopped");
 
 		expect(after?.state.error).toBeNull();
+	});
+
+	it("keeps following in-flight and new evals after reattaching a live worker process", async () => {
+		const before = await conversations.start("fake", {
+			task: "login",
+			cwd: "/repo-splates/login",
+		});
+		await until(before, "idle");
+		await before.prompt("one");
+		await eventually(() => words(before).includes("Hi."));
+
+		const dir = evalsDir(DIR, before.id);
+		const first = `${dir}/01-first.jsonl`;
+		const start = {
+			type: "start",
+			at: "2026-10-16T10:00:00.000Z",
+			eval: "checks reattach",
+			group: "live",
+			agent: "fake",
+			seeded: 0,
+			turns: 1,
+			checks: [],
+			judge: null,
+		};
+		await fs.mkdir(dir, { recursive: true });
+		await fs.write(first, `${JSON.stringify(start)}\n`);
+		await settle();
+
+		const [after] = await restart();
+		await eventually(() => (after?.state.evals?.length ?? 0) === 1);
+		expect(after?.state.evals?.[0]?.stopped).toBeUndefined();
+		expect(after?.state.evals?.[0]?.report).toBeNull();
+
+		// The in-flight run finishes after restart.
+		await fs.write(
+			first,
+			`${JSON.stringify(start)}\n${JSON.stringify({ type: "done", report: { status: "pass" } })}\n`,
+		);
+		await settle();
+		await eventually(() => after?.state.evals?.[0]?.report !== null);
+		expect(after?.state.evals?.[0]?.stopped).toBeUndefined();
+		expect(after?.state.evals?.[0]?.report).toEqual({ status: "pass" });
+
+		// A new eval started by the reattached agent is also watched.
+		await fs.write(
+			`${dir}/02-second.jsonl`,
+			`${JSON.stringify({ ...start, eval: "second run" })}\n`,
+		);
+		await settle();
+		await eventually(() => (after?.state.evals?.length ?? 0) === 2);
+		expect(after?.state.evals?.[1]?.eval).toBe("second run");
+		expect(after?.state.evals?.[1]?.stopped).toBeUndefined();
+
+		goOn();
+		await until(after as Conversation, "idle");
 	});
 });

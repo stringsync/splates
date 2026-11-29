@@ -392,6 +392,46 @@ describe("fold", () => {
 		});
 	});
 
+	it("keeps a command from CommandLine, as Antigravity sends it", () => {
+		const into = state();
+		fold(into, {
+			sessionUpdate: "tool_call",
+			toolCallId: "x1",
+			title: "run_command",
+			kind: "execute",
+			status: "in_progress",
+			rawInput: { CommandLine: "splates task list", WaitMsBeforeAsync: 5000 },
+		});
+		fold(into, {
+			sessionUpdate: "tool_call_update",
+			toolCallId: "x1",
+			status: "completed",
+			rawOutput: "ok\n",
+		});
+
+		expect(into.messages[0]?.parts[0]).toMatchObject({
+			command: "splates task list",
+			output: "ok\n",
+			status: "completed",
+		});
+	});
+
+	it("ignores a blank CommandLine", () => {
+		const into = state();
+		fold(into, {
+			sessionUpdate: "tool_call",
+			toolCallId: "x1",
+			title: "run_command",
+			kind: "execute",
+			status: "in_progress",
+			rawInput: { CommandLine: "   " },
+		});
+
+		expect(into.messages[0]?.parts[0]).toMatchObject({
+			command: null,
+		});
+	});
+
 	it("keeps streamed output and a successful exit through later updates", () => {
 		const into = state();
 		fold(into, {

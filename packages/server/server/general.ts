@@ -1,6 +1,7 @@
 import type { Resource } from "core/disposable";
 import type { Fs } from "core/system";
 import { ownsConversationAttached } from "../artifacts";
+import type { ExhaustedPlans } from "../autopick";
 import { movedPath } from "../config";
 import { ConversationRoutes, type Conversations } from "../conversations";
 import { fail } from "../exit";
@@ -15,6 +16,7 @@ import {
 	refuse,
 } from "./http";
 import type { Handler, ProjectHeard, Served } from "./project";
+import { QuotaHandoffWatch } from "./quota-handoff-watch";
 import type { Behind, Release, Stuck } from "./release";
 import { body } from "./shared";
 
@@ -35,6 +37,11 @@ interface GeneralSettings {
 	slot: Snapshot["slot"];
 	/** The registered project `slug` names, served, as a request's `?project=` reaches it. */
 	projectNamed: (slug: string) => Promise<Served>;
+	/** Shared exhausted-plan tracker for automatic quota handoff; absent disables auto-handoff here. */
+	exhaustedPlans?: ExhaustedPlans;
+	/** User splates home directory (`~/.splates`), for Autopick rules and roster. */
+	splatesHome?: string;
+	log?: { error(message: string): void };
 }
 
 /** The shared conversation handlers exposed on a General, assigned from `talks`. */
@@ -50,6 +57,7 @@ export class General {
 	readonly file: Handler;
 	readonly continueConversation: Handler;
 	private readonly listeners = new Set<EventSink>();
+	private readonly stopQuotaHandoff: (() => void) | null;
 
 	constructor(
 		readonly conversations: Conversations,
@@ -80,6 +88,19 @@ export class General {
 			return fileResponse(request, bytes, type, {});
 		};
 		this.continueConversation = (request) => this.continueIn(request);
+		this.stopQuotaHandoff =
+			this.opts.exhaustedPlans !== undefined &&
+			this.opts.splatesHome !== undefined
+				? QuotaHandoffWatch.beginForGeneral(
+						conversations,
+						this.opts.exhaustedPlans,
+						{
+							fs: this.opts.fs,
+							home: this.opts.splatesHome,
+							log: this.opts.log ?? { error: () => {} },
+						},
+					)
+				: null;
 	}
 
 	/**
@@ -167,6 +188,7 @@ export class General {
 	}
 
 	disposeAsync(): Promise<void> {
+		this.stopQuotaHandoff?.();
 		return this.talks.disposeAsync();
 	}
 }

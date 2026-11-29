@@ -1,6 +1,11 @@
 import type { Stuck } from "@splates/server/server";
 import type { Snapshot } from "@splates/server/tasks";
-import { LogOutIcon, RefreshCwIcon, SettingsIcon } from "lucide-react";
+import {
+	GaugeIcon,
+	LogOutIcon,
+	RefreshCwIcon,
+	SettingsIcon,
+} from "lucide-react";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import {
 	DropdownMenuGroup,
@@ -10,11 +15,11 @@ import {
 	DropdownMenuShortcut,
 } from "#web/components/ui/dropdown-menu.tsx";
 import { useShortcutLabel } from "#web/hooks/use-shortcut.ts";
-import { identity, type MachineStatus } from "./api";
+import { type GovernorEnvelope, identity, type MachineStatus } from "./api";
 import { useWide } from "./app-nav";
 import { CheckpointItem, useCheckpoint } from "./checkpoint";
 import { FullscreenItem } from "./fullscreen";
-import { MachineStats, useMachine } from "./machine";
+import { MachineStats, useGovernorSummary, useMachine } from "./machine";
 import { type Update, update } from "./release";
 
 /**
@@ -32,6 +37,7 @@ export function usePageMenu({
 	outdated,
 	offline,
 	onSettings,
+	onResources,
 	onInvestigateStuck,
 	// vet-ignore objects-over-callbacks: a hook's argument that wires the menu's settings item to the page
 }: {
@@ -40,10 +46,13 @@ export function usePageMenu({
 	outdated: string | null;
 	offline: boolean;
 	onSettings: () => void;
+	/** Opens the Resources page. */
+	onResources?: () => void;
 	/** Sends a stuck server checkout to an agent to investigate. */
 	onInvestigateStuck?: (stuck: Stuck) => Promise<void>;
 }): PageMenu {
 	const machine = useMachine();
+	const governor = useGovernorSummary();
 	const email = useSignedIn();
 	const dot =
 		(snapshot?.release != null || snapshot?.behind != null) &&
@@ -53,6 +62,7 @@ export function usePageMenu({
 		!dot && outdated === null && !offline ? (snapshot?.stuck ?? null) : null;
 	return {
 		machine,
+		governor,
 		dot,
 		stuck,
 		onInvestigateStuck,
@@ -63,6 +73,7 @@ export function usePageMenu({
 				release={dot ? (snapshot?.release ?? null) : null}
 				behind={dot ? (snapshot?.behind ?? null) : null}
 				onSettings={onSettings}
+				onResources={onResources}
 			/>
 		),
 	};
@@ -72,6 +83,8 @@ export function usePageMenu({
 export interface PageMenu {
 	/** How hard the machine is working, or null before it has said. */
 	machine: MachineStatus | null;
+	/** The host governor's summary, or null when unavailable. */
+	governor: GovernorEnvelope | null;
 	items: ReactNode;
 	/** Whether a restart would update splates. */
 	dot: boolean;
@@ -88,12 +101,14 @@ function PageMenuItems({
 	release,
 	behind,
 	onSettings,
+	onResources,
 	// vet-ignore objects-over-callbacks: a React component's props, which are how React passes events
 }: Update & {
 	/** Who Cloudflare Access signed in, from `useSignedIn`. */
 	email: string | null;
 	machine: MachineStatus | null;
 	onSettings: () => void;
+	onResources?: () => void;
 }): JSX.Element {
 	const why = update(release, behind);
 	const settingsKey = useShortcutLabel("shortcuts.settings");
@@ -121,6 +136,12 @@ function PageMenuItems({
 			{machine !== null && (
 				<>
 					<MachineStats reading={machine} className="px-1.5 py-1" />
+					{onResources !== undefined && (
+						<DropdownMenuItem onClick={onResources}>
+							<GaugeIcon />
+							Resources
+						</DropdownMenuItem>
+					)}
 					<DropdownMenuSeparator />
 				</>
 			)}

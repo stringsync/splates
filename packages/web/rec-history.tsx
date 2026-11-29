@@ -3,12 +3,12 @@ import type {
 	RecSessionSummary,
 	RecSessions,
 } from "@splates/server/rec/browser";
-import { ChevronRightIcon, SearchIcon } from "lucide-react";
+import { SearchIcon, VideoIcon } from "lucide-react";
 import { type JSX, useEffect, useState } from "react";
-import { Card, CardList } from "#web/components/ui/card.tsx";
 import { Input } from "#web/components/ui/input.tsx";
 import { LoadingState } from "#web/pending.tsx";
 import { recSessions, searchRecSessions } from "./api";
+import { GalleryCard, GalleryGrid } from "./gallery-card";
 import { PageSection } from "./page-section";
 import { bytesText, clock } from "./rec-format";
 
@@ -16,7 +16,7 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * Every saved session, newest first, under This week and Earlier; the search
- * narrows them by name or by what was said, and each row opens its session.
+ * narrows them by name or by what was said, and each card opens its session.
  */
 export function RecHistory(): JSX.Element {
 	const [store, setStore] = useState<RecSessions | null>(null);
@@ -124,41 +124,35 @@ function Group({
 		return null;
 	}
 	return (
-		<PageSection title={title}>
-			<Card>
-				<CardList>
-					{sessions.map((each) => (
-						<li key={each.name} aria-label={each.name} className="px-4 py-2">
-							<a
+		<PageSection title={title} count={sessions.length}>
+			<GalleryGrid as="ul">
+				{sessions.map((each) => {
+					const meta = `${each.moments} ${each.moments === 1 ? "moment" : "moments"} · ${clock(each.length)} · ${bytesText(each.size)}`;
+					return (
+						<li key={each.name} aria-label={each.name} title={meta}>
+							<GalleryCard
 								href={`#rec/${encodeURIComponent(each.name)}`}
-								className="flex min-w-0 flex-col gap-0.5 text-sm"
-							>
-								<span className="flex min-w-0 items-center gap-2">
-									<span className="truncate font-medium font-mono">
-										{each.name}
-									</span>
-									<span className="shrink-0 text-muted-foreground text-xs">
-										{each.moments} {each.moments === 1 ? "moment" : "moments"} ·{" "}
-										{clock(each.length)} · {bytesText(each.size)}
-									</span>
+								icon={<VideoIcon />}
+								tone="rose"
+								title={
+									<span className="font-mono text-[13px]">{each.name}</span>
+								}
+								description={
+									each.topSaid !== undefined ? `“${each.topSaid}”` : meta
+								}
+								trailing={
 									<time
 										dateTime={new Date(each.startedAt).toISOString()}
-										className="ml-auto shrink-0 text-muted-foreground"
+										className="whitespace-nowrap text-[12px] text-muted-foreground"
 									>
 										{age(new Date(each.startedAt).toISOString())} ago
 									</time>
-									<ChevronRightIcon aria-hidden className="size-3.5 shrink-0" />
-								</span>
-								{each.topSaid !== undefined && (
-									<span className="truncate text-muted-foreground text-xs">
-										“{each.topSaid}”
-									</span>
-								)}
-							</a>
+								}
+							/>
 						</li>
-					))}
-				</CardList>
-			</Card>
+					);
+				})}
+			</GalleryGrid>
 		</PageSection>
 	);
 }

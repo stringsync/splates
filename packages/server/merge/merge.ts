@@ -5,6 +5,7 @@ import { type Clock, Duration, SystemClock } from "core/time";
 import type { Tasks } from "../board";
 import { openBlockers } from "../board/blocker-gate";
 import type { Config } from "../config";
+import type { DiagramRenderer } from "../diagrams";
 import { fail } from "../exit";
 import type { Git } from "../git";
 import type { Slots } from "../ports";
@@ -15,7 +16,7 @@ import type { Shell } from "../terminal";
 import { attributeFailure } from "./attribution";
 import type { TaskBranches } from "./branches";
 import { clearGate } from "./clear-gate";
-import { GateTrail } from "./cores";
+import { type GateHeadroomSource, GateTrail } from "./cores";
 import { finishLanding } from "./finish";
 import { conflictsOnBase, type Followed, follow, waitAlone } from "./follow";
 import { type Checkout, MergeGate } from "./gate";
@@ -64,13 +65,14 @@ export async function merge(
 		premerge,
 		gateTimeoutMs,
 		phasesEveryMs,
+		headroom,
 		branches,
 		trunk,
 		line = MergeLine.of(git.root, log),
 		clock = new SystemClock(),
 		asking,
-		unapproved,
 		unreviewed,
+		diagrams,
 	}: {
 		service: WorktreeService;
 		git: Git;
@@ -88,6 +90,8 @@ export async function merge(
 		gateTimeoutMs?: number;
 		/** How often the gate's premerge phases are read onto the record; `PHASES_EVERY_MS` by default. */
 		phasesEveryMs?: number;
+		/** Reads governor performance-core headroom while admission governs; absent uses `loadavg`. */
+		headroom?: GateHeadroomSource | null;
 		branches: TaskBranches;
 		trunk: TrunkLanding;
 		/** Where this merge forms or joins a batch with the others waiting. */
@@ -95,10 +99,10 @@ export async function merge(
 		clock?: Clock;
 		/** The numbers of a task's question cards no reply has answered, read from its conversation. */
 		asking?: (task: string) => Promise<string[]>;
-		/** Why a task still needs its plan approved before it lands; null when it does not. */
-		unapproved?: (task: string) => Promise<string | null>;
 		/** Why a task waits for the user's merge review before it lands; null when it does not. */
 		unreviewed?: (task: string) => Promise<string | null>;
+		/** Shared D2 renderer for checking `SPLATES.md` diagrams; absent creates one only when needed. */
+		diagrams?: DiagramRenderer;
 	},
 	cwd: string,
 	// Filled in as it learns each, so a refusal keeps what it learned before it
@@ -148,8 +152,8 @@ export async function merge(
 		worktree,
 		async () => (await asking?.(task)) ?? [],
 		() => openBlockers(tasks, task),
-		async () => (await unapproved?.(task)) ?? null,
 		async () => (await unreviewed?.(task)) ?? null,
+		diagrams,
 	);
 	const remote = base === config.trunk ? branches.remote() : null;
 
@@ -161,8 +165,7 @@ export async function merge(
 		timing,
 		premerge,
 		GateTrail.ofMachine(fs, service.ps),
-		gateTimeoutMs,
-		phasesEveryMs,
+		{ timeoutMs: gateTimeoutMs, phasesEveryMs, headroom },
 	);
 	// Working until landing holds the lock: waiting and testing must not
 	// leave a dead merge's `merging` status showing another landing. The

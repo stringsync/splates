@@ -1,6 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import os from "node:os";
-import { darwinAvailable, heldPages } from "./darwin-memory";
+import {
+	darwinAvailable,
+	heldPages,
+	pressureOf,
+	swapOf,
+	vmPages,
+} from "./darwin-memory";
 
 describe("darwin memory", () => {
 	it("counts app memory, wired and compressed, not file cache", () => {
@@ -41,5 +47,39 @@ describe("darwin memory", () => {
 		expect(Math.abs((available ?? 0) - (total - held))).toBeLessThan(
 			total * 0.05,
 		);
+	});
+});
+
+describe("darwin memory readings", () => {
+	it("reads what is available, the compressor and paging counters from vm_statistics64", () => {
+		const stats = new Uint32Array(40);
+		stats[0] = 1000; // free, speculative within it
+		stats[2] = 5000; // inactive
+		stats[10] = 7; // pageouts, low word
+		stats[22] = 10; // purgeable
+		stats[23] = 400; // speculative
+		stats[26] = 3; // compressions, low word
+		stats[27] = 1; // compressions, high word
+		stats[30] = 9; // swapouts
+		stats[32] = 5; // compressor
+		expect(vmPages(stats)).toMatchObject({
+			available: 6010,
+			purgeable: 10,
+			compressor: 5,
+			pageouts: 7,
+			compressions: 2 ** 32 + 3,
+			swapouts: 9,
+		});
+	});
+
+	it("names the pressure levels and reads swap usage", () => {
+		expect(pressureOf(1)).toBe("normal");
+		expect(pressureOf(2)).toBe("warn");
+		expect(pressureOf(4)).toBe("critical");
+		expect(pressureOf(3)).toBeNull();
+		expect(swapOf(new BigUint64Array([4096n, 1024n, 3072n, 0n]))).toEqual({
+			total: 4096,
+			used: 3072,
+		});
 	});
 });

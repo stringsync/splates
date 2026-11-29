@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeWallClock } from "core/time/testing";
+import { AdmissionGate } from "../governor";
 import { type PoolWorker, Scheduler, type StartRequest } from "./scheduler";
 
 describe("Scheduler", () => {
@@ -223,6 +224,96 @@ describe("Scheduler", () => {
 		workers = [worker("local", { draining: true }), worker("w1")];
 		scheduler.poke();
 		expect(drains).toEqual(["w1", "local", "local"]);
+	});
+});
+
+describe("Scheduler with the governor's admission gate", () => {
+	let governing: boolean;
+	let gate: AdmissionGate;
+	let scheduler: Scheduler;
+
+	beforeEach(() => {
+		governing = true;
+		gate = new AdmissionGate({ governing: () => governing, now: () => 7_000 });
+		scheduler = new Scheduler(
+			{ workers: () => [worker("local")] },
+			new FakeWallClock(1_000),
+		);
+		scheduler.admitThrough(gate);
+	});
+
+	it("holds an automatic start until the gate admits it, saying the governor's reason", async () => {
+		let placed = false;
+		const taking = scheduler.take(request("a")).then((grant) => {
+			placed = true;
+			return grant;
+		});
+		await settle();
+		expect(placed).toBe(false);
+		expect(scheduler.queue()).toEqual([
+			expect.objectContaining({
+				id: "a",
+				since: 7_000,
+				reason: "waits on the governor: deciding when it can start",
+			}),
+		]);
+		expect(
+			gate.pending().map(({ id, workload }) => [id, workload.class]),
+		).toEqual([["conversation:a", "normal"]]);
+		gate.hold(
+			"conversation:a",
+			"waits on the governor: CPU 90% is above the 85% target",
+			false,
+		);
+		expect(scheduler.queue()[0]?.reason).toBe(
+			"waits on the governor: CPU 90% is above the 85% target",
+		);
+		gate.admit("conversation:a");
+		expect((await taking).worker).toBe("local");
+		expect(placed).toBe(true);
+		expect(scheduler.queue()).toEqual([]);
+	});
+
+	it("asks for an automation in no task as Background", async () => {
+		void scheduler.take(request("hook", { task: null }));
+		await settle();
+		expect(gate.pending()[0]?.workload.class).toBe("background");
+	});
+
+	it("never holds the person's own start, nor an agent already placed or taken through before", async () => {
+		const mine = await scheduler.take(request("mine", { automatic: false }));
+		expect(mine.worker).toBe("local");
+		const kept = scheduler.hold(request("kept"), "local");
+		expect(kept.worker).toBe("local");
+		// Admitted once, a conversation reopening its agent (as after a turn,
+		// or to run a merge under the premerge lock) is not held again.
+		const first = scheduler.take(request("a"));
+		await settle();
+		gate.admit("conversation:a");
+		(await first).dispose();
+		const again = await scheduler.take(request("a"));
+		expect(again.worker).toBe("local");
+		expect(gate.pending()).toEqual([]);
+	});
+
+	it("places every held start at once when the gate stops governing", async () => {
+		const task = scheduler.take(request("a"));
+		const hook = scheduler.take(request("b", { task: null }));
+		await settle();
+		expect(scheduler.queue().length).toBe(2);
+		governing = false;
+		expect(gate.release()).toBe(2);
+		expect((await task).worker).toBe("local");
+		expect((await hook).worker).toBe("local");
+	});
+
+	it("takes an aborted start out of the gate's line", async () => {
+		const stop = new AbortController();
+		const taking = scheduler.take(request("a"), stop.signal).catch(() => null);
+		await settle();
+		stop.abort(new Error("stopped"));
+		expect(await taking).toBe(null);
+		expect(gate.pending()).toEqual([]);
 	});
 });
 

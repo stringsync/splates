@@ -8,8 +8,8 @@ export interface PlanParts {
 	goal: string;
 	/** `## Next`, as markdown; "" when it has none. */
 	steps: string;
-	/** `## Checks`, what was verified and what was not; "" when none. */
-	checks: string;
+	/** `## Timeline`, what happened along the way; "" when none. */
+	timeline: string;
 	/** `## Verification`, what was checked and what it showed; "" when none. */
 	verification: string;
 	/** `## Outcome`, what came of the task; "" when it says none. */
@@ -28,7 +28,7 @@ export function planParts(plan: string | null): PlanParts {
 			before: "",
 			goal: "",
 			steps: "",
-			checks: "",
+			timeline: "",
 			verification: "",
 			outcome: "",
 			notes: "",
@@ -45,7 +45,9 @@ export function planParts(plan: string | null): PlanParts {
 		"before",
 		"after",
 		"goal",
+		"timeline",
 		"next",
+		"checks",
 		"notes",
 		"blocked",
 		"verification",
@@ -69,7 +71,7 @@ export function planParts(plan: string | null): PlanParts {
 		before: named("before"),
 		goal: named("after") || named("goal"),
 		steps: named("next"),
-		checks: named("checks"),
+		timeline: named("timeline"),
 		verification: named("verification"),
 		outcome: named("outcome"),
 		notes,

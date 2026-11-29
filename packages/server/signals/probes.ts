@@ -3,6 +3,7 @@ import type { Logger } from "core/log";
 import { Duration, type Timer } from "core/time";
 import { fail } from "../exit";
 import type { SignalBook } from "./book";
+import { isOn } from "./idle";
 import {
 	LONGEST_WAIT_MS,
 	PROBE_FLOOR_MS,
@@ -15,12 +16,7 @@ import {
 	type SignalProbe,
 } from "./types";
 
-const ON: readonly ProbeState[] = ["idle", "running"];
-
-/** Whether `probe` still idles or runs. */
-export function isOn(probe: SignalProbe): boolean {
-	return ON.includes(probe.state);
-}
+export { isOn };
 
 /**
  * Checks signal sources while they have subscribers. Call arm after a restart,

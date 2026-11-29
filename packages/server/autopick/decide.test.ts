@@ -672,6 +672,312 @@ describe("decide", () => {
 		);
 		expect(models).not.toContain("kimi-code/k3.1-pro-highspeed");
 	});
+
+	describe("expiring weekly and monthly quota burn-down", () => {
+		// 12 hours left on a 7-day window (~7.1% remaining, inside 15% lead).
+		const IN_12_HOURS = "2026-10-20T00:00:00Z";
+		// 3 days left on a 30-day window (10% remaining, inside 15% lead).
+		const IN_THREE_DAYS = "2026-10-22T12:00:00Z";
+		// 2 days left on a 7-day window (~28.6% remaining, outside 15% lead).
+		const IN_TWO_DAYS = "2026-10-21T12:00:00Z";
+
+		it.each([
+			["seven_day", IN_12_HOURS],
+			["seven_day_opus", IN_12_HOURS],
+			["10080_minutes", IN_12_HOURS],
+			["month", IN_THREE_DAYS],
+			["monthly", IN_THREE_DAYS],
+			["43200_minutes", IN_THREE_DAYS],
+		])(
+			"bypasses 5-hour burst pacing when %s is inside the expiring lead window",
+			(window, resets) => {
+				const limits = {
+					claude: [
+						{ window: "five_hour", used: 0.6, resets: LATER, at: null },
+						{ window, used: 0.7, resets, at: null },
+					],
+				};
+				const result = decide({ ...NO_AGY, limits, classification: DESIGN });
+				expect(result.pick).toEqual({
+					agent: "claude",
+					model: "opus",
+					effort: "high",
+				});
+				expect(result.reasons).toContainEqual(
+					expect.stringMatching(
+						new RegExp(`^expiring quota: ${window} at 70% before reset`),
+					),
+				);
+			},
+		);
+
+		it("never triggers burn-down for short windows, missing resets, or windows outside the lead share", () => {
+			// Short 5-hour window 10 minutes before reset does not qualify.
+			expect(
+				decide({
+					...NO_AGY,
+					limits: {
+						claude: [
+							{
+								window: "five_hour",
+								used: 0.92,
+								resets: "2026-10-19T12:10:00Z",
+								at: null,
+							},
+						],
+					},
+					rules: {
+						...NO_AGY.rules,
+						pace: { on: false, slack: 0.1, spent: 0.8 },
+						expiring: { on: true, lead: 0.15, spent: 0.95 },
+					},
+					classification: DESIGN,
+				}).pick.agent,
+			).toBe("kimi");
+
+			// Daily window 1 hour before reset does not qualify.
+			expect(
+				decide({
+					...NO_AGY,
+					limits: {
+						claude: [
+							{ window: "five_hour", used: 0.6, resets: LATER, at: null },
+							{
+								window: "daily",
+								used: 0.5,
+								resets: "2026-10-19T13:00:00Z",
+								at: null,
+							},
+						],
+					},
+					classification: DESIGN,
+				}).pick.agent,
+			).toBe("kimi");
+
+			// Weekly window outside 15% lead (2 days left) does not qualify.
+			expect(
+				decide({
+					...NO_AGY,
+					limits: {
+						claude: [
+							{ window: "five_hour", used: 0.6, resets: LATER, at: null },
+							{ window: "seven_day", used: 0.7, resets: IN_TWO_DAYS, at: null },
+						],
+					},
+					classification: DESIGN,
+				}).pick.agent,
+			).toBe("kimi");
+
+			// Weekly window without a reset timestamp does not qualify.
+			expect(
+				decide({
+					...NO_AGY,
+					limits: {
+						claude: [
+							{ window: "five_hour", used: 0.6, resets: LATER, at: null },
+							{ window: "seven_day", used: 0.7, resets: null, at: null },
+						],
+					},
+					classification: DESIGN,
+				}).pick.agent,
+			).toBe("kimi");
+		});
+
+		it("keeps lineup order immutable: #1 available stays chosen when #2 expires, and unavailable #1 falls through to expiring #2", () => {
+			const rules: AutopickRules = {
+				...routedTo([
+					{ agent: "claude", model: "opus", effort: "high" },
+					{ agent: "kimi", model: "kimi-code/k3.1-pro", effort: "medium" },
+					{ agent: "codex", model: "gpt-6-astra", effort: "low" },
+				]),
+				pace: { on: true, slack: 0.1, spent: 0.8 },
+				expiring: { on: true, lead: 0.15, spent: 0.95 },
+			};
+			// #1 Claude is available; #2 Kimi is expiring -> #1 stays chosen unchanged.
+			expect(
+				decide({
+					...BASE,
+					rules,
+					limits: {
+						claude: [
+							{ window: "five_hour", used: 0.2, resets: LATER, at: null },
+						],
+						kimi: [
+							{ window: "month", used: 0.85, resets: IN_THREE_DAYS, at: null },
+						],
+					},
+					classification: DESIGN,
+				}).pick,
+			).toEqual({ agent: "claude", model: "opus", effort: "high" });
+
+			// #1 Claude is past normal cap; #2 Kimi is expiring at 88% (> 80% normal cap, < 95% expiring cap) and ahead of 5h pace -> #2 wins with its exact model & effort.
+			const fellThrough = decide({
+				...BASE,
+				rules,
+				limits: {
+					claude: [
+						{ window: "five_hour", used: 0.85, resets: LATER, at: null },
+					],
+					kimi: [
+						{ window: "five_hour", used: 0.6, resets: LATER, at: null },
+						{ window: "month", used: 0.88, resets: IN_THREE_DAYS, at: null },
+					],
+				},
+				classification: DESIGN,
+			});
+			expect(fellThrough.pick).toEqual({
+				agent: "kimi",
+				model: "kimi-code/k3.1-pro",
+				effort: "medium",
+			});
+			expect(fellThrough.reasons).toContainEqual(
+				expect.stringMatching(/^expiring quota: month at 88% before reset/),
+			);
+		});
+
+		it("applies expiring stopping cap to the expiring window while keeping 5-hour burst windows on the normal cap", () => {
+			const rules: AutopickRules = {
+				...NO_AGY.rules,
+				pace: { on: true, slack: 0.1, spent: 0.8 },
+				expiring: { on: true, lead: 0.15, spent: 0.95 },
+			};
+			// Expiring seven_day at 88% (< 95% expiring cap) with five_hour at 70% (< 80% normal cap) -> Claude stays chosen.
+			expect(
+				decide({
+					...NO_AGY,
+					rules,
+					limits: {
+						claude: [
+							{ window: "five_hour", used: 0.7, resets: LATER, at: null },
+							{
+								window: "seven_day",
+								used: 0.88,
+								resets: IN_12_HOURS,
+								at: null,
+							},
+						],
+					},
+					classification: DESIGN,
+				}).pick.agent,
+			).toBe("claude");
+
+			// Expiring seven_day at 88% (< 95%) but five_hour at 85% (>= 80% normal cap) -> Claude is passed over for Kimi.
+			const burstCapped = decide({
+				...NO_AGY,
+				rules,
+				limits: {
+					claude: [
+						{ window: "five_hour", used: 0.85, resets: LATER, at: null },
+						{ window: "seven_day", used: 0.88, resets: IN_12_HOURS, at: null },
+					],
+				},
+				classification: DESIGN,
+			});
+			expect(burstCapped.pick.agent).toBe("kimi");
+			expect(burstCapped.reasons).toContain(
+				"passed over Claude: 85% of five_hour used",
+			);
+
+			// Expiring seven_day at 96% (>= 95% expiring cap) -> Claude is passed over.
+			const expiringCapped = decide({
+				...NO_AGY,
+				rules,
+				limits: {
+					claude: [
+						{ window: "five_hour", used: 0.3, resets: LATER, at: null },
+						{ window: "seven_day", used: 0.96, resets: IN_12_HOURS, at: null },
+					],
+				},
+				classification: DESIGN,
+			});
+			expect(expiringCapped.pick.agent).toBe("kimi");
+			expect(expiringCapped.reasons).toContain(
+				"passed over Claude: 96% of seven_day used",
+			);
+		});
+
+		it("does nothing when expiring burn-down is turned off", () => {
+			const rules: AutopickRules = {
+				...NO_AGY.rules,
+				pace: { on: true, slack: 0.1, spent: 0.8 },
+				expiring: { on: false, lead: 0.15, spent: 0.95 },
+			};
+			expect(
+				decide({
+					...NO_AGY,
+					rules,
+					limits: {
+						claude: [
+							{ window: "five_hour", used: 0.6, resets: LATER, at: null },
+							{
+								window: "seven_day",
+								used: 0.85,
+								resets: IN_12_HOURS,
+								at: null,
+							},
+						],
+					},
+					classification: DESIGN,
+				}).pick.agent,
+			).toBe("kimi");
+		});
+
+		it("scopes Antigravity expiring windows to the picked model's quota group", () => {
+			const rules = routedTo([
+				{ agent: "antigravity", model: "gemini-4-neon" },
+				{ agent: "claude", model: "opus", effort: "high" },
+			]);
+			// Expiring Claude/GPT weekly window does not lift Gemini's 5h pace check.
+			expect(
+				decide({
+					...BASE,
+					rules,
+					limits: {
+						antigravity: [
+							{
+								window: "Gemini Models · Five Hour",
+								used: 0.6,
+								resets: LATER,
+								at: NOW.toISOString(),
+							},
+							{
+								window: "Claude and GPT models · Weekly",
+								used: 0.5,
+								resets: IN_12_HOURS,
+								at: NOW.toISOString(),
+							},
+						],
+					},
+					classification: DESIGN,
+				}).pick.agent,
+			).toBe("claude");
+
+			// Expiring Gemini weekly window lifts Gemini's 5h pace check.
+			expect(
+				decide({
+					...BASE,
+					rules,
+					limits: {
+						antigravity: [
+							{
+								window: "Gemini Models · Five Hour",
+								used: 0.6,
+								resets: LATER,
+								at: NOW.toISOString(),
+							},
+							{
+								window: "Gemini Models · Weekly",
+								used: 0.5,
+								resets: IN_12_HOURS,
+								at: NOW.toISOString(),
+							},
+						],
+					},
+					classification: DESIGN,
+				}).pick,
+			).toEqual({ agent: "antigravity", model: "gemini-4-neon" });
+		});
+	});
 });
 
 const NOW = new Date("2026-10-19T12:00:00Z");

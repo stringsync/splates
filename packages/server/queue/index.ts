@@ -48,8 +48,11 @@ export {
 	unqueuedBlockers,
 } from "./order";
 export type {
+	GovernedHold,
 	HeldConversation,
 	HeldConversations,
+	QueueAdmission,
+	QueueDemand,
 	QueuePicked,
 	QueuePicker,
 	QueueRunnerDeps,

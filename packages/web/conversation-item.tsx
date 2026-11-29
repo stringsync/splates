@@ -140,6 +140,7 @@ export function Item({
 	task = null,
 	blockerId = null,
 	onHoverChange,
+	className,
 }: {
 	conversation: ConversationState;
 	agent: string;
@@ -168,6 +169,8 @@ export function Item({
 	blockerId?: number | null;
 	/** Called when pointer hover enters or leaves this row in the desktop sidebar. */
 	onHoverChange?: (hovered: boolean) => void;
+	/** Extra classes for the row, such as a page's own hover fill. */
+	className?: string;
 }): JSX.Element {
 	const [menu, setMenu] = useState(false);
 	const nameOf = useNameOf();
@@ -213,6 +216,7 @@ export function Item({
 				cn(
 					"group/item relative flex items-center rounded-md text-foreground hover:bg-foreground/[0.05] active:bg-foreground/[0.08]",
 					current && "bg-accent hover:bg-accent active:bg-accent",
+					className,
 				),
 			)}
 		>

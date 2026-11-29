@@ -2,7 +2,7 @@ import type { TaskRecord } from "@splates/server/board/browser";
 import type { Details } from "@splates/server/tasks";
 import { Scroll } from "core/browser";
 import { useReactive } from "core/react";
-import { ChevronRightIcon } from "lucide-react";
+import { ChevronRightIcon, ListIcon, PlusIcon } from "lucide-react";
 import { type JSX, useEffect, useRef, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import {
@@ -26,7 +26,9 @@ import { cellKeyLabel, pickedCell, RulesEditor } from "./autopick-rules";
 import { RulesEditorView } from "./autopick-rules-editor";
 import { autopickRuns } from "./autopick-runs";
 import { AutopickScorecard } from "./autopick-scorecard";
+import { IconBadge } from "./gallery-card";
 import { guardNavigation } from "./navigation-guard";
+import { PageHeaderCta } from "./page-header";
 import { PageSection } from "./page-section";
 import { TopBar } from "./top-bar";
 
@@ -75,6 +77,9 @@ export function AutopickPage({
 	const [only, setOnly] = useState<string | null>(null);
 	const [logOpen, setLogOpen] = useState(false);
 	const saved = useReactive(editor, (each) => each.saved, ["changed"]);
+	const saving = useReactive(editor, (each) => each.saving, ["changed"]);
+	// The lineup being edited, so the header's New lineup can open one.
+	const [lineup, setLineup] = useState<string | null>(null);
 	const history = useRef<HTMLElement>(null);
 
 	const showLog = (cell: string) => {
@@ -97,7 +102,18 @@ export function AutopickPage({
 	return (
 		<>
 			<section aria-label="Autopick" className="flex min-w-0 flex-col gap-6">
-				<TopBar title="Autopick" />
+				<TopBar
+					title="Autopick"
+					primaryAction={
+						<PageHeaderCta
+							disabled={saved === null || saving || lineup !== null}
+							onClick={() => setLineup(editor.addLineup())}
+						>
+							<PlusIcon aria-hidden />
+							New lineup
+						</PageHeaderCta>
+					}
+				/>
 				<AutopickImprovements />
 				<AutopickAvoided />
 				<RulesEditorView
@@ -105,6 +121,8 @@ export function AutopickPage({
 					mark={mark}
 					counts={counts}
 					onLog={showLog}
+					lineup={lineup}
+					onLineup={setLineup}
 				/>
 				<PageSection ref={history} title="Pick history">
 					<Collapsible
@@ -113,15 +131,30 @@ export function AutopickPage({
 						className="flex flex-col gap-2"
 					>
 						<CollapsibleTrigger
-							render={<Button variant="ghost" className="group self-start" />}
+							render={
+								<button
+									type="button"
+									className="group interactive-surface flex w-full min-w-0 cursor-pointer items-center gap-3 rounded-xl border border-border bg-card px-3.5 py-3 text-left text-card-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+								/>
+							}
 						>
+							<IconBadge>
+								<ListIcon />
+							</IconBadge>
+							<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+								<span className="truncate font-medium text-[14px] leading-[1.3]">
+									Log of picks ({runs.length})
+									{only !== null && ` · ${cellKeyLabel(only)} only`}
+								</span>
+								<span className="truncate text-[12.5px] text-muted-foreground leading-[1.35]">
+									Every pick Autopick made, newest first
+								</span>
+							</span>
+							{/* Turns at once, with no animation, as the page's tabs switch. */}
 							<ChevronRightIcon
 								aria-hidden
-								data-icon="inline-start"
-								className="transition-transform group-aria-expanded:rotate-90"
+								className="size-4 shrink-0 text-muted-foreground group-aria-expanded:rotate-90"
 							/>
-							Log of picks ({runs.length})
-							{only !== null && ` · ${cellKeyLabel(only)} only`}
 						</CollapsibleTrigger>
 						<CollapsibleContent className="flex flex-col gap-2 pt-2">
 							{only !== null && (

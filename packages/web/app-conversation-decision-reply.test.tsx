@@ -161,7 +161,66 @@ describe("App's plan decision replies", () => {
 		expect(sent?.body.archiveAfterMerge).toBe("true");
 	});
 
-	it("disables Archive after merge when Review before merge is checked and sends Approve & review", async () => {
+	it("shows the archive-after-merge banner with Don't archive while armed and sends PUT to disarm it", async () => {
+		const view = await testing.openConversations([
+			replied("Approve: Retry uploads\nPlan from 2026-11-26T12:00:00.000Z", {
+				archiveAfterMerge: true,
+			}),
+		]);
+		const banner = await waitFor(() => {
+			const el = view.container.ownerDocument.querySelector(
+				'[data-slot="archive-after-merge-banner"]',
+			);
+			expect(el).not.toBeNull();
+			return el as HTMLElement;
+		});
+		expect(banner.textContent).toContain("Archiving after merge.");
+		expect(banner.textContent).toContain(
+			"This conversation will archive once the task merges.",
+		);
+		const stop = view.getByRole("button", { name: "Don't archive" });
+		await act(async () => fireEvent.click(stop));
+		await waitFor(() =>
+			expect(
+				testing.posted("/api/conversations/c1/archive-after-merge"),
+			).toEqual([{ method: "PUT", body: { armed: false } }]),
+		);
+		await testing.say(
+			replied("Approve: Retry uploads\nPlan from 2026-11-26T12:00:00.000Z"),
+		);
+		await waitFor(() =>
+			expect(
+				view.container.ownerDocument.querySelector(
+					'[data-slot="archive-after-merge-banner"]',
+				),
+			).toBeNull(),
+		);
+		expect(view.getByText("Plan approved")).toBeTruthy();
+	});
+
+	it("hides the archive-after-merge banner when not armed or already archived", async () => {
+		const view = await testing.openConversations([], null);
+		await testing.say(
+			conversation({
+				title: "Archived armed",
+				archived: true,
+				archiveAfterMerge: true,
+				messages: [message("agent", PLAN)],
+			}),
+		);
+		await act(async () => {
+			location.hash = "#conversations/c1";
+			window.dispatchEvent(new HashChangeEvent("hashchange"));
+		});
+		await view.findByText("This conversation is archived.");
+		expect(
+			view.container.ownerDocument.querySelector(
+				'[data-slot="archive-after-merge-banner"]',
+			),
+		).toBeNull();
+	});
+
+	it("allows Archive after merge together with Review before merge and sends archiveAfterMerge=true", async () => {
 		const view = await testing.openConversations([
 			conversation({
 				title: "Uploads",
@@ -179,14 +238,16 @@ describe("App's plan decision replies", () => {
 		const archiveBox = view.getByRole("checkbox", {
 			name: "Archive after merge",
 		}) as HTMLInputElement;
-		expect(archiveBox.checked).toBe(false);
-		expect(archiveBox.disabled).toBe(true);
+		expect(archiveBox.checked).toBe(true);
+		expect(archiveBox.disabled).toBe(false);
 
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: /^Next$/ })),
 		);
 		expect(
-			view.getByRole("button", { name: /Plan decision: Approve & review/ }),
+			view.getByRole("button", {
+				name: /Plan decision: Approve, review & archive/,
+			}),
 		).toBeTruthy();
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: "Send" })),
@@ -199,10 +260,10 @@ describe("App's plan decision replies", () => {
 			body: { text: string; archiveAfterMerge?: string };
 		}[];
 		expect(sent?.body.text).toContain("Approve & review: Retry uploads");
-		expect(sent?.body.archiveAfterMerge).toBeUndefined();
+		expect(sent?.body.archiveAfterMerge).toBe("true");
 	});
 
-	it("locks Review before merge on for Invasive plans with a badge and disables Archive", async () => {
+	it("locks Review before merge on for Invasive plans with a badge while keeping Archive toggleable", async () => {
 		const view = await testing.openConversations([
 			conversation({
 				title: "Uploads",
@@ -222,7 +283,9 @@ describe("App's plan decision replies", () => {
 		expect(reviewBox.disabled).toBe(true);
 		expect(view.getByText("Required by Invasive")).toBeTruthy();
 		expect(archiveBox.checked).toBe(false);
-		expect(archiveBox.disabled).toBe(true);
+		expect(archiveBox.disabled).toBe(false);
+		await act(async () => fireEvent.click(archiveBox));
+		expect(archiveBox.checked).toBe(true);
 	});
 });
 

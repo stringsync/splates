@@ -1,6 +1,7 @@
 export type { LineupColor, RouteDepth, RouteKind } from "./cells";
 export {
 	cellLabel,
+	DEFAULT_EXPIRING,
 	DEFAULT_PACE,
 	depthLabel,
 	idFor,
@@ -35,9 +36,13 @@ export type {
 	DecideInput,
 	DecideWithoutInput,
 } from "./decide";
-export { decide, decideWithout } from "./decide";
+export { decide, decideAvailable, decideWithout } from "./decide";
 export { DEFAULT_LINEUPS } from "./default-lineups";
 export { DEFAULT_RULES } from "./defaults";
+export { EXHAUSTED_HOLD_MS, ExhaustedPlans } from "./exhausted";
+export { wordsSoFar } from "./follow-up";
+export type { HandoffPick, PickHandoffInput } from "./handoff";
+export { MAX_HANDOFF_CHAIN, pickHandoff } from "./handoff";
 export type { Avoided, Incidents, ProviderError } from "./health";
 export { Health, providerFault, statusPage } from "./health";
 export { HealthRoutes } from "./health-routes";
@@ -48,6 +53,7 @@ export {
 	judgeFrom,
 	projectJudge,
 } from "./judge";
+export { autopicked, cachedFor } from "./judged";
 export { classificationKey } from "./key";
 export { lifting } from "./lift";
 export { QueueAutopick } from "./queue";
@@ -58,12 +64,13 @@ export { AutopickRoutes } from "./routes";
 export type {
 	AutopickRules,
 	CheckedRules,
+	Expiring,
 	Holdout,
 	Lineup,
 	Pace,
 	Routes,
 } from "./rules";
-export { AUTOPICK_RULES, checkRules, lineupFor } from "./rules";
+export { AUTOPICK_RULES, checkRules, lineupFor, planOf } from "./rules";
 export type {
 	AutopickAgent,
 	AutopickRulesView,
@@ -71,7 +78,14 @@ export type {
 } from "./rules-routes";
 export { AutopickRulesRoutes, pickableAgents } from "./rules-routes";
 export type { AutopickStart, AutopickTarget, AutopickWords } from "./start";
-export { contextOf, startAutopick } from "./start";
+export {
+	contextOf,
+	journalPick,
+	recordOf,
+	setOf,
+	startAutopick,
+	wordsOf,
+} from "./start";
 export { AutopickStore } from "./store";
 export type {
 	Judge,

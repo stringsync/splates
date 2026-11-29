@@ -1,7 +1,7 @@
 ---
 name: splates
 description: Use the splates CLI to land work on trunk from an isolated git worktree without pull requests. Read it before investigating a possible code change, before running tests or anything heavy, before any command that deletes or overwrites data or spends money (even when asked to), before asking the user a question, before comparing options, explaining tradeoffs, or showing the user a screenshot, image, recording, diagram, or HTML artifact, before answering when they ask what you think of a change or idea (use the plan card for proposals), and before waiting on, polling for or scheduling a later check of anything that finishes outside the conversation (a deploy, a release, another agent's work, a time, spare quota), in a splates repository, and first whenever a message holds a `[SPLATES ...]` directive, a `#rec:<name>` reference to a recorded session, or a `#<project>.<name>` reference to a signal. It also covers adding, claiming, merging, removing, listing, deferring and queueing tasks and lanes.
-version: 2.1.2
+version: 2.1.3
 ---
 
 # Using splates
@@ -36,7 +36,10 @@ is not ready yet (an unreleased package, an upstream fix, a pending deploy),
 do not write unverified code against it: leave the repo untouched and use a
 signal for the prerequisite itself
 ([references/signals.md](references/signals.md)). For a short wait (minutes),
-`splates signal wait` on it and report here when it fires. For a long or
+`splates signal wait` on it and report here when it fires. Whenever a
+conversation stays open waiting on anything, use `splates signal wait` so the
+user sees a wait card for what you are waiting on; never end a turn in plain
+prose saying you are waiting. For a long or
 unsure one (hours or more), put the work on the board instead of holding the
 conversation: add a task with `splates task add --closes-on <signal>`, then
 block the work behind it (queueing it `--blocked-by <n>`, or deferring a
@@ -81,18 +84,14 @@ The agent that starts each task handles its implementation plan.
    feature, behavior change, data deletion or API/design choice gets a Plan
    card ([references/proposing.md](references/proposing.md); never your
    harness's plan mode), even for a one-line diff:
-   - **Below ask-and-go** (`ask and wait`, or paused): the plan asks to build.
-     Post one per design and end your turn; its approval covers the edits
-     through the merge, and `splates merge` refuses with `unapproved` until
-     the user approves your latest plan.
-   - **Ask-and-go or above:** post it, then build on your picks, unless a
-     question always asks.
-   - **Exception:** at ask-and-go or above, a trivial, unambiguous change
-     with no design or API choice (a typo, a localized bug fix, a
-     compiler-checked rename) skips the plan: fill in `SPLATES.md`, say so in
-     one line (`Small and easy to revert: building directly.`), and build.
-     A change to a schema or to how records are interpreted, kept or removed
-     is never trivial.
+   - **Post it, then build on your picks** unless a question always asks
+     (shipping, spending, deletions, security) or the user asks to approve
+     before editing.
+   - **Exception:** a trivial, unambiguous change with no design or API choice
+     (a typo, a localized bug fix, a compiler-checked rename) skips the plan:
+     fill in `SPLATES.md`, say so in one line (`Small and easy to revert:
+     building directly.`), and build. A change to a schema or to how records
+     are interpreted, kept or removed is never trivial.
    - **Visuals:** for any UI change or visual choice, build mockups eagerly
      and show them inline, mobile first, good at phone and desktop widths
      ([references/showing.md](references/showing.md)).
@@ -117,23 +116,21 @@ The agent that starts each task handles its implementation plan.
    a browser suite, or over a minute of CPU), run `splates machine`; if busy,
    ask with a run-command card (`Reason: busy`) and wait for
    `[SPLATES RUN ALLOWED]`. Installs, typechecks, lint, a few test files and
-   commits need no check.
+   commits need no check. Run a timing benchmark as `splates exclusive --
+   <cmd>` (`--baseline`/`--candidate` to compare), and treat an
+   `inconclusive` verdict as no evidence, never a regression.
 
 5. **Ask only what the answer would change.** Record cheap local choices
    (retry counts, timeouts, defaults) and their alternatives in `SPLATES.md`
    without asking. Put proposal questions only in the Plan card, and the rest
    in one question card (Core formats), never prose, bold lines, or the
-   harness's question tool. The `trust:` line from `splates add` or `claim`
-   (else your row in `splates trust`) sets how you ask:
-   - **ask and wait** (starting level, or paused): ask, end your turn, and build
-     on your pick only after the answer ([references/waiting.md](references/waiting.md)).
-   - **ask and go** (earned with consistent agreement, or pinned): ask and
-     carry on with your pick meanwhile.
-   - **assume** (earned with sustained clean agreement, or pinned): decide,
-     writing one `🛡 Assumed: Retry limit: 3 (vs 5 · defaults)` line per call
-     ([references/questions.md](references/questions.md)).
-   Shipping, spending, deletions, and security changes always ask. Trust is a
-   ceiling: you may ask and wait on any risky call at no cost.
+   harness's question tool. For ordinary questions, ask with your pick
+   `(chosen)` and carry on with your pick meanwhile
+   ([references/questions.md](references/questions.md),
+   [references/waiting.md](references/waiting.md)); `splates merge` refuses
+   while a question card has no answer. Shipping, spending, deletions, and
+   security changes always ask and wait, and you may ask and wait on any
+   risky call at no cost.
 
 6. **Land or clean up.** Merge only while `After` is true and every `## Next`
    item and open question is resolved; keep working rather than landing part
@@ -164,15 +161,31 @@ The agent that starts each task handles its implementation plan.
    moot, superseded, better redone, or blocked, `cd "$(splates path)"` and run
    `splates remove <task> --reason <nothing|moot|superseded|redo|blocked>`.
 
-7. **Report and finish.** Answer status or usage questions plainly. End a
-   task with its `Merged`, `Removed`, `Blocked`, or `Done` card (Core
-   formats): one sentence of at most 25 words on what changed for the user,
-   plus anything they must act on. Omit file names, symbols, internals,
-   questions, and offers: queue each offer as a task first. If you could not
-   auto-queue tasks or lanes you added, finish with their queue permission
-   card ([references/queue.md](references/queue.md)). Before any final card,
-   stop every background command nothing still needs, and name on the card
-   any you leave running and why.
+7. **End every turn clearly.** Never end a turn in an ambiguous state where
+   the user has to ask whether the work is done or what happens next. Every
+   turn ends in one of three clear states:
+   - **A terminal status card** (`Merged`, `Removed`, `Blocked`, or `Done`,
+     Core formats): one sentence of at most 25 words on what changed for the
+     user, plus anything they must act on, and a `**Timeline:**` list when the
+     work involved pivots, decisions, or caveats worth tracing. Omit file
+     names, symbols, internals, questions, and offers: queue each offer as a
+     task first.
+   - **A user action** whenever the user needs to decide, approve, or act: a
+     questions card (`1. ...?`), `Plan` card, `Permission` card (run-command or
+     queue), `Ready to merge` card, `Steps` card, or cred request.
+   - **A visible wait** whenever the agent is waiting on something before
+     continuing: `splates signal wait` (putting a wait card in the
+     conversation) for a short wait, or deferring the task (`splates remove
+     <task> --reason blocked --blocked-by ...`) with a `## ⏸ Blocked` card when
+     waiting on queued tasks or a long wait. Never end a turn on plain prose or
+     `## 🤖 Queued` cards alone while still waiting (even after `splates
+     blocker add`, which shows no wait card in the conversation).
+
+   Answer pure status or usage questions plainly. If you could not auto-queue
+   tasks or lanes you added, finish with their queue permission card
+   ([references/queue.md](references/queue.md)). Before any final card, stop
+   every background command nothing still needs, and name on the card any you
+   leave running and why.
 
 ## Core formats
 
@@ -210,10 +223,29 @@ The title is the emoji, the outcome, and the bare task name, then the base
 for a merge, or after a colon what it waits on or why it went. A `##` or
 `###` heading ends a card, so keep any inside it to `####`.
 
+For `Merged`, `Done`, and `Removed` cards, the opening sentence(s) form the
+card's `Summary` (at most 25 words on what changed for the user, plus anything
+they must act on). Whenever the work involved multiple steps, a changed
+approach, a settled decision, or an unverified edge case, put those in a
+`**Timeline:**` bullet list below the summary (or `## Timeline` in
+`SPLATES.md` for a task) rather than prose paragraphs, using bold-lead bullets
+(`- **Did X.** What happened.`). Use `Pivot:` when the approach changed,
+`Decision:` for a notable choice or constraint settled along the way, and
+`Caveat:` for an unverified case or limit; routine steps carry no prefix. On
+`Merged` cards, `SPLATES.md`'s `## Before` and `## After` (plus any inline
+`#### Before` / `#### After`) bookend the Timeline rail with Before first,
+Timeline entries between, and After last.
+
 ```markdown
 ## ✅ Merged <task> onto <base>
 
 Cards on a phone now drag on a long press. Restart `splates server` to pick it up.
+
+**Timeline:**
+- **Tried shrinking the handle first.** Still conflicted with page scroll.
+- Pivot: **Switched to a long-press gesture.** Keeps scrolling smooth on touchscreens.
+- Decision: **Kept click-to-drag on desktop.** Preserves existing mouse behavior.
+- Caveat: **Verified in mobile emulation only.** Not tested on physical iOS Safari.
 ```
 
 When a merged task changes something visible or a flow (screenshots or a `d2`
@@ -228,9 +260,12 @@ and put the After visual under `## After` in `SPLATES.md` before merging.
 The task set out to stop uploads retrying a 413.
 ```
 
-Blocked defers the task, as in Before waiting on anything, with `--why
-"<what stops it>"` on the remove; end with the blockers' queue card when
-they are on the board.
+Blocked is only for a task you actually deferred with `splates remove <task>
+--reason blocked --blocked-by <ids> --why "<what stops it>"` (pass `--detail`
+for any findings or progress so the next session has them, since `remove`
+deletes the worktree); never write a `## ⏸ Blocked` card for a task left open
+with `splates blocker add`. End with the blockers' queue card when they could
+not be auto-queued.
 
 ```markdown
 ## ⏸ Blocked <task>: waiting on #812 and #813
@@ -290,14 +325,13 @@ Today in one line, plus a screenshot or `d2` diagram (empty for a new feature).
 
 One or two plain sentences on the outcome (no internals or file names), followed by the result screenshot or `d2` diagram.
 
+## Timeline
+
+- **First step or finding.** One sentence on what happened (omit when nothing beyond Before/After needs tracing; optional `Pivot:`, `Decision:`, or `Caveat:` prefix).
+
 ## Next
 
 - [ ] Roughly one commit per step (omit for a single-commit task)
-
-## Checks
-
-- [x] Each verified claim
-- [ ] Anything unverified or failing, with why underneath
 ```
 
 Put approved mocks (*Expected*) and evidence under `## Verification`, extra
@@ -318,7 +352,6 @@ was removed, or was blocked.
 | `[SPLATES TASK <task>]` | Run `splates claim <task>`, read `SPLATES.md`, and continue from where it stands. |
 | `[SPLATES MERGE]` | Record merge review approval, then land ([references/merge.md](references/merge.md)). |
 | `[SPLATES APPROVE]` | Read as feedback on the plan. |
-| `[SPLATES OVERTURN <n>]` | Switch the n-th Assumed call to its alternative, redo what rests on it, and ask that kind from then on. |
 | `[SPLATES RUN ALLOWED]` | Run the command your run-command card asked for, then carry on. |
 | `[SPLATES RUN DENIED]` | Skip that command; carry on without it or ask what to do instead. |
 | `[SPLATES RETRIED]` | Merge again ([references/merge.md](references/merge.md), When a merge fails). |
@@ -362,7 +395,7 @@ new session.
   unreleased dependency or outside prerequisite, an outside fact, a timer):** [references/signals.md](references/signals.md).
 - **On releases, deploys, ship-started tasks, failed ship steps, or "is this
   fix out?":** [references/ships.md](references/ships.md).
-- **When writing an `eval` card or eval report in a conversation:**
+- **When writing an `eval-report` in a conversation:**
   [references/questions.md](references/questions.md); the `evals` skill writes and runs them.
 - **Before reading/editing `splates.config.ts` or explaining options:**
   [references/config.md](references/config.md).

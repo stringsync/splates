@@ -1,5 +1,5 @@
 import type { RecSessions, RecState } from "@splates/server/rec/browser";
-import { Circle, DicesIcon } from "lucide-react";
+import { ChevronRightIcon, Circle, DicesIcon, HistoryIcon } from "lucide-react";
 import {
 	Fragment,
 	type JSX,
@@ -22,8 +22,7 @@ import { Switch } from "#web/components/ui/switch.tsx";
 import { closeRec, openRec, recName, recSessions, recState } from "./api";
 import type { ConversationFeed } from "./conversation-feed";
 import { Dispatching } from "./dispatching";
-import { HistoryRow, PLANNER_COLUMN } from "./history-row";
-import { cn } from "./lib/utils";
+import { GalleryCard } from "./gallery-card";
 import { PageSection } from "./page-section";
 import { RecCloudLogs } from "./rec-cloud-logs";
 import { bytesText } from "./rec-format";
@@ -78,9 +77,7 @@ export function RecPage({
 				}
 			/>
 			{route === HISTORY ? (
-				<div className={PLANNER_COLUMN}>
-					<RecHistory />
-				</div>
+				<RecHistory />
 			) : (
 				<RecSession
 					name={route}
@@ -271,8 +268,19 @@ function RecStart(): JSX.Element {
 	return (
 		<section aria-label="rec" className="flex min-w-0 flex-col gap-6">
 			<TopBar title="Rec" />
-			<div className={cn(PLANNER_COLUMN, "gap-4")}>
-				<HistoryRow href="#rec/history" summary={summary} />
+			<div className="flex min-w-0 flex-col gap-4">
+				<GalleryCard
+					href="#rec/history"
+					icon={<HistoryIcon />}
+					title="History"
+					description={summary}
+					trailing={
+						<ChevronRightIcon
+							aria-hidden
+							className="size-4 text-muted-foreground"
+						/>
+					}
+				/>
 				{state !== null && !available && (
 					<p role="alert" className="rounded-xl border p-4 text-sm">
 						Rec is not on this server's PATH. It comes with splates: install{" "}

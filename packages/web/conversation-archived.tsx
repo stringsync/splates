@@ -19,6 +19,7 @@ import { useEverywhere } from "./everywhere-context";
 import { useNow } from "./hooks/use-now";
 import { NavigationContext } from "./navigation";
 import { newConversationUrl } from "./new-conversation-project";
+import { PageHeader } from "./page-header";
 import { ago } from "./plan-limits";
 import { BarButton, TopBar } from "./top-bar";
 
@@ -100,10 +101,15 @@ export function Archived({
 						</BarButton>
 					)
 				}
+				title=""
+			/>
+			<PageHeader
 				title="Archived"
+				description="Conversations archived across every project, newest first"
+				className="px-3 pt-4 pb-2"
 			/>
 			{entries.length === 0 ? (
-				<p className="text-muted-foreground text-sm">Nothing archived.</p>
+				<p className="px-3 text-muted-foreground text-sm">Nothing archived.</p>
 			) : (
 				<div className="min-h-0 overflow-y-auto overscroll-contain">
 					<ul className="flex flex-col gap-1">
@@ -114,6 +120,7 @@ export function Archived({
 									agent={agentName(agents, conversation.agent)}
 									need={needOf(project === null ? tasks : [], conversation)}
 									current={false}
+									className="rounded-xl hover:bg-surface-hover active:bg-surface-hover"
 									onOpen={() =>
 										project === null
 											? onOpen(conversation.id)

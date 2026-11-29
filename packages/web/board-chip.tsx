@@ -31,12 +31,17 @@ const SLATE =
  * none, such as one started outside the queue.
  */
 export function boardOfTask(
-	board: BoardContext,
+	board: Pick<BoardContext, "todos" | "lanes" | "boards">,
 	task: string | null | undefined,
 	held?: number | null,
 ): { id: number; name: string } | null {
 	const todo = board.todos.find((each) =>
-		held == null ? task != null && each.takenBy === task : each.id === held,
+		held == null
+			? task != null &&
+				(each.takenBy === task ||
+					each.deferred?.task === task ||
+					each.slug === task)
+			: each.id === held,
 	);
 	if (todo?.lane == null) {
 		return null;

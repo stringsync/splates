@@ -1,7 +1,7 @@
 import type { Lineup } from "@splates/server/autopick";
 import { LINEUP_COLORS } from "@splates/server/autopick/browser";
 import { useReactive } from "core/react";
-import { PlusIcon } from "lucide-react";
+import { LayersIcon, PlusIcon } from "lucide-react";
 import { type JSX, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { Card } from "#web/components/ui/card.tsx";
@@ -9,17 +9,35 @@ import { Input } from "#web/components/ui/input.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { useWide } from "./app-nav";
 import { LineupPicks } from "./autopick-lineup-picks";
-import { LINEUP_LOOKS, LineupDot, pickNames } from "./autopick-looks";
+import { LINEUP_LOOKS, pickNames } from "./autopick-looks";
 import type { RulesEditor } from "./autopick-rules";
+import { GalleryCardAction, GalleryGrid, IconBadge } from "./gallery-card";
 import { PageSection } from "./page-section";
 import { Refusal, useRefusal } from "./refusal";
 
-/** Edit Autopick lineups; Apply saves one lineup and Cancel drops its edits. */
-export function LineupsTab({ editor }: { editor: RulesEditor }): JSX.Element {
+/**
+ * Edit Autopick lineups, each a calm gallery card; Apply saves one lineup and
+ * Cancel drops its edits. Pass `open` and `onOpen` to hold which lineup is
+ * open from outside, as the Autopick page does to put New lineup in its
+ * header; without them it keeps its own and offers New lineup itself.
+ */
+export function LineupsTab({
+	editor,
+	open: held,
+	onOpen,
+}: {
+	editor: RulesEditor;
+	/** The lineup being edited, by id, or null. */
+	open?: string | null;
+	onOpen?: (id: string | null) => void;
+}): JSX.Element {
 	const lineups = useReactive(editor, (each) => each.draft.lineups, [
 		"changed",
 	]);
-	const [open, setOpen] = useState<string | null>(null);
+	const [own, setOwn] = useState<string | null>(null);
+	const controlled = onOpen !== undefined;
+	const open = controlled ? (held ?? null) : own;
+	const setOpen = controlled ? onOpen : setOwn;
 	const { refusal, attempt } = useRefusal();
 	const wide = useWide();
 	const finish = async (id: string) => {
@@ -33,83 +51,105 @@ export function LineupsTab({ editor }: { editor: RulesEditor }): JSX.Element {
 	return (
 		<PageSection
 			title="Lineups"
+			count={lineups.length}
 			aside={
-				<Button
-					variant="outline"
-					size="sm"
-					disabled={open !== null}
-					onClick={() => setOpen(editor.addLineup())}
-				>
-					<PlusIcon data-icon="inline-start" />
-					New lineup
-				</Button>
+				!controlled && (
+					<Button
+						variant="outline"
+						size="sm"
+						disabled={open !== null}
+						onClick={() => setOpen(editor.addLineup())}
+					>
+						<PlusIcon data-icon="inline-start" />
+						New lineup
+					</Button>
+				)
 			}
 			description="First choice first. The next pick steps in when a plan runs low."
 		>
-			<Card className="divide-y">
-				{lineups.map((lineup) => (
-					<section key={lineup.id} aria-label={`Lineup ${lineup.name}`}>
-						<div className="flex items-center gap-3 px-4 py-3">
-							<div className="flex min-w-0 flex-1 flex-col gap-1 sm:flex-row sm:items-center sm:gap-6">
-								<span className="flex items-center gap-2 font-semibold text-sm sm:w-36">
-									<LineupDot color={lineup.color} />
-									{lineup.name || "Untitled"}
-								</span>
-								<span className="truncate text-muted-foreground text-xs">
-									{lineup.picks
-										.map((pick) => {
-											const names = pickNames(editor.agents, pick);
-											return `${names.agent} · ${names.model}`;
-										})
-										.join(" → ")}
-								</span>
-							</div>
-							<span className="hidden text-muted-foreground text-xs sm:block">
-								{editor.uses(lineup.id).length} routes
-							</span>
-							<Button
-								variant="ghost"
-								size="sm"
-								aria-label={`Edit ${lineup.name}`}
-								disabled={open !== null && open !== lineup.id}
-								onClick={() => setOpen(lineup.id)}
+			<GalleryGrid as="ul">
+				{lineups.map((lineup) => {
+					const routes = editor.uses(lineup.id).length;
+					const editing = open === lineup.id;
+					return (
+						<li
+							key={lineup.id}
+							className={cn(
+								"min-w-0",
+								// Open, it takes the grid's whole row, so its editor has room.
+								editing && "sm:col-span-2",
+							)}
+						>
+							<Card
+								render={<section />}
+								aria-label={`Lineup ${lineup.name}`}
+								className="interactive-surface flex min-w-0 flex-col shadow-none"
 							>
-								Edit
-							</Button>
-						</div>
-						{open === lineup.id && (
-							<div className="flex flex-col gap-4 border-t bg-muted/20 p-4">
-								<LineupEditor
-									editor={editor}
-									lineup={lineup}
-									phone={!wide}
-									onDeleted={() =>
-										void attempt(remove(lineup.id), "Lineup not deleted")
-									}
-								/>
-								<div className="flex justify-end gap-2">
-									<Button
-										variant="outline"
-										onClick={() => {
-											editor.discardLineup(lineup.id);
-											setOpen(null);
-										}}
+								<div className="flex min-w-0 items-center gap-3 px-3.5 py-3">
+									<IconBadge className={LINEUP_LOOKS[lineup.color].badge}>
+										<LayersIcon />
+									</IconBadge>
+									<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+										<span className="flex min-w-0 items-baseline gap-1.5">
+											<span className="truncate font-medium text-[14px] leading-[1.3]">
+												{lineup.name || "Untitled"}
+											</span>
+											<span className="shrink-0 text-[12px] text-muted-foreground">
+												· {routes} {routes === 1 ? "route" : "routes"}
+											</span>
+										</span>
+										<span className="truncate text-[12.5px] text-muted-foreground leading-[1.35]">
+											{lineup.picks
+												.map((pick) => {
+													const names = pickNames(editor.agents, pick);
+													return `${names.agent} · ${names.model}`;
+												})
+												.join(" → ")}
+										</span>
+									</div>
+									<GalleryCardAction
+										aria-label={`Edit ${lineup.name}`}
+										disabled={open !== null && !editing}
+										onClick={() => setOpen(lineup.id)}
 									>
-										Cancel
-									</Button>
-									<Button
-										onClick={() =>
-											void attempt(finish(lineup.id), "Lineup not applied")
-										}
-									>
-										Apply
-									</Button>
+										Edit
+									</GalleryCardAction>
 								</div>
-							</div>
-						)}
-					</section>
-				))}
-			</Card>
+								{editing && (
+									<div className="flex flex-col gap-4 border-t bg-muted/20 p-4">
+										<LineupEditor
+											editor={editor}
+											lineup={lineup}
+											phone={!wide}
+											onDeleted={() =>
+												void attempt(remove(lineup.id), "Lineup not deleted")
+											}
+										/>
+										<div className="flex justify-end gap-2">
+											<Button
+												variant="outline"
+												onClick={() => {
+													editor.discardLineup(lineup.id);
+													setOpen(null);
+												}}
+											>
+												Cancel
+											</Button>
+											<Button
+												onClick={() =>
+													void attempt(finish(lineup.id), "Lineup not applied")
+												}
+											>
+												Apply
+											</Button>
+										</div>
+									</div>
+								)}
+							</Card>
+						</li>
+					);
+				})}
+			</GalleryGrid>
 			<Refusal refusal={refusal} />
 		</PageSection>
 	);

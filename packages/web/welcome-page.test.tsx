@@ -27,13 +27,26 @@ describe("the welcome page", () => {
 		expect(location.hash).toBe("#welcome");
 	});
 
+	it("heads its groups in calm sentence case", async () => {
+		const view = testing.render();
+		const welcome = await waitFor(() =>
+			view.getByRole("region", { name: "welcome" }),
+		);
+		const heading = view.getByRole("heading", { name: "Get started" });
+		expect(welcome.contains(heading)).toBe(true);
+		expect(heading.className).not.toContain("uppercase");
+		expect(heading.className).toContain("text-[13px]");
+	});
+
 	it("is where every open lands, not only the first", async () => {
 		const first = testing.render();
 		await waitFor(() => first.getByRole("region", { name: "welcome" }));
 		await act(async () =>
 			fireEvent.click(first.getByRole("button", { name: /^More \(/ })),
 		);
-		const tab = await waitFor(() => first.getByRole("tab", { name: /Setup$/ }));
+		const tab = await waitFor(() =>
+			first.getByRole("menuitem", { name: /Setup$/ }),
+		);
 		await act(async () => fireEvent.click(tab));
 		await waitFor(() => first.getByRole("region", { name: "setup" }));
 		cleanup();
@@ -64,7 +77,7 @@ describe("the welcome page", () => {
 			fireEvent.click(view.getByRole("button", { name: /^More \(/ })),
 		);
 		await act(async () =>
-			fireEvent.click(view.getByRole("tab", { name: /Setup$/ })),
+			fireEvent.click(view.getByRole("menuitem", { name: /Setup$/ })),
 		);
 		const back = await waitFor(() =>
 			view.getByRole("button", { name: "Back to the welcome page" }),

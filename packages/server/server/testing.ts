@@ -3,7 +3,7 @@ import type { FakeAgent } from "../agents/testing";
 import type { Conversation } from "../conversations";
 import type { Snapshot } from "../tasks";
 import type { Testing } from "../testing";
-import { dev } from "./server";
+import { type DevOptions, dev } from "./server";
 
 export async function readUntil(
 	reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -62,8 +62,9 @@ export async function eventually(
 export async function serving(
 	deps: Testing,
 	body: (snapshot: () => Promise<Snapshot>, port: number) => Promise<void>,
+	opts: DevOptions = {},
 ): Promise<void> {
-	const server = await dev(deps, { ports: OpenPortProvider.any() });
+	const server = await dev(deps, { ports: OpenPortProvider.any(), ...opts });
 	try {
 		await body(
 			async () =>

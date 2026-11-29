@@ -10,6 +10,7 @@ import {
 	blockerRowKey,
 	type HighlightedBlockers,
 } from "./sidebar-blockers";
+import { callParts } from "./signal-summary";
 import { QueueToggle } from "./todo-queue";
 
 /**
@@ -162,14 +163,14 @@ export function QueuedRows({
 function status(queued: Queued, place: number): string {
 	const { blockedBy } = queued;
 	if (queued.todo.closesOn !== undefined) {
-		return `Closes when ${queued.todo.closesOn.signal} fires`;
+		return `Waiting for ${callParts(queued.todo.closesOn.signal).fn}`;
 	}
 	if (blockedBy === null) {
 		return `Waiting for an agent · ${place + 1} in line`;
 	}
 	return blockedBy.length === 0
-		? "Waiting on blockers"
-		: `Waiting on blockers · ${blockedBy.map((id) => `#${id}`).join(", ")}`;
+		? "Waiting for blockers"
+		: `Waiting for ${blockedBy.map((id) => `#${id}`).join(", ")}`;
 }
 
 /** Renders the status line, showing matching `#id` pills while this row is the active blocked source. */
@@ -191,7 +192,7 @@ function statusNode(
 	) {
 		return (
 			<span className="inline-flex min-w-0 items-center gap-1">
-				<span className="shrink-0">Waiting on</span>
+				<span className="shrink-0">Waiting for</span>
 				{blockedBy.map((id) => (
 					<BlockerPill key={id} id={id} />
 				))}

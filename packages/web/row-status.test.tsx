@@ -20,9 +20,9 @@ describe("statusOf", () => {
 		};
 
 		expect([waiting(), waiting(1), waiting(3)]).toEqual([
-			"Waiting to merge",
-			"Waiting to merge · next",
-			"Waiting to merge · 3rd in line",
+			"Waiting for merge",
+			"Waiting for merge · next",
+			"Waiting for merge · 3rd in line",
 		]);
 	});
 
@@ -85,11 +85,44 @@ describe("statusOf", () => {
 		};
 
 		expect(statusOf(row, "alpha", "main").text).toBe(
-			"Waiting on mdom.released · 5h left",
+			"Waiting for mdom.released · 5h left",
 		);
 	});
 
-	it("says a deferred task is waiting on blockers", () => {
+	it("strips call arguments and counts down to clock firing for clock signals", () => {
+		const row: Needing = {
+			conversation: conversation({
+				status: "idle",
+				signals: [
+					{
+						id: "c",
+						name: 'clock.in({ after: "5400s", tz: "America/New_York" })',
+						description: "clock",
+						state: "waiting",
+						startedAt: new Date().toISOString(),
+						deadline: new Date(Date.now() + 55 * 60_000).toISOString(),
+						since: null,
+						clock: {
+							name: "clock.in",
+							meaning: "Once after 90 minutes",
+							startedAt: new Date().toISOString(),
+							recurring: false,
+							next: new Date(Date.now() + 25 * 60_000 - 1000).toISOString(),
+							tz: "America/New_York",
+						},
+					},
+				],
+			}),
+			task: null,
+			need: { kind: "idle" },
+		};
+
+		expect(statusOf(row, "alpha", "main").label).toBe(
+			"Waiting for clock.in · 25m left",
+		);
+	});
+
+	it("says a deferred task is waiting for its blockers and keeps blocker refs in its label", () => {
 		const row: Needing = {
 			conversation: conversation({
 				messages: [
@@ -104,15 +137,26 @@ describe("statusOf", () => {
 		};
 
 		expect(
-			statusOf(row, "alpha", "main", null, false, { left: 1, total: 2 }),
+			statusOf(row, "alpha", "main", null, false, {
+				left: 1,
+				total: 2,
+				refs: ["#812"],
+			}),
 		).toEqual({
-			text: "Waiting on blockers · 1 of 2 left · waiting on #812",
-			label: "Waiting on blockers",
+			text: "Waiting for #812",
+			label: "Waiting for #812",
+			urgent: false,
+		});
+		expect(
+			statusOf(row, "alpha", "main", null, false, { left: 0, total: 2 }),
+		).toEqual({
+			text: "Unblocked",
+			label: "Unblocked",
 			urgent: false,
 		});
 		expect(statusOf(row, "alpha", "main")).toEqual({
-			text: "Waiting on blockers · waiting on #812",
-			label: "Waiting on blockers",
+			text: "Waiting for blockers",
+			label: "Waiting for blockers",
 			urgent: false,
 		});
 	});

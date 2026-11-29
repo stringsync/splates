@@ -18,7 +18,6 @@ import type {
 	ConversationState,
 	LiftReason,
 	Message,
-	PlanTrusted,
 	QueueSpot,
 } from "./state";
 
@@ -77,15 +76,6 @@ export type Lift = (
 	said: readonly Message[],
 ) => Promise<void>;
 
-/**
- * The trust that lets `conversation`'s agent go ahead on a plan without the
- * person's approval: its band and score when that is ask-and-go or above,
- * null below it.
- */
-export type PlanTrust = (
-	conversation: ConversationHost,
-) => Promise<PlanTrusted | null>;
-
 export type ConversationEvents = { changed: undefined; chosen: string };
 
 /** What every conversation in a repo is made with. */
@@ -142,8 +132,6 @@ export interface ConversationDeps {
 	projects: ProjectRoster;
 	/** What looks again at what the person says in a conversation Autopick started; null for nothing. */
 	lift?: Lift | null;
-	/** What reads the trust an agent went ahead on a plan with; null for nothing. */
-	planTrust?: PlanTrust | null;
 	/** Whether `path` is already owned by project storage and needs no copy. */
 	ownsMedia?: (path: string) => boolean;
 	/** Whether `task` has an active merge under way (rebase, checks, gate, or landing). */

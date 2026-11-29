@@ -14,10 +14,19 @@ export interface QueuedLane {
 	why: string;
 }
 
-/** The tasks or lane an agent's reply queued, drawn as one card. */
+/** The tasks or lane(s) an agent's reply queued, drawn as one card. */
 export interface QueuedCard {
 	tasks: QueuedTask[];
 	lane?: QueuedLane;
+	lanes?: QueuedLane[];
+}
+
+/** The lanes `card` names, whether single (`lane`) or grouped (`lanes`). */
+export function queuedLanesOf(card: QueuedCard): QueuedLane[] {
+	if (card.lanes !== undefined && card.lanes.length > 0) {
+		return card.lanes;
+	}
+	return card.lane !== undefined ? [card.lane] : [];
 }
 
 /** Older skills wrote a sprout where the robot is now. */
@@ -59,8 +68,9 @@ export function queuedCardOf(line: string, body: string): QueuedCard | null {
 }
 
 /**
- * `items` with each run of adjacent queued-task cards joined into one, so the
- * task headings of one reply draw as a single card while lane cards stay separate.
+ * `items` with each run of adjacent queued-task cards joined into one and each
+ * run of adjacent queued-lane cards joined into one, so one reply draws a
+ * single continuous tree while standalone tasks and lanes stay separate.
  */
 export function groupQueued<T extends { type: string }>(
 	items: T[],
@@ -68,18 +78,47 @@ export function groupQueued<T extends { type: string }>(
 	join: (card: QueuedCard) => T,
 ): T[] {
 	const out: T[] = [];
-	let run: QueuedTask[] | null = null;
+	let taskRun: QueuedTask[] | null = null;
+	let laneRun: QueuedLane[] | null = null;
+	const flushLanes = () => {
+		if (laneRun === null) {
+			return;
+		}
+		out.push(
+			join(
+				laneRun.length === 1
+					? { tasks: [], lane: laneRun[0] as QueuedLane }
+					: { tasks: [], lanes: laneRun },
+			),
+		);
+		laneRun = null;
+	};
 	for (const item of items) {
 		const card = isQueued(item);
-		if (card === null || card.lane !== undefined) {
-			run = null;
+		if (card === null) {
+			flushLanes();
+			taskRun = null;
 			out.push(item);
-		} else if (run === null) {
-			run = [...card.tasks];
-			out.push(join({ tasks: run }));
+			continue;
+		}
+		const lanes = queuedLanesOf(card);
+		if (lanes.length > 0) {
+			taskRun = null;
+			if (laneRun === null) {
+				laneRun = [...lanes];
+			} else {
+				laneRun.push(...lanes);
+			}
+			continue;
+		}
+		flushLanes();
+		if (taskRun === null) {
+			taskRun = [...card.tasks];
+			out.push(join({ tasks: taskRun }));
 		} else {
-			run.push(...card.tasks);
+			taskRun.push(...card.tasks);
 		}
 	}
+	flushLanes();
 	return out;
 }
