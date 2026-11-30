@@ -97,6 +97,11 @@ export interface DevContext {
 	 * admission governs; absent where no governor runs.
 	 */
 	readonly gateHeadroom?: GateHeadroomSource;
+	/**
+	 * Whether active governance currently has `skipBusyApprovals` enabled
+	 * (mode `active`, flag on, unlocked); absent where no governor runs.
+	 */
+	readonly skipBusyApprovals?: () => boolean;
 	/** Shared D2 renderer for validating `SPLATES.md` diagrams during merge preflight. */
 	readonly diagrams?: DiagramRenderer;
 	/** Every served project's conversations, where a caller of one may be. */

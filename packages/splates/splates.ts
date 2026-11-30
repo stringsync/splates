@@ -42,7 +42,7 @@ import {
 	untilAfter,
 	wait,
 } from "@splates/server/tasks";
-import { serverOf } from "@splates/server/workers";
+import { LOCAL_WORKER, serverOf } from "@splates/server/workers";
 import { cli } from "core/cmd";
 import { Duration, SystemTimer } from "core/time";
 import { z } from "zod";
@@ -383,8 +383,8 @@ splates
 
 /**
  * Hands the merge to the `splates server` the agent runs under, so it runs
- * the server's merge code in the server's line; with none to reach, or a
- * central remote, merges here.
+ * the server's merge code in the worker's merge line; with no server to reach
+ * or a checkout not on the server's disk, merges here.
  */
 async function mergeServed(
 	ctx: SplatesDeps & Repository,
@@ -397,10 +397,7 @@ async function mergeServed(
 	const slug = (await ctx.projects.list()).find(
 		(each) => each.root === ctx.git.root,
 	)?.slug;
-	// With a central remote, workers on other machines merge as before: their
-	// worktrees are not on the server's disk.
-	const local = ctx.config.remote === null;
-	if (server !== null && slug !== undefined && task !== null && local) {
+	if (server !== null && slug !== undefined && task !== null) {
 		const served = await mergeOnServer(
 			{ server, slug, log: ctx.log },
 			{
@@ -408,6 +405,7 @@ async function mergeServed(
 				cwd,
 				pid: ctx.ps.pid,
 				hostname: ctx.ps.hostname,
+				worker: ctx.ps.env("SPLATES_WORKER") ?? LOCAL_WORKER,
 				env: environment(),
 				message,
 			},
@@ -419,7 +417,7 @@ async function mergeServed(
 			return;
 		}
 		ctx.log.error(
-			`the splates server at ${server.url} could not be reached, or runs no merges yet: merging here, alone`,
+			`the splates server at ${server.url} could not be reached, or does not hold this checkout: merging here, alone`,
 		);
 	}
 	await merge(ctx, cwd, facts, { message });
@@ -561,8 +559,13 @@ splates.mount("server", splatesServer);
 splates
 	.command("machine")
 	.description(
-		"say how hard this machine is working and whether it is busy, as the page's Busy says: CPU or memory at 90% or the hottest sensor at 95°C. Needs no server. Read it before a command you expect to be heavy: run the command when the machine is not busy, and ask with a run-command card when it is",
+		"say how hard this machine is working and whether active governance handles heavy commands (`governed`) or the machine is `busy` / `not busy` (CPU or memory at 90% or the hottest sensor at 95°C). Reads from the running `splates server` when reachable, else samples locally. Before a heavy command: run directly when `governed` or `not busy`, and ask with `Reason: busy` (or wait for idle) only when `busy`. Risk and cost gates always apply",
 	)
+	.option("dev", z.string(), {
+		default: "",
+		description:
+			"the `splates server` to ask, a URL such as http://localhost:4310; by default the one an agent runs under, from SPLATES_DEV, else this machine's on its default port",
+	})
 	.option("json", z.boolean(), { default: false, description: "emit JSON" })
 	.action((opts, ctx) => printMachine(ctx, opts));
 

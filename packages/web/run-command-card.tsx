@@ -1,3 +1,4 @@
+import { flagActive } from "@splates/server/governor/browser";
 import type { PermissionProposal } from "@splates/server/plans";
 import {
 	AUTO_ALLOWED,
@@ -21,6 +22,7 @@ import { useCardReply, useKept } from "./card-reply";
 import { CardSection } from "./card-section";
 import { CardBody, CardShell } from "./card-shell";
 import { useEnterDoes } from "./enter-while-taking";
+import { useGovernor } from "./governor-inline";
 import { useNow } from "./hooks/use-now";
 import { MachineStats, useLiveMachine } from "./machine";
 import { Spinner, useShowPending } from "./pending";
@@ -29,9 +31,10 @@ import { grantRetry, Untold } from "./retry-grant";
 import { SplatesEvent } from "./splates-event";
 
 /**
- * Shows an agent's request to run a heavy command, with why and how loaded
- * the machine is, for the person to Allow or Deny. Grant on
- * `splates retry <task>` runs the retry.
+ * Shows an agent's request to run a risky, costly, or (when ungoverned)
+ * heavy command, for the person to Allow or Deny. Grant on
+ * `splates retry <task>` runs the retry. Legacy `Reason: busy` cards still
+ * render cleanly, with live machine stats while unanswered.
  */
 export function RunCommandCard({
 	proposal,
@@ -68,8 +71,16 @@ export function RunCommandCard({
 				? RUN_DENIED
 				: chosen;
 	const auto = choice === RUN_ALLOWED && sent?.includes(AUTO_ALLOWED) === true;
-	const live = useLiveMachine(choice === null && retry === null && !rec);
-	const now = useNow(choice === null && retry === null);
+	const governor = useGovernor();
+	const governedBusy =
+		governor !== null && flagActive(governor, "skipBusyApprovals");
+	const showMachine =
+		choice === null &&
+		retry === null &&
+		!rec &&
+		(proposal.reason === undefined || proposal.reason === "busy");
+	const live = useLiveMachine(showMachine);
+	const now = useNow(showMachine);
 	const send = reply?.send ?? null;
 	const enterDoes = useEnterDoes(
 		panel,
@@ -167,13 +178,19 @@ export function RunCommandCard({
 				<code>{proposal.command}</code>
 			</pre>
 			{proposal.body !== "" && <CardBody text={proposal.body} />}
-			{choice === null && retry === null && !rec && (
+			{showMachine && (
 				<MachineStats
 					reading={live?.reading ?? null}
 					at={live?.at}
 					now={now}
 					className="mx-4 mb-3"
 				/>
+			)}
+			{choice === null && proposal.reason === "busy" && governedBusy && (
+				<p className="mx-4 mb-3 text-muted-foreground text-xs">
+					Active governor has Skip busy asks on: allowing lets the governor
+					throttle CPU and memory automatically.
+				</p>
 			)}
 			{choice === null && send !== null ? (
 				<div ref={panel} className="rule-t px-4 py-4">

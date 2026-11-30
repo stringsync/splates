@@ -90,4 +90,65 @@ describe("TerminalBody", () => {
 		expect(view.queryByRole("listitem", { name: "before" })).toBeNull();
 		expect(view.queryByRole("listitem", { name: "after" })).toBeNull();
 	});
+
+	it("deduplicates Before and After images captured under different storage paths", () => {
+		const content = terminalContent({
+			reason: null,
+			body: [
+				"Time signatures render after cut time.",
+				"",
+				"#### Before",
+				"",
+				"![before: no C at m. 6](/home/.splates/conversations/c1/attached/time-fix/a1b2c3d4e5f60708-before.webm)",
+				"",
+				"#### After",
+				"",
+				"![after: C at m. 6](/home/.splates/conversations/c1/attached/time-fix/9988776655443322-after.webm)",
+			].join("\n"),
+			record: {
+				before: [
+					"A meter change drew no time signature.",
+					"",
+					"![before: no C at m. 6](/home/.splates/finished/time-fix/before.webm)",
+				].join("\n"),
+				after: [
+					"Draws common time at m. 6.",
+					"",
+					"![after: C at m. 6](/home/.splates/finished/time-fix/9988776655443322-after.webm)",
+				].join("\n"),
+			},
+		});
+
+		const { container } = render(<TerminalBody content={content} />);
+		const items = container.querySelectorAll(`[${ITEM}]`);
+		expect(items).toHaveLength(2);
+		expect(
+			container.querySelectorAll('button[aria-label^="view "]'),
+		).toHaveLength(2);
+	});
+
+	it("keeps distinct Before images when both have different content hashes", () => {
+		const content = terminalContent({
+			reason: null,
+			body: [
+				"Fixed layout.",
+				"",
+				"#### Before",
+				"",
+				"![before mobile](/home/.splates/conversations/c1/attached/fix/2222222222222222-before.webm)",
+			].join("\n"),
+			record: {
+				before: [
+					"Wrapped on desktop and mobile.",
+					"",
+					"![before desktop](/home/.splates/finished/fix/1111111111111111-before.webm)",
+				].join("\n"),
+				after: "Fixed.",
+			},
+		});
+
+		const { container } = render(<TerminalBody content={content} />);
+		const items = container.querySelectorAll(`[${ITEM}]`);
+		expect(items).toHaveLength(2);
+	});
 });

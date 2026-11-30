@@ -13,8 +13,9 @@ import type { Facts, Journal } from "../records";
 import type { PlacedLock } from "../server/shared";
 import type { LivePhase, MergeStep, Worktree, WorktreeService } from "../tasks";
 import type { Shell } from "../terminal";
+import { LOCAL_WORKER } from "../workers";
 import { attributeFailure } from "./attribution";
-import type { TaskBranches } from "./branches";
+import { type TaskBranches, trackingRef } from "./branches";
 import { clearGate } from "./clear-gate";
 import { type GateHeadroomSource, GateTrail } from "./cores";
 import { finishLanding } from "./finish";
@@ -69,6 +70,7 @@ export async function merge(
 		branches,
 		trunk,
 		line = MergeLine.of(git.root, log),
+		worker = service.ps.env("SPLATES_WORKER") ?? LOCAL_WORKER,
 		clock = new SystemClock(),
 		asking,
 		unreviewed,
@@ -96,6 +98,8 @@ export async function merge(
 		trunk: TrunkLanding;
 		/** Where this merge forms or joins a batch with the others waiting. */
 		line?: MergeLine;
+		/** The worker holding this checkout; batches coalesce only within one worker. */
+		worker?: string;
 		clock?: Clock;
 		/** The numbers of a task's question cards no reply has answered, read from its conversation. */
 		asking?: (task: string) => Promise<string[]>;
@@ -279,20 +283,22 @@ export async function merge(
 				facts,
 			);
 		}
-		// Only a gated merge landing here batches: with a central remote each
-		// task pushes its own tested branch for the server to land.
-		const batching = remote === null && runner.command !== "";
+		// Any gated merge batches within its worker: with a central remote, the
+		// batch leader pushes the stacked tip once to advance trunk for all members.
+		const batching = runner.command !== "";
 		// While waiting, a base that moved under the branch and now conflicts
 		// with it ends the wait: the rebase after refuses it as it would
 		// have, without the line. Never lets anything through.
-		const doomed = conflictsOnBase(git, base, firstOnto, ownHead);
-		const watching = remote === null && runner.command !== "";
+		const baseRef = remote === null ? base : trackingRef(remote, base);
+		const doomed = conflictsOnBase(git, baseRef, firstOnto, ownHead);
+		const watching = runner.command !== "";
 		let followed: Followed;
 		if (batching) {
 			followed = await follow(
 				{ line, git, log, doomed: watching ? doomed : undefined },
 				{
 					task,
+					worker,
 					base,
 					path: worktree.path,
 					ownHead,
@@ -338,7 +344,7 @@ export async function merge(
 			facts.batch = result.batch;
 			if (result.kind === "landed") {
 				await enter("finish");
-				const holder = await git.worktreeFor(base);
+				const holder = result.landed ? null : await git.worktreeFor(base);
 				await finishLanding(
 					{ service, git, config, log, shell, tasks, slots, branches, timing },
 					{
@@ -350,7 +356,7 @@ export async function merge(
 							result.head,
 						),
 						landing: holder ?? git.root,
-						landed: null,
+						landed: result.landed ?? null,
 						...(await worktree.committedChanges(result.onto, result.head)),
 						testTimes: [],
 					},
@@ -415,7 +421,9 @@ export async function merge(
 			// is the same either way, and one gate reports one failure however far down
 			// it got.
 			const testedHead = await git.head(worktree.path);
-			const members = alone ? [] : await line.form(task, base, testedHead);
+			const members = alone
+				? []
+				: await line.form(task, base, testedHead, worker);
 			const stack: Member[] = [
 				{ task, onto: rebasedOnto, head: testedHead },
 				...members,
@@ -612,6 +620,7 @@ export async function merge(
 					onto: member.onto,
 					head: member.head,
 					batch: names,
+					landed: result.landed,
 				});
 			}
 			await enter("finish");

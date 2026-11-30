@@ -394,8 +394,15 @@ function combineSides(fromRecord: string, fromReport: string): string {
 	}
 	const parsedRecord = sideOf(recordSide);
 	const parsedReport = sideOf(reportSide);
+	const recordPictures = [
+		...parsedRecord.pictures,
+		...parsedRecord.variants.expected.pictures,
+		...parsedRecord.variants.actual.pictures,
+	];
 	const extraPictures = parsedReport.pictures.filter(
-		(pic) => !recordSide.includes(pic) && !parsedRecord.pictures.includes(pic),
+		(pic) =>
+			!recordSide.includes(pic) &&
+			!recordPictures.some((existing) => samePicture(existing, pic)),
 	);
 	const extraWords =
 		parsedRecord.words.length === 0
@@ -404,6 +411,78 @@ function combineSides(fromRecord: string, fromReport: string): string {
 	return [recordSide, ...extraWords, ...extraPictures]
 		.filter(Boolean)
 		.join("\n\n");
+}
+
+const MARKDOWN_IMAGE =
+	/^!\[([^\]]*)\]\((?:<([^>]+)>|([^)\s]+))(?:\s+[^)]*)?\)$/;
+const CAPTURED_PREFIX = /^([0-9a-f]{16})-(.+)$/i;
+
+interface PictureIdentity {
+	dest: string;
+	hash: string | null;
+	base: string;
+}
+
+function pictureIdentity(pic: string): PictureIdentity | null {
+	const match = MARKDOWN_IMAGE.exec(pic.trim());
+	if (match === null) {
+		return null;
+	}
+	const rawDest = (match[2] ?? match[3] ?? "").trim();
+	if (rawDest === "") {
+		return null;
+	}
+	const path = destinationPath(rawDest);
+	const file = path.slice(
+		Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\")) + 1,
+	);
+	if (file === "") {
+		return null;
+	}
+	const captured = CAPTURED_PREFIX.exec(file);
+	const hash = captured === null ? null : (captured[1] ?? "").toLowerCase();
+	const rawBase = captured === null ? file : (captured[2] ?? file);
+	const base = rawBase.replace(/[^\w.-]+/g, "-") || "media";
+	return { dest: rawDest, hash, base };
+}
+
+function destinationPath(dest: string): string {
+	const queryStart = dest.indexOf("?");
+	if (queryStart !== -1) {
+		const params = new URLSearchParams(
+			dest.slice(queryStart + 1).split("#")[0],
+		);
+		const paramPath = params.get("path");
+		if (paramPath !== null && paramPath !== "") {
+			return paramPath;
+		}
+		return dest.slice(0, queryStart);
+	}
+	const hashStart = dest.indexOf("#");
+	return hashStart === -1 ? dest : dest.slice(0, hashStart);
+}
+
+/**
+ * Whether two Markdown pictures refer to the same media file even when
+ * `SPLATES.md` archived one copy under `finished/` and the conversation reply
+ * captured another under `conversations/<id>/attached/`.
+ */
+function samePicture(first: string, second: string): boolean {
+	if (first === second) {
+		return true;
+	}
+	const left = pictureIdentity(first);
+	const right = pictureIdentity(second);
+	if (left === null || right === null) {
+		return false;
+	}
+	if (left.dest === right.dest) {
+		return true;
+	}
+	if (left.hash !== null && right.hash !== null) {
+		return left.hash === right.hash;
+	}
+	return left.base === right.base;
 }
 
 function buildSummary(

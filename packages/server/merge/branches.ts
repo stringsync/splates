@@ -178,6 +178,48 @@ export class TaskBranches {
 		return this.push(tree.task, tree.branch, { at: tree.git });
 	}
 
+	/**
+	 * Pushes a specific tested commit (such as a batch's stacked tip) to
+	 * `splates/<task>` on the remote, refusing if the commit tracks `SPLATES.md`.
+	 */
+	async pushCommit(
+		task: string,
+		commit: string,
+		opts: BranchOptions = {},
+	): Promise<Pushed> {
+		const at = opts.at ?? this.git;
+		if (this.config.remote === null) {
+			return { status: "off" };
+		}
+		const name = checkedName(opts.as ?? task);
+		if (name !== null) {
+			return { status: "refused", why: name };
+		}
+		const plans = await at.tracked(commit, [PLAN_FILE, LEGACY_PLAN_FILE]);
+		if (plans.length > 0) {
+			return {
+				status: "refused",
+				why: `${commit.slice(0, 8)} tracks ${plans.join(" and ")}, which never leaves this machine`,
+			};
+		}
+		const pushed = await this.run(
+			task,
+			[
+				"--force",
+				"--no-verify",
+				"--",
+				`${commit}:refs/heads/${this.pushedBranch(opts.as ?? task)}`,
+			],
+			at,
+		);
+		if (opts.as !== undefined) {
+			return pushed.status === "pushed"
+				? { status: "pushed", branch: this.pushedBranch(opts.as) }
+				: pushed;
+		}
+		return pushed;
+	}
+
 	/** Deletes `splates/<task>` from the remote; one already gone is deleted too. */
 	async delete(task: string, opts: BranchOptions = {}): Promise<Pushed> {
 		const at = opts.at ?? this.git;

@@ -106,9 +106,7 @@ describe("App's review panel", () => {
 		const panel = await waitFor(() =>
 			view.getByRole("region", { name: "review export" }),
 		);
-		expect(
-			within(panel).getByText("Before: Only MusicXML exported."),
-		).toBeTruthy();
+		expect(within(panel).getByText("Only MusicXML exported.")).toBeTruthy();
 		expect(
 			within(panel).getByText("Scores export as PDF and MIDI."),
 		).toBeTruthy();
@@ -122,6 +120,91 @@ describe("App's review panel", () => {
 		expect(within(panel).queryByRole("region", { name: "notes" })).toBeNull();
 		expect(within(panel).queryByRole("region", { name: "after" })).toBeNull();
 		expect(within(panel).queryByText("A note nobody reads.")).toBeNull();
+		const merge = within(panel).getByRole("button", { name: "Merge" });
+		expect(merge.className).toContain("bg-success");
+		expect(merge.className).toContain("text-success-foreground");
+	});
+
+	// vet-ignore simple-test-setup: its review lists Changes with media to verify inline preview expansion
+	it("expands change previews above their text on ⌥⌘P and opens the lightbox", async () => {
+		const visual = conversation({
+			title: "Lyrics",
+			messages: [
+				message(
+					"agent",
+					[
+						"## 🔍 Ready to merge lyrics onto main",
+						"",
+						"Chord lyrics render in verse order.",
+						"",
+						"**Changes:**",
+						"- **Non-first chord lyrics.** Stacked below the stave.",
+						"  ![chord](/abs/chord.webm)",
+						"- **Playback pass.** Cursor follows the chords.",
+						"  ![pass](/abs/pass.mp4)",
+					].join("\n"),
+				),
+			],
+		});
+		const view = await testing.openConversations([visual]);
+		const panel = await waitFor(() =>
+			view.getByRole("region", { name: "review lyrics" }),
+		);
+		const list = within(panel).getByRole("list", { name: "changes" });
+		const rows = () => within(list).getAllByRole("listitem");
+
+		// Collapsed by default: thumbnails sit beside text, videos muted without controls.
+		expect(rows()[0]?.className).not.toContain("flex-col");
+		expect(
+			within(list).getByRole("button", { name: "view chord" }).className,
+		).toContain("h-16");
+		expect(
+			[...list.querySelectorAll("video")].every((video) => !video.controls),
+		).toBe(true);
+
+		// ⌥⌘P expands previews above unchanged text and enables video controls.
+		await act(async () =>
+			fireEvent.keyDown(document.body, {
+				code: "KeyP",
+				altKey: true,
+				metaKey: true,
+			}),
+		);
+		expect(rows()[0]?.className).toContain("flex-col");
+		expect(rows()[1]?.className).toContain("flex-col");
+		expect(
+			within(list).getByRole("button", { name: "view chord" }).className,
+		).not.toContain("h-16");
+		expect(
+			[...list.querySelectorAll("video")].every((video) => video.controls),
+		).toBe(true);
+		expect(rows()[0]?.textContent).toContain(
+			"Non-first chord lyrics. Stacked below the stave.",
+		);
+
+		// Clicking an expanded preview opens the lightbox stepping through both changes.
+		await act(async () =>
+			fireEvent.click(within(list).getByRole("button", { name: "view pass" })),
+		);
+		const lightbox = await waitFor(() => view.getByRole("dialog"));
+		expect(lightbox.textContent).toContain("pass2 of 2");
+		await act(async () =>
+			fireEvent.click(within(lightbox).getByRole("button", { name: "close" })),
+		);
+		await waitFor(() => expect(view.queryByRole("dialog")).toBeNull());
+
+		// Pressing ⌥⌘P again returns to the compact thumbnail layout.
+		await act(async () =>
+			fireEvent.keyDown(document.body, {
+				code: "KeyP",
+				altKey: true,
+				metaKey: true,
+			}),
+		);
+		expect(rows()[0]?.className).not.toContain("flex-col");
+		expect(
+			within(list).getByRole("button", { name: "view chord" }).className,
+		).toContain("h-16");
 	});
 
 	// vet-ignore simple-test-setup: its review repeats the record's After picture, which no other test's does

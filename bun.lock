@@ -12,7 +12,7 @@
     },
     "packages/core": {
       "name": "core",
-      "version": "2.1.4",
+      "version": "2.1.5",
       "dependencies": {
         "@standard-schema/spec": "catalog:",
       },
@@ -64,7 +64,7 @@
     },
     "packages/splates": {
       "name": "@stringsync/splates",
-      "version": "2.1.4",
+      "version": "2.1.5",
       "bin": {
         "splates": "./index.ts",
         "arbor": "./index.ts",

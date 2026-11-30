@@ -263,13 +263,10 @@ function keptAt(
 		.join("\n")
 		.replace(/^\n+|\s+$/g, "");
 	if (asking) {
-		return {
-			stretch: {
-				type: "permission",
-				permission: permissionOf(line, body) as PermissionProposal,
-			},
-			end,
-		};
+		const permission = permissionOf(line, body);
+		return permission === null
+			? null
+			: { stretch: { type: "permission", permission }, end };
 	}
 	const source = lines.slice(start, end).join("\n").replace(/\s+$/, "");
 	const report: TaskReport =

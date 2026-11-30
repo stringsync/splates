@@ -1,3 +1,4 @@
+import { flagActive } from "@splates/server/governor/browser";
 import type { WorkerPool } from "@splates/server/workers";
 import { useReactive } from "core/react";
 import { InfoIcon, PauseIcon, PlayIcon } from "lucide-react";
@@ -8,14 +9,27 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "#web/components/ui/popover.tsx";
+import type { GovernorEnvelope } from "./api";
+import { useGovernor } from "./governor-inline";
 import { LOCAL, localWorker, localWorkerOn } from "./local-worker";
 import { PendingSpinner, useShowPending } from "./pending";
 import { Refusal, useRefusal } from "./refusal";
 import type { WorkerPoolView } from "./worker-pool";
 
-/** What Pause holds back and what it leaves, which the ⓘ beside Pause explains. */
+/** What Pause holds back and what it leaves, which the ⓘ beside Pause explains when ungoverned. */
 export const PAUSE_HOLDS =
-	"Nothing caps how many agents run; merges take turns and agents ask before other heavy work. Pause holds back what splates starts on its own: the queue, automations, hooks and the groomer. Agents you start still start.";
+	"Nothing caps how many agents run; merges take turns and agents ask before heavy work when the machine is busy. Pause holds back what splates starts on its own: the queue, automations, hooks and the groomer. Agents you start still start.";
+
+/** Copy for the ⓘ beside Pause, reflecting whether the resource governor is active. */
+export function pauseHoldsCopy(governor: GovernorEnvelope | null): string {
+	if (governor !== null && flagActive(governor, "skipBusyApprovals")) {
+		return "The resource governor paces starts and throttles heavy work automatically; merges take turns. Pause holds back what splates starts on its own: the queue, automations, hooks and the groomer. Agents you start still start.";
+	}
+	if (governor !== null && flagActive(governor, "admission")) {
+		return "The resource governor paces starts; merges take turns and agents ask before heavy work when the machine is busy. Pause holds back what splates starts on its own: the queue, automations, hooks and the groomer. Agents you start still start.";
+	}
+	return PAUSE_HOLDS;
+}
 
 /**
  * What splates starts on its own, in the Queue page's bar: Pause, or Resume
@@ -35,6 +49,9 @@ export function QueueControls({
 	busy?: number;
 }): JSX.Element {
 	const { refusal, refuse } = useRefusal();
+	const governor = useGovernor();
+	const governorHeld =
+		governor !== null && governor.mode === "active" ? governor.held.length : 0;
 	const { writing } = useReactive(
 		view,
 		(each) => ({ writing: each.writing > 0 }),
@@ -94,7 +111,7 @@ export function QueueControls({
 							<InfoIcon />
 						</PopoverTrigger>
 						<PopoverContent align="start" className="w-72 text-sm">
-							{PAUSE_HOLDS}
+							{pauseHoldsCopy(governor)}
 						</PopoverContent>
 					</Popover>
 				</span>
@@ -102,7 +119,7 @@ export function QueueControls({
 					role="status"
 					className="min-w-0 truncate text-muted-foreground text-sm"
 				>
-					{standing({ paused, running, waiting, busy })}
+					{standing({ paused, running, waiting, busy, governorHeld })}
 				</span>
 			</div>
 			<Refusal refusal={refusal} />
@@ -124,18 +141,24 @@ export function standing({
 	running,
 	waiting,
 	busy = 0,
+	governorHeld = 0,
 }: {
 	paused: boolean;
 	/** How many agents run, every one, the person's own included. */
 	running: number;
 	waiting: number;
-	/** How many waiting agents the machine's load holds back. */
+	/** How many waiting agents the legacy machine-load check holds back. */
 	busy?: number;
+	/** How many starts the active resource governor is holding back. */
+	governorHeld?: number;
 }): string {
 	const agents = `${running} ${running === 1 ? "agent" : "agents"} running`;
 	const line = waiting === 0 ? agents : `${agents} · ${waiting} waiting`;
 	if (paused) {
 		return `Paused · ${line} · yours still start`;
+	}
+	if (governorHeld > 0) {
+		return `Governor holding ${governorHeld} back until load drops · ${line} · yours still start`;
 	}
 	return busy > 0
 		? `Machine busy, holding ${busy} back until its load falls · ${line} · yours still start`

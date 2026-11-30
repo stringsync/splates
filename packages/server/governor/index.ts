@@ -169,6 +169,7 @@ export {
 	DEFAULT_SETTINGS,
 	EMPTY_OVERRIDES,
 	FLAGS,
+	flagActive,
 	GOVERNOR_SETTINGS,
 	GovernorSettings,
 	Lockout,

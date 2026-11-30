@@ -75,7 +75,7 @@ describe("CardFooter", () => {
 		expect(getByRole("alert").textContent).toBe("Could not finish");
 	});
 
-	it("renders one full-width h-11 green-and-white Merge CTA in a mobile sheet", () => {
+	it("renders one full-width h-11 green Merge CTA with dark text in a mobile sheet", () => {
 		const clicked: string[] = [];
 		const { container, getByRole, queryByText } = render(
 			<InSheetContext value={true}>
@@ -102,7 +102,7 @@ describe("CardFooter", () => {
 		expect(merge.className).toContain("h-11");
 		expect(merge.className).toContain("flex-1");
 		expect(merge.className).toContain("bg-success");
-		expect(merge.className).toContain("text-white");
+		expect(merge.className).toContain("text-success-foreground");
 
 		fireEvent.click(merge);
 		expect(clicked).toEqual(["merge"]);

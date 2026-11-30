@@ -1,9 +1,21 @@
 import type { Logger } from "core/log";
 import type { FailedTest } from "../tasks";
+import { isLocalWorker, LOCAL_WORKER } from "../workers";
 import type { FailureAttribution } from "./attribution";
+import type { Landed } from "./trunk";
 
 /** How many merges one batch gates at most, its leader included. */
 export const MERGE_BATCH_CAP = 4;
+
+/**
+ * The worker group a merge coalesces within: this machine's worker and any
+ * stand-in handoff worker (`local-<build>`) share `local`, while distinct
+ * workers keep their own group.
+ */
+export function mergeWorkerGroup(worker: string | undefined): string {
+	const id = worker?.trim() || LOCAL_WORKER;
+	return isLocalWorker(id) ? LOCAL_WORKER : id;
+}
 
 /**
  * Puts a waiting merge's branch on `onto`, the tip of the stack before it,
@@ -50,16 +62,17 @@ export class MergeLine {
 	) {}
 
 	/**
-	 * Offers `task`'s merge onto `base` to whichever merge leads next, until
-	 * the returned offer is disposed of: `settled` resolves once a batch
-	 * landed or refused it, and `dissolved` is called each time one let it
-	 * go, back on its own head.
+	 * Offers `task`'s merge onto `base` to whichever merge on the same `worker`
+	 * leads next, until the returned offer is disposed of: `settled` resolves
+	 * once a batch landed or refused it, and `dissolved` is called each time one
+	 * let it go, back on its own head.
 	 */
 	join(
 		task: string,
 		base: string,
 		stack: Stack,
 		dissolved: () => Promise<void>,
+		worker?: string,
 	): Offer {
 		this.leave(task);
 		let settle: (result: Settled) => void = () => {};
@@ -68,6 +81,7 @@ export class MergeLine {
 		});
 		const waiter: Waiter = {
 			task,
+			worker: mergeWorkerGroup(worker),
 			base,
 			since: this.joined++,
 			stack,
@@ -100,17 +114,24 @@ export class MergeLine {
 	}
 
 	/**
-	 * Forms `leader`'s batch: stacks the merges waiting to land on `base`,
-	 * oldest first and up to the cap, each onto the tip the one before it
-	 * made, and returns those that stacked. One that conflicts is left out of
-	 * this leader's batches.
+	 * Forms `leader`'s batch: stacks the merges waiting on the same `worker` to
+	 * land on `base`, oldest first and up to the cap, each onto the tip the one
+	 * before it made, and returns those that stacked. One that conflicts is left
+	 * out of this leader's batches.
 	 */
-	async form(leader: string, base: string, tip: string): Promise<Member[]> {
+	async form(
+		leader: string,
+		base: string,
+		tip: string,
+		worker?: string,
+	): Promise<Member[]> {
 		const members: Member[] = [];
+		const group = mergeWorkerGroup(worker);
 		const declined = this.declinedBy(leader);
 		const waiting = [...this.waiting.values()]
 			.filter(
 				(each) =>
+					each.worker === group &&
 					each.base === base &&
 					each.task !== leader &&
 					!each.stacked &&
@@ -205,6 +226,7 @@ const SILENT: Logger = { info: () => {}, error: () => {} };
 /** A merge waiting in the line. */
 interface Waiter {
 	task: string;
+	worker: string;
 	base: string;
 	/** When it joined, which orders the batch first come, first served. */
 	since: number;
@@ -234,7 +256,13 @@ export interface Member {
 
 /** What a batch came to for one of its followers: landed, or refused. */
 export type Settled =
-	| { kind: "landed"; onto: string; head: string; batch: string[] }
+	| {
+			kind: "landed";
+			onto: string;
+			head: string;
+			batch: string[];
+			landed?: Extract<Landed, { status: "landed" }> | null;
+	  }
 	| {
 			kind: "failed";
 			attribution: FailureAttribution;

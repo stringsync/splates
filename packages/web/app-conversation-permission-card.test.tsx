@@ -201,6 +201,43 @@ describe("App's permission card", () => {
 		).toBeTruthy();
 	});
 
+	it("renders a permission card for range headings and uses exact task IDs from the command line", async () => {
+		const ranged = conversation({
+			title: "Export",
+			messages: [
+				message(
+					"agent",
+					[
+						"## 🔐\uFE0F Permission: queue #31\u2013#35: the export",
+						"",
+						"`splates queue add 31 32`",
+						"",
+						"**Why not auto-queued:** the Agents setting is Never.",
+						"",
+						"Both export tasks.",
+					].join("\n"),
+				),
+			],
+		});
+		const view = await testing.openConversations([ranged], undefined, {
+			...board,
+			todos: [
+				...board.todos,
+				todo({ id: 33, subject: "Unrelated task", stage: "available" }),
+			],
+		});
+		const card = await waitFor(() =>
+			view.getByRole("region", { name: "queue the export" }),
+		);
+		expect(card.textContent).toContain("Write the CSV");
+		expect(card.textContent).toContain("Serve the export");
+		expect(card.textContent).not.toContain("Unrelated task");
+		expect(card.textContent).toContain("The Agents setting is Never.");
+		expect(
+			within(card).getByRole("button", { name: /Queue 2 tasks/ }),
+		).toBeTruthy();
+	});
+
 	it("queues another project's tasks through that project, from its own board", async () => {
 		const view = await testing.openConversations(
 			[cartAsking],

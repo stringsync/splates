@@ -128,6 +128,16 @@ describe("merges the server runs", () => {
 
 		expect(outcome).toBe("unreachable");
 	});
+
+	it("returns unreachable when the task checkout does not exist on the server's disk", async () => {
+		const outcome = await mergeOnServer(
+			{ server: { url: URL_, send }, slug: "repo", log: new MemoryLogger() },
+			{ ...ask(), cwd: `${worktree}-elsewhere` },
+			{},
+		);
+
+		expect(outcome).toBe("unreachable");
+	});
 });
 
 describe("unreviewedWhy", () => {

@@ -69,8 +69,10 @@ as its own task, reading splates's `tunnel/provider.ts` first, and check the
 
 ## Workers
 
-Agents run only on this machine, with no cap on how many: merges take turns on
-the premerge lock, and agents ask before heavy work when the machine is busy.
+Agents run only on this machine: merges take turns on the premerge lock, and
+the resource governor paces starts and throttles heavy work automatically when
+active (falling back to agents asking before heavy work when the governor or
+`skipBusyApprovals` is off).
 When agents do not start at all, run `splates worker drain local --undo`; the
 user can also pause or resume the queue at the top of the page's Queue tab.
 

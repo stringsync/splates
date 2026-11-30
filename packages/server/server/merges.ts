@@ -14,6 +14,7 @@ import {
 } from "../merge";
 import { openRepository } from "../records";
 import { openQuestions, type WorktreeService } from "../tasks";
+import { LOCAL_WORKER } from "../workers";
 import type { Project } from "./project-types";
 import { refuse } from "./shared";
 
@@ -53,6 +54,10 @@ export class MergeRoutes {
 				"usage",
 				`not a merge to run: ${parsed.error.message}`,
 			);
+		}
+		// A worker whose checkout does not live on this server's disk merges on its own.
+		if (!(await this.project.fs.exists(parsed.data.cwd))) {
+			return new Response("Not Found", { status: 404 });
 		}
 		await this.merges.start(parsed.data);
 		return Response.json({});
@@ -117,6 +122,7 @@ function servedMerge(
 				{
 					...repository,
 					premerge: project.premerge,
+					worker: ask.worker ?? ask.env.SPLATES_WORKER ?? LOCAL_WORKER,
 					headroom,
 					log,
 					asking: async (task) =>

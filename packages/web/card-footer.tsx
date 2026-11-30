@@ -155,10 +155,7 @@ export function CardFooter({
 							title={primary.title}
 							disabled={primary.disabled}
 							aria-busy={primary.busy || undefined}
-							className={cn(
-								"h-11 flex-1 text-base",
-								primary.tone === "success" && SUCCESS_CTA,
-							)}
+							className="h-11 flex-1 text-base"
 							onClick={primary.onClick}
 						>
 							{primary.Icon !== undefined && (
@@ -193,9 +190,6 @@ export function CardFooter({
 						title={action.title}
 						disabled={action.disabled}
 						aria-busy={action.busy || undefined}
-						className={cn(
-							action === primary && action.tone === "success" && SUCCESS_CTA,
-						)}
 						onClick={action.onClick}
 					>
 						{action.Icon !== undefined && (
@@ -210,13 +204,12 @@ export function CardFooter({
 	);
 }
 
-/** Merge CTA styling: green surface with white label and icon, matching `ReviewPanel`. */
-const SUCCESS_CTA =
-	"bg-success text-white hover:bg-success/90 active:bg-success/90 focus-visible:border-success focus-visible:ring-success/50";
-
 function primaryVariant(
 	action: CardFooterAction,
-): "default" | "outline" | "destructive" {
+): "default" | "success" | "outline" | "destructive" {
+	if (action.tone === "success") {
+		return "success";
+	}
 	if (action.tone === "destructive") {
 		return "destructive";
 	}
@@ -229,7 +222,7 @@ function primaryVariant(
 function desktopVariant(
 	action: CardFooterAction,
 	primary: CardFooterAction | undefined,
-): "default" | "outline" | "destructive" {
+): "default" | "success" | "outline" | "destructive" {
 	if (action === primary) {
 		return primaryVariant(action);
 	}

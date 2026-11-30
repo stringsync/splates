@@ -41,9 +41,12 @@ export async function landTested(
 	const { task, branch, base } = worktree;
 	const state = new MergeState(worktree);
 	await state.requireLease();
-	// Uploading a task branch does not move trunk and need not hold up landings.
+	// Uploading a task branch (or a batch's stacked tip) does not move trunk and need not hold up landings.
 	if (remote !== null) {
-		const pushed = await branches.pushTree(worktree);
+		const pushed =
+			tip === testedHead
+				? await branches.pushTree(worktree)
+				: await branches.pushCommit(task, tip, { at: worktree.git });
 		if (pushed.status !== "pushed") {
 			const why = `${branches.pushedBranch(task)} was not pushed to ${remote}: ${pushed.status === "off" ? "no remote is configured" : pushed.why}`;
 			await state.bump("merge_failed", { error: why });

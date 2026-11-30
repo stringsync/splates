@@ -111,4 +111,35 @@ describe("MergeLine", () => {
 		expect(line.has("beta")).toBe(false);
 		expect(await line.form("alpha", "main", "tip")).toEqual([]);
 	});
+
+	it("groups batches by worker and coalesces local handoff workers with local", async () => {
+		using _local = line.join("beta", "main", async () => "b", stays, "local");
+		using _handoff = line.join(
+			"gamma",
+			"main",
+			async () => "g",
+			stays,
+			"local-v2",
+		);
+		using _other = line.join(
+			"delta",
+			"main",
+			async () => "d",
+			stays,
+			"worker-2",
+		);
+		using _other2 = line.join(
+			"epsilon",
+			"main",
+			async () => "e",
+			stays,
+			"worker-2",
+		);
+
+		const localMembers = await line.form("alpha", "main", "tip", "local");
+		expect(localMembers.map((each) => each.task)).toEqual(["beta", "gamma"]);
+
+		const otherMembers = await line.form("zeta", "main", "tip", "worker-2");
+		expect(otherMembers.map((each) => each.task)).toEqual(["delta", "epsilon"]);
+	});
 });

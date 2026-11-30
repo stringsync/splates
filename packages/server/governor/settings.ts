@@ -84,6 +84,25 @@ export function settingsOf(stored: unknown): GovernorSettings {
 	return parsed.success ? parsed.data : DEFAULT_SETTINGS;
 }
 
+/**
+ * Whether `flag` is actively governing right now: effective `mode` is `active`
+ * (not paused, tripped, or in a legacy trial holdout), the flag is turned on,
+ * and it is not locked out by the health watch.
+ */
+export function flagActive(
+	state: {
+		mode: Mode;
+		settings: Pick<GovernorSettings, "flags" | "lockouts">;
+	},
+	flag: Flag,
+): boolean {
+	return (
+		state.mode === "active" &&
+		state.settings.flags[flag] === true &&
+		state.settings.lockouts[flag] === undefined
+	);
+}
+
 /** Where the governor's settings are kept in machine storage. */
 export const GOVERNOR_SETTINGS = "governor.json";
 

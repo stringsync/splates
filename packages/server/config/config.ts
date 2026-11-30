@@ -92,8 +92,9 @@ export interface Config {
 	/**
 	 * Whether the server answers a run-command card for the agent once the
 	 * machine is no longer busy, when the card says its only reason for asking
-	 * was that the machine was busy (`Reason: busy`). A card with any other
-	 * reason, or none, always waits for the person.
+	 * was that the machine was busy (`Reason: busy`). Stands down while active
+	 * governance has `skipBusyApprovals` enabled. A card with any other
+	 * reason (`risk`, `cost`), or none, always waits for the person.
 	 */
 	autoAllowBusyRuns: boolean;
 	/** How long since its last heartbeat before a task's lease is up for grabs. */

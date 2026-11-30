@@ -7,9 +7,12 @@ import {
 	setDefaultTimeout,
 } from "bun:test";
 import { join } from "node:path";
+import { FakePs } from "core/system/testing";
 import { gitBinary } from "../git-process";
 import type { Facts } from "../records";
+import { TicketedLock } from "../server/ticketed-lock";
 import { add } from "../tasks";
+import { Shell } from "../terminal";
 import { Testing } from "../testing";
 import { merge } from "./merge";
 
@@ -187,5 +190,137 @@ describe("merge with a central remote", () => {
 		expect(
 			await deps.gitCli(remote, "show", "--name-only", "--format=", "main"),
 		).toBe("alpha.txt");
+	});
+
+	// vet-ignore simple-test-setup: the two tasks, their counted shells and the held lock are this case's concurrent inputs.
+	it("coalesces concurrent merges on the same worker into one gate and one remote push", async () => {
+		await add(deps, "beta");
+		const betaTree = (await deps.service.find("beta")).path;
+		await deps.commit(betaTree, "beta.txt", "beta\n", "add beta");
+		await deps.finish(betaTree);
+		await deps.branches.push("beta", "task/beta");
+		deps.config.preMerge = "true";
+		const premerge = new TicketedLock(
+			deps.premerge,
+			join(deps.splatesHome, "premerge.queue"),
+			{ fs: deps.fs, ps: deps.ps, log: deps.log, pollMs: 20 },
+		);
+		const alphaPs = new FakePs();
+		const betaPs = new FakePs();
+		alphaPs.simulate(async () => 0);
+		betaPs.simulate(async () => 0);
+		const alphaFacts: Partial<Facts["merge"]> = {};
+		const betaFacts: Partial<Facts["merge"]> = {};
+		await premerge.acquire();
+
+		const first = merge(
+			{ ...deps, premerge, worker: "local", shell: new Shell({ ps: alphaPs }) },
+			tree,
+			alphaFacts,
+		);
+		const offered = async (task: string): Promise<void> => {
+			// vet-ignore matchers-over-test-logic: waits for the task to join the in-memory line.
+			for (let i = 0; i < 500; i++) {
+				// vet-ignore matchers-over-test-logic: as above.
+				if (deps.line.has(task)) {
+					return;
+				}
+				await Bun.sleep(10);
+			}
+			throw new Error(`${task} never offered itself`);
+		};
+		await offered("alpha");
+		const second = merge(
+			{
+				...deps,
+				premerge,
+				worker: "local-v2",
+				shell: new Shell({ ps: betaPs }),
+			},
+			betaTree,
+			betaFacts,
+		);
+		await offered("beta");
+		await premerge.release();
+		await Promise.all([first, second]);
+
+		expect(alphaPs.getCalls()).toHaveLength(1);
+		expect(betaPs.getCalls()).toHaveLength(0);
+		expect(alphaFacts.batch).toEqual(["alpha", "beta"]);
+		expect(betaFacts.batch).toEqual(["alpha", "beta"]);
+		expect(betaFacts.files).toEqual(["beta.txt"]);
+		expect(await deps.gitCli(remote, "log", "--format=%s", "main")).toBe(
+			["add beta", "add alpha", "seed"].join("\n"),
+		);
+		expect(await deps.gitCli(deps.root, "rev-parse", "main")).toBe(
+			(await onRemote("refs/heads/main")) ?? "",
+		);
+		expect(await onRemote("refs/heads/splates/alpha")).toBe(null);
+		expect(await onRemote("refs/heads/splates/beta")).toBe(null);
+	});
+
+	// vet-ignore simple-test-setup: the two tasks on distinct workers, their counted shells and the held lock are this case's concurrent inputs.
+	it("keeps concurrent merges on different workers in separate batches", async () => {
+		await add(deps, "beta");
+		const betaTree = (await deps.service.find("beta")).path;
+		await deps.commit(betaTree, "beta.txt", "beta\n", "add beta");
+		await deps.finish(betaTree);
+		deps.config.preMerge = "true";
+		const premerge = new TicketedLock(
+			deps.premerge,
+			join(deps.splatesHome, "premerge.queue"),
+			{ fs: deps.fs, ps: deps.ps, log: deps.log, pollMs: 20 },
+		);
+		const alphaPs = new FakePs();
+		const betaPs = new FakePs();
+		alphaPs.simulate(async () => 0);
+		betaPs.simulate(async () => 0);
+		const alphaFacts: Partial<Facts["merge"]> = {};
+		const betaFacts: Partial<Facts["merge"]> = {};
+		await premerge.acquire();
+
+		const first = merge(
+			{
+				...deps,
+				premerge,
+				worker: "worker-a",
+				shell: new Shell({ ps: alphaPs }),
+			},
+			tree,
+			alphaFacts,
+		);
+		const offered = async (task: string): Promise<void> => {
+			// vet-ignore matchers-over-test-logic: waits for the task to join the in-memory line.
+			for (let i = 0; i < 500; i++) {
+				// vet-ignore matchers-over-test-logic: as above.
+				if (deps.line.has(task)) {
+					return;
+				}
+				await Bun.sleep(10);
+			}
+			throw new Error(`${task} never offered itself`);
+		};
+		await offered("alpha");
+		const second = merge(
+			{
+				...deps,
+				premerge,
+				worker: "worker-b",
+				shell: new Shell({ ps: betaPs }),
+			},
+			betaTree,
+			betaFacts,
+		);
+		await offered("beta");
+		await premerge.release();
+		await Promise.all([first, second]);
+
+		expect(alphaPs.getCalls()).toHaveLength(1);
+		expect(betaPs.getCalls()).toHaveLength(1);
+		expect(alphaFacts.batch).toBeUndefined();
+		expect(betaFacts.batch).toBeUndefined();
+		expect(await deps.gitCli(remote, "log", "--format=%s", "main")).toBe(
+			["add beta", "add alpha", "seed"].join("\n"),
+		);
 	});
 });

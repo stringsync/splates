@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required for every conversation in a splates repository (code or not): covers the splates CLI (git worktrees, tasks, merging without PRs, lanes, signals) and required reply card formats. Read it before replying whenever asking the user to do anything by hand or in another app, dashboard, or console (use a Steps card), asking a question, proposing a plan or answering what you think of an idea, comparing options or showing screenshots, recordings, diagrams, or HTML artifacts, investigating or changing code, running tests, heavy, destructive, or paid commands (even when asked), waiting on or scheduling anything outside the conversation (deploys, releases, timers, spare quota), or handling [SPLATES ...], #rec:<name>, or #<project>.<name> directives."
-version: 2.1.4
+version: 2.1.5
 ---
 
 # Using splates
@@ -115,12 +115,20 @@ The agent that starts each task handles its implementation plan.
 4. **Run scoped checks** (`bun test --changed`, specific test files,
    `bin/mono test --since main`, `bin/mono fix`); the merge gate runs the
    full check. Before heavy work (a full suite or build, Docker, a benchmark,
-   a browser suite, or over a minute of CPU), run `splates machine`; if busy,
-   ask with a run-command card (`Reason: busy`) and wait for
-   `[SPLATES RUN ALLOWED]`. Installs, typechecks, lint, a few test files and
-   commits need no check. Run a timing benchmark as `splates exclusive --
-   <cmd>` (`--baseline`/`--candidate` to compare), and treat an
-   `inconclusive` verdict as no evidence, never a regression.
+   a browser suite, or over a minute of CPU), run `splates machine`:
+   - If it reports `governed`, run the command directly with no `Reason: busy`
+     card and no `[SPLATES WAIT machine idle ...]` or idle-machine signal wait:
+     let the governor throttle CPU and memory (a slower run while throttled
+     is normal scheduling, not a failure or timeout).
+   - If it reports `not busy`, run it.
+   - If it reports `busy` (governor disabled, `skipBusyApprovals` off, or no
+     server reachable), ask with a run-command card (`Reason: busy`) and wait
+     for `[SPLATES RUN ALLOWED]`, or wait for the machine to go idle.
+   Always ask with `Reason: risk` or `Reason: cost` before risky, destructive,
+   or paid commands regardless of governor state. Installs, typechecks, lint,
+   a few test files and commits need no check. Run a timing benchmark as
+   `splates exclusive -- <cmd>` (`--baseline`/`--candidate` to compare), and
+   treat an `inconclusive` verdict as no evidence, never a regression.
 
 5. **Ask only what the answer would change.** Record cheap local choices
    (retry counts, timeouts, defaults) and their alternatives in `SPLATES.md`

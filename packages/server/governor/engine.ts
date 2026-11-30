@@ -178,6 +178,11 @@ export class Governor implements Resource {
 		);
 	}
 
+	/** Whether active governance is skipping busy-only run approvals right now. */
+	get skipBusyApprovals(): boolean {
+		return this.mode === "active" && this.flagsOn.includes("skipBusyApprovals");
+	}
+
 	get ticks(): number {
 		return this.#ticks;
 	}

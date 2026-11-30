@@ -13,6 +13,8 @@ export const MergeAsk = z.object({
 	/** The `splates merge` waiting on it, which the task's lease goes back to. */
 	pid: z.number(),
 	hostname: z.string(),
+	/** The worker running the task's checkout, which groups batches per worker. */
+	worker: z.string().optional(),
 	/** Its environment, which the gate runs with. */
 	env: z.record(z.string(), z.string()),
 	message: z.string(),
@@ -46,13 +48,6 @@ export type RunMerge = (
 	log: Logger,
 	facts: Partial<Facts["merge"]>,
 ) => Promise<void>;
-
-/** A merge's record, kept until `splates merge` has read how it ended. */
-interface Kept {
-	ask: MergeAsk;
-	/** Set once it ended, with every line it said. */
-	ended?: { lines: MergeLog[]; end: MergeEnd };
-}
 
 /**
  * The merges `splates merge` hands the server, one per task, each run by
@@ -197,4 +192,11 @@ export class ServedMerges {
 			return null;
 		}
 	}
+}
+
+/** A merge's record, kept until `splates merge` has read how it ended. */
+interface Kept {
+	ask: MergeAsk;
+	/** Set once it ended, with every line it said. */
+	ended?: { lines: MergeLog[]; end: MergeEnd };
 }

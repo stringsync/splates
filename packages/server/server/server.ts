@@ -416,6 +416,9 @@ export async function dev(
 		machine,
 		diagrams: d2,
 		...(governor === null ? {} : { admission: governor.admission }),
+		...(governor === null
+			? {}
+			: { skipBusyApprovals: () => governor.skipBusyApprovals }),
 		...(governor === null || telemetry === null
 			? {}
 			: { gateHeadroom: new GovernorHeadroom(governor, telemetry) }),

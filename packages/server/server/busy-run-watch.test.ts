@@ -59,12 +59,14 @@ test("the answer carries the directive and the reading", () => {
 
 interface WatchingOptions {
 	enabled: boolean;
+	governed?: () => boolean;
 	cpu: number;
 	text: string;
 }
 
 function watching(opts: WatchingOptions) {
 	const said: string[] = [];
+	let reads = 0;
 	const conversation = {
 		state: {
 			id: "c1",
@@ -78,21 +80,25 @@ function watching(opts: WatchingOptions) {
 	};
 	const watch = new BusyRunWatch({
 		enabled: () => opts.enabled,
+		...(opts.governed === undefined ? {} : { governed: opts.governed }),
 		conversations: {
 			list: async () => [conversation],
 		} as unknown as ConversationList,
-		read: async () => ({
-			kind: "Mac",
-			splates: null,
-			cpu: opts.cpu,
-			memory: 0.3,
-			load: 1,
-			cores: 8,
-			temperature: null,
-		}),
+		read: async () => {
+			reads += 1;
+			return {
+				kind: "Mac",
+				splates: null,
+				cpu: opts.cpu,
+				memory: 0.3,
+				load: 1,
+				cores: 8,
+				temperature: null,
+			};
+		},
 		log: { error: () => {} },
 	});
-	return { watch, said };
+	return { watch, said, reads: () => reads };
 }
 
 test("an idle machine allows a busy-only card once", async () => {
@@ -107,10 +113,56 @@ test("an idle machine allows a busy-only card once", async () => {
 	expect(said[0]).toContain("[SPLATES RUN ALLOWED]");
 });
 
+test("stands down while active governance skips busy approvals and resumes when turned off", async () => {
+	let governed = true;
+	const { watch, said, reads } = watching({
+		enabled: true,
+		governed: () => governed,
+		cpu: 0.1,
+		text: card("Reason: busy"),
+	});
+	await watch.sweep();
+	expect(said).toEqual([]);
+	expect(reads()).toBe(0);
+
+	governed = false;
+	await watch.sweep();
+	expect(said).toHaveLength(1);
+	expect(said[0]).toContain("[SPLATES RUN ALLOWED]");
+});
+
 test.each([
 	["a busy machine", { enabled: true, cpu: 0.95, text: card("Reason: busy") }],
 	["the setting off", { enabled: false, cpu: 0.1, text: card("Reason: busy") }],
+	[
+		"governed active",
+		{
+			enabled: true,
+			governed: () => true,
+			cpu: 0.1,
+			text: card("Reason: busy"),
+		},
+	],
 	["a risk reason", { enabled: true, cpu: 0.1, text: card("Reason: risk") }],
+	[
+		"a risk reason while governed",
+		{
+			enabled: true,
+			governed: () => true,
+			cpu: 0.1,
+			text: card("Reason: risk"),
+		},
+	],
+	["a cost reason", { enabled: true, cpu: 0.1, text: card("Reason: cost") }],
+	[
+		"a cost reason while governed",
+		{
+			enabled: true,
+			governed: () => true,
+			cpu: 0.1,
+			text: card("Reason: cost"),
+		},
+	],
 	["no reason", { enabled: true, cpu: 0.1, text: card("") }],
 ])("%s allows nothing", async (_, options) => {
 	const { watch, said } = watching(options);

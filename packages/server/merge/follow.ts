@@ -31,6 +31,7 @@ export async function follow(
 	},
 	{
 		task,
+		worker,
 		base,
 		path,
 		ownHead,
@@ -39,6 +40,8 @@ export async function follow(
 		onUnstacked,
 	}: {
 		task: string;
+		/** The worker holding this checkout; a batch holds one worker's merges only. */
+		worker?: string;
 		/** The branch it lands on; a batch holds one base's merges only. */
 		base: string;
 		path: string;
@@ -85,7 +88,7 @@ export async function follow(
 		await onStacked(head);
 		return head;
 	};
-	using offer = line.join(task, base, stack, () => unstack());
+	using offer = line.join(task, base, stack, () => unstack(), worker);
 	void offer.settled.then((found) => {
 		result = found;
 		controller.abort(new Error("the batch has finished"));

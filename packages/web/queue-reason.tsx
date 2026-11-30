@@ -2,7 +2,7 @@ import { InfoIcon } from "lucide-react";
 import type { JSX } from "react";
 import { cn } from "#web/lib/utils.ts";
 
-const REASON = /^\s*why not auto-queued:\s*(.+?)\s*$/i;
+const REASON = /^\s*\*{0,2}why not auto-queued\*{0,2}:\*{0,2}\s*(.+?)\s*$/i;
 
 /**
  * A queue card's text split into the line saying why the agent could not

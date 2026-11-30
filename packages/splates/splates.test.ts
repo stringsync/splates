@@ -57,16 +57,26 @@ describe("splates cli", () => {
 		const machineTimer = new FakeTimer();
 		const machineDeps = { ...deps, machineTimer };
 		const json = splates.run(machineDeps, ["machine", "--json"]);
+		// Wait for the rejected server probe to fall back to local sampling.
+		for (let i = 0; i < 4 && machineTimer.timeouts.length === 0; i++) {
+			await Promise.resolve();
+		}
 		expect(machineTimer.timeouts.map(({ delay }) => delay.ms)).toEqual([1000]);
 		machineTimer.fireTimeouts();
 		await json;
 
 		const reading = JSON.parse(String(env.log.entries.at(-1)?.message));
 		expect(typeof reading.busy).toBe("boolean");
+		expect(reading.governed).toBe(false);
+		expect(reading.status).toBe(reading.busy ? "busy" : "not busy");
+		expect(reading.governor).toBeNull();
 		expect(reading.cores).toBeGreaterThan(0);
 		expect(reading.cpu).toBeGreaterThanOrEqual(0);
 
 		const human = splates.run(machineDeps, ["machine"]);
+		for (let i = 0; i < 4 && machineTimer.timeouts.length === 0; i++) {
+			await Promise.resolve();
+		}
 		expect(machineTimer.timeouts.map(({ delay }) => delay.ms)).toEqual([1000]);
 		machineTimer.fireTimeouts();
 		await human;

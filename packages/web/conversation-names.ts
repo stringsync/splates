@@ -81,7 +81,8 @@ export function queueAsked(
 	);
 	// Most replies are no card, and parsing them each render adds up.
 	const final =
-		reply?.type === "text" && reply.text.includes("Permission:")
+		reply?.type === "text" &&
+		(reply.text.includes("Permission:") || reply.text.includes("📥"))
 			? stretches(reply.text).at(-1)
 			: undefined;
 	return final?.type === "permission" &&

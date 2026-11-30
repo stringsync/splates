@@ -212,7 +212,12 @@ export async function serveProject(
 		});
 		watch.setQueueError(() => queueRunner?.error() ?? null);
 		const unwatch = context.onWorkerRoom(() => void queueRunner?.sweep());
-		const stopRuns = BusyRunWatch.begin(project, conversations, machine);
+		const stopRuns = BusyRunWatch.begin(
+			project,
+			conversations,
+			machine,
+			context.skipBusyApprovals,
+		);
 		const stopWaits = EventWaitWatch.begin(project, conversations, machine);
 		const stopQuotaHandoff = QuotaHandoffWatch.beginForProject(
 			project,

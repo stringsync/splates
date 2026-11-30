@@ -25,6 +25,17 @@ describe("reasonOf", () => {
 			rest: "Just a note.",
 		});
 	});
+
+	it("splits a bolded why-not line", () => {
+		expect(
+			reasonOf(
+				"**Why not auto-queued:** 4, the user's decision.\n\nBoth stop retries.",
+			),
+		).toEqual({
+			reason: "4, the user's decision.",
+			rest: "Both stop retries.",
+		});
+	});
 });
 
 it("draws a queue card's why-not line as a notice and not again in its text", () => {

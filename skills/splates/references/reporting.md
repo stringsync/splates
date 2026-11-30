@@ -68,9 +68,9 @@ The card answers one question: what did you build? Open with one sentence on
 what was built, then a `**Changes:**` list: one bullet per change the user
 would notice, each `- **What changed.** A sentence or two on it.`, with the
 screenshot that shows it (if any) at the end of its bullet. The page draws
-each change as a row beside its screenshot as a thumbnail, under one muted
-line from the task record's Before and a headline from its After (your first
-sentence stands in when there is no record). Nothing else you write shows on
+each change as a row beside its screenshot as a thumbnail, under a short
+track from the task record's Before (a hollow dot) to a headline from its
+After (a green dot; your first sentence stands in when there is no record). Nothing else you write shows on
 the card, so put no notes, caveats or process there: a caveat worth knowing
 before merging is a change's sentence, and the story of how you got there
 belongs in the `Merged` card's Timeline. Then a `Checks:` line naming each
@@ -116,12 +116,19 @@ indented under it.
 
 ## Run-command permission card
 
-Before a heavy command when `splates machine` says the machine is busy, or
-before any costly, risky, irreversible, or invasive command (however the
-machine is), ask with a run-command permission card: the exact command alone on
-a backticked line, then `Reason: busy`, `Reason: cost`, or `Reason: risk` on
-its own line (`busy` only when machine load is the sole reason; the server may
-auto-allow `Reason: busy` once idle), and under it why you ask and what it adds. For `splates retry <task>` after `budget_exhausted`, omit `Reason:` and use `- ` bullets on what each attempt failed on and what will get it through (see [merge.md](merge.md)). End your turn and run it only on `[SPLATES RUN ALLOWED]` (or plain-text approval).
+Before any costly, risky, irreversible, or invasive command (regardless of
+whether `splates machine` reports `governed`, `busy`, or `not busy`), or before
+a heavy command when `splates machine` reports `busy` (governor disabled,
+`skipBusyApprovals` off, or unreachable), ask with a run-command permission
+card: the exact command alone on a backticked line, then `Reason: risk`,
+`Reason: cost`, or `Reason: busy` on its own line (`busy` only when machine
+load is the sole reason and the machine is not `governed`; when `splates
+machine` reports `governed`, run heavy commands directly with no `Reason: busy`
+card; when ungoverned, the server may auto-allow `Reason: busy` once idle), and
+under it why you ask and what it adds. For `splates retry <task>` after
+`budget_exhausted`, omit `Reason:` and use `- ` bullets on what each attempt
+failed on and what will get it through (see [merge.md](merge.md)). End your
+turn and run it only on `[SPLATES RUN ALLOWED]` (or plain-text approval).
 
 ```markdown
 ## 🔐 Permission: run command: build the web app
