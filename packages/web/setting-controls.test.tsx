@@ -30,7 +30,6 @@ describe("composer setting controls", () => {
 		cleanup();
 		for (const [name, descriptor] of widths) {
 			if (descriptor) {
-				// vet-ignore no-monkeypatching: restores HTMLElement.prototype layout property after test
 				Object.defineProperty(HTMLElement.prototype, name, descriptor);
 			} else {
 				Reflect.deleteProperty(HTMLElement.prototype, name);
@@ -39,12 +38,10 @@ describe("composer setting controls", () => {
 	});
 	beforeEach(() => {
 		layout = { content: 100, available: 1000 };
-		// vet-ignore no-monkeypatching: happy-dom has no layout engine, so offsetWidth is always 0
 		Object.defineProperty(HTMLElement.prototype, "offsetWidth", {
 			configurable: true,
 			get: () => layout.content,
 		});
-		// vet-ignore no-monkeypatching: happy-dom has no layout engine, so clientWidth is always 0
 		Object.defineProperty(HTMLElement.prototype, "clientWidth", {
 			configurable: true,
 			get: () => layout.available,

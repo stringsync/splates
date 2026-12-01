@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: existing CLI command wiring stays together; retention is implemented in session-store.ts
 import { aborts } from "core/abort";
 import { cli, type Deps } from "core/cmd";
 import type { Fs } from "core/system";
@@ -197,7 +196,6 @@ rec
 			"the most frames per second sent to the control window; a high-refresh display paints more than a recording needs",
 	})
 	.action(async (opts, deps) => {
-		// vet-ignore classes-over-function-exports: shared filesystem service owns scanning and selection for both CLI commands
 		const names = new SessionNames(deps.fs);
 		const used = await names.available(
 			home(deps),
@@ -369,7 +367,6 @@ rec
 	.command("suggest-name")
 	.description("print an unused session name for a name field or dice button")
 	.action(async (_opts, deps) => {
-		// vet-ignore classes-over-function-exports: shared filesystem service owns scanning and selection for both CLI commands
 		const names = new SessionNames(deps.fs);
 		const used = await names.available(
 			home(deps),

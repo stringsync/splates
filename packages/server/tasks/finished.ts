@@ -63,7 +63,9 @@ export interface FinishedPlan extends FinishedTask {
  */
 export class Finished {
 	private readonly records: Collection;
-	/** What `list` last read, kept in step by `record`, so a call reads nothing. */
+	/** What `list` last read, keyed by `<id>-<ms>`, synced against storage on each `list`. */
+	readonly #byKey = new Map<string, FinishedTask>();
+	/** Sorted view of `#byKey`, cleared whenever `#byKey` changes. */
 	#listed: FinishedTask[] | null = null;
 	/** Where the kept records can be opened. */
 	readonly dir: string;
@@ -101,12 +103,11 @@ export class Finished {
 			recordName(key),
 			encodeTask({ ...facts, key, text: plan }),
 		);
-		if (this.#listed !== null) {
-			const { plan: _, ...facts } = (await this.read(key)) as FinishedPlan;
-			this.#listed = [
-				...this.#listed.filter((each) => each.key !== key),
-				facts,
-			].sort(newestFirst);
+		const saved = await this.read(key);
+		if (saved !== null) {
+			const { plan: _, ...savedFacts } = saved;
+			this.#byKey.set(key, savedFacts);
+			this.#listed = null;
 		}
 		// Trimmed by the names alone, which hold each one's end time, so a
 		// finish does not read every record kept.
@@ -117,6 +118,7 @@ export class Finished {
 		for (const old of newest.slice(this.capacity)) {
 			await this.records.remove(recordName(old));
 			await this.storage.remove(this.filesKey(old));
+			this.#byKey.delete(old);
 			this.#listed = null;
 		}
 		for (const old of newest.slice(this.attachmentCapacity, this.capacity)) {
@@ -353,17 +355,30 @@ export class Finished {
 
 	/** Every one kept, the latest to finish first, without its plan. */
 	async list(): Promise<FinishedTask[]> {
-		if (this.#listed === null) {
-			const entries = await this.records.list();
-			const kept: FinishedTask[] = [];
-			for (const entry of entries.filter((each) => KEY_FILE.test(each))) {
-				const found = await this.read(entry.slice(0, -".md".length));
-				if (found !== null) {
-					const { plan: _, ...facts } = found;
-					kept.push(facts);
-				}
+		const entries = (await this.records.list())
+			.filter((each) => KEY_FILE.test(each))
+			.map((each) => each.slice(0, -".md".length));
+		const current = new Set(entries);
+		let changed = this.#listed === null;
+		for (const key of this.#byKey.keys()) {
+			if (!current.has(key)) {
+				this.#byKey.delete(key);
+				changed = true;
 			}
-			this.#listed = kept.sort(newestFirst);
+		}
+		for (const key of entries) {
+			if (this.#byKey.has(key)) {
+				continue;
+			}
+			const found = await this.read(key);
+			if (found !== null) {
+				const { plan: _, ...facts } = found;
+				this.#byKey.set(key, facts);
+				changed = true;
+			}
+		}
+		if (changed || this.#listed === null) {
+			this.#listed = [...this.#byKey.values()].sort(newestFirst);
 		}
 		return [...this.#listed];
 	}

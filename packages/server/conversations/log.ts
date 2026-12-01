@@ -38,7 +38,6 @@ const COMPACT_AT = 1000;
 // numbering that a log of the last format would be misread by: a
 // conversation left running under another is stopped on restart, not
 // resumed.
-// vet-ignore doc-comments-address-users: the doc comment only names the format; the note on raising it is the regular comment above
 /** The log format this version reads and writes. */
 export const LOG_FORMAT = 1;
 

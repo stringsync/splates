@@ -431,7 +431,6 @@ function PageScreen({
 					)
 				}
 				title={
-					// vet-ignore splates-page-section-card: TopBar title for the terminal workspace, not a PageSection
 					<h2 className={cn(TITLE, "flex items-center gap-2")}>
 						<SquareTerminalIcon className="size-4 shrink-0 text-muted-foreground" />
 						<span className="truncate">{name}</span>

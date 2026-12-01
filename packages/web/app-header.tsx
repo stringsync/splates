@@ -24,7 +24,6 @@ export function AppHeader({
 	machine,
 	governor,
 	onOpenResources,
-	// vet-ignore objects-over-callbacks: a React component's props
 }: {
 	/** The project's name. */
 	name: string;
@@ -71,7 +70,6 @@ export function AppStatus({
 	machine,
 	governor,
 	onOpenResources,
-	// vet-ignore objects-over-callbacks: a React component's props
 }: {
 	snapshot: Snapshot | null;
 	outdated: string | null;
@@ -144,7 +142,6 @@ function ServerBadges({
 	machine,
 	governor,
 	onOpenResources,
-	// vet-ignore objects-over-callbacks: a React component's props
 }: {
 	snapshot: Snapshot | null;
 	outdated: string | null;

@@ -6,9 +6,11 @@ import {
 	it,
 	setDefaultTimeout,
 } from "bun:test";
+import { join } from "node:path";
 import { FakePs } from "core/system/testing";
 import type { Facts } from "../records";
 import type { TicketedLock } from "../server/ticketed-lock";
+import { add } from "../tasks";
 import { Shell } from "../terminal";
 import type { Testing } from "../testing";
 import { openBatch } from "./batch-merge-fixture";
@@ -29,7 +31,6 @@ describe("merge batches", () => {
 		await deps.disposeAsync();
 	});
 
-	// vet-ignore simple-test-setup: the held lock, the leader that breaks the gate and the follower's counted shell are this case's inputs.
 	it("waits again once a batch it stacked on splits, telling that premerge from its own", async () => {
 		await deps.commit(alpha, "mode.txt", "bad", "break mode");
 		await deps.commit(beta, "beta.txt", "beta\n", "add beta");
@@ -59,9 +60,7 @@ describe("merge batches", () => {
 		);
 		await offered("beta");
 		// Queued behind the held lock, so its wait shows before the batch's.
-		// vet-ignore matchers-over-test-logic: waits for the place in line, the input the steps below depend on.
 		for (let i = 0; i < 500; i++) {
-			// vet-ignore matchers-over-test-logic: as above.
 			if ((await deps.service.find("beta")).mergePlace !== null) {
 				break;
 			}
@@ -84,7 +83,6 @@ describe("merge batches", () => {
 		expect(betaFacts.commit).toEqual(expect.any(String));
 	});
 
-	// vet-ignore simple-test-setup: the held lock and the broken base are this case's inputs.
 	it("holds every member of a batch free when the base fails the tests alone", async () => {
 		await deps.commit(deps.root, "mode.txt", "bad", "break trunk");
 		await deps.commit(alpha, "alpha.txt", "alpha\n", "add alpha");
@@ -121,5 +119,61 @@ describe("merge batches", () => {
 		expect(await deps.git.head(deps.root)).toBe(before);
 		expect((await deps.service.find("alpha")).mergeAttempts).toBe(0);
 		expect((await deps.service.find("beta")).mergeAttempts).toBe(0);
+	});
+
+	it("falls back to solo after a batch gate timeout and does not re-batch dissolved followers", async () => {
+		await add(deps, "gamma");
+		const gamma = (await deps.service.find("gamma")).path;
+		const runsLog = join(deps.splatesHome, "gate-runs.log");
+		deps.config.preMerge = `echo "$SPLATES_TASK" >> "${runsLog}"; if [ -f slow.txt ]; then sleep 10; fi`;
+		await deps.commit(alpha, "alpha.txt", "alpha\n", "add alpha");
+		await deps.commit(beta, "beta.txt", "beta\n", "add beta");
+		await deps.commit(gamma, "slow.txt", "slow\n", "add slow");
+		await deps.finish(alpha);
+		await deps.finish(beta);
+		await deps.finish(gamma);
+		const alphaFacts: Partial<Facts["merge"]> = {};
+		const betaFacts: Partial<Facts["merge"]> = {};
+		const gammaFacts: Partial<Facts["merge"]> = {};
+		await premerge.acquire();
+
+		const first = merge(
+			{ ...deps, premerge, gateTimeoutMs: 150 },
+			alpha,
+			alphaFacts,
+		);
+		await offered("alpha");
+		const second = merge(
+			{ ...deps, premerge, gateTimeoutMs: 150 },
+			beta,
+			betaFacts,
+		);
+		await offered("beta");
+		const third = merge(
+			{ ...deps, premerge, gateTimeoutMs: 150 },
+			gamma,
+			gammaFacts,
+		);
+		await offered("gamma");
+		void third.catch(() => {});
+		await premerge.release();
+		await first;
+		await second;
+		await expect(third).toBail("timeout");
+
+		// alpha ran twice (timed-out batch, then solo); beta and gamma each ran once solo without re-batching.
+		expect((await deps.fs.read(runsLog)).trim().split("\n")).toEqual([
+			"alpha",
+			"alpha",
+			"beta",
+			"gamma",
+		]);
+		expect(alphaFacts.batch).toBeUndefined();
+		expect(betaFacts.batch).toBeUndefined();
+		expect(alphaFacts.commit).toEqual(expect.any(String));
+		expect(betaFacts.commit).toEqual(expect.any(String));
+		expect(await deps.fs.exists(join(deps.root, "alpha.txt"))).toBe(true);
+		expect(await deps.fs.exists(join(deps.root, "beta.txt"))).toBe(true);
+		expect(await deps.fs.exists(join(deps.root, "slow.txt"))).toBe(false);
 	});
 });

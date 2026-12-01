@@ -136,6 +136,7 @@ export class Testing implements AsyncDisposable {
 			// Keeps merge's gate green unless a test asks otherwise.
 			preMerge: "true",
 			preLock: null,
+			preMergeTimeoutMs: 3 * 60 * 1000,
 			ship: null,
 
 			afterBump: null,
@@ -540,7 +541,6 @@ const TestingPs = class extends NodePs {
 const resolvedTmpdir = realpath(tmpdir());
 
 /** Each preparation callback gets its own template, including the default seed. */
-// vet-ignore tests-own-their-state: each test copies its template into a separate repository
 const templates = new Map<PrepareSeed | undefined, Promise<string>>();
 
 /**

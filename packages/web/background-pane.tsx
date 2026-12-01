@@ -193,7 +193,6 @@ export function MergeOutputPane({
 	);
 }
 
-// vet-ignore doc-comments-address-users: this comment predates the check and describes what the caller gets
 /** A command's output, drawn by xterm.js into a box that follows its size. */
 export function Output({
 	output,

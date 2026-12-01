@@ -1,5 +1,3 @@
-// vet-ignore-file doc-comments-address-users: its imports moved to server/; it predates the rule
-
 import { basename, dirname } from "node:path";
 import { SystemTimer } from "core/time";
 import { movedPath } from "../config";

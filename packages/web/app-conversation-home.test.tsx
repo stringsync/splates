@@ -539,7 +539,6 @@ describe("App's conversation home", () => {
 		]);
 	});
 
-	// vet-ignore simple-test-setup: these plan-window fixtures belong only to this test; no other home test shares them.
 	it("shows how much of the plan is used and when each window resets, the newest said, yellow from 80% and red from 90%, for each agent that says", async () => {
 		const view = await testing.openConversations(
 			[
@@ -631,7 +630,6 @@ describe("App's conversation home", () => {
 		);
 	});
 
-	// vet-ignore simple-test-setup: Antigravity's model selector and grouped quota rows belong only to this home-screen test.
 	it("shows Antigravity's 5-hour and weekly quota for only the selected model's group", async () => {
 		const view = await testing.openConversations([], null, {}, [
 			{

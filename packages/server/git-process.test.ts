@@ -64,7 +64,6 @@ describe("processGit", () => {
 		expect(git.commonDir()).rejects.toThrow("empty path");
 	});
 
-	// vet-ignore simple-test-setup: Only this regression uses workers and their synchronization; there is no shared setup to move.
 	it("keeps concurrent workers' git output separate even though they share a pid", async () => {
 		const module = new URL("./git-process.ts", import.meta.url).href;
 		const system = import.meta.resolve("core/system");

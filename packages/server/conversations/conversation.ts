@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: the conversation lifecycle coordinates its delegated turns, files, connection, and log as one public object.
 import type * as acp from "@agentclientprotocol/sdk";
 import type { Resource } from "core/disposable";
 import { Dispatcher, type Eventful } from "core/events";

@@ -71,7 +71,6 @@ export class BillingRoutes {
 	private readonly plans: () => Promise<Plan[]>;
 	private readonly limits: () => Promise<Record<string, LimitPeak[]>>;
 
-	// vet-ignore objects-over-callbacks: a lookup of one credential by name, run per pull to compute its result
 	constructor(
 		storage: Storage,
 		private readonly ledger: Spend,

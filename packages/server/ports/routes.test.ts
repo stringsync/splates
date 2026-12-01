@@ -1,4 +1,3 @@
-// vet-ignore-file simple-test-setup: its imports moved to server/; it predates the rule
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";

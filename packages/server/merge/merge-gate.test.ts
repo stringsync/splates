@@ -62,11 +62,9 @@ describe("merge, gating and refusals", () => {
 		expect(await deps.fs.exists(deps.premerge.path)).toBe(true);
 	});
 
-	// vet-ignore simple-test-setup: each test owns its own repo via `await using`, matching the rest of this file
 	it.each(["task", "base"])(
 		"preserves a %s index lock without spending an attempt",
 		async (where) => {
-			// vet-ignore simple-test-setup: each case owns a separate repo, as the cases around it do.
 			await using deps = await Testing.open();
 			await add(deps, "alpha");
 			const worktree = (await deps.service.find("alpha")).path;

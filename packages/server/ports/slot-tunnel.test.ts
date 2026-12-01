@@ -10,7 +10,6 @@ import { FakeCloudflare } from "../tunnel/testing";
 import { slotTunnelSetup } from "./slot-tunnel";
 
 describe("slotTunnelSetup", () => {
-	// vet-ignore simple-test-setup: the fakes in `account` are each case's whole setup
 	it("makes the slot's tunnel and route, and one wildcard Access app for every slot", async () => {
 		const { cloudflare, store, fs, machine, setup } = await account();
 

@@ -257,7 +257,6 @@ describe("App's composer mic", () => {
 		await waitFor(() => expect(send().disabled).toBe(false));
 	});
 
-	// vet-ignore simple-test-setup: only this test delays the final transcript; its deferred resolver belongs to this scenario
 	it("keeps the draft while transcribing and sends once with the final text", async () => {
 		const link = new FakeDictationLink();
 		let finish: (text: string) => void = () => {};
@@ -316,7 +315,6 @@ describe("App's composer mic", () => {
 		);
 	});
 
-	// vet-ignore simple-test-setup: only this send scenario needs a link that fails on finish
 	it("keeps the draft instead of sending when transcription fails", async () => {
 		const link = new FakeDictationLink();
 		link.finish = async () => {
@@ -424,7 +422,6 @@ describe("App's composer mic", () => {
 		expect(view.queryByRole("alert")).toBeNull();
 	});
 
-	// vet-ignore simple-test-setup: only this test talks to the link, so it holds its own rather than share one every test ignores
 	it("points to the Creds page when the server lacks a key", async () => {
 		const link = new FakeDictationLink();
 		testing.dictation?.dispose();

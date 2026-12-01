@@ -122,7 +122,6 @@ describe("App's work row", () => {
 		);
 	});
 
-	// vet-ignore simple-test-setup: its layout spy is its own, which no other test shares
 	it("keeps the current-task widget absent as an added task and its report scroll", async () => {
 		const thread = await opened({
 			...turn([
@@ -154,7 +153,6 @@ describe("App's work row", () => {
 		let cardTop = 200;
 		let reportTop = 2000;
 		const rect = HTMLElement.prototype.getBoundingClientRect;
-		// vet-ignore fakes-over-mocks: happy-dom lays nothing out, so where each card sits has to be spied
 		const placed = spyOn(
 			HTMLElement.prototype,
 			"getBoundingClientRect",
@@ -201,7 +199,6 @@ describe("App's work row", () => {
 		}
 	});
 
-	// vet-ignore simple-test-setup: its layout spy is its own, which no other test shares
 	it("keeps the current-task widget absent after claiming a task and handing off another", async () => {
 		const thread = await opened({
 			...turn([
@@ -265,7 +262,6 @@ describe("App's work row", () => {
 			}),
 		);
 		const rect = HTMLElement.prototype.getBoundingClientRect;
-		// vet-ignore fakes-over-mocks: happy-dom lays nothing out, so where each card sits has to be spied
 		const placed = spyOn(
 			HTMLElement.prototype,
 			"getBoundingClientRect",

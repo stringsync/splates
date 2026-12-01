@@ -129,7 +129,6 @@ describe("WorkerDaemon", () => {
 		expect(child.pid).toBeNull();
 	});
 
-	// vet-ignore simple-test-setup: its shell and what it types are its own; no other test opens a pty
 	it("runs a shell on a pseudo-terminal and hears what it types back", async () => {
 		const shell = worker.pty({
 			argv: ["/bin/sh", "-c", 'read line; printf "got:%s" "$line"'],
@@ -180,7 +179,6 @@ describe("WorkerDaemon", () => {
 		expect(ran).toMatchObject({ code: 0, stdout: "hello\n" });
 	});
 
-	// vet-ignore simple-test-setup: it alone drops and brings back the server, which is what it tests
 	it("stalls a process while the coordinator is away past the bound, and loses nothing", async () => {
 		const child = worker.start(
 			["/bin/sh", "-c", "sleep 0.3; head -c 2000000 /dev/zero"],
@@ -221,7 +219,6 @@ describe("WorkerDaemon", () => {
 		expect(new NodePs().alive(pid)).toBe(true);
 	});
 
-	// vet-ignore simple-test-setup: it alone drops the server for good, which is what it tests
 	it("ends a process when the coordinator does not return within the bound", async () => {
 		await teardown();
 		await boot(Duration.ms(400));

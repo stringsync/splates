@@ -27,7 +27,6 @@ describe("merge batches that conflict", () => {
 		await deps.disposeAsync();
 	});
 
-	// vet-ignore simple-test-setup: the held lock and the base moving under the waiting merge are this case's inputs.
 	it("refuses a waiting merge once the base moves to conflict with it, without the lock released", async () => {
 		await deps.commit(alpha, "README.md", "task side\n", "task edit");
 		await deps.finish(alpha);
@@ -42,7 +41,6 @@ describe("merge batches that conflict", () => {
 		await premerge.release();
 	});
 
-	// vet-ignore simple-test-setup: the held lock and two merges editing one file are this case's inputs.
 	it("keeps the place of a merge that conflicts only with the batch ahead, landing it once that batch is refused", async () => {
 		await deps.commit(alpha, "mode.txt", "bad", "break mode");
 		await deps.commit(alpha, "README.md", "alpha side\n", "alpha edit");

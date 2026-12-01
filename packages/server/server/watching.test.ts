@@ -1,4 +1,3 @@
-// vet-ignore-file simple-test-setup: moved into server/ unchanged; it predates the rule
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { OpenPortProvider } from "core/system";
 import { Duration } from "core/time";
@@ -39,7 +38,6 @@ describe("dev", () => {
 					ready = changed;
 					return changed;
 				});
-				// vet-ignore matchers-over-test-logic: native watchers have no ready signal, so repeat the handshake until a change is heard
 				for (let attempt = 0; !ready && attempt < 40; attempt++) {
 					await deps.fs.write(
 						`${tree}/SPLATES.md`,

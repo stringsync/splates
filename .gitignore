@@ -27,24 +27,8 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 .cache
 *.tsbuildinfo
 
-# a release under way; the last part to land deletes it (wiz dev ship)
-/RELEASE
-/RELEASE.*
-
 # IntelliJ based IDEs
 .idea
 
 # Finder (MacOS) folder config
 .DS_Store
-
-# agent scratch notes (splates worktrees)
-ARBOR.md
-SPLATES.md
-
-# snapshots and screenshots an agent's browser leaves behind
-.playwright-mcp
-.arbor-shots
-.splates-shots
-
-# the splates server page, compiled by splates/packages/web/build.ts
-splates/packages/server/web-build

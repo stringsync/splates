@@ -60,7 +60,6 @@ export const SUPERVISE_MOST = 10;
  * Takes the Ships page from a pick, through the targets the pick needs
  * shipped first, to the plan to review: one method per control on the page.
  */
-// vet-ignore resources-are-disposable: it holds no listener or timer of its own, so there is nothing to let go
 export class ShipFlow implements Eventful<ShipFlowEvents> {
 	private readonly dispatcher = new Dispatcher<ShipFlowEvents>();
 	readonly events = this.dispatcher.events;

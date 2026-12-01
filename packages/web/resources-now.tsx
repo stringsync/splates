@@ -31,7 +31,6 @@ export function ThisMacNowSection({
 	onAdmitNow,
 	onStopWorkload,
 	onOpenSheet,
-	// vet-ignore objects-over-callbacks: a React component's props
 }: {
 	state: GovernorEnvelope;
 	samples: readonly TelemetrySample[];

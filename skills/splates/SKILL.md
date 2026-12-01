@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required for every conversation in a splates repository (code or not): covers the splates CLI (git worktrees, tasks, merging without PRs, lanes, signals) and required reply card formats. Read it before replying whenever asking the user to do anything by hand or in another app, dashboard, or console (use a Steps card), asking a question, proposing a plan or answering what you think of an idea, comparing options or showing screenshots, recordings, diagrams, or HTML artifacts, investigating or changing code, running tests, heavy, destructive, or paid commands (even when asked), waiting on or scheduling anything outside the conversation (deploys, releases, timers, spare quota), or handling [SPLATES ...], #rec:<name>, or #<project>.<name> directives."
-version: 2.1.5
+version: 2.1.6
 ---
 
 # Using splates

@@ -196,7 +196,6 @@ describe("signals page", () => {
 		expect(glance.textContent).toContain("Not yet");
 		expect(glance.textContent).toContain("Last poll 2m ago");
 		expect(glance.textContent).toContain("no edge-aliases failure yet");
-		expect(page.queryByText("Firings per day")).toBeNull();
 	});
 
 	it("shows what a signal means when it fires above how it stands", async () => {
@@ -227,7 +226,6 @@ describe("signals page", () => {
 			)) as unknown as typeof fetch;
 		location.hash = "#signals/s2s.prod-at-edge";
 		const page = renderPage();
-		fireEvent.click(await page.findByRole("button", { name: "Poll history" }));
 		fireEvent.click(await page.findByRole("button", { name: "Poll now" }));
 		const busy = await page.findByRole("button", { name: "Polling…" });
 		expect(busy.hasAttribute("disabled")).toBe(true);
@@ -239,7 +237,6 @@ describe("signals page", () => {
 	it("lists each poll in Poll history, a row opening to what it printed", async () => {
 		location.hash = "#signals/s2s.prod-at-edge";
 		const page = renderPage();
-		fireEvent.click(await page.findByRole("button", { name: "Poll history" }));
 		const table = await page.findByRole("table", { name: "polls" });
 		const rows = within(table).getAllByRole("button", { name: /^poll / });
 		expect(rows.map((row) => row.closest("tr")?.textContent)).toEqual([
@@ -253,12 +250,11 @@ describe("signals page", () => {
 		expect(within(table).getByText("Output")).toBeTruthy();
 	});
 
-	it("shows a signal's firings once its Firings row opens", async () => {
+	it("shows a signal's firings", async () => {
 		location.hash = "#signals/mono.task.started";
 		const page = renderPage();
 		const glance = await page.findByRole("status", { name: "how it stands" });
 		expect(glance.textContent).toContain("By splates · 2 times this week");
-		fireEvent.click(page.getByRole("button", { name: "Firings" }));
 		expect(await page.findByText("Firings per day")).toBeTruthy();
 		expect(page.getByRole("img", { name: "Today: 2 firings" })).toBeTruthy();
 		expect(page.getByRole("link", { name: "#3149" }).getAttribute("href")).toBe(
@@ -310,9 +306,8 @@ describe("signals page", () => {
 		const page = renderPage();
 		const glance = await page.findByRole("status", { name: "how it stands" });
 		expect(glance.textContent).toContain("2subscribers");
-		const summary = page.getByRole("button", { name: "Subscribers" });
+		const summary = page.getByRole("region", { name: "Subscribers" });
 		expect(summary.textContent).toContain("2 subscribers");
-		fireEvent.click(summary);
 		const list = await page.findByRole("region", { name: "subscribers" });
 		const rows = within(list).getAllByRole("listitem");
 		expect(rows).toHaveLength(2);
@@ -347,9 +342,8 @@ describe("signals page", () => {
 			})) as unknown as typeof fetch;
 		location.hash = "#signals/mono.task.started";
 		const page = renderPage();
-		const summary = await page.findByRole("button", { name: "Subscribers" });
+		const summary = await page.findByRole("region", { name: "Subscribers" });
 		expect(summary.textContent).toContain("1 subscriber");
-		fireEvent.click(summary);
 		const list = await page.findByRole("region", { name: "subscribers" });
 		expect(within(list).getByRole("listitem").textContent).toContain(
 			"Run broad Codex eval sweep",
@@ -359,7 +353,6 @@ describe("signals page", () => {
 	it("opens a firing to its raw payload", async () => {
 		location.hash = "#signals/mono.task.started";
 		const page = renderPage();
-		fireEvent.click(await page.findByRole("button", { name: "Firings" }));
 		fireEvent.click(await page.findByText("proposal-as-question"));
 		expect(page.getByText(/"task": "proposal-as-question"/)).toBeTruthy();
 	});
@@ -406,7 +399,7 @@ describe("signals page", () => {
 			await page.findByRole("region", { name: "signal mono.task.done" }),
 		).toBeTruthy();
 		expect(
-			page.getByRole("button", { name: "Subscribers" }).textContent,
+			page.getByRole("region", { name: "Subscribers" }).textContent,
 		).toContain("0 subscribers");
 	});
 });

@@ -67,7 +67,6 @@ export function SignalCard({
 		...(clock === undefined ? {} : { label: callParts(wait.name).fn }),
 	} as const;
 	return (
-		// vet-ignore splates-conversation-card: wraps SplatesEvent for data-card scroll and sight tracking
 		<div ref={setLine} data-card>
 			<SplatesEvent
 				event={{

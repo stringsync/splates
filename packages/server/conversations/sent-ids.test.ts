@@ -36,7 +36,6 @@ describe("A conversation's messages the page named", () => {
 
 	const ids = (of: Conversation) => of.state.messages.map((each) => each.id);
 
-	// vet-ignore simple-test-setup: only this scenario holds initialization to inspect a prompt queued before startup
 	it("keeps the page's id while startup waits and after the queued prompt runs", async () => {
 		let ready = () => {};
 		agent.hold = new Promise<void>((resolve) => {

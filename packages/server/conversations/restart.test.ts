@@ -177,7 +177,6 @@ describe("A conversation on a worker across a coordinator restart", () => {
 		expect(kinds.filter((kind) => kind === "launched")).toHaveLength(1);
 	});
 
-	// vet-ignore simple-test-setup: only this case needs two sequential processes with different frame counts.
 	it("takes back a process started after another, from its own frames, not the first's", async () => {
 		const turn = agent.turn;
 		// The first process runs its frames' seqs up past the second's.

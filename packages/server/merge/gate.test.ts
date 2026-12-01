@@ -5,7 +5,7 @@ import { FakeFs } from "core/system/testing";
 import { SystemClock } from "core/time";
 import { FakeTimer, FakeWallClock } from "core/time/testing";
 import type { Config } from "../config";
-import type { Git } from "../git";
+import type { Git, GitResult } from "../git";
 import {
 	GOVERNOR_SETTINGS,
 	Governor,
@@ -17,8 +17,10 @@ import type { Facts } from "../records";
 import { GATE_DEADLINE } from "../server/shared";
 import { MemoryStorage } from "../storage/testing";
 import type { Shell } from "../terminal";
+import { BusyRmFs } from "./busy-rm-fs-testing";
 import { GateTrail } from "./cores";
 import { MergeGate, QUEUED_AFTER_MS } from "./gate";
+import { RenewedLock } from "./lock-testing";
 import { MergeTiming } from "./timing";
 
 /** A lock whose waiter is told the places the test feeds it, once the lock is free. */
@@ -138,7 +140,20 @@ function headroomSample(
 	};
 }
 
-async function createSizedGate(samples: HostSample[], load = 2) {
+async function createSizedGate(
+	samples: HostSample[],
+	load = 2,
+	{
+		config = {},
+		timeoutMs = 120_000,
+		premerge = new MemoryLock(),
+	}: {
+		config?: Partial<Config>;
+		/** Null leaves the base to the config. */
+		timeoutMs?: number | null;
+		premerge?: MemoryLock;
+	} = {},
+) {
 	const fs = new FakeFs();
 	const wall = new FakeWallClock();
 	const shell = recordingShell();
@@ -173,14 +188,40 @@ async function createSizedGate(samples: HostSample[], load = 2) {
 		git,
 		shell as unknown as Shell,
 		fs,
-		{ preMerge: "bun test", postRewrite: null } as Config,
+		{ preMerge: "bun test", postRewrite: null, ...config } as Config,
 		new MergeTiming(facts, new SystemClock()),
-		new MemoryLock(),
+		premerge,
 		trail,
-		{ timeoutMs: 120_000, headroom: new GovernorHeadroom(governor, telemetry) },
+		{
+			timeoutMs: timeoutMs ?? undefined,
+			headroom: new GovernorHeadroom(governor, telemetry),
+		},
 	);
 	return { gate, governor, shell, facts };
 }
+
+describe("MergeGate deadline", () => {
+	it("takes its base from the config's preMergeTimeoutMs, renewing the premerge lock past it", async () => {
+		const premerge = new RenewedLock();
+		const { gate, governor, shell } = await createSizedGate(
+			[headroomSample(1, 8)],
+			2,
+			{
+				config: { preMergeTimeoutMs: 6 * 60 * 1000 },
+				timeoutMs: null,
+				premerge,
+			},
+		);
+		await governor.update({ mode: "active", flags: { admission: false } });
+
+		await gate.run("/repo", "task-a");
+
+		// 14 workers fit 16 cores at load 2, so the base is not stretched.
+		expect(shell.calls[0]?.env[GATE_DEADLINE]).toBe("360000");
+		// Held for the deadline and a little past it, not the 3-minute default hold.
+		expect(premerge.renewals).toContain(390_000);
+	});
+});
 
 describe("MergeGate governor headroom sizing", () => {
 	it("keeps loadavg sizing while admission is off", async () => {
@@ -225,5 +266,220 @@ describe("MergeGate governor headroom sizing", () => {
 		// Immediately falls back to GateTrail: 16 cores - load 2 = 14 workers.
 		await gate.run("/repo", "task-b");
 		expect(shell.calls[1]?.env.SPLATES_CORES).toBe("14");
+	});
+});
+
+describe("MergeGate.checkout", () => {
+	const ok: GitResult = { code: 0, stdout: "", stderr: "" };
+
+	function createCheckoutGate(
+		git: Pick<Git, "run" | "removeWorktree" | "pruneWorktrees">,
+		fs: FakeFs,
+	) {
+		return new MergeGate(
+			git as unknown as Git,
+			undefined as never,
+			fs,
+			{ worktreeRoot: "/worktrees" } as Config,
+			new MergeTiming({}, new SystemClock()),
+			new MemoryLock(),
+			undefined as never,
+			{ checkoutRemoveDelayMs: 0 },
+		);
+	}
+
+	it("retries checkout disposal on Permission denied until git worktree remove succeeds", async () => {
+		const fs = new FakeFs();
+		const expectedPath = "/worktrees/.gates/task-a-splates-batch";
+		let disposeCalls = 0;
+		let pruneCalls = 0;
+		const git = {
+			async run(_cwd: string, ...args: string[]): Promise<GitResult> {
+				if (args[0] === "worktree" && args[1] === "add") {
+					await fs.mkdir(expectedPath);
+				}
+				return ok;
+			},
+			async removeWorktree(path: string): Promise<GitResult> {
+				if (!(await fs.exists(path))) {
+					return {
+						code: 128,
+						stdout: "",
+						stderr: `fatal: '${path}' is not a working tree`,
+					};
+				}
+				disposeCalls++;
+				if (disposeCalls < 3) {
+					return {
+						code: 128,
+						stdout: "",
+						stderr: `error: failed to delete '${path}': Permission denied`,
+					};
+				}
+				await fs.rm(path, { recursive: true, force: true });
+				return ok;
+			},
+			async pruneWorktrees(): Promise<GitResult> {
+				pruneCalls++;
+				return ok;
+			},
+		};
+
+		const gate = createCheckoutGate(git, fs);
+		const checkout = await gate.checkout(
+			"/worktrees/task-a",
+			"abc123",
+			"splates-batch",
+		);
+		await checkout[Symbol.asyncDispose]();
+
+		expect(disposeCalls).toBe(3);
+		expect(pruneCalls).toBe(0);
+		expect(await fs.exists(expectedPath)).toBe(false);
+	});
+
+	it("falls back to fs.rm and git worktree prune when Permission denied leaves an unregistered directory", async () => {
+		const fs = new BusyRmFs(2);
+		const expectedPath = "/worktrees/.gates/task-a-splates-batch";
+		let removeCalls = 0;
+		let pruneCalls = 0;
+		let registered = false;
+		const git = {
+			async run(_cwd: string, ...args: string[]): Promise<GitResult> {
+				if (args[0] === "worktree" && args[1] === "add") {
+					registered = true;
+					await fs.mkdir(expectedPath);
+					await fs.write(`${expectedPath}/leftover.txt`, "mount");
+				}
+				return ok;
+			},
+			async removeWorktree(path: string): Promise<GitResult> {
+				if (!registered) {
+					return {
+						code: 128,
+						stdout: "",
+						stderr: `fatal: '${path}' is not a working tree`,
+					};
+				}
+				removeCalls++;
+				// First call hits Permission denied and drops git's worktree registration,
+				// leaving the directory behind on disk.
+				registered = false;
+				return {
+					code: 128,
+					stdout: "",
+					stderr: `error: failed to delete '${path}': Permission denied`,
+				};
+			},
+			async pruneWorktrees(): Promise<GitResult> {
+				pruneCalls++;
+				return ok;
+			},
+		};
+
+		const gate = createCheckoutGate(git, fs);
+		const checkout = await gate.checkout(
+			"/worktrees/task-a",
+			"abc123",
+			"splates-batch",
+		);
+		await checkout[Symbol.asyncDispose]();
+
+		expect(removeCalls).toBe(1);
+		expect(fs.rmCalls).toBe(3);
+		expect(pruneCalls).toBe(1);
+		expect(await fs.exists(expectedPath)).toBe(false);
+	});
+
+	it("clears a stale unregistered directory before git worktree add", async () => {
+		const fs = new FakeFs();
+		const expectedPath = "/worktrees/.gates/task-a-splates-batch";
+		await fs.mkdir(expectedPath);
+		await fs.write(`${expectedPath}/stale.txt`, "from timed-out batch");
+		let pruneCalls = 0;
+		let addSawExistingDir = false;
+		const git = {
+			async run(_cwd: string, ...args: string[]): Promise<GitResult> {
+				if (args[0] === "worktree" && args[1] === "add") {
+					addSawExistingDir = await fs.exists(expectedPath);
+					if (addSawExistingDir) {
+						return {
+							code: 128,
+							stdout: "",
+							stderr: `fatal: '${expectedPath}' already exists`,
+						};
+					}
+					await fs.mkdir(expectedPath);
+				}
+				return ok;
+			},
+			async removeWorktree(path: string): Promise<GitResult> {
+				return {
+					code: 128,
+					stdout: "",
+					stderr: `fatal: '${path}' is not a working tree`,
+				};
+			},
+			async pruneWorktrees(): Promise<GitResult> {
+				pruneCalls++;
+				return ok;
+			},
+		};
+
+		const gate = createCheckoutGate(git, fs);
+		const checkout = await gate.checkout(
+			"/worktrees/task-a",
+			"abc123",
+			"splates-batch",
+		);
+
+		expect(addSawExistingDir).toBe(false);
+		expect(pruneCalls).toBe(1);
+		expect(checkout.path).toBe(expectedPath);
+		expect(await fs.exists(`${expectedPath}/stale.txt`)).toBe(false);
+	});
+
+	it("still throws immediately on non-transient git worktree remove errors", async () => {
+		const fs = new FakeFs();
+		const expectedPath = "/worktrees/.gates/task-a-splates-batch";
+		let disposeCalls = 0;
+		const git = {
+			async run(_cwd: string, ...args: string[]): Promise<GitResult> {
+				if (args[0] === "worktree" && args[1] === "add") {
+					await fs.mkdir(expectedPath);
+				}
+				return ok;
+			},
+			async removeWorktree(path: string): Promise<GitResult> {
+				if (!(await fs.exists(path))) {
+					return {
+						code: 128,
+						stdout: "",
+						stderr: `fatal: '${path}' is not a working tree`,
+					};
+				}
+				disposeCalls++;
+				return {
+					code: 128,
+					stdout: "",
+					stderr: "fatal: repository is corrupt",
+				};
+			},
+			async pruneWorktrees(): Promise<GitResult> {
+				return ok;
+			},
+		};
+
+		const gate = createCheckoutGate(git, fs);
+		const checkout = await gate.checkout(
+			"/worktrees/task-a",
+			"abc123",
+			"splates-batch",
+		);
+
+		const disposing = Promise.resolve(checkout[Symbol.asyncDispose]());
+		expect(disposing).rejects.toThrow("fatal: repository is corrupt");
+		await disposing.catch(() => {});
+		expect(disposeCalls).toBe(1);
 	});
 });

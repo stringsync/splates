@@ -1,5 +1,3 @@
-// vet-ignore-file doc-comments-address-users: its comments predate the rule
-// vet-ignore-file export-leads-the-file: the store follows the types it keeps
 import type { TaskStage } from "../board";
 import { commaList } from "../comma-list";
 import { fail } from "../exit";

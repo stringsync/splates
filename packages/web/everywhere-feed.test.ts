@@ -87,7 +87,6 @@ describe("EverywhereFeed", () => {
 
 	const stream = () => streams.at(-1) as Stream;
 
-	// vet-ignore simple-test-setup: the two projects and their unchanged neighbours are this identity regression's own inputs
 	it("retains other tasks, conversations and project summaries on a streamed delta", async () => {
 		held = feed.hold();
 		const state = conversation({ id: "a1" });

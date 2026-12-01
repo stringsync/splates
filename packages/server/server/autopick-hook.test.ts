@@ -11,7 +11,6 @@ import { eventually } from "./testing";
 const AGENT = { id: "fake", name: "Fake", argv: ["fake-acp"] };
 
 describe("an agent hook on Autopick", () => {
-	// vet-ignore simple-test-setup: a hook naming no agent in hooks.json, a server started over it and a task event it fires on are the wiring exercised here.
 	it("starts the agent Autopick picks, told the event and the hook's prompt", async () => {
 		await using deps = await Testing.open();
 		const agent = new FakeAgent();
@@ -71,7 +70,6 @@ describe("an agent hook on Autopick", () => {
 		}
 	});
 
-	// vet-ignore simple-test-setup: a hook naming no agent in hooks.json, a server started over it and a task event it fires on are the wiring exercised here.
 	it("names the conversation it starts after the automation", async () => {
 		await using deps = await Testing.open();
 		const agent = new FakeAgent();

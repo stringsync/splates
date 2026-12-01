@@ -1,4 +1,3 @@
-// vet-ignore-file simple-test-setup: retain the existing protocol and CLI test groups while changing the default path expectation
 import { describe, expect, test } from "bun:test";
 import { FakeFs, FakePs } from "core/system/testing";
 import { Duration, sleep } from "core/time";

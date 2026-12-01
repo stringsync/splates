@@ -419,7 +419,6 @@ describe("App's conversation thread", () => {
 			navigator,
 			"clipboard",
 		);
-		// vet-ignore no-monkeypatching: happy-dom lacks navigator.clipboard; restored in finally
 		Object.defineProperty(navigator, "clipboard", {
 			configurable: true,
 			value: { writeText: async (text: string) => void copied.push(text) },
@@ -444,7 +443,6 @@ describe("App's conversation thread", () => {
 			);
 		} finally {
 			if (previousClipboard !== undefined) {
-				// vet-ignore no-monkeypatching: restores navigator.clipboard after test
 				Object.defineProperty(navigator, "clipboard", previousClipboard);
 			} else {
 				Reflect.deleteProperty(navigator, "clipboard");
@@ -549,7 +547,6 @@ describe("App's conversation thread", () => {
 			navigator,
 			"clipboard",
 		);
-		// vet-ignore no-monkeypatching: happy-dom lacks navigator.clipboard; restored in finally
 		Object.defineProperty(navigator, "clipboard", {
 			configurable: true,
 			value: { writeText: async (text: string) => void written.push(text) },
@@ -593,7 +590,6 @@ describe("App's conversation thread", () => {
 			);
 		} finally {
 			if (previousClipboard !== undefined) {
-				// vet-ignore no-monkeypatching: restores navigator.clipboard after test
 				Object.defineProperty(navigator, "clipboard", previousClipboard);
 			} else {
 				Reflect.deleteProperty(navigator, "clipboard");
@@ -698,7 +694,6 @@ describe("App's conversation thread", () => {
 			const grow = async (by: number) => {
 				height += by;
 				await act(async () => {
-					// vet-ignore matchers-over-test-logic: fires every resize watched, building no subject
 					for (const fire of watchers) {
 						fire();
 					}
@@ -1003,12 +998,10 @@ describe("App's conversation thread", () => {
 			HTMLElement.prototype,
 			"clientHeight",
 		);
-		// vet-ignore no-monkeypatching: happy-dom has no layout engine, so scrollHeight is always 0
 		Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
 			configurable: true,
 			get: () => 400,
 		});
-		// vet-ignore no-monkeypatching: happy-dom has no layout engine, so clientHeight is always 0
 		Object.defineProperty(HTMLElement.prototype, "clientHeight", {
 			configurable: true,
 			get: () => 96,
@@ -1077,7 +1070,6 @@ describe("App's conversation thread", () => {
 		} finally {
 			Reflect.deleteProperty(HTMLElement.prototype, "scrollHeight");
 			Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
-			// vet-ignore no-monkeypatching: restores HTMLElement.prototype layout properties after test
 			Object.defineProperties(HTMLElement.prototype, {
 				...(previousScroll ? { scrollHeight: previousScroll } : {}),
 				...(previousClient ? { clientHeight: previousClient } : {}),

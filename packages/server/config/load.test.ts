@@ -101,6 +101,32 @@ describe("loadConfig", () => {
 		);
 	});
 
+	it("gives the merge gate three minutes unless preMergeTimeoutMs says otherwise", async () => {
+		expect((await loadConfig(root, { fs, git })).preMergeTimeoutMs).toBe(
+			3 * 60 * 1000,
+		);
+		await fs.write(
+			join(root, "splates.config.ts"),
+			`export default { preMergeTimeoutMs: 6 * 60 * 1000 };\n`,
+		);
+		expect((await loadConfig(root, { fs, git })).preMergeTimeoutMs).toBe(
+			6 * 60 * 1000,
+		);
+	});
+
+	it.each(["0", "-1", "Infinity", '"6m"'])(
+		"refuses a preMergeTimeoutMs of %s, as it is not a positive number",
+		async (bad) => {
+			await fs.write(
+				join(root, "splates.config.ts"),
+				`export default { preMergeTimeoutMs: ${bad} };\n`,
+			);
+			expect(loadConfig(root, { fs, git })).rejects.toThrow(
+				"`preMergeTimeoutMs` is a positive number of milliseconds",
+			);
+		},
+	);
+
 	it("falls back to main when the repo has no origin/HEAD", async () => {
 		const config = await loadConfig(root, { fs, git });
 

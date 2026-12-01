@@ -69,7 +69,6 @@ export class Shell implements AsyncResource {
 	/** What a page named it, shared by every page that shows it. */
 	name: string | null = null;
 
-	// vet-ignore objects-over-callbacks: the one owner of a shell hears it go, to drop it from its table
 	constructor(
 		readonly key: string | null,
 		readonly pty: TerminalShell,
@@ -199,7 +198,6 @@ export class Shell implements AsyncResource {
 	}
 
 	/** Hangs up, as closing a terminal window does. */
-	// vet-ignore resources-are-disposable: the sockets are the server's, hung up on here as the shell ends
 	async disposeAsync(): Promise<void> {
 		if (!this.ended) {
 			this.ended = true;

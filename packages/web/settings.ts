@@ -317,7 +317,6 @@ const STORED = "splates.settings";
  * The page's settings, kept in `storage` for the next visit: each one
  * changed reads as what it was set to, and every other as its default.
  */
-// vet-ignore resources-are-disposable: it holds nothing but its listeners, which unlisten themselves
 export class Settings implements Eventful<SettingsEvents> {
 	private readonly dispatcher = new Dispatcher<SettingsEvents>();
 	readonly events = this.dispatcher.events;

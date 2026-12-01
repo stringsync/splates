@@ -195,6 +195,31 @@ describe("Finished", () => {
 		expect(await fs.readBytes(`${dir}/captured-gone.png`)).toEqual(png);
 		expect(await fs.exists(`${dir}/fake.png`)).toBe(false);
 	});
+
+	it("sees records written or trimmed by another process after list has warmed its cache", async () => {
+		const serverView = new Finished(new FsStorage("/state", fs), fs, 2);
+		const cliView = new Finished(new FsStorage("/state", fs), fs, 2);
+		await serverView.record(ended(1, "2026-10-01T01:00:00.000Z"));
+		expect((await serverView.list()).map((each) => each.id)).toEqual([1]);
+
+		// Simulate a separate CLI process merging task #2, then #3 (trimming #1).
+		await cliView.record(
+			ended(2, "2026-10-01T02:00:00.000Z", {
+				commit: "deadbee",
+				took: [{ id: 2, subject: "ship fix" }],
+			}),
+		);
+		const afterMerge = await serverView.list();
+		expect(afterMerge.map((each) => each.id)).toEqual([2, 1]);
+		expect(afterMerge[0]).toMatchObject({
+			ended: "merged",
+			commit: "deadbee",
+			took: [{ id: 2, subject: "ship fix" }],
+		});
+
+		await cliView.record(ended(3, "2026-10-01T03:00:00.000Z"));
+		expect((await serverView.list()).map((each) => each.id)).toEqual([3, 2]);
+	});
 });
 
 function ended(

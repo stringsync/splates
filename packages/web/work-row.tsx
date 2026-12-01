@@ -241,7 +241,6 @@ export interface RecordedCall {
 	annotation: ReactNode;
 }
 
-// vet-ignore objects-over-callbacks: controlled state for the collapsible React component
 export interface RecordedWork {
 	open: boolean;
 	onOpenChange: (open: boolean) => void;

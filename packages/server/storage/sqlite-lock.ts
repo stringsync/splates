@@ -53,7 +53,6 @@ export class SqliteLock implements Lock {
 		}
 	}
 
-	// vet-ignore resources-are-disposable: `Lock` names it release, as every lock splates takes does.
 	async release(): Promise<void> {
 		const { db, ps } = this.deps;
 		db.db

@@ -35,7 +35,6 @@ describe("supervise, real processes", () => {
 			expect(ps.alive(pid)).toBe(false);
 		} finally {
 			command.kill("SIGKILL");
-			// vet-ignore matchers-over-test-logic: clean up the child even if readiness or an assertion failed
 			if (pid && ps.alive(pid)) {
 				await ps.spawnCapture(["kill", "-KILL", String(pid)]);
 			}

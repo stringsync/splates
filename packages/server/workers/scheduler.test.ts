@@ -81,7 +81,6 @@ describe("Scheduler", () => {
 	});
 
 	it("tells each grant on a worker released that it is lost, and places the next elsewhere", async () => {
-		// vet-ignore simple-test-setup: the two workers and the grants on each are this test's own inputs
 		workers = [worker("local"), worker("box")];
 		const here = await take("a");
 		const there = await take("b");

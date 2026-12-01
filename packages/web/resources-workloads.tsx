@@ -74,7 +74,6 @@ export function WorkloadsSection({
 	onDrainWorkload,
 	onClearOverride,
 	onStopWorkload,
-	// vet-ignore objects-over-callbacks: a React component's props
 }: {
 	state: GovernorEnvelope;
 	workloads: GovernorWorkloads | null;

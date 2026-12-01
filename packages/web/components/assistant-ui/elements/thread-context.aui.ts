@@ -38,7 +38,6 @@ export type ThreadComponents = {
 		| undefined;
 	TaskGroup?: ComponentType<{ group: ThreadGroupPart }> | undefined;
 };
-// vet-ignore objects-over-callbacks: a React component's props, which are how React passes events
 export type ThreadProps = {
 	/** Active agent identity for the thread's live Buddy avatar; omitted for recorded threads. */
 	agent?: ThreadAgent | undefined;

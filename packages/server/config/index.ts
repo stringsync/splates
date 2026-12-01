@@ -26,6 +26,7 @@ export {
 	CONFIG_FILE,
 	ConfigFiles,
 	loadConfig,
+	PREMERGE_TIMEOUT_MS,
 } from "./load";
 export { recLogSources } from "./rec-logs";
 export type { PathScope, ShipSettings } from "./scopes";

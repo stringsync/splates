@@ -1,4 +1,3 @@
-// vet-ignore-file splates-page-section-card: compact popover/menu readout, not a page section
 import type { GovernorState } from "@splates/server/governor";
 import { DEGREES, SHARE, strained } from "@splates/server/workers/browser";
 import { WindowBackgroundObserver } from "core/browser";
@@ -325,7 +324,6 @@ export function MachineBadge({
 	reading,
 	governor,
 	onOpenResources,
-	// vet-ignore objects-over-callbacks: a React component's props
 }: {
 	reading: MachineStatus | null;
 	governor?: GovernorState | null;

@@ -1,5 +1,4 @@
 import { homedir } from "node:os";
-// vet-ignore-file compact-files: the dev server and its route table, each body handed to its own module
 
 import { AsyncDisposer, type AsyncResource } from "core/disposable";
 import { UuidProvider } from "core/id";

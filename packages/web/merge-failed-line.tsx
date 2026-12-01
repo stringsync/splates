@@ -219,10 +219,7 @@ function Part({
 }): JSX.Element {
 	return (
 		<section aria-label={title} className="flex min-w-0 flex-col gap-1">
-			{
-				// vet-ignore splates-page-section-card: compact subsection inside a thread merge-failure detail panel, not a PageSection
-				<h3 className="font-medium text-muted-foreground text-xs">{title}</h3>
-			}
+			{<h3 className="font-medium text-muted-foreground text-xs">{title}</h3>}
 			{children}
 		</section>
 	);

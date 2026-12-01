@@ -1,7 +1,7 @@
 import { loadavg } from "node:os";
 import { basename } from "node:path";
 import type { Fs } from "core/system";
-import { Duration } from "core/time";
+import { Duration, sleep } from "core/time";
 import type { Config } from "../config";
 import type { Git } from "../git";
 import {
@@ -12,7 +12,6 @@ import {
 	type PlacedLock,
 	PREMERGE_HELD,
 	PREMERGE_HOLD_MS,
-	PREMERGE_TIMEOUT_MS,
 	RECENT_FAILED_FILES,
 } from "../server/shared";
 import type { LivePhase } from "../tasks";
@@ -38,6 +37,15 @@ export const QUEUED_AFTER_MS = 1000;
 
 /** What the premerge lock is held past a run's deadline, for the kill and the reads after it. */
 const HOLD_PAST_DEADLINE_MS = 30_000;
+
+/** Attempts to remove a gate checkout before giving up on a busy mount. */
+const CHECKOUT_REMOVE_ATTEMPTS = 5;
+
+/** Pause between checkout removal retries while killed children release mounts. */
+const CHECKOUT_REMOVE_DELAY_MS = 250;
+
+const TRANSIENT_REMOVE_ERROR =
+	/permission denied|resource busy|not empty|ebusy|eacces|eperm|enotempty/i;
 /** A scratch checkout of one commit, gone once disposed of. */
 export interface Checkout extends AsyncDisposable {
 	path: string;
@@ -59,6 +67,8 @@ export interface GateRun {
 export interface MergeGateOptions {
 	timeoutMs?: number;
 	phasesEveryMs?: number;
+	/** Pause between checkout removal retries on busy/permission errors; 0 in tests. */
+	checkoutRemoveDelayMs?: number;
 	/** Reads governor performance-core headroom while admission governs; null falls back to `loadavg`. */
 	headroom?: GateHeadroomSource | null;
 }
@@ -71,6 +81,7 @@ export interface MergeGateOptions {
 export class MergeGate {
 	private readonly timeoutMs: number;
 	private readonly phasesEveryMs: number;
+	private readonly checkoutRemoveDelayMs: number;
 	private readonly headroom: GateHeadroomSource | null;
 
 	constructor(
@@ -84,8 +95,10 @@ export class MergeGate {
 		private readonly trail: GateTrail,
 		opts: MergeGateOptions = {},
 	) {
-		this.timeoutMs = opts.timeoutMs ?? PREMERGE_TIMEOUT_MS;
+		this.timeoutMs = opts.timeoutMs ?? config.preMergeTimeoutMs;
 		this.phasesEveryMs = opts.phasesEveryMs ?? PHASES_EVERY_MS;
+		this.checkoutRemoveDelayMs =
+			opts.checkoutRemoveDelayMs ?? CHECKOUT_REMOVE_DELAY_MS;
 		this.headroom = opts.headroom ?? null;
 	}
 
@@ -308,8 +321,12 @@ export class MergeGate {
 	// `.git`, so the gate's checks failed there before any test ran.
 	async checkout(cwd: string, at: string, name: string): Promise<Checkout> {
 		const path = `${this.config.worktreeRoot}/.gates/${basename(cwd)}-${name}`;
-		// One a crashed gate left behind would stop git adding it again.
+		// One a crashed or timed-out gate left behind would stop git adding it again.
 		await this.git.removeWorktree(path);
+		if (await this.fs.exists(path)) {
+			await this.rmCheckoutDir(path);
+			await this.git.pruneWorktrees();
+		}
 		const added = await this.git.run(
 			cwd,
 			"worktree",
@@ -323,13 +340,64 @@ export class MergeGate {
 		}
 		return {
 			path,
-			[Symbol.asyncDispose]: async () => {
-				const removed = await this.git.removeWorktree(path);
-				if (removed.code !== 0) {
-					throw new Error(removed.stderr || removed.stdout);
-				}
-			},
+			[Symbol.asyncDispose]: () => this.disposeCheckout(path),
 		};
+	}
+
+	/**
+	 * Removes a scratch checkout, retrying briefly when a killed child (such as
+	 * Docker over virtiofs) still holds a mount and falling back to removing an
+	 * unregistered leftover directory plus pruning git's worktree metadata.
+	 */
+	private async disposeCheckout(path: string): Promise<void> {
+		let removed = await this.git.removeWorktree(path);
+		for (
+			let attempt = 1;
+			removed.code !== 0 &&
+			attempt < CHECKOUT_REMOVE_ATTEMPTS &&
+			isTransientRemoveMessage(removed.stderr || removed.stdout);
+			attempt++
+		) {
+			await this.pauseCheckoutRemove();
+			removed = await this.git.removeWorktree(path);
+		}
+		if (removed.code === 0) {
+			return;
+		}
+		const message = removed.stderr || removed.stdout;
+		if (
+			!isTransientRemoveMessage(message) &&
+			!message.includes("is not a working tree")
+		) {
+			throw new Error(message);
+		}
+		if (await this.fs.exists(path)) {
+			await this.rmCheckoutDir(path);
+		}
+		await this.git.pruneWorktrees();
+	}
+
+	private async rmCheckoutDir(path: string): Promise<void> {
+		for (let attempt = 0; ; attempt++) {
+			try {
+				await this.fs.rm(path, { recursive: true, force: true });
+				return;
+			} catch (error) {
+				if (
+					attempt + 1 >= CHECKOUT_REMOVE_ATTEMPTS ||
+					!isTransientRemoveError(error)
+				) {
+					throw error;
+				}
+				await this.pauseCheckoutRemove();
+			}
+		}
+	}
+
+	private async pauseCheckoutRemove(): Promise<void> {
+		if (this.checkoutRemoveDelayMs > 0) {
+			await sleep(Duration.ms(this.checkoutRemoveDelayMs));
+		}
 	}
 
 	private async runIn(
@@ -494,4 +562,23 @@ export class MergeGate {
 
 function quoted(text: string): string {
 	return `'${text.replaceAll("'", `'\\''`)}'`;
+}
+
+function isTransientRemoveMessage(message: string): boolean {
+	return TRANSIENT_REMOVE_ERROR.test(message);
+}
+
+function isTransientRemoveError(error: unknown): boolean {
+	const code = (error as { code?: string } | null)?.code;
+	if (
+		code === "EACCES" ||
+		code === "EPERM" ||
+		code === "EBUSY" ||
+		code === "ENOTEMPTY"
+	) {
+		return true;
+	}
+	return isTransientRemoveMessage(
+		error instanceof Error ? error.message : String(error),
+	);
 }

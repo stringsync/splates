@@ -214,7 +214,6 @@ export class Capture implements Eventful<{ change: PanelState }>, Resource {
 	}
 
 	/** Stops recording and hands the last of it to the server, which saves the session. */
-	// vet-ignore resources-are-disposable: stop ends one session; the capture stays ready to start the next
 	stop(): Promise<void> {
 		this.stopping ??= (async () => {
 			const active = this.recorder;

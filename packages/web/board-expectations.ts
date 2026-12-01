@@ -22,7 +22,6 @@ export function assigned(id: number, assignee: AgentPick | null) {
 /**
  * Todo `id` blocked by `blockedBy`.
  */
-// vet-ignore doc-comments-address-users: this comment predates the check and describes what the user sees
 export function linked(id: number, blockedBy: readonly number[]) {
 	return keyed(
 		`todo:${id}`,

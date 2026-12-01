@@ -325,7 +325,6 @@ describe("dev conversations", () => {
 		expect(agent.killed).toBe(1);
 	});
 
-	// vet-ignore simple-test-setup: only this test's turn runs a tool, which the summary drops
 	it.each([false, true])(
 		"lists a summary with archived=%s, and serves it whole",
 		async (archived) => {

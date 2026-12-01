@@ -204,7 +204,6 @@ describe("Opening complete conversation history", () => {
 		);
 	});
 
-	// vet-ignore simple-test-setup: the newer listing and full starting state are specific to this reconnect scenario
 	it("keeps a loaded thread through a changed reconnect listing and live updates", async () => {
 		const newer = {
 			...whole,
@@ -332,7 +331,6 @@ describe("Opening complete conversation history", () => {
 			],
 		};
 		const scrolled: Element[] = [];
-		// vet-ignore fakes-over-mocks: happy-dom lays nothing out, so where the bar scrolls has to be spied
 		const scrollSpy = spyOn(
 			HTMLElement.prototype,
 			"scrollIntoView",

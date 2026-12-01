@@ -32,7 +32,6 @@ export class StartLock implements Lock {
 		}
 	}
 
-	// vet-ignore resources-are-disposable: `Lock` names it release, as every lock splates takes does.
 	async release(): Promise<void> {
 		try {
 			await this.file.release();

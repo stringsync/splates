@@ -321,7 +321,6 @@ describe("Conversation queue", () => {
 		await finish(conversation, held);
 	});
 
-	// vet-ignore simple-test-setup: stopping and reopening this queue is the behavior under test
 	it("reads back what still waits from its log", async () => {
 		const conversation = await working(conversations, held);
 		await conversation.prompt("two");

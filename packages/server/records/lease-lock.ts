@@ -66,7 +66,6 @@ export class LeaseLock implements Lock {
 		this.held = true;
 	}
 
-	// vet-ignore resources-are-disposable: `Lock` names it release, as every lock splates takes does.
 	async release(): Promise<void> {
 		if (!this.held) {
 			return;

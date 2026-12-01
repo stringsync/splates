@@ -18,7 +18,6 @@ setDefaultTimeout(30_000);
 const DEAD_PID = 99_999_999;
 
 describe.concurrent("merge, logging and checks", () => {
-	// vet-ignore simple-test-setup: each case owns a separate repo, as the timeout case beside it does.
 	it("holds the machine's premerge lock while the gate runs, and lets it go", () =>
 		few(async () => {
 			await using deps = await Testing.open();
@@ -34,7 +33,6 @@ describe.concurrent("merge, logging and checks", () => {
 			expect(await deps.fs.exists(deps.premerge.path)).toBe(false);
 		}));
 
-	// vet-ignore simple-test-setup: each case owns a separate repo, as the timeout case beside it does.
 	it("tells the gate it holds the premerge lock, and the cores it may use", () =>
 		few(async () => {
 			await using deps = await Testing.open();
@@ -51,7 +49,6 @@ describe.concurrent("merge, logging and checks", () => {
 			expect(await deps.fs.exists(join(deps.root, "alpha.txt"))).toBe(true);
 		}));
 
-	// vet-ignore simple-test-setup: each case owns a separate repo, as the timeout case beside it does.
 	it("logs its start, and before it that it is queued only when the premerge lock is held", () =>
 		few(async () => {
 			await using deps = await Testing.open();
@@ -68,7 +65,6 @@ describe.concurrent("merge, logging and checks", () => {
 				void deps.journal
 					.tail(1)
 					.then(([event]) => {
-						// vet-ignore matchers-over-test-logic: the watch also hears unrelated writes; only the queued event releases the held lock.
 						if (event?.action === "merge queued" && event.task === "alpha") {
 							queuedEvent.resolve();
 						}
@@ -95,7 +91,6 @@ describe.concurrent("merge, logging and checks", () => {
 			expect(facts.began).toBe(queued?.id ?? "");
 		}));
 
-	// vet-ignore simple-test-setup: each case owns a separate repo, as the timeout case beside it does.
 	it("logs only its start when the premerge lock is free", () =>
 		few(async () => {
 			await using deps = await Testing.open();
@@ -112,7 +107,6 @@ describe.concurrent("merge, logging and checks", () => {
 			expect(facts.began).toBe(started?.id ?? "");
 		}));
 
-	// vet-ignore simple-test-setup: each concurrent case owns a separate repo; shared beforeEach state would race other merges.
 	it("keeps on the outcome how long the landing merge queued for the premerge lock and ran", () =>
 		few(async () => {
 			await using deps = await Testing.open();
@@ -462,7 +456,6 @@ describe.concurrent("merge, logging and checks", () => {
 			expect((await deps.service.find("alpha")).status).toBe("working");
 		}));
 
-	// vet-ignore simple-test-setup: these tests run concurrently, each on deps of its own, so there is no beforeEach to share it
 	it("keeps a task working, not merging, while its merge waits on the lock", () =>
 		few(async () => {
 			await using deps = await Testing.open();

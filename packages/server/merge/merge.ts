@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: one merge is one sequence of steps (rebase, checks, gate, landing) that reads top to bottom; it predates the rule
 import { color, type Logger } from "core/log";
 import type { Fs, Lock } from "core/system";
 import { type Clock, Duration, SystemClock } from "core/time";
@@ -88,7 +87,7 @@ export async function merge(
 		slots: Slots;
 		/** The machine's premerge lock, so one gate runs at a time. */
 		premerge: PlacedLock;
-		/** How long the gate may run before it is killed; `PREMERGE_TIMEOUT_MS` for none. */
+		/** How long the gate may run before it is killed; the config's `preMergeTimeoutMs` for none. */
 		gateTimeoutMs?: number;
 		/** How often the gate's premerge phases are read onto the record; `PHASES_EVERY_MS` by default. */
 		phasesEveryMs?: number;
@@ -395,9 +394,10 @@ export async function merge(
 		await using _capacity = followed.capacity;
 		await startGate();
 		worktree = await state.requireLease();
-		// Set once a batch came to nothing the leader could blame on one task:
-		// it gates alone from then, one at a time, as before batches.
-		let alone = !batching;
+		// Set once a batch came to nothing the leader could blame on one task, or
+		// when this merge was dissolved from a timed-out batch: it gates alone
+		// from then, one at a time, as before batches.
+		let alone = !batching || followed.alone === true;
 		for (;;) {
 			worktree = await state.requireLease();
 			delete facts.failureAttribution;
@@ -473,7 +473,15 @@ export async function merge(
 			if (gated.timedOut) {
 				// A gate this long has hung rather than failed: nothing to attribute,
 				// and no attempt spent.
-				await line.dissolve(members);
+				if (members.length > 0) {
+					log.error(
+						`the batch's gate timed out after ${Duration.ms(gated.deadlineMs ?? runner.timeout.ms).human()}: gating alone`,
+					);
+					await line.dissolve(members, { solo: true });
+					await git.resetHard(worktree.path, testedHead);
+					alone = true;
+					continue;
+				}
 				// Back to the tested commit, dropping what the gate wrote: the branch
 				// stays rebased, so the agent can run the files there.
 				await git.resetHard(worktree.path, testedHead);

@@ -55,6 +55,12 @@ export interface Config {
 	 */
 	preLock: string | null;
 	/**
+	 * How long `preMerge` may run before it is killed, on a machine whose cores
+	 * it fits; a gate under load stretches this by its share of the load, up to
+	 * twice. Three minutes by default.
+	 */
+	preMergeTimeoutMs: number;
+	/**
 	 * Command `splates ship` runs from the root, via `sh -c`, to release the
 	 * project: publish its public packages at their next version and leave the
 	 * release committed and tagged on the trunk, as `"wiz dev ship"`. Null
@@ -265,7 +271,6 @@ export interface ProjectConfig {
  */
 export type ConfigFile = Partial<Config>;
 
-// vet-ignore doc-comments-address-users: a deprecated helper, kept only for older configs; its comment points them to `satisfies ConfigFile`
 /**
  * Return your project settings with their types checked.
  *

@@ -1,5 +1,3 @@
-// vet-ignore-file doc-comments-address-users: its doc comments predate the rule
-
 import type { Conversation, Conversations } from "../conversations";
 import { NoopConversations, reviewHold } from "../conversations";
 import type { DiagramRenderer } from "../diagrams";

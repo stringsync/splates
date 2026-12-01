@@ -113,7 +113,6 @@ describe("signal fire from a shell hook", () => {
 });
 
 describe("server-run shell hooks firing signals", () => {
-	// vet-ignore simple-test-setup: exercises a live server running shell hooks against its own signal endpoint.
 	it("wakes a subscriber and attributes firings to named and config hooks", async () => {
 		await using env = await Testing.open();
 		const cliEntry = join(import.meta.dirname, "index.ts");

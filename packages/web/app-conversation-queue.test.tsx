@@ -358,7 +358,6 @@ describe("App's composer queue", () => {
 		expect(within(queued).getByText("then stop")).toBeTruthy();
 	});
 
-	// vet-ignore simple-test-setup: each test opens the conversation its case needs
 	it("shows a directive mid-way through a queued message as a chip where it stands", async () => {
 		const view = await testing.openConversations(
 			[

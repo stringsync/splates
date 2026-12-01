@@ -142,4 +142,34 @@ describe("MergeLine", () => {
 		const otherMembers = await line.form("zeta", "main", "tip", "worker-2");
 		expect(otherMembers.map((each) => each.task)).toEqual(["delta", "epsilon"]);
 	});
+
+	it("marks solo-dissolved followers so they are not re-batched until they rejoin", async () => {
+		using beta = line.join("beta", "main", async () => "b", stays);
+		using gamma = line.join("gamma", "main", async () => "g", stays);
+		using _delta = line.join("delta", "main", async () => "d", stays);
+
+		const members = await line.form("alpha", "main", "tip");
+		expect(members.map((each) => each.task)).toEqual([
+			"beta",
+			"gamma",
+			"delta",
+		]);
+		expect(beta.solo()).toBe(false);
+
+		await line.dissolve(members.slice(0, 2), { solo: true });
+		await line.dissolve(members.slice(2));
+
+		expect(beta.solo()).toBe(true);
+		expect(gamma.solo()).toBe(true);
+		// A later leader skips solo-marked waiters but still batches normal ones.
+		const next = await line.form("epsilon", "main", "tip");
+		expect(next.map((each) => each.task)).toEqual(["delta"]);
+
+		// Rejoining fresh clears the solo mark.
+		line.leave("beta");
+		using freshBeta = line.join("beta", "main", async () => "b2", stays);
+		expect(freshBeta.solo()).toBe(false);
+		const afterRejoin = await line.form("zeta", "main", "tip");
+		expect(afterRejoin.map((each) => each.task)).toEqual(["beta"]);
+	});
 });

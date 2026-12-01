@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: the page tests' one fake server; its routes belong together
 import type {
 	BillingView,
 	SpendReport,

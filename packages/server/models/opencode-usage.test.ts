@@ -131,7 +131,6 @@ describe("OpenCode usage observations", () => {
 		expect(state.usage.opencode?.retry).toBeNull();
 	});
 
-	// vet-ignore simple-test-setup: the old log on disk is this test's own input.
 	it("keeps old logs readable without inventing dispatch times or zero token observations", async () => {
 		const log = new ConversationLog(
 			new MemoryStorage().log("old.jsonl"),
@@ -177,7 +176,6 @@ describe("OpenCode usage observations", () => {
 		},
 	);
 
-	// vet-ignore simple-test-setup: the replayed observations are this test's own inputs.
 	it("replays observations once, retaining model snapshots and missing usage in later turns", async () => {
 		const log = new ConversationLog(
 			new MemoryStorage().log("log.jsonl"),

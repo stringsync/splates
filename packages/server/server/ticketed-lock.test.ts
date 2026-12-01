@@ -165,7 +165,6 @@ describe("TicketedLock", () => {
 		expect(seen).toEqual([2, 1]);
 	});
 
-	// vet-ignore simple-test-setup: older than this task, and its aborted waiter is its own input
 	it("gives up its place when its signal aborts, leaving no ticket and the lock to the next", async () => {
 		await waiter(0);
 		const gone = new AbortController();

@@ -4,7 +4,7 @@ import type { MergeLine, Settled } from "./line";
 
 /** What following came to: the lock, to lead, or a batch's result. */
 export type Followed =
-	| { capacity: AsyncDisposable }
+	| { capacity: AsyncDisposable; alone?: boolean }
 	| { result: Settled }
 	| { doomed: true };
 
@@ -125,6 +125,7 @@ export async function follow(
 	} finally {
 		clearInterval(poll);
 	}
+	const alone = offer.solo();
 	// Leading now, or done: no leader may stack the branch from here.
 	line.leave(task);
 	if (result !== null) {
@@ -150,7 +151,7 @@ export async function follow(
 		}
 		return { doomed: true };
 	}
-	return { capacity };
+	return alone ? { capacity, alone: true } : { capacity };
 }
 
 /**

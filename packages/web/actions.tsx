@@ -234,10 +234,7 @@ export function Widgets({
 			>
 				{fullScreen && (
 					<header className="flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2">
-						{
-							// vet-ignore splates-page-section-card: fullscreen phone widgets overlay header, not a PageSection
-							<h2 className="font-medium">Widgets</h2>
-						}
+						{<h2 className="font-medium">Widgets</h2>}
 						<Button
 							variant="ghost"
 							className="min-h-12 min-w-12"

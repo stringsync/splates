@@ -32,7 +32,6 @@ describe("UnixWorkerListener startup", () => {
 		await deps.disposeAsync();
 	});
 
-	// vet-ignore simple-test-setup: starting the listener with permissions held is the race under test.
 	it("turns away a worker arriving before permissions finish so it can reconnect to the ready listener", async () => {
 		const path = join(deps.splatesHome, "worker.sock");
 		const listening = UnixWorkerListener.listen(path, fs);

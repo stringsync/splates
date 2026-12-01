@@ -12,7 +12,6 @@ import type { WorktreeService } from "./worktree-service";
  * existence checks themselves.
  */
 export class Worktree {
-	// vet-ignore classes-over-function-exports: the service is what hands out Worktrees, so the two are one design in two files, and an interface here would have one implementation and still expose the service's Git
 	constructor(
 		private readonly service: WorktreeService,
 		private readonly snapshot: WorktreeSnapshot,
@@ -472,7 +471,6 @@ export interface LeaseState {
 	conversation?: string;
 }
 
-// vet-ignore doc-comments-address-users: a retired record's shape, kept only for old records
 /**
  * A hand-over to a person from before `splates escalate` was retired, which
  * old records still carry for the Stats page.

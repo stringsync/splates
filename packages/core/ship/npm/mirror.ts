@@ -1,5 +1,6 @@
 import { dirname, join, relative } from "node:path";
 import { type Fs, NodeFs, NodePs, type Ps } from "core/system";
+import { cleanGitignore, stripSkillPaths, stripVetIgnores } from "./clean";
 import { FOLD_FILE, type Fold } from "./workspace";
 
 /** What a mirror is written from and to. */
@@ -104,18 +105,21 @@ export async function writeMirror(opts: MirrorOptions): Promise<string> {
 	const coreFiles = tracked
 		.filter((path) => path.startsWith(`${coreRoot}/`))
 		.map((path) => path.slice(coreRoot.length + 1));
-	const folders = await coreReach(
-		fs,
-		join(opts.root, coreRoot),
-		coreFiles,
-		[...projectFiles, ...folded.files]
+	const publishFiles = PUBLISH_CORE_FILES.filter((path) =>
+		coreFiles.includes(path),
+	);
+	const publishSet = new Set(publishFiles);
+	const folders = await coreReach(fs, join(opts.root, coreRoot), coreFiles, [
+		...[...projectFiles, ...folded.files]
 			.filter((path) => /\.tsx?$/.test(path))
 			.map((path) => join(opts.into, path)),
-	);
+		...publishFiles.map((path) => join(opts.root, coreRoot, path)),
+	]);
 	const copiedCore = coreFiles.filter(
 		(path) =>
 			!CORE_LEFT_OUT.test(path) &&
-			(folders.has(path.split("/")[0] as string) ||
+			(publishSet.has(path) ||
+				folders.has(path.split("/")[0] as string) ||
 				(!path.includes("/") && !/\.tsx?$/.test(path))),
 	);
 	for (const path of copiedCore) {
@@ -143,6 +147,7 @@ export async function writeMirror(opts: MirrorOptions): Promise<string> {
 	await writeJson(fs, join(opts.into, "packages/core/package.json"), {
 		...coreManifest,
 		version: opts.version,
+		description: MIRROR_CORE_DESCRIPTION,
 		exports: Object.fromEntries(
 			Object.entries(coreManifest.exports ?? {}).filter(([key]) =>
 				folders.has(key.replace(/^\.\//, "").split("/")[0] as string),
@@ -160,7 +165,7 @@ export async function writeMirror(opts: MirrorOptions): Promise<string> {
 				field,
 				Object.fromEntries(
 					Object.entries(coreManifest[field] ?? {}).filter(([name]) =>
-						imported.has(name),
+						neededByCore(name, imported),
 					),
 				),
 			]),
@@ -251,7 +256,8 @@ export async function writeMirror(opts: MirrorOptions): Promise<string> {
 			await copy(fs, from, join(opts.into, file));
 		}
 	}
-	await writeBiome(fs, opts.root, opts.into);
+	await writeGitignore(fs, opts.root, opts.into);
+	await writeBiome(fs, opts.root, opts.into, [...folded.dirs, "packages/core"]);
 	return pkgDir;
 }
 
@@ -308,7 +314,7 @@ async function foldPackages(
 
 /**
  * The top-level core folders the sources reach, following core's own
- * imports of itself, with what the publish workflow runs.
+ * imports of itself.
  */
 async function coreReach(
 	fs: Fs,
@@ -317,7 +323,7 @@ async function coreReach(
 	sources: string[],
 ): Promise<Set<string>> {
 	const folders = new Set<string>();
-	const queue = [...PUBLISH_CORE];
+	const queue: string[] = [];
 	for (const specifier of await importsOf(fs, sources)) {
 		if (specifier.startsWith("core/")) {
 			queue.push(specifier.split("/")[1] as string);
@@ -417,10 +423,36 @@ async function rebase(fs: Fs, into: string, dir: string): Promise<void> {
 }
 
 /**
+ * Clean deduplicated `.gitignore` built from mono's root `.gitignore` and
+ * the project's own `.gitignore`, dropping monorepo-only comments and entries.
+ */
+async function writeGitignore(
+	fs: Fs,
+	root: string,
+	into: string,
+): Promise<void> {
+	const base = join(root, ".gitignore");
+	if (!(await fs.exists(base))) {
+		return;
+	}
+	const own = join(into, ".gitignore");
+	const rootText = await fs.read(base);
+	const ownText = (await fs.exists(own)) ? await fs.read(own) : undefined;
+	await fs.write(own, cleanGitignore(rootText, ownText));
+}
+
+/**
  * mono's `biome.json` with the project's laid over it, as the mirror's root
  * config, since the project's extends a root the mirror does not have.
+ * Vendored packages (`packages/core` and any folded packages) are excluded so
+ * downstream style overrides do not flag code checked under mono's root config.
  */
-async function writeBiome(fs: Fs, root: string, into: string): Promise<void> {
+async function writeBiome(
+	fs: Fs,
+	root: string,
+	into: string,
+	vendoredDirs: readonly string[],
+): Promise<void> {
 	const base = join(root, "biome.json");
 	if (!(await fs.exists(base))) {
 		return;
@@ -432,7 +464,37 @@ async function writeBiome(fs: Fs, root: string, into: string): Promise<void> {
 	);
 	delete merged.root;
 	delete merged.extends;
-	await writeJson(fs, own, merged);
+	if (vendoredDirs.length > 0) {
+		const files = isObject(merged.files) ? { ...merged.files } : {};
+		const includes = Array.isArray(files.includes)
+			? [...files.includes]
+			: ["**"];
+		for (const dir of vendoredDirs) {
+			const exclude = `!${dir}`;
+			if (!includes.includes(exclude)) {
+				includes.push(exclude);
+			}
+		}
+		files.includes = includes;
+		merged.files = files;
+	}
+	await fs.write(own, `${formatJson(merged, 0)}\n`);
+}
+
+/**
+ * Whether `name` from `core`'s manifest is needed by the copied files:
+ * directly imported, or a `@types/<pkg>` package for one that is.
+ */
+function neededByCore(name: string, imported: ReadonlySet<string>): boolean {
+	if (imported.has(name)) {
+		return true;
+	}
+	if (!name.startsWith("@types/")) {
+		return false;
+	}
+	const typed = name.slice("@types/".length);
+	const runtime = typed.includes("__") ? `@${typed.replace("__", "/")}` : typed;
+	return imported.has(runtime);
 }
 
 /** `over` laid on `base`: objects merge key by key, anything else is replaced. */
@@ -480,7 +542,13 @@ async function clear(fs: Fs, dir: string): Promise<void> {
 
 async function copy(fs: Fs, from: string, to: string): Promise<void> {
 	await fs.mkdir(dirname(to), { recursive: true });
-	await fs.writeBytes(to, await fs.readBytes(from));
+	if (JS_TS_FILE.test(to)) {
+		await fs.write(to, stripVetIgnores(await fs.read(from)));
+	} else if (SKILL_FILE.test(to)) {
+		await fs.write(to, stripSkillPaths(await fs.read(from)));
+	} else {
+		await fs.writeBytes(to, await fs.readBytes(from));
+	}
 	await fs.chmod(to, (await fs.stat(from)).mode & 0o777);
 }
 
@@ -490,6 +558,49 @@ async function readJson(fs: Fs, path: string): Promise<Manifest> {
 
 async function writeJson(fs: Fs, path: string, value: unknown): Promise<void> {
 	await fs.write(path, `${JSON.stringify(value, null, "\t")}\n`);
+}
+
+/**
+ * Formats JSON with tabs and single-line short primitive arrays to match
+ * Biome's default formatter (tab width 2, line width 80).
+ */
+function formatJson(value: unknown, depth: number, keyPrefix = ""): string {
+	if (Array.isArray(value)) {
+		if (value.length === 0) {
+			return "[]";
+		}
+		const allPrimitive = value.every(
+			(item) => item === null || typeof item !== "object",
+		);
+		if (allPrimitive) {
+			const inline = `[${value.map((item) => JSON.stringify(item)).join(", ")}]`;
+			if (depth * 2 + keyPrefix.length + inline.length <= 80) {
+				return inline;
+			}
+		}
+		const innerIndent = "\t".repeat(depth + 1);
+		const outerIndent = "\t".repeat(depth);
+		const items = value.map(
+			(item) => `${innerIndent}${formatJson(item, depth + 1)}`,
+		);
+		return `[\n${items.join(",\n")}\n${outerIndent}]`;
+	}
+	if (isObject(value)) {
+		const entries = Object.entries(value).filter(
+			([, val]) => val !== undefined,
+		);
+		if (entries.length === 0) {
+			return "{}";
+		}
+		const innerIndent = "\t".repeat(depth + 1);
+		const outerIndent = "\t".repeat(depth);
+		const lines = entries.map(([key, item]) => {
+			const prefix = `${JSON.stringify(key)}: `;
+			return `${innerIndent}${prefix}${formatJson(item, depth + 1, prefix)}`;
+		});
+		return `{\n${lines.join(",\n")}\n${outerIndent}}`;
+	}
+	return JSON.stringify(value);
 }
 
 /**
@@ -517,7 +628,7 @@ const OVERLAY = "mirror";
 const CORE_LEFT_OUT = /(\.test\.tsx?$|(^|\/)fixtures\/)/;
 
 /** The root tooling a mirror carries, since it has no mono root above it. */
-const ROOT_FILES = ["tsconfig.base.json", "bunfig.toml", ".gitignore"];
+const ROOT_FILES = ["tsconfig.base.json", "bunfig.toml"];
 
 /** Root dev dependencies the mirror keeps, the rest being mono's own tools. */
 const ROOT_TOOLS = ["@biomejs/biome", "@types/bun", "typescript"];
@@ -527,10 +638,25 @@ const SPECIFIER =
 	/(?:(?<=[\s}*])from\s*|\bimport\s*\(\s*|\bimport\s+)["']([^"'\s]+)["']/g;
 
 /**
- * The core folders the mirror always carries, beside those the project
- * reaches: what the publish workflow runs.
+ * The `core/ship` build helper files every mirror carries so its publish
+ * workflow can run `bun packages/core/ship/npm/cli.ts build <dir>` without
+ * pulling in monorepo release, deploy, or server machinery.
  */
-export const PUBLISH_CORE = ["ship"];
+export const PUBLISH_CORE_FILES = [
+	"ship/npm/cli.ts",
+	"ship/npm/build.ts",
+	"ship/npm/declarations.ts",
+	"ship/npm/workspace.ts",
+];
+
+/** Source files whose standalone `vet-ignore` comments are stripped in mirrors. */
+const JS_TS_FILE = /\.[jt]sx?$/;
+
+/** Kept skill files whose monorepo `paths:` frontmatter is stripped in mirrors. */
+const SKILL_FILE = /(^|\/)skills\/[^/]+\/SKILL\.md$/;
+
+/** Clean description written to the mirrored `packages/core/package.json`. */
+const MIRROR_CORE_DESCRIPTION = "Shared utilities vendored for this workspace.";
 
 type Manifest = {
 	name?: string;

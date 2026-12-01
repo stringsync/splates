@@ -152,7 +152,6 @@ describe("App's card answer boxes", () => {
 		expect(testing.dictation?.state.phase).toBe("idle");
 	});
 
-	// vet-ignore simple-test-setup: only this regression needs a phone sheet and deliberately delayed transcription
 	it("waits for a card transcript on Next and keeps it when returning", async () => {
 		resize(390, 844);
 		const finished = Promise.withResolvers<void>();
@@ -473,7 +472,6 @@ describe("App's card answer boxes", () => {
 		expect(view.getAllByRole("alert")).toHaveLength(1);
 	});
 
-	// vet-ignore simple-test-setup: only this test opens a review card; the other scenarios use questions
 	it("sends the files attached to a review's changes with them", async () => {
 		const view = await testing.openConversations([
 			conversation({
@@ -538,7 +536,6 @@ describe("App's card answer boxes", () => {
 		expect(testing.posted("/api/conversations/c1/prompt")).toEqual([]);
 	});
 
-	// vet-ignore simple-test-setup: only this scenario needs a todo to pick from the reference menu
 	it("writes what a # in a box picks as its reference, leaving out the composer's directives and actions", async () => {
 		const view = await opened([asking], asking.id, {
 			todos: [todo({ id: 12, subject: "Retry the upload on a 413" })],

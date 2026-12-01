@@ -1,4 +1,3 @@
-// vet-ignore-file doc-comments-address-users: moved into server/ unchanged; it predates the rule
 import type { AsyncResource } from "core/disposable";
 import type { Logger } from "core/log";
 import type { Fs, Ps } from "core/system";

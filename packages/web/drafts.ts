@@ -22,7 +22,6 @@ const OPENED = "splates.draftOpen.";
  * names. Files attached to a draft are kept beside it in `kept`, since
  * `storage` holds only text, and come back from it soon after a reload.
  */
-// vet-ignore resources-are-disposable: it holds nothing but its listeners, which unlisten themselves
 export class Drafts implements Eventful<DraftsEvents> {
 	private readonly dispatcher = new Dispatcher<DraftsEvents>();
 	readonly events = this.dispatcher.events;
@@ -333,7 +332,6 @@ export interface KeptTodo extends TodoWords {
 }
 
 /** The todo draft under `key`, or null when there is none. */
-// vet-ignore classes-over-function-exports: a pair of pure conversions between a draft's text and a todo, with no state for a class to hold
 export function readTodo(drafts: Drafts, key: string): KeptTodo | null {
 	const text = drafts.read(key);
 	if (text === "") {

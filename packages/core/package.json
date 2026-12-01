@@ -1,7 +1,7 @@
 {
 	"name": "core",
 	"private": true,
-	"description": "The parts of an app that get written again every time, behind interfaces a test can replace, with React and AWS CDK bindings on their own subpaths",
+	"description": "Shared utilities vendored for this workspace.",
 	"type": "module",
 	"exports": {
 		"./abort": "./abort/index.ts",
@@ -42,8 +42,9 @@
 		}
 	},
 	"devDependencies": {
+		"@types/react": "catalog:",
 		"react": "catalog:",
 		"zod": "catalog:"
 	},
-	"version": "2.1.5"
+	"version": "2.1.6"
 }

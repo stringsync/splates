@@ -154,7 +154,6 @@ describe("App's controls that put agents to work", () => {
 		expect(location.hash).toBe("#conversations/c1");
 	});
 
-	// vet-ignore simple-test-setup: the waiting agents are this test's own inputs
 	it("offers View on a queued todo's held conversation, and opens it from its dialog", async () => {
 		const view = await board(
 			[

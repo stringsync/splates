@@ -42,8 +42,7 @@ export const RECENT_FAILED_FILES = "SPLATES_RECENT_FAILED_FILES";
  */
 export const GATE_PHASES = "SPLATES_GATE_PHASES";
 
-/** How long a merge's gate may run before it is killed, on a machine whose cores it fits. */
-export const PREMERGE_TIMEOUT_MS = 3 * 60 * 1000;
+export { PREMERGE_TIMEOUT_MS } from "../config";
 
 /** Set for a merge's gate to its deadline in milliseconds, which `bin/mono premerge` stops its tests by. */
 export const GATE_DEADLINE = "SPLATES_GATE_DEADLINE_MS";

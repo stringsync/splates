@@ -243,7 +243,6 @@ describe("Conversation artifacts", () => {
 		);
 	});
 
-	// vet-ignore simple-test-setup: it starts the two conversations whose eviction order it compares; the other cases start one
 	it("evicts what archived conversations show before what live ones do", async () => {
 		const live = await started();
 		const archived = await started();
@@ -337,7 +336,6 @@ describe("Conversation artifacts", () => {
 		expect(new TextDecoder().decode(current?.bytes)).toBe("two");
 	});
 
-	// vet-ignore simple-test-setup: it reads back a log written before archiving cleaned up, which no other case sets up
 	it("tidies a conversation archived before archiving cleaned up, as it is read back", async () => {
 		const conversation = await started();
 		await conversation.artifacts.add(file("report.html", "one"));

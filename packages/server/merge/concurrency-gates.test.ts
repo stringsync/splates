@@ -42,7 +42,6 @@ describe("merge concurrency", () => {
 	afterEach(async () => {
 		await deps.disposeAsync();
 	});
-	// vet-ignore simple-test-setup: the child branch and failing parent gate define this case; sibling merges use a different base and a passing gate.
 	it("keeps a child landing out of its parent's running gate without holding the repository lock", async () => {
 		await add(deps, "beta", { base: "task/alpha" });
 		beta = (await deps.service.find("beta")).path;

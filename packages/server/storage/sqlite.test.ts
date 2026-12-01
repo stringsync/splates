@@ -147,7 +147,6 @@ describe("SqliteStorage", () => {
 		expect(await fs.read(path)).toBe('{"n":1}\n');
 	});
 
-	// vet-ignore simple-test-setup: older than this task, and its old database is its own input
 	it("shrinks a database made before it gave space back, once, keeping what it holds", async () => {
 		await open();
 		const path = `${made[0]}/state.db`;

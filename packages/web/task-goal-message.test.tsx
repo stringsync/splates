@@ -127,12 +127,10 @@ function withLayout(
 		HTMLElement.prototype,
 		"clientHeight",
 	);
-	// vet-ignore no-monkeypatching: happy-dom has no layout engine, so scrollHeight is always 0
 	Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
 		configurable: true,
 		get: () => scrollHeight,
 	});
-	// vet-ignore no-monkeypatching: happy-dom has no layout engine, so clientHeight is always 0
 	Object.defineProperty(HTMLElement.prototype, "clientHeight", {
 		configurable: true,
 		get: () => clientHeight,
@@ -142,7 +140,6 @@ function withLayout(
 	} finally {
 		Reflect.deleteProperty(HTMLElement.prototype, "scrollHeight");
 		Reflect.deleteProperty(HTMLElement.prototype, "clientHeight");
-		// vet-ignore no-monkeypatching: restores HTMLElement.prototype layout properties after test
 		Object.defineProperties(HTMLElement.prototype, {
 			...(previousScroll ? { scrollHeight: previousScroll } : {}),
 			...(previousClient ? { clientHeight: previousClient } : {}),

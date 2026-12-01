@@ -1,4 +1,3 @@
-// vet-ignore-file one-class-per-file: the same two fakes are local to this suite
 import { beforeEach, describe, expect, it } from "bun:test";
 import type { Resource } from "core/disposable";
 import type {
@@ -29,6 +28,7 @@ describe("WorktreeService", () => {
 			postRewrite: null,
 			preMerge: "true",
 			preLock: null,
+			preMergeTimeoutMs: 3 * 60 * 1000,
 			ship: null,
 
 			afterBump: null,

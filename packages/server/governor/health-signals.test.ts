@@ -151,14 +151,12 @@ describe("HealthSignals", () => {
 describe("the triage subscription", () => {
 	it("calls a skill the repository carries, on a standard signal", async () => {
 		const splatesRoot = join(import.meta.dir, "../../..");
-		// vet-ignore mirror-stays-self-contained: the skill's links live at mono's root; the test returns early in the mirror, which has no skill
 		const root = join(splatesRoot, "..");
 		expect(STANDARD_SIGNAL_FUNCTIONS[TRIAGE_SUBSCRIPTION.signal]).toBeDefined();
 		expect(TRIAGE_SUBSCRIPTION.prompt).toContain("governor-triage skill");
 		// Only mono carries the governor-triage skill; the public mirror does not.
 		if (
 			!(await Bun.file(
-				// vet-ignore mirror-stays-self-contained: checks for the skill only mono carries, so the mirror skips the rest
 				join(splatesRoot, "skills/governor-triage/SKILL.md"),
 			).exists())
 		) {

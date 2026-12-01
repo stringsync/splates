@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: one end of the link, whose handshake, replay, acks and channel bookkeeping are one state machine
 import { Disposer, type Resource } from "core/disposable";
 import { Dispatcher, type Eventful } from "core/events";
 import {

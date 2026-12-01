@@ -20,7 +20,6 @@ export type TodoEditorEvents = { changed: undefined };
  * with: the board shows what changed. The changes stay kept until the write
  * lands, so a refused one comes back as `restored` when the todo opens again.
  */
-// vet-ignore resources-are-disposable: it listens only to the parts it made, which live and die with it, so there is nothing to let go
 export class TodoEditor implements Eventful<TodoEditorEvents> {
 	private readonly dispatcher = new Dispatcher<TodoEditorEvents>();
 	readonly events = this.dispatcher.events;

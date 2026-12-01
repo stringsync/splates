@@ -6070,9 +6070,6 @@
   :is(:where(.group\/input-group)[data-disabled="true"] .group-data-\[disabled\=true\]\/input-group\:opacity-50) {
     opacity: 50%;
   }
-  :is(:where(.group\/arguments)[data-open] .group-data-\[open\]\/arguments\:rotate-90) {
-    rotate: 90deg;
-  }
   :is(:where(.group\/card)[data-open] .group-data-\[open\]\/card\:rotate-90) {
     rotate: 90deg;
   }
@@ -8579,9 +8576,6 @@
     }
     .sm\:pb-6 {
       padding-bottom: calc(var(--spacing) * 6);
-    }
-    .sm\:pl-10 {
-      padding-left: calc(var(--spacing) * 10);
     }
     .sm\:pl-11 {
       padding-left: calc(var(--spacing) * 11);

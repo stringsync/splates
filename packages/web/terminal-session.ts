@@ -84,7 +84,6 @@ export class TerminalSession
 	constructor(
 		readonly key: string,
 		readonly task: string | null,
-		// vet-ignore objects-over-callbacks: a test of one key, read as each key comes
 		toggles: (event: KeyboardEvent) => boolean,
 		{
 			timer = new SystemTimer(),

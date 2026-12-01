@@ -61,10 +61,8 @@ export class Terminals implements Eventful<TerminalsEvents>, Resource {
 	private remote = new Set<string>();
 
 	/** Its shells leave to the page each key `toggles` says shows or hides one. */
-	// vet-ignore objects-over-callbacks: a test of one key, handed to each shell
 	constructor(
 		private readonly storage: Storage,
-		// vet-ignore objects-over-callbacks: a test of one key, handed to each shell
 		private readonly toggles: (event: KeyboardEvent) => boolean,
 		{
 			timer = new SystemTimer(),

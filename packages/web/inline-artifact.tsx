@@ -105,7 +105,6 @@ export function InlineHtmlArtifact({
 
 	if (gone !== null) {
 		return (
-			// vet-ignore splates-conversation-card: unavailable artifact status bar preserves data-card selector
 			<div
 				role="status"
 				aria-label={`${label} unavailable`}
@@ -178,7 +177,6 @@ export function InlineHtmlArtifact({
 				className="block max-h-[480px] @max-md:max-h-[360px] w-full border-0 bg-white"
 			/>
 			{
-				// vet-ignore splates-conversation-card: iframe footer includes an external target="_blank" link that CardFooter actions do not model
 				<footer className="flex flex-wrap items-center justify-end gap-2 border-t bg-muted/20 px-4 py-2.5">
 					<span className="mr-auto flex items-center gap-1.5 text-muted-foreground text-xs @max-md:hidden">
 						<ShieldCheckIcon aria-hidden className="size-3.5" />

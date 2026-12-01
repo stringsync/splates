@@ -74,7 +74,6 @@ describe("App's review panel", () => {
 		).toBeTruthy();
 	});
 
-	// vet-ignore simple-test-setup: its review lists Changes, which no other test's does
 	it("lists what it built in place of Before, After and Notes", async () => {
 		const listing = conversation({
 			title: "Export",
@@ -125,7 +124,6 @@ describe("App's review panel", () => {
 		expect(merge.className).toContain("text-success-foreground");
 	});
 
-	// vet-ignore simple-test-setup: its review lists Changes with media to verify inline preview expansion
 	it("expands change previews above their text on ⌥⌘P and opens the lightbox", async () => {
 		const visual = conversation({
 			title: "Lyrics",
@@ -207,7 +205,6 @@ describe("App's review panel", () => {
 		).toContain("h-16");
 	});
 
-	// vet-ignore simple-test-setup: its review repeats the record's After picture, which no other test's does
 	it("leaves out of Notes a picture After shows, and Notes itself once nothing is left", async () => {
 		const review = (...notes: string[]) =>
 			conversation({
@@ -435,7 +432,6 @@ describe("App's review panel", () => {
 		expect(within(panel).queryByRole("textbox")).toBeNull();
 	});
 
-	// vet-ignore simple-test-setup: it opens a conversation of its own, which no other test shares
 	it("orders a review by what deciding takes: summary, checks, then the details", async () => {
 		const view = await testing.openConversations([
 			conversation({

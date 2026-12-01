@@ -291,7 +291,6 @@ describe.concurrent("splates", () => {
 		);
 	});
 
-	// vet-ignore simple-test-setup: its killing preMerge and marker file are this test's alone, and older than this task
 	it("lands the tree on a retry when an agent is killed mid-merge", async () => {
 		await using cli = await setup();
 		const { env, splates, rows } = cli;

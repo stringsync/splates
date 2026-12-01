@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: ACP requests, replay, asks, and reattachment share one connection state machine.
 import { homedir } from "node:os";
 import * as acp from "@agentclientprotocol/sdk";
 import { Disposer } from "core/disposable";
@@ -880,7 +879,6 @@ export class AgentConnection {
 		this.loading = false;
 	}
 
-	// vet-ignore resources-are-disposable: closes one process; this reusable connection keeps session and requested settings for reopening.
 	// Stops the agent, dismissing any question it was asking.
 	close(): void {
 		this.settled({ type: "dismiss" });

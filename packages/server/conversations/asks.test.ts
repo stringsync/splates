@@ -172,7 +172,6 @@ describe("Conversation asks", () => {
 		await reread.disposeAsync();
 	});
 
-	// vet-ignore simple-test-setup: the elicitation payload belongs only to this question-form test.
 	it("asks the person an agent's question form and hands back the answer", async () => {
 		const seen: { response?: acp.CreateElicitationResponse } = {};
 		agent.turn = async (client, sessionId) => {

@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: composes the application providers and desktop or phone shell together
 import { Dialog } from "@base-ui/react/dialog";
 import type { TaskRecord } from "@splates/server/board";
 import type { Stuck } from "@splates/server/server";

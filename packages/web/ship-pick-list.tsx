@@ -52,7 +52,6 @@ export function ShipPickList({
 	loadingDetails = false,
 	picks,
 	onPicks,
-	// vet-ignore objects-over-callbacks: a React component's props, which are how React passes events
 }: {
 	targets: readonly Listed[];
 	unshipped?: Unshipped;
@@ -373,7 +372,6 @@ function VersionChoice({
 	target,
 	choice,
 	onChoice,
-	// vet-ignore objects-over-callbacks: a React component's props, which are how React passes events
 }: {
 	target: Listed;
 	choice: Choice;
@@ -445,7 +443,6 @@ function FollowChoice({
 	choice,
 	versions,
 	onChoice,
-	// vet-ignore objects-over-callbacks: a React component's props, which are how React passes events
 }: {
 	target: Listed;
 	choice: Choice;

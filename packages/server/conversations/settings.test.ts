@@ -118,7 +118,6 @@ describe("Conversation settings", () => {
 		expect(agent.chosen).toEqual([{ configId: "model", value: "small" }]);
 	});
 
-	// vet-ignore simple-test-setup: only this case rereads a stopped conversation to verify a persisted setting.
 	it("keeps a setting picked while stopped across a restart", async () => {
 		const conversation = await started();
 		await conversation.stop();

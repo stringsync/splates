@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: serving a project wires every route it has, and was already past the limit
 import type { Resource } from "core/disposable";
 import { UuidProvider } from "core/id";
 import { Debouncer, SystemTimer, SystemWallClock } from "core/time";

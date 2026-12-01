@@ -48,7 +48,6 @@ describe("snapshot", () => {
 		expect(path).toBe(deps.root);
 		expect((await snapshot({ project: "repo", ...deps })).path).toBe(deps.root);
 	});
-	// vet-ignore simple-test-setup: the two running merges and the batch gating them are this case's inputs.
 	it("exposes confirmed running batches and fingerprints their membership and merge progress", async () => {
 		await add(deps, "alpha");
 		await add(deps, "beta");

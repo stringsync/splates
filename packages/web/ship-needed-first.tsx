@@ -13,7 +13,6 @@ export function ShipNeededFirst({
 	targets,
 	added,
 	onAdded,
-	// vet-ignore objects-over-callbacks: a React component's props, which are how React passes events
 }: {
 	offered: readonly Offered[];
 	targets: readonly Listed[];

@@ -170,7 +170,6 @@ describe("creds", () => {
 	});
 });
 
-// vet-ignore simple-test-setup: one describe per command, as the file groups the CLI's cases
 describe("splates creds", () => {
 	let env: Testing;
 	let deps: Parameters<typeof splates.run>[0];
@@ -227,7 +226,6 @@ describe("splates creds", () => {
 	});
 });
 
-// vet-ignore simple-test-setup: copyLegacy reads a store the other commands never touch
 describe("copyLegacy", () => {
 	let deps: Testing;
 

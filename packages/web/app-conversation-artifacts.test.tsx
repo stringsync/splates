@@ -33,7 +33,6 @@ describe("App's artifacts", () => {
 	beforeEach(() => {
 		testing = new Testing();
 		followed = [];
-		// vet-ignore fakes-over-mocks: happy-dom has no fake download navigation, so intercept anchor click.
 		click = spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(
 			function (this: HTMLAnchorElement) {
 				followed.push({ href: this.href, download: this.download });

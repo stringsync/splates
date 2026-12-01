@@ -154,7 +154,6 @@ describe("App's offer to archive a conversation whose task is over", () => {
 		expect(view.queryByRole("region", { name: "archive" })).toBeNull();
 	});
 
-	// vet-ignore simple-test-setup: its IntersectionObserver stub is its own, which no other test shares
 	it("leaves the bar out until the whole report card is out of sight, while its Archive archives too", async () => {
 		const real = globalThis.IntersectionObserver;
 		// The report card, as the observer last watched it.

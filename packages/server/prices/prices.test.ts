@@ -97,7 +97,6 @@ describe("prices", () => {
 		expect(inputKey("codex", "gpt-6.1-sol", null)).toBe("openai/gpt-6.1-sol");
 	});
 
-	// vet-ignore simple-test-setup: the clock it moves and the network going down are this test's own inputs.
 	it("keeps the catalog a day, then fetches it again, standing on the old one offline", async () => {
 		const clock = new FakeWallClock(1_000);
 		const { prices, asked } = answering(

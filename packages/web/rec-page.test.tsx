@@ -239,7 +239,6 @@ describe("RecPage", () => {
 			navigator,
 			"clipboard",
 		);
-		// vet-ignore no-monkeypatching: happy-dom lacks navigator.clipboard; restored in finally
 		Object.defineProperty(navigator, "clipboard", {
 			configurable: true,
 			value: { writeText: async (text: string) => void copied.push(text) },
@@ -256,7 +255,6 @@ describe("RecPage", () => {
 			await waitFor(() => expect(copied).toEqual(["#rec:brave-otter"]));
 		} finally {
 			if (previousClipboard !== undefined) {
-				// vet-ignore no-monkeypatching: restores navigator.clipboard after test
 				Object.defineProperty(navigator, "clipboard", previousClipboard);
 			} else {
 				Reflect.deleteProperty(navigator, "clipboard");

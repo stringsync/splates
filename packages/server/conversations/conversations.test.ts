@@ -174,7 +174,6 @@ describe("Conversations", () => {
 		expect(agent.opened).toEqual([ASK_IN_SPLATES]);
 	});
 
-	// vet-ignore simple-test-setup: opening, choosing, and restarting are the persistence behavior exercised here; shared services are in beforeEach.
 	it("remembers what an agent's sessions offer for every project, as last left", async () => {
 		const conversation = await shop.start("fake", { task: null, cwd: "/shop" });
 		await until(conversation, "idle");
@@ -351,7 +350,6 @@ describe("Conversations", () => {
 		expect((await later.all()).fake).toEqual((await offered.all()).fake);
 	});
 
-	// vet-ignore simple-test-setup: the restart and the stored skill version are this test's own inputs.
 	it("keeps the project's splates skill version from the start, past a restart", async () => {
 		await fs.write(
 			"/repo/.agents/skills/splates/SKILL.md",
@@ -499,7 +497,6 @@ describe("Conversations", () => {
 		await shop.disposeAsync();
 	});
 
-	// vet-ignore simple-test-setup: this usage frame and second-process read are specific inputs to the cross-project persistence check.
 	it("remembers an agent's plan limits for every project, the newest of each window", async () => {
 		agent.turn = async (connection) => {
 			await connection.sessionUpdate({

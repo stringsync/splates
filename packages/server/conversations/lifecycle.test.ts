@@ -163,7 +163,6 @@ describe("Conversation lifecycle", () => {
 		expect(read.state.messages[0]?.queued).toBeUndefined();
 	});
 
-	// vet-ignore simple-test-setup: only this test configures usage and a cumulative session cost
 	it("adds up the tokens each turn used and what the session cost, through a restart", async () => {
 		agent.usage = {
 			inputTokens: 10,
@@ -928,7 +927,6 @@ describe("Conversation lifecycle", () => {
 		expect(JSON.parse(lines[6] ?? "").update.content.text).toBe("bc");
 	});
 
-	// vet-ignore simple-test-setup: only this test needs a real repository and a git command watcher
 	it("flags a command for what it did to git, and keeps the flag in the log", async () => {
 		await using env = await Testing.open();
 		await env.fs.write(join(env.root, "README.md"), "edited\n");

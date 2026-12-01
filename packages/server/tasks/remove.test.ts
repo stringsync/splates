@@ -1,4 +1,3 @@
-// vet-ignore-file simple-test-setup: the tests start from different states, so they sit in describes by the setup they share
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { taskShow } from "../board";
 import { queueAdd } from "../queue";

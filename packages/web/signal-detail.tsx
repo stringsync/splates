@@ -1,6 +1,5 @@
 import type { SignalOverview } from "@splates/server/signals";
 import {
-	ChevronRightIcon,
 	CircleStopIcon,
 	EllipsisIcon,
 	PencilIcon,
@@ -11,11 +10,6 @@ import {
 import { type JSX, type ReactNode, useState } from "react";
 import { Button, buttonVariants } from "#web/components/ui/button.tsx";
 import { Card } from "#web/components/ui/card.tsx";
-import {
-	Collapsible,
-	CollapsibleContent,
-	CollapsibleTrigger,
-} from "#web/components/ui/collapsible.tsx";
 import {
 	Dialog,
 	DialogContent,
@@ -163,11 +157,7 @@ export function SignalDetail({
 			</header>
 			<Glance signal={signal} now={now} />
 			<ClockMeaning clock={signal.clock} />
-			<ArgumentTable
-				args={callParts(signal.name).args}
-				collapsed={signal.clock !== undefined}
-				className="mx-0 mb-0"
-			/>
+			<ArgumentTable args={callParts(signal.name).args} className="mx-0 mb-0" />
 			<div className="flex flex-col gap-3">
 				{probe !== null && (
 					<Fold
@@ -230,7 +220,7 @@ export function SignalDetail({
 					</div>
 				</Fold>
 				{probe !== null && (
-					<Fold label="Script" summary={probe.script.split("\n")[0] ?? ""} mono>
+					<Fold label="Script">
 						<div className="flex flex-col gap-2 text-sm">
 							<pre className="overflow-x-auto rounded-md bg-muted px-3 py-2 font-mono text-xs">
 								{probe.script}
@@ -297,45 +287,33 @@ export function SignalDetail({
 	);
 }
 
-/** One folded section: its label and one-line summary, opening to what it holds. */
+/** One section: its label and one-line summary over what it holds. */
 function Fold({
 	label,
 	summary,
 	end,
-	mono = false,
 	children,
 }: {
 	label: string;
-	summary: string;
-	/** What shows at the row's end, such as the poll dots. */
+	summary?: string;
+	/** What shows at the header's end, such as the poll dots. */
 	end?: ReactNode;
-	/** Whether the summary is code. */
-	mono?: boolean;
 	children: ReactNode;
 }): JSX.Element {
 	return (
-		<Card render={<Collapsible />}>
-			<CollapsibleTrigger
-				aria-label={label}
-				className="group flex min-h-12 w-full items-center gap-2.5 rounded-xl px-4 py-3 text-left text-sm hover:bg-muted/30"
-			>
-				<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground transition-transform group-data-panel-open:rotate-90" />
-				<span className="shrink-0 font-semibold">{label}</span>
-				<span
-					className={cn(
-						"min-w-0 flex-1 truncate text-muted-foreground",
-						mono ? "font-mono text-xs" : "text-[13px]",
-					)}
-				>
-					{summary}
-				</span>
-				{end !== undefined && end !== false && (
-					<span className="shrink-0 max-sm:hidden">{end}</span>
+		<Card render={<section aria-label={label} />}>
+			<header className="flex min-h-12 items-center gap-2.5 px-4 py-3 text-sm">
+				<h3 className="shrink-0 font-semibold">{label}</h3>
+				{summary !== undefined && (
+					<span className="min-w-0 flex-1 truncate text-[13px] text-muted-foreground">
+						{summary}
+					</span>
 				)}
-			</CollapsibleTrigger>
-			<CollapsibleContent className="border-t px-4 pt-3 pb-4 sm:pl-10">
-				{children}
-			</CollapsibleContent>
+				{end !== undefined && end !== false && (
+					<span className="ml-auto shrink-0 max-sm:hidden">{end}</span>
+				)}
+			</header>
+			<div className="border-t px-4 pt-3 pb-4">{children}</div>
 		</Card>
 	);
 }

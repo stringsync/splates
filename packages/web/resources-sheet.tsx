@@ -55,7 +55,6 @@ export function ResourcesSheet({
 	onRunTrialsAgain,
 	onToggleTrials,
 	onOpenTriage,
-	// vet-ignore objects-over-callbacks: a React component's props
 }: {
 	sheet: DetailSheet | null;
 	state: GovernorEnvelope | null;

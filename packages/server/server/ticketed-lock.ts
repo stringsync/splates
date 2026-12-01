@@ -10,7 +10,6 @@ import { Duration, sleep } from "core/time";
  * it already holds the lock.
  */
 export interface PlacedLock extends Lock {
-	// vet-ignore objects-over-callbacks: `onPlace` runs within the call, reporting the wait's progress, as `MergeGate.reserve` takes its `onQueued`.
 	acquire(
 		onPlace?: (place: number) => void | Promise<void>,
 		signal?: AbortSignal,
@@ -85,7 +84,6 @@ export class TicketedLock implements PlacedLock {
 	 * the ticket goes and the call rejects with the signal's reason, unless
 	 * the lock was had already.
 	 */
-	// vet-ignore objects-over-callbacks: `onPlace` runs within the call, reporting the wait's progress, as `MergeGate.reserve` takes its `onQueued`.
 	async acquire(
 		onPlace?: (place: number) => void | Promise<void>,
 		signal?: AbortSignal,

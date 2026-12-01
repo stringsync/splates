@@ -88,12 +88,14 @@ export class MergeLine {
 			dissolved,
 			settle,
 			stacked: false,
+			solo: false,
 			done: false,
 		};
 		this.waiting.set(task, waiter);
 		return {
 			settled,
 			stacked: () => waiter.stacked,
+			solo: () => waiter.solo,
 			[Symbol.dispose]: () => {
 				if (this.waiting.get(task) === waiter) {
 					this.waiting.delete(task);
@@ -135,6 +137,7 @@ export class MergeLine {
 					each.base === base &&
 					each.task !== leader &&
 					!each.stacked &&
+					!each.solo &&
 					!each.done &&
 					!declined.has(each.task),
 			)
@@ -179,12 +182,22 @@ export class MergeLine {
 		waiter.settle(result);
 	}
 
-	/** Sends every member of `members` back to waiting alone, on its own head. */
-	async dissolve(members: Member[]): Promise<void> {
+	/**
+	 * Sends every member of `members` back to waiting alone, on its own head.
+	 * When `solo` is true (as after a batch timeout), each dissolved member is
+	 * kept out of later batches and gates alone on its own turn.
+	 */
+	async dissolve(
+		members: Member[],
+		{ solo = false }: { solo?: boolean } = {},
+	): Promise<void> {
 		for (const member of members) {
 			const waiter = this.waiting.get(member.task);
 			if (waiter === undefined || waiter.done || !waiter.stacked) {
 				continue;
+			}
+			if (solo) {
+				waiter.solo = true;
 			}
 			waiter.stacked = false;
 			await waiter.dissolved();
@@ -235,6 +248,8 @@ interface Waiter {
 	settle: (result: Settled) => void;
 	/** On a leader's stack now. */
 	stacked: boolean;
+	/** Dissolved from a timed-out batch; kept out of later batches and gates alone on its turn. */
+	solo: boolean;
 	/** Told its result. */
 	done: boolean;
 }
@@ -245,6 +260,8 @@ export interface Offer extends Disposable {
 	settled: Promise<Settled>;
 	/** Whether it is on a leader's stack now. */
 	stacked(): boolean;
+	/** Whether a timed-out batch dissolved it, so it should gate alone on its turn. */
+	solo(): boolean;
 }
 
 /** A follower's head, stacked on the batch's tip before it. */

@@ -52,7 +52,6 @@ describe("Replicator over a SQLite database", () => {
 		const replica = new DirReplica(`${dir}/replica`, new NodeFs());
 		const shipped = async () =>
 			(await replica.list("")).map((object) => `${object.key} ${object.size}`);
-		// vet-ignore matchers-over-test-logic: the poll of the database and the batch run on real timers, so the test waits for them to land
 		for (let i = 0; i < 200 && (await shipped()).length < 3; i++) {
 			await Bun.sleep(10);
 		}

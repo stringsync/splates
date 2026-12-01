@@ -35,7 +35,6 @@ describe("App's attachments", () => {
 			close() {},
 		})) as unknown as typeof createImageBitmap;
 		opened = [];
-		// vet-ignore fakes-over-mocks: a new tab is outside the page
 		open = spyOn(window, "open").mockImplementation((url) => {
 			opened.push(url);
 			return null;
@@ -144,7 +143,6 @@ describe("App's attachments", () => {
 		);
 
 		const picked: HTMLInputElement[] = [];
-		// vet-ignore fakes-over-mocks: the picker is an input outside the page, which no listener sees clicked
 		const click = spyOn(HTMLInputElement.prototype, "click").mockImplementation(
 			function (this: HTMLInputElement) {
 				picked.push(this);
@@ -181,7 +179,6 @@ describe("App's attachments", () => {
 	});
 
 	it("names each file attached in a chip at the caret, images apart from other files, renumbering the rest of its kind when one goes from its chip's menu", async () => {
-		// vet-ignore simple-test-setup: these files are this test's own inputs, shared with no other
 		const { view, box } = await openEmpty();
 		const first = new File(["a"], "a.png", { type: "image/png" });
 		const csv = new File(["x,y"], "notes.csv", { type: "text/csv" });

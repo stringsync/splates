@@ -17,6 +17,9 @@ export const ARTIFACT_LIMITS: ArtifactLimits = {
 	project: 2 * 1024 * 1024 * 1024,
 };
 
+/** How long a merge's gate may run before it is killed, on a machine whose cores it fits, unless `preMergeTimeoutMs` says otherwise. */
+export const PREMERGE_TIMEOUT_MS = 3 * 60 * 1000;
+
 /** The file a repo's settings are in, at its root. */
 export const CONFIG_FILE = "splates.config.ts";
 
@@ -61,10 +64,23 @@ function renamedSettings(
 	checkCommands(rest.ships, "ships", "ship", "bin/mdom ship");
 	checkCommands(rest.rigs, "rigs", "rig", "bin/vex rig");
 	checkSignalFunctions(rest.signals);
+	checkPreMergeTimeout(rest.preMergeTimeoutMs);
 	recLogSources(rest.rec);
 	return todoStalenessMs === undefined || rest.taskStalenessMs !== undefined
 		? rest
 		: { ...rest, taskStalenessMs: todoStalenessMs };
+}
+
+/** Refuses a `preMergeTimeoutMs` that is not a positive number of milliseconds. */
+function checkPreMergeTimeout(ms: unknown): void {
+	if (ms === undefined) {
+		return;
+	}
+	if (typeof ms !== "number" || !Number.isFinite(ms) || ms <= 0) {
+		throw new Error(
+			"splates.config.ts: `preMergeTimeoutMs` is a positive number of milliseconds, as 6 * 60 * 1000",
+		);
+	}
 }
 
 /**
@@ -107,6 +123,7 @@ function defaults(root: string, trunk: string): Config {
 		postRewrite: null,
 		preMerge: null,
 		preLock: null,
+		preMergeTimeoutMs: PREMERGE_TIMEOUT_MS,
 		ship: null,
 
 		afterBump: null,

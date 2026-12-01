@@ -1,4 +1,3 @@
-// vet-ignore-file simple-test-setup: its imports moved to server/; it predates the rule
 import { beforeAll, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { Duration } from "core/time";

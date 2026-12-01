@@ -6,7 +6,6 @@ import { SessionStore } from "./session-store";
 test("evicts by start time regardless of name, counts nested files, and keeps the saved session", async () => {
 	const fs = new FakeFs();
 	const log = new MemoryLogger();
-	// vet-ignore matchers-over-test-logic: seed three dated session trees to verify chronological eviction
 	for (const [name, startedAt] of [
 		["zebra", 1],
 		["alpha", 2],

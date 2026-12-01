@@ -490,7 +490,6 @@ export function Home({
 											className="mt-4 flex flex-col gap-1 px-2"
 										>
 											{
-												// vet-ignore splates-page-section-card: orphaned tasks list inside conversation home, not a PageSection
 												<h3 className="pl-3 font-medium text-muted-foreground text-xs">
 													Pick back up
 												</h3>

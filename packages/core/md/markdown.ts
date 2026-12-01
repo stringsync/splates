@@ -1,5 +1,3 @@
-// vet-ignore-file one-class-per-file: Section is a view Markdown hands out;
-// splitting the document model across files would hide that coupling
 /**
  * A markdown document you can pull data out of: frontmatter fields, sections
  * by heading, fenced code. Markdown is the glue language between humans and

@@ -2,7 +2,6 @@ import * as acp from "@agentclientprotocol/sdk";
 import { type AgentProcess, framed } from "./process";
 
 /** What the agent does with each prompt, given the connection back to splates. */
-// vet-ignore objects-over-callbacks: a test fake's script for one prompt, set by the test that plays the agent
 export type Turn = (
 	client: acp.AgentSideConnection,
 	session: string,

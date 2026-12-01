@@ -192,7 +192,6 @@ describe("merge with a central remote", () => {
 		).toBe("alpha.txt");
 	});
 
-	// vet-ignore simple-test-setup: the two tasks, their counted shells and the held lock are this case's concurrent inputs.
 	it("coalesces concurrent merges on the same worker into one gate and one remote push", async () => {
 		await add(deps, "beta");
 		const betaTree = (await deps.service.find("beta")).path;
@@ -219,9 +218,7 @@ describe("merge with a central remote", () => {
 			alphaFacts,
 		);
 		const offered = async (task: string): Promise<void> => {
-			// vet-ignore matchers-over-test-logic: waits for the task to join the in-memory line.
 			for (let i = 0; i < 500; i++) {
-				// vet-ignore matchers-over-test-logic: as above.
 				if (deps.line.has(task)) {
 					return;
 				}
@@ -259,7 +256,6 @@ describe("merge with a central remote", () => {
 		expect(await onRemote("refs/heads/splates/beta")).toBe(null);
 	});
 
-	// vet-ignore simple-test-setup: the two tasks on distinct workers, their counted shells and the held lock are this case's concurrent inputs.
 	it("keeps concurrent merges on different workers in separate batches", async () => {
 		await add(deps, "beta");
 		const betaTree = (await deps.service.find("beta")).path;
@@ -290,9 +286,7 @@ describe("merge with a central remote", () => {
 			alphaFacts,
 		);
 		const offered = async (task: string): Promise<void> => {
-			// vet-ignore matchers-over-test-logic: waits for the task to join the in-memory line.
 			for (let i = 0; i < 500; i++) {
-				// vet-ignore matchers-over-test-logic: as above.
 				if (deps.line.has(task)) {
 					return;
 				}

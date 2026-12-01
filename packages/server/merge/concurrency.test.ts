@@ -33,7 +33,6 @@ describe("merge concurrency", () => {
 	afterEach(async () => {
 		await deps.disposeAsync();
 	});
-	// vet-ignore simple-test-setup: the two live merges and tested-tip log are this case's concurrent inputs; shared signal setup is in beforeEach.
 	it("serializes merge gates and rebases a waiting merge before testing", async () => {
 		const tested: string[] = [];
 		const facts: Partial<Facts["merge"]> = {};
@@ -90,7 +89,6 @@ describe("merge concurrency", () => {
 		}
 	});
 
-	// vet-ignore simple-test-setup: this case records the tested tips and pauses the gate to move its base from outside the merge.
 	it("retests a moved base before landing without charging an attempt", async () => {
 		const tested: string[] = [];
 		const facts: Partial<Facts["merge"]> = {};

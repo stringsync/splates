@@ -31,7 +31,6 @@ describe("merge batches gating", () => {
 		await deps.disposeAsync();
 	});
 
-	// vet-ignore simple-test-setup: the two merges, their counted shells and the held lock are this case's concurrent inputs.
 	it("gates the merges queued behind the lock's holder as one batch, landing them all with one gate", async () => {
 		await deps.commit(alpha, "alpha.txt", "alpha\n", "add alpha");
 		await deps.commit(beta, "beta.txt", "beta\n", "add beta");
@@ -95,7 +94,6 @@ describe("merge batches gating", () => {
 		expect(await deps.fs.exists(lock)).toBe(false);
 	});
 
-	// vet-ignore simple-test-setup: the held lock and the follower that breaks the gate are this case's inputs.
 	it("refuses the follower whose commits the failing tests fail with, and lands the rest without it", async () => {
 		await deps.commit(alpha, "alpha.txt", "alpha\n", "add alpha");
 		await deps.commit(beta, "mode.txt", "bad", "break mode");

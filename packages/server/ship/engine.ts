@@ -1,4 +1,3 @@
-// vet-ignore-file compact-files: every event of a run goes through its one record path here, the user's steering, the supervisor's and the steps' own alike
 import type { Resource } from "core/disposable";
 import type { IdProvider } from "core/id";
 import type { Logger } from "core/log";

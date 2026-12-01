@@ -439,7 +439,6 @@ const ListItem = memo(function ListItem({
 	folder,
 	onHoverRow,
 	...props
-	// vet-ignore objects-over-callbacks: a React component's props, which are how React passes events
 }: Omit<Parameters<typeof Item>[0], "need" | "onOpen" | "onHoverChange"> & {
 	need: string;
 	folder: string;

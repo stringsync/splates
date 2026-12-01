@@ -1,5 +1,3 @@
-// vet-ignore-file compact-files: the root roster of top-level commands and their flags, each body handed to its own module and each group mounted from its own file
-
 import { agents } from "@splates/server/agents";
 import { attach } from "@splates/server/artifacts";
 import { commaList } from "@splates/server/comma-list";

@@ -18,7 +18,6 @@ export function BumpToggle({
 	own,
 	onBump,
 	className,
-	// vet-ignore objects-over-callbacks: a React component's props, which are how React passes events
 }: {
 	name: string;
 	bump: Bump | null;

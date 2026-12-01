@@ -54,7 +54,6 @@ export function ControlsSection({
 	onToggleTrials,
 	onOpenSheet,
 	onOpenTriage,
-	// vet-ignore objects-over-callbacks: a React component's props
 }: {
 	state: GovernorEnvelope;
 	activeLeaseCount?: number;

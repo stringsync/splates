@@ -107,7 +107,6 @@ export const Thread: FC<ThreadProps> = ({
 		</ThreadComponentsContext.Provider>
 	);
 };
-// vet-ignore objects-over-callbacks: a React component's props, which are how React passes events
 const ThreadRoot: FC<{
 	historyFailure?: ReactNode;
 	isEmpty: boolean;
@@ -142,7 +141,6 @@ const ThreadRoot: FC<{
 		if (element === null) {
 			return;
 		}
-		// vet-ignore no-monkeypatching: assistant-ui calls element.scrollTo with behavior "smooth" and exposes no option to disable it
 		element.scrollTo = (target?: ScrollToOptions | number, y?: number) =>
 			(
 				HTMLElement.prototype.scrollTo as (

@@ -178,7 +178,6 @@ export function plainCommand(command: string): string {
 		.trim();
 }
 
-// vet-ignore doc-comments-address-users: says what the caller reads from it
 /** Shortens a process's command line to the name the card shows for it. */
 export function named(command: string): string {
 	// Claude runs a command as `eval '...'` in a shell; others as its `-c`.

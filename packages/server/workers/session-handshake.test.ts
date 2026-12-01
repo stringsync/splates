@@ -57,7 +57,6 @@ describe("WorkerSession handshake", () => {
 		});
 	});
 
-	// vet-ignore simple-test-setup: it speaks as a worker on another major by hand, which no session can, so its frames are its own
 	it("refuses a worker on another major and hangs up, giving the reason", async () => {
 		const answers: unknown[] = [];
 		pair.worker.events.on("frame", (frame) =>

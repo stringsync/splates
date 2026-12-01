@@ -13,7 +13,6 @@ describe("Git", () => {
 
 	afterEach(() => env.disposeAsync());
 
-	// vet-ignore simple-test-setup: only this case changes stat data and compares raw index bytes; the shared repo is already in beforeEach.
 	it("does not refresh the index during background status reads", async () => {
 		const { readFile, utimes } = await import("node:fs/promises");
 		const index = join(env.root, ".git", "index");
@@ -102,7 +101,6 @@ describe("Git", () => {
 		expect(await env.git.commitDiff("deadbeef")).toBeNull();
 	});
 
-	// vet-ignore simple-test-setup: this diverged branch and its uncommitted edits belong only to the diff case.
 	it("diffs a branch against where it left trunk, with its worktree's uncommitted edits", async () => {
 		await env.commit(env.root, "a.txt", "one\ntwo\n", "a");
 		const tree = join(dirname(env.root), "feature");
@@ -128,7 +126,6 @@ describe("Git", () => {
 		expect(await env.git.diff("main", "feature", tree)).toBeNull();
 	});
 
-	// vet-ignore simple-test-setup: the branch, rename and new files belong only to this case.
 	it("names every path a branch and its worktree touch, a rename as both its paths", async () => {
 		await env.commit(env.root, "old name.txt", "kept\n", "add old");
 		const tree = join(dirname(env.root), "feature");
