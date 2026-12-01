@@ -177,7 +177,7 @@ export const STANDARD_SIGNAL_FUNCTIONS: Record<string, SignalFunction> = {
 	},
 	"governor.triage": {
 		description:
-			"A governor incident worth an agent's look: a regression, a lock or repeated trips, at most twice a day",
+			"A governor incident worth an agent's look: a regression, a lock or an active breaker trip, at most twice a day",
 		examples: ["governor.triage"],
 	},
 };

@@ -1,7 +1,6 @@
 import type { Answer, Question } from "@splates/server/plans";
 import { chainSpendOf } from "@splates/server/queue/browser";
 import {
-	CheckCheckIcon,
 	CheckIcon,
 	CircleDotIcon,
 	ListChecksIcon,
@@ -367,7 +366,7 @@ function evalChoiceLook(text: string): {
 } {
 	if (/^approve/i.test(text)) {
 		return {
-			icon: <CheckCheckIcon />,
+			icon: <CheckIcon />,
 			accent: true,
 			detail: "Write the eval as shown",
 		};

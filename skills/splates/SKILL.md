@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required for every conversation in a splates repository (code or not): covers the splates CLI (git worktrees, tasks, merging without PRs, lanes, signals) and required reply card formats. Read it before replying whenever asking the user to do anything by hand or in another app, dashboard, or console (use a Steps card), asking a question, proposing a plan or answering what you think of an idea, comparing options or showing screenshots, recordings, diagrams, or HTML artifacts, investigating or changing code, running tests, heavy, destructive, or paid commands (even when asked), waiting on or scheduling anything outside the conversation (deploys, releases, timers, spare quota), or handling [SPLATES ...], #rec:<name>, or #<project>.<name> directives."
-version: 2.1.6
+version: 2.1.7
 ---
 
 # Using splates
@@ -88,7 +88,8 @@ The agent that starts each task handles its implementation plan.
    card ([references/proposing.md](references/proposing.md); never your
    harness's plan mode), even for a one-line diff:
    - **Post it, then end your turn and wait** for approval before editing:
-     building on your own picks risks work the user would not want.
+     building on your own picks risks work the user would not want, and
+     `splates merge` refuses while a posted Plan card has no user approval.
    - **Exception:** a trivial, unambiguous change with no design or API choice
      (a typo, a localized bug fix, a compiler-checked rename) skips the plan:
      fill in `SPLATES.md`, say so in one line (`Small and easy to revert:

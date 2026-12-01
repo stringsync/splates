@@ -425,7 +425,39 @@
 .buddy-eyes-look {
 	animation: buddy-look 2.8s ease-in-out infinite;
 }
+@keyframes buddy-greet-float {
+	0%,
+	100% {
+		transform: translateY(0);
+	}
+	50% {
+		transform: translateY(-3px);
+	}
+}
+@keyframes buddy-spark-twinkle {
+	0%,
+	78%,
+	100% {
+		transform: scale(1) rotate(0deg);
+	}
+	86% {
+		transform: scale(1.22) rotate(45deg);
+	}
+	93% {
+		transform: scale(0.95) rotate(90deg);
+	}
+}
+.buddy-greet-float {
+	animation: buddy-greet-float 3.2s ease-in-out infinite;
+}
+.buddy-spark-twinkle {
+	transform-box: fill-box;
+	transform-origin: center;
+	animation: buddy-spark-twinkle 5s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
+	.buddy-greet-float,
+	.buddy-spark-twinkle,
 	.buddy-eyes-blink,
 	.buddy-working-bob,
 	.buddy-eyes-look {

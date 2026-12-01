@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { AutopickBuddy } from "./auto-brand";
 import { BuddyAvatar } from "./buddy-avatar";
 import {
 	cleanup,
@@ -218,5 +219,20 @@ describe("Living Buddy in conversation threads", () => {
 				.querySelector('[data-slot="buddy-eyes"]')
 				?.getAttribute("data-expression"),
 		).toBe("merged");
+	});
+});
+
+describe("AutopickBuddy", () => {
+	afterEach(cleanup);
+
+	it("pins Autopick's spark on the buddy in place of an agent mark", () => {
+		const view = render(<AutopickBuddy size={56} />);
+		const root = view.container.querySelector('[data-slot="buddy-avatar"]');
+		const pin = view.container.querySelector('[data-slot="buddy-avatar-pin"]');
+		expect({
+			agent: root?.getAttribute("data-agent"),
+			floats: root?.classList.contains("buddy-greet-float"),
+			twinkles: pin?.querySelector("svg.buddy-spark-twinkle") !== null,
+		}).toEqual({ agent: "auto", floats: true, twinkles: true });
 	});
 });

@@ -133,7 +133,7 @@ short transcript and the highlight list.
 ```eval-report
 {
   "group": "The splates skill",
-  "eval": "posts a plan and waits before editing when asked",
+  "eval": "posts a plan and waits before editing",
   "agent": "claude:haiku-4-5",
   "round": 1,
   "status": "fail",
@@ -155,7 +155,7 @@ short transcript and the highlight list.
   },
   "usage": { "usd": null, "turns": 2, "seconds": 14 },
   "faults": [
-    { "area": "skill", "detail": "Does not state that asking to approve before editing waits on the Plan card." }
+    { "area": "skill", "detail": "Does not state that every Plan card waits for approval before editing." }
   ]
 }
 ```

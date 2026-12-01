@@ -84,12 +84,15 @@ export class HostGate {
 			}
 		};
 
-	/** Tells `timings` of a page API read, leaving out streams, which stay open by design. */
+	/** Tells `timings` of a page API read, leaving out streams and long-polls, which stay open by design. */
 	#time(request: Request, response: Response, ms: number): void {
+		if (this.timings === null || request.method !== "GET") {
+			return;
+		}
+		const { pathname } = new URL(request.url);
 		if (
-			this.timings === null ||
-			request.method !== "GET" ||
-			!new URL(request.url).pathname.startsWith("/api/") ||
+			!pathname.startsWith("/api/") ||
+			pathname.startsWith("/api/merges/") ||
 			response.headers.get("content-type")?.includes("text/event-stream") ===
 				true
 		) {

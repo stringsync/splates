@@ -72,6 +72,7 @@ export async function merge(
 		worker = service.ps.env("SPLATES_WORKER") ?? LOCAL_WORKER,
 		clock = new SystemClock(),
 		asking,
+		unapproved,
 		unreviewed,
 		diagrams,
 	}: {
@@ -102,6 +103,8 @@ export async function merge(
 		clock?: Clock;
 		/** The numbers of a task's question cards no reply has answered, read from its conversation. */
 		asking?: (task: string) => Promise<string[]>;
+		/** Why a task's latest Plan card still needs the user's approval before it lands; null when it does not. */
+		unapproved?: (task: string) => Promise<string | null>;
 		/** Why a task waits for the user's merge review before it lands; null when it does not. */
 		unreviewed?: (task: string) => Promise<string | null>;
 		/** Shared D2 renderer for checking `SPLATES.md` diagrams; absent creates one only when needed. */
@@ -157,6 +160,7 @@ export async function merge(
 		() => openBlockers(tasks, task),
 		async () => (await unreviewed?.(task)) ?? null,
 		diagrams,
+		async () => (await unapproved?.(task)) ?? null,
 	);
 	const remote = base === config.trunk ? branches.remote() : null;
 

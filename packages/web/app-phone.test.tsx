@@ -1184,7 +1184,7 @@ describe("App on a phone", () => {
 			within(sheet).getByRole("textbox", { name: "Note on the decision" }),
 		).toBeTruthy();
 
-		// Jumping to Review before picking a decision keeps pinned Send disabled.
+		// Jumping to Review with nothing checked and no note keeps pinned Send disabled.
 		await act(async () =>
 			fireEvent.click(within(sheet).getByRole("button", { name: "Next" })),
 		);
@@ -1197,15 +1197,19 @@ describe("App on a phone", () => {
 		await act(async () => fireEvent.click(send));
 		expect(testing.posted("/api/conversations/c1/prompt")).toEqual([]);
 
-		// Tap the decision prompt card to return to Decide, pick Approve, then Review.
+		// Tap the decision summary card to return to Decide, check Approve, then Review.
 		await act(async () =>
 			fireEvent.click(
-				within(sheet).getByRole("button", { name: "Choose plan decision" }),
+				within(sheet).getByRole("button", {
+					name: /Plan decision: Not approving\. Change/,
+				}),
 			),
 		);
-		const approve = within(sheet).getByRole("button", { name: "Approve" });
+		const approve = within(sheet).getByRole("checkbox", {
+			name: "Approve",
+		}) as HTMLInputElement;
 		await act(async () => fireEvent.click(approve));
-		expect(approve.getAttribute("aria-pressed")).toBe("true");
+		expect(approve.checked).toBe(true);
 		await act(async () =>
 			fireEvent.click(within(sheet).getByRole("button", { name: "Next" })),
 		);
@@ -1219,7 +1223,7 @@ describe("App on a phone", () => {
 				.disabled,
 		).toBe(false);
 
-		// Clicking Change and clicking the picked approval again undoes it and turns Send back off.
+		// Clicking Change and unchecking Approve turns Send back off when the reply is empty.
 		await act(async () =>
 			fireEvent.click(
 				within(sheet).getByRole("button", {
@@ -1227,9 +1231,11 @@ describe("App on a phone", () => {
 				}),
 			),
 		);
-		const approveAgain = within(sheet).getByRole("button", { name: "Approve" });
+		const approveAgain = within(sheet).getByRole("checkbox", {
+			name: "Approve",
+		}) as HTMLInputElement;
 		await act(async () => fireEvent.click(approveAgain));
-		expect(approveAgain.getAttribute("aria-pressed")).toBe("false");
+		expect(approveAgain.checked).toBe(false);
 		await act(async () =>
 			fireEvent.click(within(sheet).getByRole("button", { name: "Next" })),
 		);
@@ -1326,7 +1332,7 @@ describe("App on a phone", () => {
 			view.getByRole("dialog", { name: "A plan for you" }),
 		);
 		await act(async () =>
-			fireEvent.click(within(sheet).getByRole("button", { name: "Approve" })),
+			fireEvent.click(within(sheet).getByRole("checkbox", { name: "Approve" })),
 		);
 		await act(async () =>
 			fireEvent.click(within(sheet).getByRole("button", { name: "Next" })),

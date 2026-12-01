@@ -5,21 +5,16 @@ import {
 	planTags,
 } from "@splates/server/plans/browser";
 import {
-	CheckCheckIcon,
 	CheckIcon,
 	LockIcon,
-	PencilIcon,
+	MessageSquareIcon,
 	ShieldCheckIcon,
 } from "lucide-react";
 import { type JSX, type KeyboardEvent, type ReactNode, useId } from "react";
 import { Card } from "#web/components/ui/card.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { CardBox } from "./card-box";
-import { toggleDecision } from "./card-send-policy";
 import type { Files } from "./files";
-
-/** Approve, approve with a review before it merges, or not yet. */
-export type PlanChoice = "approve" | "review" | "revise";
 
 /** Why a plan's tags require a merge review before landing, or null when optional. */
 export type PlanReviewRequired = "one-way" | "invasive" | null;
@@ -35,13 +30,14 @@ export interface PlanApprovalDefaults {
 }
 
 /**
- * A plan's decision, asked as its own question set apart from the others,
- * so approval is a choice the person makes rather than what Send does. Send
- * stays an ordinary Send and carries the choice picked here.
+ * A plan's optional approval decision: an `Approve` checkbox with always-visible
+ * indented `Review before merge` and `Archive after merge` modifiers beneath it.
+ * Leaving `Approve` unchecked replies without approving; checking either modifier
+ * while unchecked automatically checks `Approve` in one tap.
  */
 export function PlanDecision({
-	choice,
-	onChoice,
+	approved,
+	onApproved,
 	review = false,
 	onReview,
 	archive = false,
@@ -54,8 +50,9 @@ export function PlanDecision({
 	onNext,
 	note,
 }: {
-	choice: PlanChoice | null;
-	onChoice: (choice: PlanChoice | null) => void;
+	/** Whether the plan is checked for approval. */
+	approved: boolean;
+	onApproved: (approved: boolean) => void;
 	/** Whether the approved plan should pause at Ready to merge before landing. */
 	review?: boolean;
 	onReview?: (review: boolean) => void;
@@ -75,8 +72,8 @@ export function PlanDecision({
 	/** Advance to the next step on Enter when stepping through a card. */
 	onNext?: () => void;
 	/**
-	 * A comment on the decision alone, asked under the choices whichever is
-	 * picked: sent under the decision, apart from the card's Anything else.
+	 * A comment on the decision alone, asked under the choices whether or not
+	 * approved: sent under the decision, apart from the card's Anything else.
 	 */
 	note?: {
 		value: string;
@@ -84,16 +81,15 @@ export function PlanDecision({
 		files: Files | null;
 	};
 }): JSX.Element {
-	const pick = (next: PlanChoice) => onChoice(toggleDecision(choice, next));
-	const approved = !unanswered && (choice === "approve" || choice === "review");
+	const effectiveApproved = !unanswered && approved;
 	const locked = reviewRequired !== null;
-	const effectiveReview = locked || review || choice === "review";
+	const effectiveReview = locked || review;
 	const effectiveArchive = archive;
 	const requiredLabel = reviewRequired === "one-way" ? "One-way" : "Invasive";
 	const approveDetail = unanswered
 		? "Answer every question first"
-		: !approved
-			? "Build and land this plan"
+		: !effectiveApproved
+			? "Build and merge"
 			: effectiveReview && effectiveArchive
 				? "Build, review, merge, and archive"
 				: effectiveReview
@@ -101,10 +97,42 @@ export function PlanDecision({
 					: effectiveArchive
 						? "Build, merge, and archive"
 						: "Build and merge";
+	const toggleReview = () => {
+		if (unanswered) {
+			return;
+		}
+		if (!effectiveApproved) {
+			onApproved(true);
+			if (!locked) {
+				onReview?.(true);
+			}
+			return;
+		}
+		if (!locked) {
+			onReview?.(!effectiveReview);
+		}
+	};
+	const toggleArchive = () => {
+		if (unanswered) {
+			return;
+		}
+		if (!effectiveApproved) {
+			onApproved(true);
+			onArchive?.(true);
+			return;
+		}
+		onArchive?.(!archive);
+	};
 	return (
 		<DecisionPanel
 			label="Plan decision"
 			title="Approve this plan?"
+			badge={
+				<span className="rounded-full border bg-foreground/[0.06] px-2 py-0.5 font-medium text-[11px] text-muted-foreground leading-snug">
+					Optional
+				</span>
+			}
+			hint="Leave unchecked to reply without approving."
 			footer={
 				note === undefined ? undefined : (
 					<div className="mt-4 flex flex-col">
@@ -147,81 +175,69 @@ export function PlanDecision({
 				className={cn(
 					"shadow-none transition-[border-color,background-color,box-shadow]",
 					!roomy && "rounded-lg",
-					approved && "border-success/50",
+					effectiveApproved && "border-success/50",
 				)}
 			>
-				<button
-					type="button"
-					aria-label="Approve"
-					aria-pressed={approved}
-					disabled={unanswered}
-					data-stop={!unanswered ? stop : undefined}
-					onClick={() => pick("approve")}
+				<label
 					className={cn(
-						"flex w-full cursor-pointer items-center gap-2.5 px-3 py-2 text-left outline-none transition-colors hover:bg-muted/20 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent",
+						"flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left outline-none transition-colors hover:bg-muted/20 has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
 						roomy && "px-3.5 py-3",
-						approved && "bg-success/[0.06] hover:bg-success/[0.08]",
+						effectiveApproved && "bg-success/[0.06] hover:bg-success/[0.08]",
+						unanswered && "cursor-default opacity-60 hover:bg-transparent",
 					)}
 				>
+					<input
+						type="checkbox"
+						checked={effectiveApproved}
+						disabled={unanswered}
+						aria-label="Approve"
+						data-stop={!unanswered ? stop : undefined}
+						onChange={() => onApproved(!effectiveApproved)}
+						className="sr-only"
+					/>
 					<span
+						aria-hidden="true"
 						className={cn(
-							"flex text-muted-foreground [&_svg]:size-4",
-							approved && "text-success",
+							"flex size-4 shrink-0 items-center justify-center rounded-[4.5px] border-[1.5px] border-muted-foreground/45 bg-card text-success-foreground transition-colors",
+							effectiveApproved && "border-success bg-success",
 						)}
 					>
-						{planDecisionIcon("approve")}
+						{effectiveApproved && <CheckIcon className="size-3 stroke-[3]" />}
 					</span>
 					<span className="flex min-w-0 flex-1 flex-col">
-						<span className="font-medium text-sm">
-							{PLAN_DECISIONS.approve.title}
-						</span>
+						<span className="font-medium text-sm">Approve</span>
 						<span className="truncate text-muted-foreground text-xs">
 							{approveDetail}
 						</span>
 					</span>
-					<span
-						aria-hidden="true"
-						className={cn(
-							"size-4 shrink-0 rounded-full border-[1.5px] border-muted-foreground/40",
-							approved && "border-[5px] border-success",
-						)}
+				</label>
+				<div className="border-t bg-foreground/[0.018] py-1">
+					<NestedOption
+						checked={effectiveReview}
+						locked={locked}
+						disabled={unanswered || (locked && effectiveApproved)}
+						dimmed={!effectiveApproved}
+						roomy={roomy}
+						title="Review before merge"
+						badge={locked ? `Required by ${requiredLabel}` : undefined}
+						detail={
+							locked
+								? `${requiredLabel} plans pause at Ready to merge`
+								: "Pause at Ready to merge before landing"
+						}
+						onToggle={toggleReview}
 					/>
-				</button>
-				{approved && (
-					<div className="border-t bg-foreground/[0.018] py-1">
-						<NestedOption
-							checked={effectiveReview}
-							locked={locked}
-							disabled={locked}
-							roomy={roomy}
-							title="Review before merge"
-							badge={locked ? `Required by ${requiredLabel}` : undefined}
-							detail={
-								locked
-									? `${requiredLabel} plans pause at Ready to merge`
-									: "Pause at Ready to merge before landing"
-							}
-							onToggle={() => onReview?.(!effectiveReview)}
-						/>
-						<NestedOption
-							checked={effectiveArchive}
-							roomy={roomy}
-							title="Archive after merge"
-							detail="Clear from your inbox once the task merges"
-							onToggle={() => onArchive?.(!archive)}
-						/>
-					</div>
-				)}
+					<NestedOption
+						checked={effectiveArchive}
+						disabled={unanswered}
+						dimmed={!effectiveApproved}
+						roomy={roomy}
+						title="Archive after merge"
+						detail="Clear from your inbox once the task merges"
+						onToggle={toggleArchive}
+					/>
+				</div>
 			</Card>
-			<DecisionOption
-				picked={choice === "revise"}
-				onPick={() => pick("revise")}
-				icon={planDecisionIcon("revise")}
-				title={PLAN_DECISIONS.revise.title}
-				detail={PLAN_DECISIONS.revise.detail}
-				roomy={roomy}
-				stop={unanswered ? stop : undefined}
-			/>
 		</DecisionPanel>
 	);
 }
@@ -269,77 +285,62 @@ export function planApprovalDefaults(body: string): PlanApprovalDefaults {
 
 const WATCH_OUT_TAGS = new Set(["breaking", "security", "paid", "costs money"]);
 
-/** Display metadata for each plan decision choice, shared by picker and review card. */
-export const PLAN_DECISIONS: Record<
-	PlanChoice,
-	{ title: string; detail: string; accent: boolean }
-> = {
-	approve: {
-		title: "Approve",
-		detail: "Build and merge",
-		accent: true,
-	},
-	review: {
-		title: "Approve & review",
-		detail: "Build, then wait for your review",
-		accent: true,
-	},
-	revise: {
-		title: "Not yet",
-		detail: "Reply first, then plan again",
-		accent: false,
-	},
-};
-
-/** Display summary for a picked plan decision including its Review and Archive options. */
-export function planDecisionSummary(
-	choice: PlanChoice,
-	{
-		review = false,
-		archive = false,
-	}: { review?: boolean; archive?: boolean } = {},
-): { title: string; detail: string; accent: boolean; icon: JSX.Element } {
-	if (choice === "revise") {
-		return { ...PLAN_DECISIONS.revise, icon: planDecisionIcon("revise") };
+/** Display summary for a plan's approval state including its Review and Archive options. */
+export function planDecisionSummary({
+	approved,
+	review = false,
+	archive = false,
+}: {
+	approved: boolean;
+	review?: boolean;
+	archive?: boolean;
+}): { title: string; detail: string; accent: boolean; icon: JSX.Element } {
+	if (!approved) {
+		return {
+			title: "Not approving",
+			detail: "Reply without approving; plan stays open",
+			accent: false,
+			icon: <MessageSquareIcon />,
+		};
 	}
-	if (choice === "review" || review) {
-		if (archive) {
-			return {
-				title: "Approve, review & archive",
-				detail: "Build, review, merge, and archive",
-				accent: true,
-				icon: planDecisionIcon("review"),
-			};
-		}
-		return { ...PLAN_DECISIONS.review, icon: planDecisionIcon("review") };
+	if (review && archive) {
+		return {
+			title: "Approve, review & archive",
+			detail: "Build, review, merge, and archive",
+			accent: true,
+			icon: <CheckIcon />,
+		};
+	}
+	if (review) {
+		return {
+			title: "Approve & review",
+			detail: "Build, then wait for your review",
+			accent: true,
+			icon: <CheckIcon />,
+		};
 	}
 	if (archive) {
 		return {
 			title: "Approve & archive",
 			detail: "Build, merge, and archive",
 			accent: true,
-			icon: planDecisionIcon("approve"),
+			icon: <CheckIcon />,
 		};
 	}
-	return { ...PLAN_DECISIONS.approve, icon: planDecisionIcon("approve") };
+	return {
+		title: "Approve",
+		detail: "Build and merge",
+		accent: true,
+		icon: <CheckIcon />,
+	};
 }
 
-/** Icon for a plan decision choice, shared between picker rows and review summary. */
-export function planDecisionIcon(choice: PlanChoice): JSX.Element {
-	if (choice === "approve") {
-		return <CheckCheckIcon />;
-	}
-	if (choice === "review") {
-		return <CheckIcon />;
-	}
-	return <PencilIcon />;
-}
-
-/** One secondary checkbox nested inside the expanded Approve option. */
+/** One secondary checkbox nested inside the Approve card. */
 function NestedOption({
 	checked,
 	locked = false,
 	disabled = false,
+	dimmed = false,
 	roomy,
 	title,
 	badge,
@@ -349,6 +350,7 @@ function NestedOption({
 	checked: boolean;
 	locked?: boolean;
 	disabled?: boolean;
+	dimmed?: boolean;
 	roomy: boolean;
 	title: string;
 	badge?: string;
@@ -358,10 +360,11 @@ function NestedOption({
 	return (
 		<label
 			className={cn(
-				"flex w-full cursor-pointer items-start gap-2.5 text-left transition-colors hover:bg-foreground/[0.025] has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-				roomy ? "px-3.5 py-2.5" : "py-2 pr-3 pl-9.5",
+				"flex w-full cursor-pointer items-start gap-2.5 text-left transition-[background-color,opacity] hover:bg-foreground/[0.025] has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
+				roomy ? "py-2.5 pr-3.5 pl-9" : "py-2 pr-3 pl-9.5",
+				dimmed && !disabled && "opacity-55 hover:opacity-85",
 				disabled && "cursor-default hover:bg-transparent",
-				disabled && !locked && "opacity-55",
+				disabled && (!locked || dimmed) && "opacity-55",
 			)}
 		>
 			<input
@@ -405,12 +408,14 @@ function NestedOption({
 
 /**
  * The section a decision is asked in: a heading "Your decision" with the
- * question it asks, over its toggleable `DecisionOption` choices. Always sits
- * flat directly on the card or sheet surface without a nested tinted frame.
+ * question it asks, over its choices. Always sits flat directly on the card or
+ * sheet surface without a nested tinted frame.
  */
 export function DecisionPanel({
 	label,
 	title,
+	badge,
+	hint,
 	className,
 	onKeyDown,
 	footer,
@@ -420,6 +425,10 @@ export function DecisionPanel({
 	label: string;
 	/** The question asked, as the panel's heading. */
 	title: ReactNode;
+	/** Optional pill shown beside the heading (such as "Optional"). */
+	badge?: ReactNode;
+	/** Optional quiet helper line between the heading and choices. */
+	hint?: ReactNode;
 	className?: string;
 	onKeyDown?: (event: KeyboardEvent<HTMLFieldSetElement>) => void;
 	/** What follows the choices, outside their keys: a note box, say. */
@@ -429,16 +438,16 @@ export function DecisionPanel({
 	const heading = useId();
 	const keys = (event: KeyboardEvent<HTMLFieldSetElement>) => {
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-			const buttons = [
-				...event.currentTarget.querySelectorAll<HTMLButtonElement>(
-					"button[aria-pressed]:not(:disabled)",
+			const controls = [
+				...event.currentTarget.querySelectorAll<HTMLElement>(
+					'button[aria-pressed]:not(:disabled), input[type="checkbox"]:not(:disabled)',
 				),
 			];
-			const at = buttons.indexOf(event.target as HTMLButtonElement);
-			if (at !== -1 && buttons.length > 0) {
+			const at = controls.indexOf(event.target as HTMLElement);
+			if (at !== -1 && controls.length > 0) {
 				event.preventDefault();
 				const step = event.key === "ArrowDown" ? 1 : -1;
-				buttons[(at + step + buttons.length) % buttons.length]?.focus();
+				controls[(at + step + controls.length) % controls.length]?.focus();
 				return;
 			}
 		}
@@ -450,9 +459,20 @@ export function DecisionPanel({
 				<ShieldCheckIcon className="size-4" />
 				Your decision
 			</p>
-			<p id={heading} className="mt-1.5 mb-3 font-semibold text-base">
-				{title}
-			</p>
+			<div
+				className={cn(
+					"mt-1.5 flex flex-wrap items-center gap-2",
+					hint === undefined ? "mb-3" : "mb-1",
+				)}
+			>
+				<p id={heading} className="font-semibold text-base">
+					{title}
+				</p>
+				{badge}
+			</div>
+			{hint !== undefined && (
+				<p className="mb-3 text-muted-foreground text-xs">{hint}</p>
+			)}
 			<fieldset
 				aria-labelledby={heading}
 				onKeyDown={keys}

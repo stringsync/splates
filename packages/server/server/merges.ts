@@ -1,5 +1,5 @@
 import type { Conversation, Conversations } from "../conversations";
-import { NoopConversations, reviewHold } from "../conversations";
+import { NoopConversations, planPending, reviewHold } from "../conversations";
 import type { DiagramRenderer } from "../diagrams";
 import { fail } from "../exit";
 import {
@@ -130,6 +130,12 @@ function servedMerge(
 								task,
 							)
 						).map((asked) => asked.number),
+					unapproved: async (task) =>
+						unapprovedWhy(
+							(await (conversations ?? new NoopConversations()).list()).filter(
+								(each) => each.state.task === task && !each.state.archived,
+							),
+						),
 					unreviewed: async (task) =>
 						unreviewedWhy(
 							(await (conversations ?? new NoopConversations()).list()).filter(
@@ -152,6 +158,18 @@ function servedMerge(
 			}
 		}
 	};
+}
+
+/**
+ * Why a task worked in `talks` cannot land before the user approves its plan:
+ * one of them posted a Plan card whose latest revision has no user approval
+ * since. Null when no Plan card was posted or the latest one was approved.
+ */
+export function unapprovedWhy(talks: readonly Conversation[]): string | null {
+	if (!talks.some((each) => planPending(each.state))) {
+		return null;
+	}
+	return "This task has a Plan card the user has not approved yet: wait for their approval on the Plan card (Approve or Approve & review) before merging.";
 }
 
 /**

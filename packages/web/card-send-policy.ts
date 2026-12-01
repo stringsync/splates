@@ -1,5 +1,3 @@
-import type { PlanChoice } from "./plan-decision";
-
 /**
  * Computes the unified send and approval policy for a question or plan card.
  * Both the desktop footer and the mobile sheet render from this result, and
@@ -9,25 +7,25 @@ export function cardSendPolicy({
 	live,
 	pending,
 	decidePlan,
-	decision,
+	approved = false,
 	unansweredPlan,
 	empty,
 	taking,
 	answering,
 }: CardSendInput): CardSendPolicy {
 	const canApprove = !unansweredPlan;
-	const undecided =
-		decidePlan &&
-		(decision === null || (decision !== "revise" && unansweredPlan));
-	const canSubmit = live && !pending && !(decidePlan ? undecided : empty);
-	// A dictation take in progress keeps Send enabled on ordinary question cards
-	// so pressing Send finishes the take and submits the words, but never
-	// bypasses a missing plan decision.
+	const blockedApproval = decidePlan && approved && unansweredPlan;
+	const approving = decidePlan && approved && !unansweredPlan;
+	const canSubmit =
+		live && !pending && !blockedApproval && (approving || !empty);
+	// A dictation take in progress keeps Send enabled so pressing Send finishes
+	// the take and submits the words, while never bypassing an approval blocked
+	// on unanswered plan questions.
 	const canSend =
-		live && !pending && !(decidePlan ? undecided : empty && !taking);
+		live && !pending && !blockedApproval && (approving || !empty || taking);
 	return {
 		canApprove,
-		undecided,
+		blockedApproval,
 		canSubmit,
 		canSend,
 		disabled: !canSend,
@@ -55,8 +53,8 @@ export interface CardSendInput {
 	pending: boolean;
 	/** Whether the card carries its own plan decision panel. */
 	decidePlan: boolean;
-	/** The picked plan decision, or null while none is picked. */
-	decision: PlanChoice | null;
+	/** Whether the plan's Approve checkbox is checked (optional; unchecked replies without approving). */
+	approved?: boolean;
 	/** Whether any question on the plan card is still unanswered. */
 	unansweredPlan: boolean;
 	/** Whether the reply has no answers, note, or attached files. */
@@ -72,10 +70,10 @@ export interface CardSendInput {
  * and the submit handler so their disabled rules and labels never diverge.
  */
 export interface CardSendPolicy {
-	/** Whether approval choices are enabled (all plan questions answered). */
+	/** Whether approval checkboxes are enabled (all plan questions answered). */
 	canApprove: boolean;
-	/** Whether a plan card still needs a valid decision before sending. */
-	undecided: boolean;
+	/** Whether Approve is checked while plan questions remain unanswered. */
+	blockedApproval: boolean;
 	/** Whether submitting right now can send a message. */
 	canSubmit: boolean;
 	/** Whether the Send button (or Mod+Enter) is enabled. */

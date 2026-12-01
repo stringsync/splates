@@ -318,8 +318,8 @@ function askedIn(conversation: ConversationState): Question[] {
 
 /**
  * The index of the last part in the agent's final reply whose plan is already
- * settled: either because the agent carried on after posting it, or
- * because the turn ended with a terminal outcome (merged, done, or removed).
+ * settled because the turn ended with a terminal outcome (merged, done, or
+ * removed). Carrying on after posting a plan never settles it.
  * Returns -1 when no plan in the reply is settled.
  */
 function settledPlanPart(conversation: ConversationState): number {
@@ -335,35 +335,27 @@ function settledPlanPart(conversation: ConversationState): number {
 	if (at === -1) {
 		return -1;
 	}
-	if (at < last.parts.length - 1) {
-		return at;
-	}
-	return endedWithOutcome(conversation) ? at : -1;
+	return hasTerminalOutcome(last.parts.slice(at)) ? at : -1;
 }
 
 /**
- * Whether the agent's last reply ends on a terminal outcome (merged, done, or
- * removed), superseding an earlier plan in that turn.
+ * Whether any text in `parts` carries a terminal outcome (merged, done, or
+ * removed), superseding an earlier plan in that turn even when a follow-up
+ * permission card trails it.
  */
-function endedWithOutcome(conversation: ConversationState): boolean {
-	const last = conversation.messages.at(-1);
-	if (last?.role !== "agent") {
-		return false;
-	}
-	const reply = last.parts.findLast(
-		(part) => part.type === "text" && part.text.trim() !== "",
-	);
-	const final =
-		reply?.type === "text"
-			? stretches(reply.text).findLast(
-					(each) => each.type !== "text" || each.text.trim() !== "",
-				)
-			: undefined;
-	return (
-		final?.type === "report" &&
-		(final.report.ending === "merged" ||
-			final.report.ending === "done" ||
-			final.report.ending === "removed")
+function hasTerminalOutcome(
+	parts: readonly ConversationState["messages"][number]["parts"][number][],
+): boolean {
+	return parts.some(
+		(part) =>
+			part.type === "text" &&
+			stretches(part.text).some(
+				(each) =>
+					each.type === "report" &&
+					(each.report.ending === "merged" ||
+						each.report.ending === "done" ||
+						each.report.ending === "removed"),
+			),
 	);
 }
 
@@ -411,9 +403,9 @@ function reviewIn(conversation: ConversationState): string | null {
 }
 
 /**
- * The text of the conversation's last message after any settled plan part,
- * so a went-ahead plan (and its questions) no longer count as waiting while
- * anything asked afterward still does.
+ * The text of the conversation's last message after any plan part superseded
+ * by a terminal outcome, so an unapproved plan (and its questions) still count
+ * as waiting even if the agent carried on after posting it.
  */
 function unsettledWords(conversation: ConversationState): string | null {
 	const last = conversation.messages.at(-1);

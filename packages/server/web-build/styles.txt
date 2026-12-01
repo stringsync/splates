@@ -2443,6 +2443,9 @@
   .rounded-\[3px\] {
     border-radius: 3px;
   }
+  .rounded-\[4\.5px\] {
+    border-radius: 4.5px;
+  }
   .rounded-\[4px\] {
     border-radius: 4px;
   }
@@ -4161,6 +4164,9 @@
   .stroke-\[2\] {
     stroke-width: 2;
   }
+  .stroke-\[3\] {
+    stroke-width: 3;
+  }
   .object-contain {
     object-fit: contain;
   }
@@ -4388,6 +4394,9 @@
   }
   .pr-3 {
     padding-right: calc(var(--spacing) * 3);
+  }
+  .pr-3\.5 {
+    padding-right: calc(var(--spacing) * 3.5);
   }
   .pr-4 {
     padding-right: calc(var(--spacing) * 4);
@@ -5601,6 +5610,11 @@
   }
   .transition-\[background-color\,color\,scale\] {
     transition-property: background-color,color,scale;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .transition-\[background-color\,opacity\] {
+    transition-property: background-color,opacity;
     transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
     transition-duration: var(--tw-duration, var(--default-transition-duration));
   }
@@ -7045,6 +7059,9 @@
     .hover\:opacity-80:hover {
       opacity: 80%;
     }
+    .hover\:opacity-85:hover {
+      opacity: 85%;
+    }
     .hover\:opacity-90:hover {
       opacity: 90%;
     }
@@ -7377,11 +7394,6 @@
   }
   .disabled\:opacity-60:disabled {
     opacity: 60%;
-  }
-  @media (hover: hover) {
-    .disabled\:hover\:bg-transparent:disabled:hover {
-      background-color: transparent;
-    }
   }
   :where([data-slot="button-group"]) .in-data-\[slot\=button-group\]\:rounded-lg {
     border-radius: var(--radius);
@@ -11725,8 +11737,35 @@ div.pswp__img--placeholder, .pswp__img--with-bg {
 .buddy-eyes-look {
   animation: buddy-look 2.8s ease-in-out infinite;
 }
+@keyframes buddy-greet-float {
+  0%,	100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+@keyframes buddy-spark-twinkle {
+  0%,	78%,	100% {
+    transform: scale(1) rotate(0deg);
+  }
+  86% {
+    transform: scale(1.22) rotate(45deg);
+  }
+  93% {
+    transform: scale(0.95) rotate(90deg);
+  }
+}
+.buddy-greet-float {
+  animation: buddy-greet-float 3.2s ease-in-out infinite;
+}
+.buddy-spark-twinkle {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: buddy-spark-twinkle 5s ease-in-out infinite;
+}
 @media (prefers-reduced-motion: reduce) {
-  .buddy-eyes-blink,	.buddy-working-bob,	.buddy-eyes-look {
+  .buddy-greet-float,	.buddy-spark-twinkle,	.buddy-eyes-blink,	.buddy-working-bob,	.buddy-eyes-look {
     animation: none;
   }
 }

@@ -8,7 +8,8 @@ This applies to queue-started tasks too.
 ## Building on the plan
 
 Post the Plan card so the user can read the approach and weigh in, then end
-your turn and wait for approval before editing anything. Never build on your
+your turn and wait for approval before editing anything (`splates merge`
+refuses while a posted Plan card has no user approval). Never build on your
 picks in the same turn: work the user does not want wastes their time and
 tokens. This holds for every plan, a lane (`## 📝 Plan: lane <name>`)
 included.

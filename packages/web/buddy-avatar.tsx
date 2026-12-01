@@ -30,12 +30,15 @@ export function BuddyAvatar({
 	name,
 	state = "idle",
 	size = 32,
+	mark,
 	className,
 }: {
 	agent: string;
 	name?: string;
 	state?: BuddyState;
 	size?: number;
+	/** What the corner pin wears instead of the agent's brand mark (sized by the caller to `size * 0.36`). */
+	mark?: React.ReactNode;
 	className?: string;
 }): JSX.Element {
 	const pinSize = Math.round(size * 0.54);
@@ -89,11 +92,13 @@ export function BuddyAvatar({
 				style={{ width: pinSize, height: pinSize }}
 				className="absolute -right-0.5 -bottom-0.5 flex items-center justify-center overflow-hidden rounded-full border-[1.5px] border-background bg-white text-zinc-900 ring-1 ring-zinc-900/15 dark:bg-[#141417] dark:text-zinc-100 dark:ring-white/15"
 			>
-				<AgentMark
-					agent={agent}
-					className="shrink-0"
-					style={{ width: markSize, height: markSize }}
-				/>
+				{mark ?? (
+					<AgentMark
+						agent={agent}
+						className="shrink-0"
+						style={{ width: markSize, height: markSize }}
+					/>
+				)}
 			</span>
 		</span>
 	);

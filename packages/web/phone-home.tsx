@@ -5,7 +5,7 @@ import { Thread as ThreadView } from "#web/components/assistant-ui/elements/thre
 import { Composing } from "#web/composing.tsx";
 import { AgentMark } from "./agent-icons";
 import { AgentPicker } from "./agent-picker";
-import { AutoIcon } from "./auto-brand";
+import { AutopickBuddy } from "./auto-brand";
 import { composerIn } from "./composer-editor";
 import { agentName } from "./conversation-feed";
 import {
@@ -99,7 +99,7 @@ export function PhoneHome({
 								welcome={
 									<div className="fade-in animate-in fill-mode-both flex flex-col items-center gap-3 px-6 text-center duration-200">
 										{auto ? (
-											<AutoIcon colored className="size-10" />
+											<AutopickBuddy size={72} />
 										) : (
 											<AgentMark
 												agent={agent}

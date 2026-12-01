@@ -21,11 +21,12 @@ describe("HealthSignals", () => {
 		await signals.tripped(trip(["admission"]), 1);
 		// Another capability set is its own key.
 		await signals.tripped(trip(["cpuPriority"]), 1);
-		expect(raised.map(({ name }) => name)).toEqual([
+		const tripped = raised.filter(({ name }) => name === "governor.tripped");
+		expect(tripped.map(({ name }) => name)).toEqual([
 			"governor.tripped",
 			"governor.tripped",
 		]);
-		expect(raised[0]?.payload).toMatchObject({
+		expect(tripped[0]?.payload).toMatchObject({
 			trigger: "watchdog",
 			mode: "active",
 			flags: ["admission"],
@@ -36,7 +37,9 @@ describe("HealthSignals", () => {
 		});
 		clock.now += SIGNAL_COOLDOWN.ms;
 		await signals.tripped(trip(["admission"]), 1);
-		expect(raised.at(-1)?.payload).toMatchObject({ suppressed: 2 });
+		expect(
+			raised.filter(({ name }) => name === "governor.tripped").at(-1)?.payload,
+		).toMatchObject({ suppressed: 2 });
 	});
 
 	it("raises starvation beside the trip that it caused", async () => {
@@ -59,6 +62,7 @@ describe("HealthSignals", () => {
 		expect(raised.map(({ name }) => name)).toEqual([
 			"governor.tripped",
 			"governor.starved",
+			"governor.triage",
 		]);
 		expect(raised[1]?.payload).toMatchObject({
 			workload: "conversation:a",
@@ -77,11 +81,19 @@ describe("HealthSignals", () => {
 		]);
 	});
 
-	it("wakes triage on a regression, a lock or repeated trips, at most twice a day", async () => {
+	it("wakes triage on the first active trip and inside the trip cooldown, at most twice a day", async () => {
 		const { signals, raised, clock } = signalled();
-		await signals.tripped(trip(["admission"]), 1);
+		await signals.tripped({ ...trip(["admission"]), mode: "observe" }, 1);
+		await signals.tripped({ ...trip(["admission"]), mode: "simulate" }, 2);
+		await signals.tripped({ ...trip(["admission"]), mode: "off" }, 3);
 		expect(names(raised)).not.toContain("governor.triage");
-		clock.now += SIGNAL_COOLDOWN.ms;
+		// First active trip wakes triage even when governor.tripped is inside cooldown.
+		await signals.tripped(trip(["admission"]), 1);
+		expect(
+			raised.filter(({ name }) => name === "governor.triage"),
+		).toHaveLength(1);
+		// Second active trip 24 minutes later (still inside the 6 h trip cooldown) wakes triage again.
+		clock.now += 24 * 60_000;
 		await signals.tripped(trip(["admission"]), 2);
 		await signals.regressed(verdict(["cpuPriority"]));
 		await signals.locked("cpuPriority", {
@@ -93,8 +105,10 @@ describe("HealthSignals", () => {
 		const triage = raised.filter(({ name }) => name === "governor.triage");
 		expect(triage.map(({ payload }) => payload.cause)).toEqual([
 			"governor.tripped",
-			"governor.regressed",
+			"governor.tripped",
 		]);
+		expect(triage.map(({ payload }) => payload.tripsIn24h)).toEqual([1, 2]);
+		expect(names(raised)).toContain("governor.regressed");
 		expect(names(raised)).toContain("governor.locked");
 		expect(
 			raised.find(({ name }) => name === "governor.locked")?.payload,
@@ -174,6 +188,7 @@ describe("the triage subscription", () => {
 		// It acts without asking: queues its task, or unlocks an inconclusive
 		// lock itself, but changes no code and never starts or merges.
 		expect(text).toContain("splates queue add <n>");
+		expect(text).toContain('-H "origin: $SPLATES_DEV"');
 		expect(text).toContain('"unlock":["<flag>"]');
 		expect(text).toContain("Never start or merge a task");
 		expect(text).not.toContain("Why not auto-queued");

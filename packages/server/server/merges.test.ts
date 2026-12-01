@@ -13,7 +13,7 @@ import type { Facts, Repository } from "../records";
 import { add } from "../tasks";
 import { Testing } from "../testing";
 import type { ServerSend } from "../workers";
-import { MergeRoutes, unreviewedWhy } from "./merges";
+import { MergeRoutes, unapprovedWhy, unreviewedWhy } from "./merges";
 import type { Project } from "./project-types";
 
 setDefaultTimeout(30_000);
@@ -137,6 +137,52 @@ describe("merges the server runs", () => {
 		);
 
 		expect(outcome).toBe("unreachable");
+	});
+});
+
+describe("unapprovedWhy", () => {
+	const talk = (...texts: [role: "user" | "agent", text: string][]) =>
+		({
+			state: {
+				task: "alpha",
+				agent: "claude",
+				settings: [],
+				messages: texts.map(([role, text]) => ({
+					role,
+					parts: [{ type: "text", text }],
+					plan: null,
+					at: null,
+					until: null,
+				})),
+			},
+		}) as unknown as Conversation;
+	const plan =
+		"## 📝 Plan: Limit upload size\n\n**Goal:** Uploads exhaust storage.\n**After:** Big ones are refused.\n**Approach:** Check the size.";
+
+	it("blocks a merge when a posted Plan card has no user approval", () => {
+		expect(unapprovedWhy([talk(["agent", plan])])).toContain("Plan card");
+		expect(
+			unapprovedWhy([
+				talk(["agent", plan], ["user", "Not yet: Limit upload size"]),
+			]),
+		).toContain("Plan card");
+	});
+
+	it("allows a merge when no Plan card was posted or the latest one was approved", () => {
+		expect(unapprovedWhy([])).toBeNull();
+		expect(
+			unapprovedWhy([talk(["user", "fix typo"], ["agent", "Fixed."])]),
+		).toBeNull();
+		expect(
+			unapprovedWhy([
+				talk(["agent", plan], ["user", "Approve: Limit upload size"]),
+			]),
+		).toBeNull();
+		expect(
+			unapprovedWhy([
+				talk(["agent", plan], ["user", "Approve & review: Limit upload size"]),
+			]),
+		).toBeNull();
 	});
 });
 

@@ -22,7 +22,7 @@ import { useAdapters } from "./adapters";
 import { AgentBrand } from "./agent-icons";
 import { AgentPicker } from "./agent-picker";
 import { WIDE } from "./app-nav";
-import { AUTOPICK_NAME, AutoIcon } from "./auto-brand";
+import { AUTOPICK_NAME, AutoIcon, AutopickBuddy } from "./auto-brand";
 import type { AutopickControl } from "./autopick-switch";
 import { Board } from "./board";
 import { filesOf, noted, said, useDictated, useDraft } from "./composer-drafts";
@@ -447,6 +447,7 @@ export function Home({
 							}
 							welcome={
 								<div className="fade-in slide-in-from-bottom-1 animate-in fill-mode-both mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 font-medium text-2xl tracking-tight duration-200">
+									{auto && <AutopickBuddy size={48} />}
 									<span>Start a conversation with</span>
 									{auto ? (
 										<span className="flex items-center gap-2">

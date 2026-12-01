@@ -52,7 +52,12 @@ export type { ConversationList } from "./noop-conversations";
 export { NoopConversations } from "./noop-conversations";
 export type { ConversationsOptions } from "./options";
 export type { ReviewHold } from "./plan-decision";
-export { planApproved, reviewHold, reviewPending } from "./plan-decision";
+export {
+	planApproved,
+	planPending,
+	reviewHold,
+	reviewPending,
+} from "./plan-decision";
 export type { QuotaExhaustion } from "./quota-exhausted";
 export {
 	activeQuotaExhausted,

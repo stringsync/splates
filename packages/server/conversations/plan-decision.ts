@@ -64,6 +64,22 @@ export function planApproved(
 	);
 }
 
+/**
+ * Whether the conversation posted a Plan card whose latest revision has not
+ * yet been approved by the person. False when no Plan card was posted.
+ */
+export function planPending(
+	state: Pick<ConversationState, "messages">,
+): boolean {
+	const planned = state.messages.findLastIndex(
+		(message) => message.role === "agent" && postsPlan(message),
+	);
+	return (
+		planned !== -1 &&
+		!state.messages.slice(planned + 1).some((message) => approves(message))
+	);
+}
+
 /** Whether `message` posts a Plan card. */
 export function postsPlan(message: Message): boolean {
 	return latestPlan(message) !== null;

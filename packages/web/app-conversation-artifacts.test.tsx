@@ -97,7 +97,7 @@ describe("App's artifacts", () => {
 		]);
 	});
 
-	it("renders HTML artifacts inline as a single-line bar when collapsed (folding same-turn updates) and as a sandboxed framed card when expanded", async () => {
+	it("renders HTML artifacts inline as an open sandboxed frame (folding same-turn updates), whatever Inline previews says, collapsing to a single-line bar", async () => {
 		const { view, thread } = await opened(
 			[
 				artifact("pricing-sim.html", [
@@ -114,33 +114,11 @@ describe("App's artifacts", () => {
 			[added(1, "pricing-sim.html", 1), added(2, "pricing-sim.html", 2)],
 		);
 
-		// Collapsed by default: one bar for v2 (v1 folded), zero iframes mounted.
-		const bar = await waitFor(() =>
-			within(thread).getByRole("button", { name: "Open pricing-sim.html v2" }),
-		);
-		expect(bar.textContent).toContain("Pricing & Margin Simulator");
-		expect(bar.textContent).toContain("v2 · 4 KB");
-		expect(bar.textContent).toContain("Open");
-		expect(thread.querySelectorAll("iframe")).toHaveLength(0);
-
-		// Clicking the collapsed bar opens the fullscreen viewer dialog.
-		await act(async () => fireEvent.click(bar));
-		const dialog = await waitFor(() =>
-			view.getByRole("dialog", { name: "pricing-sim.html v2" }),
-		);
-		await act(async () =>
-			fireEvent.click(within(dialog).getByRole("button", { name: "close" })),
-		);
-
-		// Expanding Inline previews in Widgets mounts the sandboxed iframe with labelled footer actions.
-		const toggle = within(
-			view.getByRole("navigation", { name: "actions" }),
-		).getByRole("button", { name: /^Inline previews/ });
-		await act(async () => fireEvent.click(toggle));
-
+		// Open by default: one framed card for v2 (v1 folded), with labelled footer actions.
 		const card = await waitFor(() =>
 			within(thread).getByRole("region", { name: "pricing-sim.html v2" }),
 		);
+		expect(thread.querySelectorAll("iframe")).toHaveLength(1);
 		const frame = within(card).getByTitle("pricing-sim.html v2");
 		expect(frame.tagName).toBe("IFRAME");
 		expect(frame.getAttribute("sandbox")).toBe("allow-scripts");
@@ -153,22 +131,36 @@ describe("App's artifacts", () => {
 			within(card).getByRole("link", { name: "New tab" }).getAttribute("href"),
 		).toContain("/api/conversations/c1/artifacts/pricing-sim.html/2");
 
-		// Per-card Collapse unmounts this iframe without changing the conversation policy.
-		await act(async () =>
-			fireEvent.click(within(card).getByRole("button", { name: "Collapse" })),
-		);
-		expect(thread.querySelectorAll("iframe")).toHaveLength(0);
+		// The Inline previews toggle governs images only: the frame stays open either way.
+		const toggle = within(
+			view.getByRole("navigation", { name: "actions" }),
+		).getByRole("button", { name: /^Inline previews/ });
+		await act(async () => fireEvent.click(toggle));
 		expect(
-			within(thread).getByRole("button", { name: "Open pricing-sim.html v2" }),
+			within(thread).getByRole("region", { name: "pricing-sim.html v2" }),
+		).toBeTruthy();
+		await act(async () => fireEvent.click(toggle));
+		expect(
+			within(thread).getByRole("region", { name: "pricing-sim.html v2" }),
 		).toBeTruthy();
 
-		// Toggling conversation policy off and back on resets the per-card override.
-		await act(async () => fireEvent.click(toggle));
-		await act(async () => fireEvent.click(toggle));
+		// Collapse unmounts the iframe and leaves a bar that opens fullscreen.
+		await act(async () =>
+			fireEvent.click(
+				within(
+					within(thread).getByRole("region", { name: "pricing-sim.html v2" }),
+				).getByRole("button", { name: "Collapse" }),
+			),
+		);
+		expect(thread.querySelectorAll("iframe")).toHaveLength(0);
+		const bar = within(thread).getByRole("button", {
+			name: "Open pricing-sim.html v2",
+		});
+		expect(bar.textContent).toContain("Pricing & Margin Simulator");
+		expect(bar.textContent).toContain("v2 · 4 KB");
+		await act(async () => fireEvent.click(bar));
 		await waitFor(() =>
-			expect(
-				within(thread).getByRole("region", { name: "pricing-sim.html v2" }),
-			).toBeTruthy(),
+			view.getByRole("dialog", { name: "pricing-sim.html v2" }),
 		);
 	});
 
@@ -187,14 +179,15 @@ describe("App's artifacts", () => {
 		const thread = await waitFor(() =>
 			view.getByRole("region", { name: "Tests" }),
 		);
-		const bars = await waitFor(() => {
-			const found = within(thread).getAllByRole("button", {
-				name: "Open sim.html",
+		const cards = await waitFor(() => {
+			const found = within(thread).getAllByRole("region", {
+				name: "sim.html",
 			});
 			expect(found).toHaveLength(1);
 			return found;
 		});
-		expect(bars[0]?.textContent).toContain("Simulator");
+		expect(cards[0]?.textContent).toContain("Simulator");
+		expect(thread.querySelectorAll("iframe")).toHaveLength(1);
 	});
 
 	it("shows a non-openable placeholder when an inline HTML artifact's bytes are gone", async () => {

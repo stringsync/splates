@@ -9,7 +9,7 @@ import { PLAN_FILE, Plans, ready, unfinished, whatIsLeft } from "../plans";
 import type { Worktree } from "../tasks";
 
 /**
- * Refuses a merge before it spends anything: a review the user asked for and has not
+ * Refuses a merge before it spends anything: an unapproved plan, a review the user asked for and has not
  * approved, a dirty tree, a branch tracking the plan, an exhausted budget, a lease held elsewhere,
  * unchecked questions and steps, or invalid D2 diagrams in `SPLATES.md`.
  */
@@ -24,8 +24,16 @@ export async function refuseUnready(
 	unreviewed: () => Promise<string | null> = async () => null,
 	/** Shared D2 renderer for validating `d2` blocks in `SPLATES.md`; absent creates one only when needed. */
 	diagrams?: DiagramRenderer,
+	/** Why the task's latest Plan card still needs the user's approval; null when it does not. */
+	unapproved: () => Promise<string | null> = async () => null,
 ): Promise<void> {
 	const { task, base } = worktree;
+	const unapprovedWhy = await unapproved();
+	if (unapprovedWhy !== null) {
+		fail("blocked", `${unapprovedWhy} No merge attempt was spent.`, {
+			task,
+		});
+	}
 	const unreviewedWhy = await unreviewed();
 	if (unreviewedWhy !== null) {
 		fail("review", `${unreviewedWhy} No merge attempt was spent.`, {

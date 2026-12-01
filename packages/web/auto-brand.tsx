@@ -2,6 +2,7 @@ import { SparkleIcon } from "lucide-react";
 import { type JSX, type SVGProps, useId } from "react";
 import { cn } from "#web/lib/utils.ts";
 import { ColoredMark, hasColors } from "./agent-icons";
+import { BuddyAvatar } from "./buddy-avatar";
 
 /** What the Start menu calls the item that lets Autopick the agent. */
 export const AUTOPICK_NAME = "Autopick";
@@ -23,6 +24,35 @@ export function AutoIcon({
 		return <SparkleIcon aria-hidden className={cn("size-4", className)} />;
 	}
 	return <ColoredSpark className={cn("size-4", className)} />;
+}
+
+/**
+ * The greeting on a new Autopick conversation: the buddy wearing Autopick's
+ * spark in its corner pin, floating gently while it blinks, its spark
+ * twinkling now and then.
+ */
+export function AutopickBuddy({
+	size = 44,
+	className,
+}: {
+	size?: number;
+	className?: string;
+}): JSX.Element {
+	const mark = Math.round(size * 0.36);
+	return (
+		<BuddyAvatar
+			agent="auto"
+			name={AUTOPICK_NAME}
+			size={size}
+			className={cn("buddy-greet-float", className)}
+			mark={
+				<ColoredSpark
+					className="buddy-spark-twinkle shrink-0"
+					style={{ width: mark, height: mark }}
+				/>
+			}
+		/>
+	);
 }
 
 /** Autopick's spark, in the gradient that marks AI work across the page. */

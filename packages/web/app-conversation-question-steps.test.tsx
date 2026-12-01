@@ -225,7 +225,7 @@ describe("App's question cards one question at a time on a desktop", () => {
 			view.getByRole("button", { name: "plan decision" }).getAttribute("class"),
 		).toContain("text-success");
 		expect(view.getByRole("button", { name: "review and send" })).toBeTruthy();
-		expect(view.queryByRole("button", { name: "Approve" })).toBeNull();
+		expect(view.queryByRole("checkbox", { name: "Approve" })).toBeNull();
 		expect(view.queryByRole("textbox", { name: "Anything else" })).toBeNull();
 		expect(view.queryByRole("button", { name: "Send" })).toBeNull();
 
@@ -245,7 +245,7 @@ describe("App's question cards one question at a time on a desktop", () => {
 		expect(decide.getAttribute("class")).toContain("border-success");
 
 		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "Approve" })),
+			fireEvent.click(view.getByRole("checkbox", { name: "Approve" })),
 		);
 
 		// Review & send step: highlighted Decision card, grouped answers, and Anything else.
@@ -281,7 +281,7 @@ describe("App's question cards one question at a time on a desktop", () => {
 		expect(text).toEndWith("> **Anything else?**\n\nShip it Friday.");
 	});
 
-	it("takes a note on the Decide step whichever choice is picked", async () => {
+	it("sends answers and a note without approving when Approve is left unchecked", async () => {
 		const view = await testing.openConversations([
 			asked(
 				"## 📝 Plan: wrap the header\n\n**Goal:** The header overflows.\n\n1. Which pages need it?\n   - (a) Todos (chosen)\n   - (b) Tasks",
@@ -289,40 +289,22 @@ describe("App's question cards one question at a time on a desktop", () => {
 		]);
 		await waitFor(() => view.getByRole("button", { name: "plan decision" }));
 		await click(view, "plan decision");
-		expect(
-			view.getByRole("textbox", { name: "Note on the decision" }),
-		).toBeTruthy();
-		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "Not yet" })),
-		);
-		await typeIn(
-			view.getByRole("textbox", { name: "Note on the decision" }),
-			"Wrap tablets too.",
-		);
-		await click(view, "review and send");
-		await click(view, "Send");
-		const [sent] = testing.posted("/api/conversations/c1/prompt") as {
-			body: { text: string };
-		}[];
-		expect(sent?.body.text).toContain("Wrap tablets too.");
-	});
-
-	it("picks Not yet when a note is typed with nothing picked", async () => {
-		const view = await testing.openConversations([
-			asked(
-				"## 📝 Plan: wrap the header\n\n**Goal:** The header overflows.\n\n1. Which pages need it?\n   - (a) Todos (chosen)\n   - (b) Tasks",
-			),
-		]);
-		await waitFor(() => view.getByRole("button", { name: "plan decision" }));
-		await click(view, "plan decision");
-		const notYet = view.getByRole("button", { name: "Not yet" });
-		expect(notYet.getAttribute("aria-pressed")).toBe("false");
+		expect(view.queryByRole("button", { name: "Not yet" })).toBeNull();
+		const approve = view.getByRole("checkbox", {
+			name: "Approve",
+		}) as HTMLInputElement;
+		expect(approve.checked).toBe(false);
 		await typeIn(
 			view.getByRole("textbox", { name: "Note on the decision" }),
 			"Why only todos?",
 		);
-		expect(notYet.getAttribute("aria-pressed")).toBe("true");
+		expect(approve.checked).toBe(false);
 		await click(view, "review and send");
+		expect(
+			view.getByRole("button", {
+				name: /Plan decision: Not approving\. Change/,
+			}),
+		).toBeTruthy();
 		await click(view, "Send");
 		const [sent] = testing.posted("/api/conversations/c1/prompt") as {
 			body: { text: string };
@@ -331,7 +313,7 @@ describe("App's question cards one question at a time on a desktop", () => {
 		expect(sent?.body.text).toContain("Why only todos?");
 	});
 
-	it("keeps a picked Approve when a note is typed after it", async () => {
+	it("keeps Approve checked when a note is typed after it", async () => {
 		const view = await testing.openConversations([
 			asked(
 				"## 📝 Plan: wrap the header\n\n**Goal:** The header overflows.\n\n1. Which pages need it?\n   - (a) Todos (chosen)\n   - (b) Tasks",
@@ -339,23 +321,15 @@ describe("App's question cards one question at a time on a desktop", () => {
 		]);
 		await waitFor(() => view.getByRole("button", { name: "plan decision" }));
 		await click(view, "plan decision");
-		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "Approve" })),
-		);
+		const approve = view.getByRole("checkbox", {
+			name: "Approve",
+		}) as HTMLInputElement;
+		await act(async () => fireEvent.click(approve));
 		await typeIn(
 			view.getByRole("textbox", { name: "Note on the decision" }),
 			"Ship it Friday.",
 		);
-		expect(
-			view
-				.getByRole("button", { name: "Not yet" })
-				.getAttribute("aria-pressed"),
-		).toBe("false");
-		expect(
-			view
-				.getByRole("button", { name: "Approve" })
-				.getAttribute("aria-pressed"),
-		).toBe("true");
+		expect(approve.checked).toBe(true);
 	});
 
 	it("renders the plan decision flat under a hairline in Show all mode with no nested tinted box", async () => {

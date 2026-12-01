@@ -189,7 +189,7 @@ describe("needs", () => {
 		).toMatchObject({ kind: "idle" });
 	});
 
-	it("waits on nobody for a plan the agent carried on past, but on one its turn ended on", () => {
+	it("keeps waiting on a plan even when the agent carried on after posting it", () => {
 		const at = "2026-11-27T10:07:00.000Z";
 		const plan =
 			"## 📝 Plan: retry uploads\n\n**Goal:** Retry once.\n\n1. How many retries?\n   Fewer keeps uploads quick.\n   - (a) One (chosen)\n   - (b) Three";
@@ -202,7 +202,7 @@ describe("needs", () => {
 						parts: [
 							{ type: "text", text: plan },
 							...(then
-								? [{ type: "text" as const, text: "Built and merged." }]
+								? [{ type: "text" as const, text: "Building it now." }]
 								: []),
 						],
 						plan: null,
@@ -212,54 +212,27 @@ describe("needs", () => {
 				],
 			});
 
-		expect(need(null, posted(true))).toMatchObject({ kind: "idle" });
+		expect(need(null, posted(true))).toMatchObject({
+			kind: "waiting",
+			subject: "How many retries?",
+		});
 		expect(need(null, posted(false))).toMatchObject({
 			kind: "waiting",
 			subject: "How many retries?",
 		});
 	});
 
-	it("ignores non-adjacent questions in a went-ahead plan, but still waits on new questions asked afterward", () => {
+	it("keeps waiting on a plan with no questions even when the agent emitted text afterward", () => {
 		const at = "2026-11-27T10:07:00.000Z";
-		const planWithNote = [
-			"## 📝 Plan: retry uploads",
-			"",
-			"**Goal:** Retry once.",
-			"",
-			"## 📋 Steps: check logs",
-			"- Read the error",
-			"",
-			"1. How many retries?",
-			"   Fewer keeps uploads quick.",
-			"   - (a) One (chosen)",
-			"   - (b) Three",
-		].join("\n");
-		const built = talk({
+		const plan = "## 📝 Plan: retry uploads\n\n**Goal:** Retry once.";
+		const carried = talk({
 			status: "idle",
 			messages: [
 				{
 					role: "agent",
 					parts: [
-						{ type: "text", text: planWithNote },
-						{ type: "text", text: "Built and merged." },
-					],
-					plan: null,
-					at,
-					until: at,
-				},
-			],
-		});
-		const askedLater = talk({
-			status: "idle",
-			messages: [
-				{
-					role: "agent",
-					parts: [
-						{ type: "text", text: planWithNote },
-						{
-							type: "text",
-							text: "1. Should this also retry 429s?\n   Hit a rate limit while testing.\n   - (a) Yes (chosen)\n   - (b) No",
-						},
+						{ type: "text", text: plan },
+						{ type: "text", text: "Building it now." },
 					],
 					plan: null,
 					at,
@@ -268,11 +241,10 @@ describe("needs", () => {
 			],
 		});
 
-		expect(need(null, built)).toMatchObject({ kind: "idle" });
-		expect(need(null, askedLater)).toMatchObject({
+		expect(need(null, carried)).toMatchObject({
 			kind: "waiting",
-			why: "questions",
-			subject: "Should this also retry 429s?",
+			why: "ask",
+			subject: "retry uploads",
 		});
 	});
 

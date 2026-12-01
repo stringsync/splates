@@ -146,9 +146,8 @@ An artifact is a file the user will come back for after the task is gone: a
 screenshot or recording of the finished work, an HTML page, a generated
 document. It belongs to the conversation, not the task, and the `splates
 server` page lists the conversation's artifacts beside its thread. HTML
-artifacts also appear inline in the conversation thread (as a clickable bar
-while collapsed, or as a live sandboxed frame when the conversation's Inline
-previews toggle is expanded), and local HTML embeds (`![title](/abs/path.html)`)
+artifacts also appear inline in the conversation thread, open as a live
+sandboxed frame the user can collapse to a clickable bar, and local HTML embeds (`![title](/abs/path.html)`)
 auto-capture into the conversation's artifacts too. The frame runs inline
 scripts but blocks external network, script, and stylesheet requests, so make a
 page one self-contained file with its styles, scripts, and images inline

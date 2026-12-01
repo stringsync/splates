@@ -9,7 +9,7 @@ const base = (overrides: Partial<CardSendInput> = {}): CardSendInput => ({
 	live: true,
 	pending: false,
 	decidePlan: false,
-	decision: null,
+	approved: false,
 	unansweredPlan: false,
 	empty: true,
 	taking: false,
@@ -67,55 +67,63 @@ describe("cardSendPolicy", () => {
 		});
 	});
 
-	it("requires a valid plan decision and never lets dictation bypass an undecided plan", () => {
+	it("makes plan approval optional when replies exist and blocks approval while questions are unanswered", () => {
+		// Unchecked and empty: nothing to send yet unless dictation is taking.
+		expect(cardSendPolicy(base({ decidePlan: true }))).toMatchObject({
+			canApprove: true,
+			blockedApproval: false,
+			canSubmit: false,
+			canSend: false,
+			disabled: true,
+		});
 		expect(
 			cardSendPolicy(base({ decidePlan: true, taking: true })),
 		).toMatchObject({
 			canApprove: true,
-			undecided: true,
+			blockedApproval: false,
 			canSubmit: false,
-			canSend: false,
-			disabled: true,
+			canSend: true,
+			disabled: false,
 		});
+		// Unchecked with answers or a note: sends without approving even if some questions are unanswered.
 		expect(
-			cardSendPolicy(base({ decidePlan: true, decision: "approve" })),
+			cardSendPolicy(
+				base({ decidePlan: true, empty: false, unansweredPlan: true }),
+			),
+		).toMatchObject({
+			canApprove: false,
+			blockedApproval: false,
+			canSubmit: true,
+			canSend: true,
+			disabled: false,
+		});
+		// Checked Approve sends even when empty (a plan with no questions or notes).
+		expect(
+			cardSendPolicy(base({ decidePlan: true, approved: true })),
 		).toMatchObject({
 			canApprove: true,
-			undecided: false,
+			blockedApproval: false,
 			canSubmit: true,
 			canSend: true,
 			disabled: false,
 		});
+		// Checked Approve with unanswered plan questions stays blocked even while dictating.
 		expect(
 			cardSendPolicy(
-				base({ decidePlan: true, decision: "approve", unansweredPlan: true }),
+				base({
+					decidePlan: true,
+					approved: true,
+					unansweredPlan: true,
+					empty: false,
+					taking: true,
+				}),
 			),
 		).toMatchObject({
 			canApprove: false,
-			undecided: true,
+			blockedApproval: true,
 			canSubmit: false,
 			canSend: false,
 			disabled: true,
-		});
-		expect(
-			cardSendPolicy(
-				base({ decidePlan: true, decision: "review", unansweredPlan: true }),
-			),
-		).toMatchObject({
-			canApprove: false,
-			undecided: true,
-			disabled: true,
-		});
-		expect(
-			cardSendPolicy(
-				base({ decidePlan: true, decision: "revise", unansweredPlan: true }),
-			),
-		).toMatchObject({
-			canApprove: false,
-			undecided: false,
-			canSubmit: true,
-			canSend: true,
-			disabled: false,
 		});
 	});
 });

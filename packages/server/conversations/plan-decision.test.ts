@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import {
 	planApproved,
 	planDecision,
+	planPending,
 	reviewHold,
 	reviewPending,
 } from "./plan-decision";
@@ -98,6 +99,36 @@ describe("planApproved", () => {
 				said("agent", PLAN.replace("Limit upload size", "Limit upload count")),
 			),
 		).toBe(false);
+	});
+});
+
+describe("planPending", () => {
+	const pending = (...messages: Message[]) => planPending({ messages });
+
+	it("is false when no plan was posted, and true until the person approves the latest plan", () => {
+		expect(pending(said("user", "fix typo"), said("agent", "Fixed."))).toBe(
+			false,
+		);
+		expect(pending(said("agent", PLAN))).toBe(true);
+		expect(
+			pending(said("agent", PLAN), said("user", "Not yet: Limit upload size")),
+		).toBe(true);
+		expect(
+			pending(
+				said("agent", PLAN),
+				said("user", "Approve: Limit upload size", { told: SERVER_TOLD }),
+			),
+		).toBe(true);
+		expect(
+			pending(said("agent", PLAN), said("user", "Approve: Limit upload size")),
+		).toBe(false);
+		expect(
+			pending(
+				said("agent", PLAN),
+				said("user", "Approve: Limit upload size"),
+				said("agent", PLAN.replace("Limit upload size", "Limit upload count")),
+			),
+		).toBe(true);
 	});
 });
 

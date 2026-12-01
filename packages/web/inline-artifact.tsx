@@ -14,7 +14,6 @@ import { labelOf, useArtifactVersion, useOpenArtifact } from "./artifact-open";
 import { sizeOf } from "./artifacts-card";
 import { CardShell } from "./card-shell";
 import { conversationArtifact } from "./conversation-api";
-import { useImagePreviewsExpanded } from "./image-previews";
 
 /** Minimum height for an expanded inline HTML artifact frame. */
 const MIN_FRAME_HEIGHT = 180;
@@ -24,11 +23,12 @@ const MAX_FRAME_HEIGHT = 480;
 const DEFAULT_FRAME_HEIGHT = 360;
 
 /**
- * Renders an HTML artifact inline in a conversation thread. When the
- * conversation's inline previews are collapsed (the default), it draws a
- * single-line clickable bar with zero iframes mounted and opens fullscreen on
- * tap. When expanded, it draws a framed sandboxed iframe with labelled
- * Collapse, New tab, and Fullscreen footer controls.
+ * Renders an HTML artifact inline in a conversation thread. It opens as a
+ * framed sandboxed iframe with labelled Collapse, New tab, and Fullscreen
+ * footer controls, whatever the conversation's Inline previews toggle (which
+ * governs images only), so an artifact is hard to scroll past. Collapse folds
+ * it to a single-line clickable bar with zero iframes mounted that opens
+ * fullscreen on tap.
  */
 export function InlineHtmlArtifact({
 	conversation,
@@ -47,14 +47,7 @@ export function InlineHtmlArtifact({
 }): JSX.Element {
 	const info = useArtifactVersion(name, version);
 	const open = useOpenArtifact();
-	const policyExpanded = useImagePreviewsExpanded();
-	const [override, setOverride] = useState<boolean | null>(null);
-	const [prevPolicy, setPrevPolicy] = useState(policyExpanded);
-	if (prevPolicy !== policyExpanded) {
-		setPrevPolicy(policyExpanded);
-		setOverride(null);
-	}
-	const expanded = override ?? policyExpanded;
+	const [expanded, setExpanded] = useState(true);
 
 	const frameRef = useRef<HTMLIFrameElement>(null);
 	const [height, setHeight] = useState(DEFAULT_FRAME_HEIGHT);
@@ -68,9 +61,10 @@ export function InlineHtmlArtifact({
 	const versionTag = version > 1 ? `v${version}` : null;
 	const sizeTag = byteCount !== undefined ? sizeOf(byteCount) : null;
 	const barMeta = [versionTag, sizeTag].filter(Boolean).join(" · ");
-	const headerMeta = [displayTitle !== name ? name : null, versionTag, sizeTag]
-		.filter(Boolean)
-		.join(" · ");
+	// Narrow, the file name drops out of the header so a long title keeps the
+	// row and truncates, rather than wrapping a word per line beside it.
+	const fileTag = displayTitle !== name ? name : null;
+	const hasHeaderMeta = fileTag !== null || barMeta !== "";
 	const url = conv === "" ? "" : conversationArtifact(conv, name, version);
 
 	useEffect(() => {
@@ -153,16 +147,22 @@ export function InlineHtmlArtifact({
 		<CardShell
 			label={label}
 			Icon={AppWindowIcon}
-			title={displayTitle}
+			title={<span className="block truncate">{displayTitle}</span>}
 			tone="neutral"
 			centerHeader
 			ringed={false}
 			aside={
-				headerMeta === "" ? undefined : (
+				hasHeaderMeta ? (
 					<span className="text-muted-foreground text-xs tabular-nums">
-						{headerMeta}
+						{fileTag !== null && (
+							<span className="@max-md:hidden">
+								{fileTag}
+								{barMeta !== "" && " · "}
+							</span>
+						)}
+						{barMeta}
 					</span>
-				)
+				) : undefined
 			}
 		>
 			<iframe
@@ -186,7 +186,7 @@ export function InlineHtmlArtifact({
 						type="button"
 						variant="outline"
 						size="sm"
-						onClick={() => setOverride(false)}
+						onClick={() => setExpanded(false)}
 					>
 						<ChevronUpIcon />
 						Collapse

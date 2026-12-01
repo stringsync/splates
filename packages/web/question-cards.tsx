@@ -30,11 +30,7 @@ import { evalQuestionOf } from "./eval-question";
 import { MergeCardContext } from "./merge-card";
 import { useCloseSheet } from "./phone-sheets";
 import { PlanBody } from "./plan-body";
-import {
-	type PlanChoice,
-	PlanDecision,
-	planApprovalDefaults,
-} from "./plan-decision";
+import { PlanDecision, planApprovalDefaults } from "./plan-decision";
 import { QuestionCard } from "./question-card";
 import { QuestionCardsFooter } from "./question-cards-footer";
 import { useQuestionDrafts } from "./question-drafts";
@@ -61,7 +57,6 @@ export function QuestionCards({
 	stepped = false,
 	answer = null,
 	onSent,
-	wentAhead = false,
 }: {
 	questions: Question[];
 	/** The escalation they end, which heads them in its place. */
@@ -97,12 +92,6 @@ export function QuestionCards({
 	answer?: ((answers: (Answer | null)[]) => Promise<void>) | null;
 	/** Once the reply is sent from it. */
 	onSent?: () => void;
-	/**
-	 * Whether the agent carried on past the plan without waiting for approval:
-	 * drawn as a line of splates's saying so, the card opening from it for
-	 * changes. False while the plan waits, or has none.
-	 */
-	wentAhead?: boolean;
 }): JSX.Element {
 	const { reply, sent, askedAgain } = useCardReply();
 	const closeSheet = useCloseSheet();
@@ -154,21 +143,9 @@ export function QuestionCards({
 		);
 	};
 	const decidePlan = planned !== null && !asksApproval && send !== null;
-	// The plan's decision and post-approval options, seeded from plan tags.
-	// Free-form text picks Not yet for the person until they pick for
-	// themselves: a note on a plan is most often a question or a change.
-	const [picked, setPicked] = useState<PlanChoice | null>(null);
-	const [touched, setTouched] = useState(false);
-	const typed = written.more.trim() !== "" || decisionNote.trim() !== "";
-	const decision: PlanChoice | null = touched
-		? picked
-		: typed
-			? "revise"
-			: null;
-	const setDecision = (next: PlanChoice | null) => {
-		setTouched(true);
-		setPicked(next);
-	};
+	// Approval is optional: leaving Approve unchecked sends answers or notes
+	// without approving the plan.
+	const [approved, setApproved] = useState(false);
 	const approvalDefaults = useMemo(
 		() => (planned === null ? null : planApprovalDefaults(planned.body)),
 		[planned],
@@ -190,7 +167,7 @@ export function QuestionCards({
 		live,
 		pending,
 		decidePlan,
-		decision,
+		approved,
 		unansweredPlan,
 		empty,
 		taking,
@@ -221,12 +198,11 @@ export function QuestionCards({
 				written.more,
 				decidePlan ? decisionNote : "",
 			);
-			const action =
-				decision === "revise"
-					? "Not yet"
-					: reviewBeforeMerge || decision === "review"
-						? "Approve & review"
-						: "Approve";
+			const action = !approved
+				? "Not yet"
+				: reviewBeforeMerge
+					? "Approve & review"
+					: "Approve";
 			const message = decidePlan
 				? [
 						`${action}: ${planned.title}`.trimEnd() +
@@ -238,7 +214,7 @@ export function QuestionCards({
 						.join("\n\n")
 				: replyText(text);
 			const sendOptions =
-				decidePlan && decision !== "revise" && archiveAfterMergeChoice
+				decidePlan && approved && archiveAfterMergeChoice
 					? { archiveAfterMerge: true }
 					: undefined;
 			setPending(true);
@@ -410,8 +386,8 @@ export function QuestionCards({
 		live &&
 		(!paging || page === decisionPage) && (
 			<PlanDecision
-				choice={decision}
-				onChoice={setDecision}
+				approved={approved}
+				onApproved={setApproved}
 				review={reviewBeforeMerge}
 				onReview={setReviewOverride}
 				archive={archiveAfterMergeChoice}
@@ -528,7 +504,7 @@ export function QuestionCards({
 						decisionPage === null
 							? null
 							: {
-									choice: decision,
+									approved,
 									review: reviewBeforeMerge,
 									archive: archiveAfterMergeChoice,
 									unanswered: !sendPolicy.canApprove,
@@ -575,7 +551,7 @@ export function QuestionCards({
 			<CardShell
 				{...questionHeading(questions.length, escalation, undefined, planned)}
 				aside={
-					planned !== null && live && !wentAhead ? (
+					planned !== null && live ? (
 						<span className="text-muted-foreground text-xs">
 							Awaiting approval
 						</span>
@@ -600,30 +576,6 @@ export function QuestionCards({
 				{shell}
 			</div>
 		);
-	if (sent === null && !askedAgain && planned !== null && wentAhead) {
-		// Carried on past the plan: a line of splates's says so, its card
-		// opening below for changes.
-		return (
-			<div className="my-6">
-				<SplatesEvent
-					event={{
-						// One string, so it wraps on a phone rather than overflowing.
-						words: ["Went ahead on plan"],
-						act: {
-							label: shown ? "Hide" : "Show",
-							run: () => {
-								if (!shown) {
-									setDecision("revise");
-								}
-								setShown(!shown);
-							},
-						},
-					}}
-				/>
-				{shown && card}
-			</div>
-		);
-	}
 	if (sent === null && !askedAgain) {
 		return card;
 	}

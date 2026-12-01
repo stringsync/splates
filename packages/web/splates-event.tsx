@@ -1,5 +1,4 @@
 import {
-	CheckCheckIcon,
 	CheckIcon,
 	ClockIcon,
 	FileIcon,
@@ -242,7 +241,7 @@ function Line({
 				/>
 			)}
 			{mark === "plan-approved" && (
-				<CheckCheckIcon
+				<CheckIcon
 					aria-label="Approved"
 					className="size-3.5 shrink-0 text-success"
 				/>

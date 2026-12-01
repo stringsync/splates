@@ -7,7 +7,7 @@ import { cn } from "#web/lib/utils.ts";
 import { CardBox } from "./card-box";
 import type { Files } from "./files";
 import { Markdown } from "./markdown";
-import { type PlanChoice, planDecisionSummary } from "./plan-decision";
+import { planDecisionSummary } from "./plan-decision";
 
 /**
  * The shared Review & send step used on both mobile sheets and desktop stepped
@@ -31,7 +31,7 @@ export function AnythingElsePage({
 	answers: (Answer | null)[];
 	/** Plan decision summary when reviewing a plan card; null for ordinary questions. */
 	decision?: {
-		choice: PlanChoice | null;
+		approved: boolean;
 		review?: boolean;
 		archive?: boolean;
 		unanswered: boolean;
@@ -50,18 +50,14 @@ export function AnythingElsePage({
 	/** Goes back to the question at `at`. */
 	onTurn: (at: number) => void;
 }): JSX.Element {
-	const picked =
-		decision !== null &&
-		decision.choice !== null &&
-		!(decision.choice !== "revise" && decision.unanswered)
-			? decision.choice
-			: null;
+	const blockedApproval = decision?.approved && decision.unanswered;
 	const meta =
-		picked === null
+		decision === null || blockedApproval
 			? null
-			: planDecisionSummary(picked, {
-					review: decision?.review,
-					archive: decision?.archive,
+			: planDecisionSummary({
+					approved: decision.approved,
+					review: decision.review,
+					archive: decision.archive,
 				});
 	return (
 		<section
@@ -75,13 +71,13 @@ export function AnythingElsePage({
 					aria-label={
 						meta !== null
 							? `Plan decision: ${meta.title}. Change`
-							: "Choose plan decision"
+							: "Plan decision blocked on unanswered questions. Change"
 					}
 					className={cn(
 						"flex w-full cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-left outline-none transition-[border-color,background-color] focus-visible:ring-3 focus-visible:ring-ring/40",
-						meta === null
+						blockedApproval
 							? "border-warning/35 bg-warning/[0.06] hover:border-warning/50"
-							: meta.accent
+							: meta?.accent
 								? "border-success/30 bg-success/[0.055] hover:border-success/50"
 								: "border-border bg-card hover:border-foreground/25",
 					)}
@@ -89,9 +85,9 @@ export function AnythingElsePage({
 					<span
 						className={cn(
 							"flex size-9 shrink-0 items-center justify-center rounded-lg [&_svg]:size-4",
-							meta === null
+							blockedApproval
 								? "bg-warning/15 text-warning"
-								: meta.accent
+								: meta?.accent
 									? "bg-success/15 text-success"
 									: "bg-muted text-foreground",
 						)}
@@ -100,18 +96,19 @@ export function AnythingElsePage({
 					</span>
 					<span className="flex min-w-0 flex-1 flex-col gap-0.5">
 						<span className="font-medium text-sm">
-							{meta === null ? "Choose a decision" : meta.title}
+							{meta === null ? "Answer questions to approve" : meta.title}
 						</span>
 						<span className="truncate text-muted-foreground text-xs">
 							{meta === null
-								? decision.unanswered
-									? "Answer every question before approving"
-									: "Pick how to proceed before sending"
-								: decision.note?.trim() || meta.detail}
+								? "Answer every question before approving"
+								: decision.note?.trim() ||
+									(!decision.approved && decision.unanswered
+										? "Answer every question before approving"
+										: meta.detail)}
 						</span>
 					</span>
 					<span className="shrink-0 rounded-md border bg-background/60 px-2.5 py-1 font-medium text-muted-foreground text-xs">
-						{meta === null ? "Choose" : "Change"}
+						Change
 					</span>
 				</button>
 			)}

@@ -12,8 +12,6 @@ import type { VerdictRecord } from "./trials";
 export const SIGNAL_COOLDOWN = Duration.hrs(6);
 /** The triage agent is woken at most `TRIAGE_PER_DAY` times in any 24 h. */
 export const TRIAGE_PER_DAY = 2;
-/** Trips under `active` in 24 h, this one too, that count as repeated and wake triage. */
-export const REPEATED_TRIPS = 2;
 /** Decisions a `governor.tripped` payload carries. */
 export const DECISIONS_TAIL = 20;
 
@@ -59,8 +57,8 @@ export interface HealthSignalsDeps {
  * Turns what the governor and its health watch report into `governor.*`
  * signals: one raise per signal and capability set every 6 h, later ones
  * counted into the next as `suppressed`, and `governor.triage`, which the
- * triage agent subscribes to, raised for a regression, a lock or repeated
- * trips at most twice a day.
+ * triage agent subscribes to, raised for a regression, a lock or an active
+ * breaker trip at most twice a day.
  */
 export class HealthSignals implements GovernorListener {
 	readonly #deps: HealthSignalsDeps;
@@ -93,12 +91,8 @@ export class HealthSignals implements GovernorListener {
 					flags: event.flags,
 				});
 			}
-			if (
-				sent !== null &&
-				event.mode === "active" &&
-				recent >= REPEATED_TRIPS
-			) {
-				await this.#triage("governor.tripped", sent);
+			if (event.mode === "active") {
+				await this.#triage("governor.tripped", sent ?? payload);
 			}
 		});
 	}
