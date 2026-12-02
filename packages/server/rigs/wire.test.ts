@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
-import { parseReportedUrl, rigHostLabel } from "./exposure";
-import { optionValues, portEnv, startWords } from "./start";
-import { DESCRIBED, RIG } from "./wire";
+import { parseReportedUrl } from "./exposure";
+import { optionValues, startWords } from "./start";
+import { portEnv, RIG, rigHostLabel } from "./testing";
+import { DESCRIBED } from "./wire";
 
 const rig = RIG.parse({
 	name: "app",

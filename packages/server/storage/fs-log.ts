@@ -1,9 +1,15 @@
 import { dirname } from "node:path";
+import { UuidProvider } from "core/id";
 import type { Fs } from "core/system";
+import { SystemWallClock } from "core/time";
 import { readIfThere, replace } from "./atomic";
 import { entriesOf, logLines } from "./json";
 import type { Log, Segment } from "./log";
 import type { Schema } from "./schema";
+
+const wallClock = new SystemWallClock();
+
+const idProvider = new UuidProvider();
 
 /** A log for `FsStorage`: open one with `FsStorage.log` and use it as any `Log`. */
 // Its segments sit in a directory of their own, as the journal keeps them.
@@ -67,8 +73,8 @@ export class FsLog<T> implements Log<T> {
 		if (!(await this.fs.exists(this.path))) {
 			return null;
 		}
-		const at = Date.now();
-		const segment = { name: `${at}-${crypto.randomUUID()}.jsonl`, at };
+		const at = wallClock.now();
+		const segment = { name: `${at}-${idProvider.next()}.jsonl`, at };
 		await this.fs.mkdir(this.segmentsDir);
 		try {
 			await this.fs.rename(this.path, this.at(segment));

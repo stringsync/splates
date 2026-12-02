@@ -6,7 +6,9 @@ import type {
 	RunView,
 } from "@splates/server/rigs/browser";
 import type { Resource } from "core/disposable";
+import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
+import { Duration, SystemTimer } from "core/time";
 
 /** Everything the Rigs page shows, replaced whole on each change. */
 export type RigsState = {
@@ -47,19 +49,22 @@ export class RigsFlow implements Eventful<RigsEvents>, Resource {
 
 	constructor(private readonly api: RigsApi) {}
 
-	#timer: ReturnType<typeof setInterval> | null = null;
+	#timer: Resource | null = null;
 
 	/** Reads the listing now and every two seconds, until the watch or the flow is disposed. */
 	watch(every = RUNS_EVERY_MS): Resource {
 		this.dispose();
 		void this.refresh();
-		this.#timer = setInterval(() => void this.refresh(), every);
+		this.#timer = new SystemTimer().setInterval(
+			() => void this.refresh(),
+			Duration.ms(every),
+		);
 		return { dispose: () => this.dispose() };
 	}
 
 	dispose(): void {
 		if (this.#timer !== null) {
-			clearInterval(this.#timer);
+			this.#timer.dispose();
 			this.#timer = null;
 		}
 	}
@@ -70,7 +75,7 @@ export class RigsFlow implements Eventful<RigsEvents>, Resource {
 			this.#set({ listing: await this.api.rigsPage({ fresh }), failed: null });
 		} catch (error) {
 			this.#set({
-				failed: error instanceof Error ? error.message : String(error),
+				failed: messageOf(error),
 			});
 		}
 	}

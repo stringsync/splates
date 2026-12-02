@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { goalLine } from "./plan";
+import { goalLine } from "./plans";
 
 const GOOD = `# alpha
 

@@ -1,12 +1,14 @@
 import type { Logger } from "core/log";
 import type { Fs } from "core/system";
+import { SystemWallClock } from "core/time";
 import type { Config } from "../config";
-import { LEGACY_PLAN_FILE } from "../config";
 import { type DiagramRenderer, validateD2Blocks } from "../diagrams";
 import { fail } from "../exit";
 import type { Git } from "../git";
 import { PLAN_FILE, Plans, ready, unfinished, whatIsLeft } from "../plans";
 import type { Worktree } from "../tasks";
+
+const wallClock = new SystemWallClock();
 
 /**
  * Refuses a merge before it spends anything: an unapproved plan, a review the user asked for and has not
@@ -50,10 +52,7 @@ export async function refuseUnready(
 	}
 	// The plan is the task's own, kept beside the code and never in it: a
 	// branch that tracks it would land it on the base for every task to share.
-	const plans = await git.tracked(`refs/heads/${worktree.branch}`, [
-		PLAN_FILE,
-		LEGACY_PLAN_FILE,
-	]);
+	const plans = await git.tracked(`refs/heads/${worktree.branch}`, [PLAN_FILE]);
 	if (plans.length > 0) {
 		fail(
 			"blocked",
@@ -67,7 +66,10 @@ export async function refuseUnready(
 			await worktree.save({
 				gateFailures: [
 					...(worktree.state?.gateFailures ?? []),
-					{ reason: "budget_exhausted", at: new Date().toISOString() },
+					{
+						reason: "budget_exhausted",
+						at: new Date(wallClock.now()).toISOString(),
+					},
 				],
 			});
 		}

@@ -1,6 +1,9 @@
+import { SystemWallClock } from "core/time";
 import type { TaskRecord } from "./board";
 import type { ConversationState, Message, Part, Tool } from "./conversations";
 import type { Details, Snapshot } from "./tasks";
+
+const wallClock = new SystemWallClock();
 
 export function snapshot(overrides: Partial<Snapshot> = {}): Snapshot {
 	return {
@@ -70,7 +73,7 @@ export function todo(overrides: Partial<TaskRecord> = {}): TaskRecord {
 		text: "",
 		position: 1,
 		from: null,
-		createdAt: new Date().toISOString(),
+		createdAt: new Date(wallClock.now()).toISOString(),
 		takenBy: null,
 		files: [],
 		blockedBy: [],
@@ -116,7 +119,7 @@ export function conversation(
 		ask: null,
 		settings: [],
 		commands: [],
-		createdAt: new Date().toISOString(),
+		createdAt: new Date(wallClock.now()).toISOString(),
 		checkpoint: null,
 		pausing: false,
 		budgetStop: null,

@@ -517,7 +517,7 @@ Cap upload retries
 				.getByLabelText("Pinned")
 				.getAttribute("class")
 				?.split(" ")
-				.includes("mr-2"),
+				.includes("right-[33px]"),
 		).toBe(true);
 
 		desktop.unmount();
@@ -642,7 +642,7 @@ Cap upload retries
 				.getByLabelText("Pinned")
 				.getAttribute("class")
 				?.split(" ")
-				.includes("mr-2"),
+				.includes("right-[33px]"),
 		).toBe(true);
 
 		desktop.unmount();

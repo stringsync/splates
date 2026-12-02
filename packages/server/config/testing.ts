@@ -1,0 +1,1 @@
+export { shipSettings } from "./scopes";

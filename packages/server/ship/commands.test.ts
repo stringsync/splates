@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { ShipCommands } from "./commands";
+import { ShipCommands } from "./ship-commands";
 import { FakeShipPs } from "./testing";
 
 const lib = {

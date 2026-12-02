@@ -2,14 +2,14 @@ import { describe, expect, it } from "bun:test";
 import { enqueued, taskAdd } from "../board";
 import { type Conversations, NoopConversations } from "../conversations";
 import { Testing } from "../testing";
-import { AgentChainStore } from "./agent-chains";
-import { AgentQueueLedgerStore } from "./agent-ledger";
-import { AgentQueueRoutes } from "./agent-routes";
+import { AgentChainStore } from "./agent-chain-store";
+import { AgentQueueLedgerStore } from "./agent-queue-ledger-store";
+import { AgentQueueRoutes } from "./agent-queue-routes";
 import {
 	type AgentQueueAuthorizeResult,
 	AgentQueueSettingsStore,
 	DEFAULT_AGENT_QUEUE_SETTINGS,
-} from "./agent-settings";
+} from "./agent-queue-settings-store";
 
 function fakeConversations(
 	entries: { id: string; task: string | null; lastTask?: string | null }[],

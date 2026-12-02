@@ -1,12 +1,12 @@
 import { MAX_PORT, OpenPortProvider, type PortProvider } from "core/system";
 import { fail } from "../exit";
-import { LOOPBACK } from "./http";
+import { LOOPBACK } from "./host-gate";
 
 /** Preferred, not required: `dev` moves up from here when it is taken. */
 export const DEFAULT_PORT = 4269;
 
 /** How far above the port asked for `dev` will look before giving up. */
-export const PORT_SPAN = 20;
+const PORT_SPAN = 20;
 
 /**
  * Where `dev` will listen, given the port asked for. A flag is outside input,

@@ -1,4 +1,7 @@
-import type { ElsewhereBlocker, ElsewhereBlockerNow } from "./elsewhere";
+import type {
+	ElsewhereBlocker,
+	ElsewhereBlockerNow,
+} from "./elsewhere-standing";
 import type { GoneBlocker, TaskRecord } from "./task";
 
 /**

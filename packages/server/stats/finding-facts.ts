@@ -21,13 +21,13 @@ export interface FoundFacts {
 }
 
 /** A task made of a fact: its line, and what more there is to say. */
-export interface FactTask {
+interface FactTask {
 	subject: string;
 	text: string;
 }
 
 /** The findings that are not the gate's, the most worth acting on first. */
-export const SEVERITY: Finding["kind"][] = [
+const SEVERITY: Finding["kind"][] = [
 	"stopped",
 	"overturned",
 	"repeated_failure",
@@ -123,7 +123,7 @@ function namesTests(finding: Finding | null): boolean {
 }
 
 /** The task made of `fact`, found in `task` as it merged. */
-export function deferred(task: string, fact: Fact): FactTask {
+function deferred(task: string, fact: Fact): FactTask {
 	return {
 		subject: plain(fact.text),
 		text: [

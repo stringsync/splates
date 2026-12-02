@@ -3,9 +3,10 @@ import type { Limit } from "../conversations";
 import type { RosterAgent } from "../models";
 import type { DecideContext } from "./decide";
 import { DEFAULT_RULES } from "./defaults";
-import { EXHAUSTED_HOLD_MS, ExhaustedPlans } from "./exhausted";
+import { ExhaustedPlans } from "./exhausted-plans";
 import { pickHandoff } from "./handoff";
 import { planOf } from "./rules";
+import { EXHAUSTED_HOLD_MS } from "./testing";
 
 const NOW = new Date("2026-10-19T12:00:00Z");
 const FUTURE = "2026-10-19T16:00:00Z";

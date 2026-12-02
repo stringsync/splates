@@ -1,12 +1,12 @@
-import type { LaserShape } from "./pointer";
+import type { FrameSource, SignalRows } from "./other-pages";
+import type { LaserShape } from "./pointer-events";
 import type { Frame } from "./screencast";
 import {
 	type EventInput,
 	type Signal,
 	SignalDetector,
 	type SignalInput,
-} from "./signals";
-import type { FrameSource, SignalRows } from "./sinks";
+} from "./signal-detector";
 
 /** What the control panel shows for one signal. */
 export interface SignalRow {

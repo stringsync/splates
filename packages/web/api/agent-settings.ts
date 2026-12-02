@@ -1,5 +1,5 @@
 import type { AgentQueueSettings } from "@splates/server/queue/browser";
-import { ApiError, answered, scoped, sendJson } from "./request";
+import { ApiError, answered, scoped, sendJson } from "./api-error";
 
 /** This project's server-saved agent auto-queue settings. */
 export async function readAgentSettings(): Promise<AgentQueueSettings> {

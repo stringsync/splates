@@ -3,10 +3,10 @@ import type { Fs, Ps } from "core/system";
 import { Duration, SystemWallClock, timeAgo, type WallClock } from "core/time";
 import { z } from "zod";
 import { table } from "../table";
-import { callServer, type ServerCallOptions } from "./admin";
-import type { WorkerRecord } from "./records";
-import type { WorkerRegistry } from "./registry";
-import type { ConnectedWorker, WorkerKind } from "./worker";
+import { callServer } from "./admin";
+import type { ConnectedWorker, WorkerKind } from "./connected-worker";
+import type { WorkerRecord } from "./worker-records";
+import type { WorkerRegistry } from "./worker-registry";
 
 /** One worker as `GET /api/workers` and `splates worker list` give it. */
 export interface WorkerListing {
@@ -61,7 +61,7 @@ export function workerList(
 }
 
 /** What a registry keeps and turned away, as `workerList` gives them. */
-export interface WorkerListings {
+interface WorkerListings {
 	workers: WorkerListing[];
 	refused: { id: string; protocol: string; reason: string }[];
 }
@@ -153,7 +153,7 @@ const Listings = z.object({
 });
 
 /** What `splates worker list` is run with. */
-export interface ListWorkersOptions {
+interface ListWorkersOptions {
 	/** The `splates server` to ask; empty for the one this agent runs under. */
 	dev: string;
 	json: boolean;
@@ -162,13 +162,6 @@ export interface ListWorkersOptions {
 	ps: Ps;
 	send?: typeof fetch;
 	wall?: WallClock;
-}
-
-/** The workers the running `splates server` lists. */
-export async function fetchWorkers(
-	opts: ServerCallOptions,
-): Promise<WorkerListing[]> {
-	return Listings.parse(await callServer("/api/workers", opts)).workers;
 }
 
 /** `splates worker list`: asks the running `splates server` which workers it has. */

@@ -2,7 +2,7 @@ import { fail } from "../exit";
 import { Prices } from "../prices";
 import type { Project } from "../server/shared";
 import { body } from "../server/shared";
-import { ScryModelsReader } from "./scry-models";
+import { ScryModelsReader } from "./scry-models-reader";
 
 /**
  * The API a project's Budget page reads and changes its vet budgets with.

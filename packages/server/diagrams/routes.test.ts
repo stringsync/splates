@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { Exit } from "../exit";
-import { type DiagramRenderer, DiagramRoutes, MAX_D2_SOURCE } from "./routes";
+import { type DiagramRenderer, DiagramRoutes } from "./diagram-routes";
+import { MAX_D2_SOURCE } from "./testing";
 
 describe("DiagramRoutes", () => {
 	test("returns the rendered SVG for valid D2 source", async () => {

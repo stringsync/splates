@@ -1,4 +1,7 @@
 #!/usr/bin/env bun
+import { Duration, SystemTimer } from "core/time";
+
+const timer = new SystemTimer();
 /**
  * A rig command for tests, as `docs/rigs.md` describes one: `describe`
  * prints its rigs; `start echo` serves `/healthz` on `PORT`, printing its
@@ -57,7 +60,7 @@ if (verb === "describe") {
 				: new Response(`${rig} ${flags.join(" ")}`),
 	});
 	console.log(`listening on ${port} with ${flags.join(" ")}`);
-	setInterval(() => console.log("tick"), 1000);
+	timer.setInterval(() => console.log("tick"), Duration.secs(1));
 } else if (verb === "start" && rig === "self") {
 	const port = Number(process.env.PORT);
 	const apiPort = Number(process.env.PORT_API);
@@ -82,7 +85,7 @@ if (verb === "describe") {
 	if (apiUrl) {
 		console.log(`splates:url api ${apiUrl}`);
 	}
-	setInterval(() => console.log("tick"), 1000);
+	timer.setInterval(() => console.log("tick"), Duration.secs(1));
 } else if (verb === "start" && rig === "fail") {
 	process.stderr.write("fail: nothing to serve\n");
 	process.exit(3);

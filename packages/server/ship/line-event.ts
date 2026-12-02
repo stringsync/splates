@@ -1,5 +1,5 @@
 import type { RunEvent } from "./run-events";
-import type { RunLine } from "./step-processes";
+import type { RunLine } from "./shell-step-processes";
 
 /**
  * What a line a step's `run` wrote at `at` says happened in it: the event

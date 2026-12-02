@@ -20,12 +20,12 @@ import {
 	type AgentQueueAuthorizeResult,
 	type ChainBudgetReading,
 	tokensSaid,
-} from "./agent-settings";
-import { QueueMoves } from "./moves";
+} from "./agent-queue-settings-store";
 import { holdsBack, queueOrder, unqueuedBlockers } from "./order";
+import { QueueMoves } from "./queue-moves";
 
 /** What the queue commands work with. */
-export interface QueueDeps {
+interface QueueDeps {
 	tasks: Tasks;
 	log: Logger;
 }
@@ -208,7 +208,7 @@ function waitsOn(task: TaskRecord, all: readonly TaskRecord[]): string {
 }
 
 /** Options `refuseAgentQueue` uses to ask the server about an agent's `queue add`. */
-export interface AgentQueueCheckOptions {
+interface AgentQueueCheckOptions {
 	ids?: readonly number[];
 	projects?: Pick<Projects, "list">;
 	log?: Logger;

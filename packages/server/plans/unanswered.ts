@@ -1,7 +1,7 @@
 import type { Message } from "../conversations";
 import { stretches } from "./asked";
 import type { Needing } from "./needs";
-import type { Question } from "./plan";
+import type { Question } from "./plans";
 import { answerIn, quotedIn } from "./reply";
 
 /**

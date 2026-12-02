@@ -3,7 +3,8 @@ import { Duration } from "core/time";
 import { FakeClock } from "core/time/testing";
 import type { ConversationList } from "../conversations";
 import type { Message } from "../conversations/state";
-import { EventWaitWatch, eventWaitOf } from "./event-wait-watch";
+import { EventWaitWatch } from "./event-wait-watch";
+import { eventWaitOf } from "./testing";
 
 test("only explicit final agent directives register", () => {
 	expect(eventWaitOf(agent("Waiting.\n[SPLATES WAIT task other]"))).toEqual({

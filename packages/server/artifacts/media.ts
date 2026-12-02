@@ -5,7 +5,7 @@ import type { Fs } from "core/system";
 import { MEDIA_TYPES } from "../server/shared";
 
 /** A Markdown image/video reference pointing to a local file on this machine. */
-export interface InlineMediaRef {
+interface InlineMediaRef {
 	/** The raw destination text written inside `(...)` (without outer `<...>`). */
 	raw: string;
 	/** The resolved absolute path on disk. */
@@ -15,7 +15,7 @@ export interface InlineMediaRef {
 }
 
 /** Validated media bytes ready to store in splates-owned storage. */
-export interface ValidatedMedia {
+interface ValidatedMedia {
 	ext: string;
 	mimeType: string;
 	bytes: Uint8Array;
@@ -221,7 +221,7 @@ export function rewriteInlineMedia(
 }
 
 /** Lowercase extension of `path` when it is a supported media type, else null. */
-export function mediaExtension(path: string): string | null {
+function mediaExtension(path: string): string | null {
 	const name = basename(path);
 	const dot = name.lastIndexOf(".");
 	if (dot <= 0 || dot === name.length - 1) {

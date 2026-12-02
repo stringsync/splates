@@ -1,3 +1,5 @@
+import { splitFrontmatter } from "core/md";
+
 /**
  * Strips standalone `// vet-ignore` and `// vet-ignore-file` comments (including
  * wrapped continuation lines) from a JS/TS source file for public mirrors,
@@ -51,15 +53,11 @@ export function stripVetIgnores(source: string): string {
  * `SKILL.md` file so external agents can activate the skill outside mono.
  */
 export function stripSkillPaths(markdown: string): string {
-	const match = FRONTMATTER.exec(markdown);
-	if (!match) {
+	const front = splitFrontmatter(markdown);
+	if (front === null) {
 		return markdown;
 	}
-	const newline = match[1] as string;
-	const frontmatter = match[2] as string;
-	const trailing = match[3] as string;
-	const rest = markdown.slice(match[0].length);
-	const lines = frontmatter.split(/\r?\n/);
+	const lines = front.raw.split(/\r?\n/);
 	const kept: string[] = [];
 	let skipping = false;
 	for (const line of lines) {
@@ -78,7 +76,7 @@ export function stripSkillPaths(markdown: string): string {
 	if (kept.length === lines.length) {
 		return markdown;
 	}
-	return `---${newline}${kept.join(newline)}${newline}---${trailing}${rest}`;
+	return `---${front.newline}${kept.join(front.newline)}${front.newline}---${front.trailing}${front.body}`;
 }
 
 /**
@@ -147,8 +145,6 @@ const SENTENCE_END = /[.!?]$/;
 const EMPTY_COMMENT = /^\s*\/\/\s*$/;
 const NON_CONTINUATION_COMMENT =
 	/^\s*\/\/\s*(?:vet-ignore(?:-file)?\b|biome-ignore\b|eslint-disable\b|@?ts-|SPDX-License-Identifier:|Copyright\b)/i;
-
-const FRONTMATTER = /^---(\r?\n)([\s\S]*?)\r?\n---(\r?\n|$)/;
 
 const MONO_IGNORE_COMMENT =
 	/\b(?:splates|arbor|wiz|jev)\b|release under way|agent's browser|agent scratch/i;

@@ -50,8 +50,7 @@ export function busyCommandOf(message: Message | undefined): string | null {
  * Answers run-command cards the agent asked only because the machine was
  * busy (`Reason: busy`) once it no longer is, so the person need not.
  * `BusyRunWatch.begin` starts it for a project; it does nothing unless
- * the project sets `autoAllowBusyRuns`, and stands down whenever active
- * governance has `skipBusyApprovals` enabled. Any other card (`Reason: risk`,
+ * the project sets `autoAllowBusyRuns`. Any other card (`Reason: risk`,
  * `Reason: cost`, or no reason) always waits for the person.
  */
 export class BusyRunWatch implements AsyncResource {
@@ -64,8 +63,6 @@ export class BusyRunWatch implements AsyncResource {
 	constructor(
 		private readonly deps: {
 			enabled: () => boolean;
-			/** When true, active governance handles heavy commands so the legacy busy watch stands down. */
-			governed?: () => boolean;
 			conversations: ConversationList;
 			read: () => Promise<MachineReading>;
 			log: { error(message: string): void };
@@ -80,11 +77,9 @@ export class BusyRunWatch implements AsyncResource {
 		project: Project,
 		conversations: ConversationList,
 		machine: Machine,
-		governed?: () => boolean,
 	): () => void {
 		const watch = new BusyRunWatch({
 			enabled: () => project.config.autoAllowBusyRuns,
-			...(governed === undefined ? {} : { governed }),
 			conversations,
 			read: () => machine.read(),
 			log: project.log,
@@ -103,11 +98,7 @@ export class BusyRunWatch implements AsyncResource {
 	sweep(): Promise<void> {
 		this.running = this.running
 			.then(async () => {
-				if (
-					this.disposed ||
-					!this.deps.enabled() ||
-					this.deps.governed?.() === true
-				) {
+				if (this.disposed || !this.deps.enabled()) {
 					return;
 				}
 				const waiting = (await this.deps.conversations.list()).filter((each) =>

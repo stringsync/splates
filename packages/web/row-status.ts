@@ -6,6 +6,7 @@ import {
 } from "@splates/server/conversations/browser";
 import { type Needing, unanswered } from "@splates/server/plans/browser";
 import type { SignalWait } from "@splates/server/signals";
+import { SystemWallClock } from "core/time";
 import { useContext } from "react";
 import { blockersOf } from "./blockers-card";
 import { Board } from "./board";
@@ -17,6 +18,8 @@ import { useEnding } from "./queued-ending";
 import { type Quiet, quietText, useQuiet } from "./quiet";
 import { timeLeft } from "./signal-of";
 import { callParts } from "./signal-summary";
+
+const wallClock = new SystemWallClock();
 
 /** What a row says of its agent: the full `text`, a short `label` for the line under its name. */
 export interface RowStatus {
@@ -159,7 +162,7 @@ export function automaticWait(
 		const target = signalTarget(signal);
 		return target === null
 			? `Waiting for ${label}`
-			: `Waiting for ${label} · ${timeLeft(target, Date.now())} left`;
+			: `Waiting for ${label} · ${timeLeft(target, wallClock.now())} left`;
 	}
 	if (
 		(conversation.status !== "idle" && conversation.status !== "stopped") ||

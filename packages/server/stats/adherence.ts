@@ -69,7 +69,7 @@ export class Adherence {
 }
 
 /** How each check went over one conversation: the places it applied, passed and failed. */
-export type Scores = Record<string, { passed: number; failed: number }>;
+type Scores = Record<string, { passed: number; failed: number }>;
 
 /** A conversation's checks as last judged, a line of `~/.splates/adherence.jsonl`. */
 export interface Judged {

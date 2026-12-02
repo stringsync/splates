@@ -88,3 +88,15 @@ export function thread(conversation: Conversation): [string, boolean][] {
 		each.queued ?? false,
 	]);
 }
+export type { AgentProcess } from "../agents/index";
+export { launch } from "../agents/index";
+export { evalRunOf } from "./conversation-evals";
+export { wakeOf } from "./conversation-signals";
+export { ARCHIVED_KEPT } from "./conversations";
+export { CHECK_EVERY, named } from "./left-running";
+export { planApproved, planDecision, reviewPending } from "./plan-decision";
+export { activeQuotaExhausted, isQuotaRefusalReply } from "./quota-exhausted";
+export { saidIn } from "./search";
+export type { SlotEvent } from "./state";
+export { blank, unused } from "./state";
+export { TRANSCRIPT_CHARS } from "./transcript";

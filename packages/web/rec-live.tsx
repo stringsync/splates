@@ -1,4 +1,5 @@
 import type { RecState } from "@splates/server/rec/browser";
+import { Duration, SystemTimer, SystemWallClock } from "core/time";
 import { CircleCheckIcon, Mic, MicOff, MonitorIcon } from "lucide-react";
 import { type JSX, useEffect, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
@@ -6,6 +7,10 @@ import { Card, CardContent, CardHeader } from "#web/components/ui/card.tsx";
 import { closeRec } from "./api";
 import { PageSection } from "./page-section";
 import { Spinner } from "./pending";
+
+const systemTimer = new SystemTimer();
+
+const wallClock = new SystemWallClock();
 
 /** Shows the active rec session, and finishes it with Finalize session. */
 export function Live({
@@ -20,10 +25,13 @@ export function Live({
 	const [closing, setClosing] = useState(false);
 	const [frozenElapsed, setFrozenElapsed] = useState<number | null>(null);
 	const [problem, setProblem] = useState<string | null>(null);
-	const [now, setNow] = useState(() => Date.now());
+	const [now, setNow] = useState(() => wallClock.now());
 	useEffect(() => {
-		const every = setInterval(() => setNow(Date.now()), 1000);
-		return () => clearInterval(every);
+		const every = systemTimer.setInterval(
+			() => setNow(wallClock.now()),
+			Duration.secs(1),
+		);
+		return () => every.dispose();
 	}, []);
 
 	const recording = status.recording === true;

@@ -1,7 +1,7 @@
 import { Disposer, disposables, type Resource } from "core/disposable";
 import { Dispatcher, type Eventful } from "core/events";
 import { Duration, SystemTimer, SystemWallClock } from "core/time";
-import type { LaserMode } from "../pointer";
+import type { LaserMode } from "../pointer-events";
 import {
 	type RecorderStats,
 	type ToControl,
@@ -421,15 +421,13 @@ export class Capture implements Eventful<{ change: PanelState }>, Resource {
 			const id = (await listMics()).find(
 				([label]) => label === this.chosen,
 			)?.[1];
-			const input = await openMicInput(
-				id,
-				(level) => this.set({ level }),
-				(pcm) => {
-					if (this.state.phase === "recording") {
-						this.say({ type: "audio", pcm });
-					}
-				},
-			);
+			const input = await openMicInput(id, true);
+			input.events.on("level", (level) => this.set({ level }));
+			input.events.on("pcm", (pcm) => {
+				if (this.state.phase === "recording") {
+					this.say({ type: "audio", pcm });
+				}
+			});
 			this.microphone = input;
 			this.audio = input.stream;
 			this.set({ mic: "on", device: input.stream.getAudioTracks()[0]?.label });

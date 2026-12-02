@@ -3,6 +3,7 @@ import type {
 	AssistantRuntime,
 	AttachmentAdapter,
 } from "@assistant-ui/react";
+import { UuidProvider } from "core/id";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Annotation } from "#web/annotation.ts";
 import { ATTACHMENT_REFERENCE, attachmentName } from "./attachment-chips";
@@ -10,6 +11,8 @@ import type { Reply, ReplySendOptions } from "./card-reply";
 import { SEEN } from "./conversation-feed";
 import type { Drafts } from "./drafts";
 import { fileShelf } from "./files";
+
+const uuids = new UuidProvider();
 
 /**
  * Keeps what is typed in `runtime`'s composer in `drafts` under `key`, and
@@ -173,7 +176,7 @@ export function noted(text: string, files: readonly File[]): string {
 export const FILES: AttachmentAdapter = {
 	accept: "*",
 	add: async ({ file }) => ({
-		id: crypto.randomUUID(),
+		id: uuids.next(),
 		type: SEEN.includes(file.type) ? "image" : "file",
 		name: file.name,
 		contentType: file.type,

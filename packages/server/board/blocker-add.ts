@@ -6,7 +6,7 @@ import { taskAdd } from "./task-edit";
 import type { Tasks } from "./tasks";
 
 /** What `splates blocker add` did. */
-export interface BlockerAdded {
+interface BlockerAdded {
 	/** The task now blocking, by number. */
 	blocker: number;
 	/** Its line. */

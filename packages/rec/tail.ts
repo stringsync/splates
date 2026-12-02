@@ -1,7 +1,7 @@
 import { open, stat } from "node:fs/promises";
 import type { Resource } from "core/disposable";
 import { Duration, sleep } from "core/time";
-import type { LineSink } from "./sinks";
+import type { LineSink } from "./other-pages";
 import { parseStamp } from "./sources";
 
 export interface TailSpec {

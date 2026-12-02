@@ -13,7 +13,7 @@ import type { JudgeFor } from "./judge";
 export const MAX_HANDOFF_CHAIN = 4;
 
 /** Inputs to `pickHandoff`. */
-export interface PickHandoffInput {
+interface PickHandoffInput {
 	context: DecideContext;
 	/** What Autopick already picked for the conversation, when it started on Autopick. */
 	autoPick: AutopickSet | null;
@@ -29,7 +29,7 @@ export interface PickHandoffInput {
 }
 
 /** Result of `pickHandoff`: the decision and any classification used. */
-export interface HandoffPick {
+interface HandoffPick {
 	decision: AutopickDecision;
 	classification: Classification | null;
 	judged: boolean;

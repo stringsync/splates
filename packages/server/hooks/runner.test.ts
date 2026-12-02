@@ -4,9 +4,9 @@ import { taskAdd } from "../board";
 import { queueAdd } from "../queue";
 import { Testing } from "../testing";
 import type { TaskEvent, TaskEventName } from "./events";
+import type { Automation } from "./hook-store";
+import { RunStore } from "./run-store";
 import { type Fired, fireTaskEvent } from "./runner";
-import { RunStore } from "./runs";
-import type { Automation } from "./store";
 
 describe("fireTaskEvent", () => {
 	let deps: Testing;

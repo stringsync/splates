@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { OpenPortProvider } from "core/system";
 import { Exit } from "../exit";
-import { dev } from "../server";
+import { dev } from "../server/testing";
 import { Testing } from "../testing";
 
 describe("dev's task ports", () => {

@@ -42,14 +42,13 @@ import {
 } from "@splates/server/tasks";
 import { LOCAL_WORKER, serverOf } from "@splates/server/workers";
 import { cli } from "core/cmd";
-import { Duration, SystemTimer } from "core/time";
+import { Duration } from "core/time";
 import { z } from "zod";
 import { splatesArtifact } from "./artifact";
 import { splatesBlocker } from "./blocker";
 import { blockerFlags } from "./blockers";
 import { splatesBoard } from "./board";
 import { splatesCreds } from "./creds";
-import { exclusive } from "./exclusive";
 import {
 	effortIn,
 	folderOf,
@@ -557,7 +556,7 @@ splates.mount("server", splatesServer);
 splates
 	.command("machine")
 	.description(
-		"say how hard this machine is working and whether active governance handles heavy commands (`governed`) or the machine is `busy` / `not busy` (CPU or memory at 90% or the hottest sensor at 95°C). Reads from the running `splates server` when reachable, else samples locally. Before a heavy command: run directly when `governed` or `not busy`, and ask with `Reason: busy` (or wait for idle) only when `busy`. Risk and cost gates always apply",
+		"say how hard this machine is working and whether the machine is `busy` / `not busy` (CPU or memory at 90% or the hottest sensor at 95°C). Reads from the running `splates server` when reachable, else samples locally. Before a heavy command: run directly when `not busy`, and ask with `Reason: busy` (or wait for idle) when `busy`. Risk and cost gates always apply",
 	)
 	.option("dev", z.string(), {
 		default: "",
@@ -566,70 +565,6 @@ splates
 	})
 	.option("json", z.boolean(), { default: false, description: "emit JSON" })
 	.action((opts, ctx) => printMachine(ctx, opts));
-
-splates
-	.command("exclusive")
-	.description(
-		"run a benchmark under an exclusive lease from the running `splates server`: with the governor `active` and `exclusiveBenchmarks` on, it waits for the machine to clear (new agent starts and merge gates held, a running merge check let finish, other work moved to the efficiency cores), runs the benchmark at full priority and releases the lease when it exits; otherwise it runs at once as Normal. Either way each run is judged by the governor's contamination rules, and it prints `clean` or `inconclusive` with the rules broken: treat an inconclusive timing as no evidence, never as a regression. With --baseline and --candidate it runs them alternately in one lease, at least 3 pairs, and compares the clean pairs. Exits with the benchmark's exit code (for a comparison, 0 when every run exited 0)",
-	)
-	.rest("command", z.string(), {
-		description: "the benchmark to run, after --",
-	})
-	.option("baseline", z.string(), {
-		default: "",
-		description: "a shell command for the baseline arm of a comparison",
-	})
-	.option("candidate", z.string(), {
-		default: "",
-		description: "a shell command for the candidate arm of a comparison",
-	})
-	.option("pairs", z.coerce.number().int(), {
-		default: 3,
-		description: "baseline and candidate pairs to run, at least 3",
-	})
-	.option("label", z.string(), {
-		default: "",
-		description:
-			"what the lease is called where work waits on it; the command by default",
-	})
-	.option("dev", z.string(), {
-		default: "",
-		description:
-			"the `splates server` to ask, a URL such as http://localhost:4310; by default the one an agent runs under, from SPLATES_DEV, else this machine's on its default port",
-	})
-	.option("json", z.boolean(), {
-		default: false,
-		description:
-			"print only the verdict, as one JSON line, after the benchmark's own output",
-	})
-	.action(async (opts, ctx) => {
-		let code: number;
-		try {
-			code = await exclusive(
-				{
-					ps: ctx.ps,
-					log: ctx.log,
-					send: ctx.fetch ?? fetch,
-					timer: new SystemTimer(),
-					now: Date.now,
-				},
-				{
-					argv: opts.command,
-					baseline: opts.baseline,
-					candidate: opts.candidate,
-					pairs: opts.pairs,
-					label: opts.label,
-					dev: opts.dev,
-					json: opts.json,
-				},
-			);
-		} catch (error) {
-			fail("usage", error instanceof Error ? error.message : String(error));
-		}
-		if (code !== 0) {
-			ctx.ps.exit(code);
-		}
-	});
 
 splates
 	.command("ports")

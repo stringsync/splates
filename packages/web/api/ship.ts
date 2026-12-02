@@ -10,7 +10,7 @@ import type {
 	Waiting,
 } from "@splates/server/ship";
 import { Duration } from "core/time";
-import { ApiError, answered, scoped } from "./request";
+import { ApiError, answered, scoped } from "./api-error";
 
 /** Every target the registered ship commands serve, and the commands that failed. */
 export async function shipTargets({
@@ -266,6 +266,19 @@ export async function autoApproveShipRun(
 		headers: { "content-type": "application/json" },
 		body: JSON.stringify({ on }),
 	});
+	const body = (await response.json().catch(() => ({}))) as {
+		error?: string;
+	};
+	if (!response.ok) {
+		throw new ApiError("error", body.error ?? `${path}: ${response.status}`);
+	}
+	return body as RunState;
+}
+
+/** Records that the user saw or dismissed finished run `id`'s recap. */
+export async function ackShipRecap(id: string): Promise<RunState> {
+	const path = `/api/ship/runs/${encodeURIComponent(id)}/recap-seen`;
+	const response = await answered(scoped(path), { method: "POST" });
 	const body = (await response.json().catch(() => ({}))) as {
 		error?: string;
 	};

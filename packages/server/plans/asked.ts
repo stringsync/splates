@@ -3,7 +3,7 @@ import {
 	type PermissionProposal,
 	permissionOf,
 } from "./permission";
-import { offers, type Question, settled, sized } from "./plan";
+import { offers, type Question, settled, sized } from "./plans";
 import {
 	groupQueued,
 	isQueuedTitle,
@@ -513,7 +513,7 @@ function listAt(
 const APPROVAL = /^Do you approve\b/;
 
 /** A plan's approval question: `Do you approve <the change>?` with a Yes. */
-export interface Approval {
+interface Approval {
 	/** Its position among the plan's questions: always the last. */
 	at: number;
 	/** The key of its Yes choice. */

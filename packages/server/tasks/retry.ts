@@ -57,7 +57,7 @@ export function recordRetry(
 }
 
 /** A retry that was granted: the task back to working, and the attempts it had spent. */
-export interface Granted {
+interface Granted {
 	worktree: Worktree;
 	/** The merge attempts it had spent before the grant. */
 	attempts: number;

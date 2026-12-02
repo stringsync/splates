@@ -1,20 +1,5 @@
-export type { Group, RigListing, Undescribed } from "./commands";
-export type { RigPresets, RigsPage } from "./routes";
-export type {
-	RunLog,
-	RunPort,
-	RunSlot,
-	RunState,
-	RunView,
-} from "./run";
-export {
-	type OptionValues,
-	optionValues,
-} from "./start";
-export type {
-	Described,
-	Rig,
-	RigExposure,
-	RigHealth,
-	RigOption,
-} from "./wire";
+export type { Group } from "./rig-commands";
+export type { RigPresets, RigsPage } from "./rig-routes";
+export type { RunLog, RunState, RunView } from "./run";
+export type { OptionValues } from "./start";
+export type { Rig, RigOption } from "./wire";

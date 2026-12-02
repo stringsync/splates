@@ -16,7 +16,7 @@ import { PERIODS, type PeriodId } from "./stats";
 
 export const SCORECARD_MIN_TASKS = 10;
 
-export type PickVerdict = "weak" | "strong" | "fine" | "sparse";
+type PickVerdict = "weak" | "strong" | "fine" | "sparse";
 export type PickSignal = "lifts" | "trouble" | "overrides" | "cost" | "holdout";
 
 export interface ScorecardRow {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { FakePs } from "core/system/testing";
 import type { AgentFrame, AgentProcess } from "../agents/process";
-import { ShellStepProcesses } from "./step-processes";
+import { ShellStepProcesses } from "./shell-step-processes";
 
 describe("a step a worker holds", () => {
 	it("holds the last frame whose lines all ended, never one that left a line half written", async () => {

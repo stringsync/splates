@@ -1,16 +1,17 @@
 import type { SecretStore } from "core/creds";
+import { messageOf } from "core/error";
 import type { Logger } from "core/log";
 import { CloudflareApi } from "./cloudflare-api";
+import { App, CloudflareTunnels, SLOTS_APP } from "./cloudflare-tunnels";
 import {
 	API_TOKEN,
 	type SavedTunnel,
 	type TunnelRecord,
 	type TunnelWildcard,
-} from "./saved";
-import { App, CloudflareTunnels, SLOTS_APP } from "./setup";
+} from "./saved-tunnel";
 
 /** What {@link ensureWildcardTunnel} needs to provision `*.<zone>` on an existing machine tunnel. */
-export interface WildcardTunnelOptions {
+interface WildcardTunnelOptions {
 	saved: SavedTunnel;
 	store: SecretStore;
 	/** Animal words not held by an active `--slot` server whose stale tunnel CNAMEs should be cleared. */
@@ -79,7 +80,7 @@ export async function ensureWildcardTunnel(
 		return wildcard;
 	} catch (error) {
 		log.error(
-			`could not provision wildcard rig subdomains for ${record.host}: ${error instanceof Error ? error.message : String(error)}`,
+			`could not provision wildcard rig subdomains for ${record.host}: ${messageOf(error)}`,
 		);
 		return null;
 	}
@@ -114,7 +115,7 @@ export async function clearWildcardShadow(
 		);
 	} catch (error) {
 		log.error(
-			`could not clear stale route for ${word}.${record.wildcard.base}: ${error instanceof Error ? error.message : String(error)}`,
+			`could not clear stale route for ${word}.${record.wildcard.base}: ${messageOf(error)}`,
 		);
 		return false;
 	}
@@ -136,7 +137,7 @@ async function machinePolicies(
 }
 
 /** Inputs to {@link clearWildcardShadow}. */
-export interface ClearWildcardShadowOptions {
+interface ClearWildcardShadowOptions {
 	record: TunnelRecord;
 	word: string;
 	store: SecretStore;

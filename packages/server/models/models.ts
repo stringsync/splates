@@ -54,7 +54,7 @@ export function renamedModelOption(
  * The model `settings` has picked, by its name, `Opus 5.5`; for a default,
  * the model its description says it stands for. Null when none is offered.
  */
-export function pickedModel(settings: Setting[]): string | null {
+function pickedModel(settings: Setting[]): string | null {
 	const setting = settings.find(
 		(each) => each.category === "model" || each.id === "model",
 	);

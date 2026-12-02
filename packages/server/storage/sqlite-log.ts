@@ -1,7 +1,13 @@
+import { UuidProvider } from "core/id";
+import { SystemWallClock } from "core/time";
 import { entriesOf } from "./json";
 import type { Log, Segment } from "./log";
 import type { Schema } from "./schema";
 import type { SqliteDb } from "./sqlite-db";
+
+const wallClock = new SystemWallClock();
+
+const idProvider = new UuidProvider();
 
 /** A log kept in a `SqliteStorage`, as `SqliteStorage.log` opens one. */
 // One entry per row, owned by the log's key until rotated, then by its segment's.
@@ -90,8 +96,8 @@ export class SqliteLog<T> implements Log<T> {
 	async rotate(): Promise<Segment | null> {
 		let rotated: Segment | null = null;
 		this.db.write(() => {
-			const at = Date.now();
-			const segment = { name: `${at}-${crypto.randomUUID()}.jsonl`, at };
+			const at = wallClock.now();
+			const segment = { name: `${at}-${idProvider.next()}.jsonl`, at };
 			const key = this.segmentKey(segment);
 			const { changes } = this.db.db
 				.query(

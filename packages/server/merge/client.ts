@@ -1,9 +1,11 @@
 import { color, type Logger } from "core/log";
-import { Duration, sleep } from "core/time";
+import { Duration, SystemWallClock, sleep } from "core/time";
 import { EXIT, Exit, fail, type Reason } from "../exit";
 import type { Facts } from "../records";
 import type { ServerOf } from "../workers";
-import type { MergeAnswer, MergeAsk } from "./served";
+import type { MergeAnswer, MergeAsk } from "./served-merges";
+
+const wallClock = new SystemWallClock();
 
 /** How long a read of the merge may take, past the server's own wait for news. */
 const READ_TIMEOUT_MS = 40_000;
@@ -11,7 +13,7 @@ const READ_TIMEOUT_MS = 40_000;
 const ASK_TIMEOUT_MS = 30_000;
 
 /** How `mergeOnServer` came out when it did not refuse. */
-export type ServedOutcome = "landed" | "unreachable";
+type ServedOutcome = "landed" | "unreachable";
 
 /**
  * Hands `ask`'s merge to the `splates server`, prints what it says as this
@@ -73,8 +75,8 @@ export async function mergeOnServer(
 			signal: AbortSignal.timeout(READ_TIMEOUT_MS),
 		}).catch(() => null);
 		if (response === null || response.status >= 500) {
-			lostSince ??= Date.now();
-			if (Date.now() - lostSince > lostAfterMs) {
+			lostSince ??= wallClock.now();
+			if (wallClock.now() - lostSince > lostAfterMs) {
 				fail(
 					"blocked",
 					`lost the splates server at ${url} for ${Duration.ms(lostAfterMs).human()} while it merged '${ask.task}'. Whatever it got to is in the task's record: merge again once it is back.`,
@@ -87,7 +89,7 @@ export async function mergeOnServer(
 		if (response.status === 404) {
 			// A server that restarted holds no merge until asked again.
 			if ((await post()) === "unreachable") {
-				lostSince ??= Date.now();
+				lostSince ??= wallClock.now();
 				await sleep(Duration.ms(retryMs));
 				continue;
 			}

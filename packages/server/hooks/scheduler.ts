@@ -1,8 +1,8 @@
 import type { Resource } from "core/disposable";
 import { Duration, SystemTimer, type Timer, type WallClock } from "core/time";
+import type { Automation } from "./hook-store";
 import { type FireDeps, fire } from "./runner";
 import { scheduleOf } from "./schedule";
-import type { Automation } from "./store";
 
 /**
  * Runs each scheduled automation as it comes due, looking once a minute.
@@ -95,7 +95,7 @@ export class Scheduler implements Resource {
 }
 
 /** What a `Scheduler` works with. */
-export interface SchedulerDeps extends FireDeps {
+interface SchedulerDeps extends FireDeps {
 	/** Every automation set now. */
 	automations: () => Promise<Automation[]>;
 	clock: WallClock;

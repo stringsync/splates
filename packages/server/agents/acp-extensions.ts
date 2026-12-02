@@ -20,7 +20,7 @@ export const STEER = "_session/steering";
  */
 export const ASYNC_TASK_SPAWNED = "async_task_spawned";
 export const ASYNC_TASK_STATE = "async_task_state_update";
-export const ASYNC_TASK_PROGRESS = "async_task_progress";
+const ASYNC_TASK_PROGRESS = "async_task_progress";
 export const ASYNC_TASK_STOP = "_session/async_task/stop";
 
 /** The notification the client hears each of those updates as (see `asyncTasks`). */
@@ -54,7 +54,7 @@ export function asyncTasks(
 	);
 }
 
-export interface AsyncTaskSpawned {
+interface AsyncTaskSpawned {
 	sessionUpdate: typeof ASYNC_TASK_SPAWNED;
 	asyncTaskId: string;
 	name: string;
@@ -71,7 +71,7 @@ export interface AsyncTaskSpawned {
 	command?: string;
 }
 
-export interface AsyncTaskState {
+interface AsyncTaskState {
 	sessionUpdate: typeof ASYNC_TASK_STATE;
 	asyncTaskId: string;
 	state: "running" | "paused" | "completed" | "failed" | "stopped";
@@ -81,7 +81,7 @@ export interface AsyncTaskState {
 }
 
 /** What the agent says as a command goes on: here, only where its output is. */
-export interface AsyncTaskProgress {
+interface AsyncTaskProgress {
 	sessionUpdate: typeof ASYNC_TASK_PROGRESS;
 	asyncTaskId: string;
 	outputFilePath?: string;
@@ -125,7 +125,7 @@ export function listsSessions(initialized: acp.InitializeResponse): boolean {
 }
 
 /** What a `SESSION_LIST_CHANGES` row says of a session's turn. */
-export interface ListedTurn {
+interface ListedTurn {
 	running: boolean;
 	/** When its last turn ended, in ms; null before one has. */
 	endedAt: number | null;

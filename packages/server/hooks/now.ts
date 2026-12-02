@@ -1,4 +1,4 @@
-import type { Automation } from "./store";
+import type { Automation } from "./hook-store";
 
 /** What a run the person asked for was set off by, as its run lists it. */
 export const BY_HAND = "by hand";

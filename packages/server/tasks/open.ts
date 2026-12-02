@@ -1,7 +1,7 @@
 import { join, relative, resolve, sep } from "node:path";
 
 /** A file to open, and the tree its editor window should hold. */
-export interface InTree {
+interface InTree {
 	tree: string;
 	file: string;
 }

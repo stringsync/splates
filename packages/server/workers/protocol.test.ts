@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { WorkerProtocol } from "./protocol";
+import { WorkerProtocol } from "./worker-protocol";
 
 describe("WorkerProtocol", () => {
 	it("round-trips a control frame as JSON text", () => {

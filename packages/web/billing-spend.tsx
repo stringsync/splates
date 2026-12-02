@@ -5,6 +5,7 @@ import type {
 	SpendTotal,
 } from "@splates/server/spend";
 import { useReactive } from "core/react";
+import { SystemWallClock } from "core/time";
 import { ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
 import { type JSX, type ReactNode, useEffect, useMemo, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
@@ -13,7 +14,6 @@ import { cn } from "#web/lib/utils.ts";
 import { Figures } from "./billing-figures";
 import { Headline } from "./billing-headline";
 import { Sources } from "./billing-sources";
-import { type Range, SpendController } from "./billing-spend-controller";
 import {
 	apiTotal,
 	byProvider,
@@ -33,6 +33,9 @@ import { Meter } from "./meter";
 import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
 import { FilterPill, FilterPills } from "./page-tabs";
+import { type Range, SpendController } from "./spend-controller";
+
+const wallClock = new SystemWallClock();
 
 const RANGES: { range: Range; label: string }[] = [
 	{ range: "day", label: "Today" },
@@ -140,7 +143,7 @@ export function SpendSection({
 				: `${shortDay(span.since.slice(0, 10))} to ${shortDay(
 						dayOf(Date.parse(span.until) - DAY),
 					)}`
-			: spanTitle(range, Date.now(), back);
+			: spanTitle(range, wallClock.now(), back);
 	return (
 		<Currency.Provider value={report?.currency ?? "USD"}>
 			<PageSection aria-label="spend" title="Spend">

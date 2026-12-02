@@ -5,7 +5,7 @@ import type {
 	RecSessions,
 	RecState,
 } from "@splates/server/rec/browser";
-import { ApiError, answered, send, sendJson } from "./request";
+import { ApiError, answered, send, sendJson } from "./api-error";
 
 /** Whether rec is there, what it is doing and what it could follow. */
 export async function recState(): Promise<RecState> {

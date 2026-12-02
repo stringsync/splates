@@ -2,14 +2,14 @@ import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { color } from "core/log";
 import { Duration } from "core/time";
 import { merge } from "../merge";
-import { ASKED_QUIET } from "../plans";
+import { ASKED_QUIET } from "../plans/testing";
 import { add, taskWait } from "../tasks";
 import { Testing } from "../testing";
-import { seed, sound2score } from "./example";
 import { laneAdd, laneList, laneRemove, laneShow, laneUpdate } from "./lane";
 import { lanes } from "./lanes";
 import { taskAdd, taskRemove, taskUpdate } from "./task-edit";
 import { taskList, taskShow } from "./task-list";
+import { seed, sound2score } from "./testing";
 
 // The lane-walking test drives real git through two adds and two merges, which
 // a busy machine starves past bun's 5s default. A per-test cap below the gate's

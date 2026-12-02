@@ -4,6 +4,7 @@ import type {
 	ConversationState,
 	Message,
 	Part,
+	SlotEvent,
 } from "@splates/server/conversations";
 import type { TaskReport } from "@splates/server/plans/browser";
 import type { Event } from "@splates/server/records";
@@ -190,13 +191,14 @@ export function useThreadMessages(
 						(each) => each.queued && !youngQueued.includes(each),
 					);
 		const ended = failed(thread, conversation);
+		const slotted = withSlots(ended, conversation.id, conversation.slots ?? []);
 		const lined =
 			waiting.length === 0
-				? ended
+				? slotted
 				: [
-						...ended,
+						...slotted,
 						...waiting.map((message, at) =>
-							like(message, ended.length + at, conversation.id),
+							like(message, slotted.length + at, conversation.id),
 						),
 					];
 		// What the person just sent looks sent, the server yet to have said so.
@@ -215,7 +217,12 @@ export function useThreadMessages(
 		const lingering = conversation.messages.some(
 			(each) => each.queued && !youngQueued.includes(each),
 		);
-		return { all, last: lingering ? ended.at(-1) : lined.at(-1) };
+		const lastNonSlot = (list: readonly ThreadMessageLike[]) =>
+			list.findLast((each) => each.metadata?.custom?.slot !== true);
+		return {
+			all,
+			last: lingering ? lastNonSlot(ended) : lastNonSlot(lined),
+		};
 	}, [
 		conversation.summary,
 		conversation.messages,
@@ -224,6 +231,7 @@ export function useThreadMessages(
 		conversation.createdAt,
 		conversation.ask,
 		conversation.events,
+		conversation.slots,
 		conversation.signals,
 		conversation.probes,
 		conversation.id,
@@ -579,6 +587,58 @@ function embeddedArtifacts(message: Message): Set<string> {
 		}
 	}
 	return found;
+}
+
+/**
+ * Interleaves slot acquisition/release events chronologically among `messages`
+ * by timestamp so each appears at the exact point in the thread it happened.
+ */
+function withSlots(
+	messages: readonly ThreadMessageLike[],
+	conversation: string,
+	slots: readonly SlotEvent[],
+): ThreadMessageLike[] {
+	if (slots.length === 0) {
+		return [...messages];
+	}
+	const out: ThreadMessageLike[] = [];
+	let slotIndex = 0;
+	const slotMessage = (event: SlotEvent, index: number): ThreadMessageLike => ({
+		id: `${conversation}:slot:${index}`,
+		role: "assistant",
+		metadata: { custom: { at: event.at, slot: true } },
+		content: [{ type: "data-slot", data: { event } }],
+	});
+	const messageAt = (message: ThreadMessageLike): string | null => {
+		const at = message.metadata?.custom?.at;
+		return typeof at === "string" ? at : null;
+	};
+	for (const message of messages) {
+		const at = messageAt(message);
+		while (slotIndex < slots.length) {
+			const next = slots[slotIndex];
+			if (next === undefined) {
+				break;
+			}
+			// Initial acquire sits before the first message; later ones sit after
+			// any message timestamped at or before the event.
+			if (at !== null && next.at < at) {
+				out.push(slotMessage(next, slotIndex));
+				slotIndex += 1;
+			} else {
+				break;
+			}
+		}
+		out.push(message);
+	}
+	while (slotIndex < slots.length) {
+		const next = slots[slotIndex];
+		if (next !== undefined) {
+			out.push(slotMessage(next, slotIndex));
+		}
+		slotIndex += 1;
+	}
+	return out;
 }
 
 /**

@@ -4,7 +4,7 @@ import { Journal } from "../records";
 import { Testing } from "../testing";
 import type { Conversation } from "./conversation";
 import { Conversations } from "./conversations";
-import { JournalEvents } from "./events";
+import { JournalEvents } from "./journal-events";
 import { eventually } from "./testing";
 
 const AGENT = { id: "fake", name: "Fake", argv: ["fake-acp"] };

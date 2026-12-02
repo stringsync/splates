@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { TimedPhases } from "./phases";
+import { TimedPhases } from "./timed-phases";
 
 describe("TimedPhases", () => {
 	it("sums each phase by name and leaves the rest of the run as setup", () => {

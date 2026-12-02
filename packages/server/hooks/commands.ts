@@ -2,10 +2,10 @@ import { color, type Logger } from "core/log";
 import { fail } from "../exit";
 import { pickLabel } from "../models";
 import { changed, type HookChange } from "./edit";
-import type { Automation, Hook, HookStore, Trigger } from "./store";
+import type { Automation, Hook, HookStore, Trigger } from "./hook-store";
 
 /** What the hook commands work with. */
-export interface HookDeps {
+interface HookDeps {
 	hooks: HookStore;
 	log: Logger;
 }
@@ -93,7 +93,7 @@ export async function hookRun(
 }
 
 /** `automation` in a line: its number, trigger and what it runs. */
-export function described(automation: Automation): string {
+function described(automation: Automation): string {
 	return `${automation.id}. ${triggerLabel(automation.trigger)}: ${hookLabel(automation.hook)}${automation.paused === true ? " (paused)" : ""}`;
 }
 

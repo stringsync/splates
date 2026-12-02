@@ -1,5 +1,6 @@
 import type { SignalOverview } from "@splates/server/signals";
 import { idle } from "@splates/server/signals/browser";
+import { SystemWallClock } from "core/time";
 import {
 	ActivityIcon,
 	ArrowUpRightIcon,
@@ -27,6 +28,8 @@ import {
 	raisesPerDay,
 } from "./signal-summary";
 
+const wallClock = new SystemWallClock();
+
 /** Which signals the index shows: every one, those an automation runs on, or those cleanup would hide. */
 export type SignalFilter = "all" | "automations" | "idle";
 
@@ -45,7 +48,7 @@ export function SignalIndex({
 	address,
 	query = "",
 	filter = "all",
-	now = Date.now(),
+	now = wallClock.now(),
 }: {
 	signals: SignalOverview[];
 	/** The address of signal `name`'s page. */

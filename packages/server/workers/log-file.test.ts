@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { FakeFs } from "core/system/testing";
 import { FakeWallClock } from "core/time/testing";
-import { FileLogger, LOG_FILE_BYTES } from "./log-file";
+import { FileLogger } from "./file-logger";
+import { LOG_FILE_BYTES } from "./testing";
 
 describe("FileLogger", () => {
 	it("appends each line stamped with the time and its level, in the order said", async () => {

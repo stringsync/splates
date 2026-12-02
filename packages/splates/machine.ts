@@ -1,8 +1,3 @@
-import {
-	flagActive,
-	type GovernorState,
-	type Mode,
-} from "@splates/server/governor";
 import { DEFAULT_PORT, type SplatesDeps } from "@splates/server/server";
 import {
 	Machine,
@@ -26,67 +21,31 @@ export interface MachineOptions {
 	dev?: string;
 }
 
-/** Governor summary included in `splates machine --json` when a server answers. */
-export interface MachineGovernorSummary {
-	mode: Mode;
-	skipBusyApprovals: boolean;
-	band: string;
-	memoryState: string;
-	held: number;
-	lowered: number;
-	tripped: boolean;
-	/** Whether the governor is actively throttling or holding work right now. */
-	throttling: boolean;
-}
-
 /** What `splates machine --json` prints. */
 export interface MachineOutput extends MachineReading {
-	status: "governed" | "busy" | "not busy";
-	governed: boolean;
+	status: "busy" | "not busy";
 	busy: boolean;
-	governor: MachineGovernorSummary | null;
 }
 
 /**
- * `splates machine`: asks the running splates server for its telemetry and
- * governor state when reachable, falling back to local OS sensors otherwise.
- * Reports `governed` when active governance has `skipBusyApprovals` enabled,
- * and `busy` / `not busy` otherwise.
+ * `splates machine`: asks the running splates server for its telemetry when
+ * reachable, falling back to local OS sensors otherwise. Reports `busy` or
+ * `not busy`.
  */
 export async function printMachine(
 	ctx: SplatesDeps,
 	opts: MachineOptions,
 ): Promise<void> {
 	const fromServer = await readServer(ctx, opts.dev ?? "");
-	const reading = fromServer.reading ?? (await readLocal(ctx));
-	const governor = fromServer.governor;
+	const reading = fromServer ?? (await readLocal(ctx));
 	const busy = strained(reading);
-	const governed =
-		governor !== null && flagActive(governor, "skipBusyApprovals");
-	const status: MachineOutput["status"] = governed
-		? "governed"
-		: busy
-			? "busy"
-			: "not busy";
-	const summary = governor === null ? null : summarizeGovernor(governor);
 	if (opts.json) {
 		const out: MachineOutput = {
-			status,
-			governed,
+			status: busy ? "busy" : "not busy",
 			busy,
-			governor: summary,
 			...reading,
 		};
 		ctx.log.info(JSON.stringify(out));
-		return;
-	}
-	if (governed && summary !== null) {
-		const delay = delayNote(summary);
-		ctx.log.info(
-			delay === null
-				? `governed: ${readingLine(reading)}`
-				: `governed: ${readingLine(reading)} (${delay})`,
-		);
 		return;
 	}
 	ctx.log.info(`${busy ? "busy" : "not busy"}: ${readingLine(reading)}`);
@@ -102,21 +61,13 @@ async function readLocal(ctx: SplatesDeps): Promise<MachineReading> {
 async function readServer(
 	ctx: SplatesDeps,
 	dev: string,
-): Promise<{
-	reading: MachineReading | null;
-	governor: GovernorState | null;
-}> {
+): Promise<MachineReading | null> {
 	const url =
 		dev || ctx.ps.env("SPLATES_DEV") || `http://localhost:${DEFAULT_PORT}`;
 	const send = ctx.fetch ?? fetch;
-	const [machineData, governorData] = await Promise.all([
-		fetchJson(send, new URL("/api/machine", url).toString()),
-		fetchJson(send, new URL("/api/governor", url).toString()),
-	]);
-	return {
-		reading: asMachineReading(machineData),
-		governor: asGovernorState(governorData),
-	};
+	return asMachineReading(
+		await fetchJson(send, new URL("/api/machine", url).toString()),
+	);
 }
 
 async function fetchJson(
@@ -172,85 +123,6 @@ function asMachineReading(raw: unknown): MachineReading | null {
 		temperature: value.temperature,
 		splates,
 	};
-}
-
-function asGovernorState(raw: unknown): GovernorState | null {
-	if (typeof raw !== "object" || raw === null) {
-		return null;
-	}
-	const value = raw as Record<string, unknown>;
-	if (
-		typeof value.mode !== "string" ||
-		typeof value.settings !== "object" ||
-		value.settings === null
-	) {
-		return null;
-	}
-	const settings = value.settings as Record<string, unknown>;
-	if (
-		typeof settings.flags !== "object" ||
-		settings.flags === null ||
-		typeof settings.lockouts !== "object" ||
-		settings.lockouts === null
-	) {
-		return null;
-	}
-	return raw as GovernorState;
-}
-
-function summarizeGovernor(state: GovernorState): MachineGovernorSummary {
-	const band = state.cpu?.band ?? "green";
-	const memoryState = state.memory?.state ?? "normal";
-	const held = Array.isArray(state.held) ? state.held.length : 0;
-	const lowered = Array.isArray(state.lowered) ? state.lowered.length : 0;
-	const tripped = state.breaker?.tripped === true;
-	const skipBusyApprovals = flagActive(state, "skipBusyApprovals");
-	const throttling =
-		state.mode === "active" &&
-		(lowered > 0 ||
-			held > 0 ||
-			memoryState === "constrained" ||
-			memoryState === "critical" ||
-			band === "over" ||
-			band === "hot");
-	return {
-		mode: state.mode,
-		skipBusyApprovals,
-		band,
-		memoryState,
-		held,
-		lowered,
-		tripped,
-		throttling,
-	};
-}
-
-function delayNote(summary: MachineGovernorSummary): string | null {
-	if (!summary.throttling) {
-		return null;
-	}
-	const parts: string[] = [];
-	if (summary.lowered > 0) {
-		parts.push(`${summary.lowered} on efficiency cores`);
-	}
-	if (summary.held > 0) {
-		parts.push(
-			`${summary.held} ${summary.held === 1 ? "start" : "starts"} held`,
-		);
-	}
-	if (
-		summary.memoryState === "constrained" ||
-		summary.memoryState === "critical"
-	) {
-		parts.push(`memory ${summary.memoryState}`);
-	}
-	if (
-		parts.length === 0 &&
-		(summary.band === "over" || summary.band === "hot")
-	) {
-		parts.push(`CPU ${summary.band} target`);
-	}
-	return `${parts.join(", ")}; commands may run slower while throttled`;
 }
 
 function readingLine(reading: MachineReading): string {

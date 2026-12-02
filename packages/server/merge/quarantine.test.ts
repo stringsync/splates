@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Event } from "../records";
-import { allQuarantined, quarantinedOf } from "./quarantine";
+import { allQuarantined } from "./quarantine";
+import { quarantinedOf } from "./testing";
 
 const NOW = Date.parse("2026-10-31T12:00:00Z");
 

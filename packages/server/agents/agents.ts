@@ -5,7 +5,7 @@ import { effortsOf, type Roster, traitsOf } from "../models";
 import { table } from "../table";
 import { quotaLeft, quotaTable } from "./quota";
 
-export interface AgentsOptions {
+interface AgentsOptions {
 	/** Print the roster as JSON instead of tables. */
 	json?: boolean;
 	/** Print each agent's and model's plan quota left instead of the roster. */

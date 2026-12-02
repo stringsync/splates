@@ -106,7 +106,7 @@ export async function resolvePortsTarget(
 }
 
 /** Inputs to {@link resolvePortsTarget}. */
-export interface PortsTargetOptions {
+interface PortsTargetOptions {
 	portsFlag: string | null | undefined;
 	savedPortsHost: string | null;
 	slotServer: boolean;

@@ -1,5 +1,6 @@
 import { makeAssistantDataUI } from "@assistant-ui/react";
 import { isHtmlArtifactName } from "@splates/server/artifacts/browser";
+import type { SlotEvent } from "@splates/server/conversations";
 import type { Action, Event } from "@splates/server/records";
 import { isEscalation } from "@splates/server/records/browser";
 import type { JSX } from "react";
@@ -54,6 +55,46 @@ export const EventUI = makeAssistantDataUI<{
 			/>
 		),
 });
+
+/** Renders a `data-slot` part: a conversation acquiring or freeing an agent slot. */
+export const SlotEventUI = makeAssistantDataUI<{ event: SlotEvent }>({
+	name: "slot",
+	render: ({ data }) => <SlotEventLine event={data.event} />,
+});
+
+/**
+ * Renders a `slot-acquired` or `slot-freed` lifecycle event in `SplatesEvent`
+ * hairline style, with a clickable slot-count chip on acquires and plain muted
+ * text on releases.
+ */
+export function SlotEventLine({ event }: { event: SlotEvent }): JSX.Element {
+	if (event.kind === "slot-freed") {
+		return (
+			<SplatesEvent
+				event={{
+					words: [`Freed slot · ${event.reason}`],
+					at: event.at,
+				}}
+			/>
+		);
+	}
+	return (
+		<SplatesEvent
+			event={{
+				words: [
+					event.reengaged ? "Re-acquired slot" : "Acquired slot",
+					{
+						kind: "slot",
+						active: event.active,
+						limit: event.limit,
+						reengaged: event.reengaged,
+					},
+				],
+				at: event.at,
+			}}
+		/>
+	);
+}
 
 /** The line `event` draws, or null for an action with none. */
 export function lineOf(event: Event): SplatesEventView | null {

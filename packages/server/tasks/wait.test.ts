@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Duration, sleep } from "core/time";
-import { ASKED_QUIET } from "../plans";
+import { ASKED_QUIET } from "../plans/testing";
 import { Testing } from "../testing";
 import { add } from "./add";
 import { remove } from "./remove";

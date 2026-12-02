@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { questions, withQuestion } from "./plan";
+import { questions, withQuestion } from "./testing";
 
 describe("withQuestion", () => {
 	it("numbers a new question after the rest, its detail indented under it", () => {

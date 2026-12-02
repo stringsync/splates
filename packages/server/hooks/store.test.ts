@@ -1,35 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { callOf, STANDARD_SIGNAL_FUNCTIONS } from "../signals/call";
 import { MemoryStorage } from "../storage/testing";
-import { GROOM_PROMPT, HookStore } from "./store";
+import { HookStore } from "./hook-store";
+import { GROOM_PROMPT } from "./testing";
 
 describe("HookStore", () => {
-	it("seeds an automation once where wanted, and never again once removed", async () => {
-		const storage = new MemoryStorage();
-		const hooks = new HookStore(storage);
-		const spec = {
-			name: "Governor triage",
-			signal: "governor.triage",
-			prompt: "Triage it",
-		};
-		expect(await hooks.seed("triage", async () => false, spec)).toBe(false);
-		expect(await hooks.read()).toEqual([]);
-		expect(await hooks.seed("triage", async () => true, spec)).toBe(true);
-		expect(await hooks.read()).toMatchObject([
-			{
-				name: "Governor triage",
-				trigger: { signal: "governor.triage" },
-				hook: { kind: "agent", prompt: "Triage it" },
-			},
-		]);
-		expect(await hooks.seed("triage", async () => true, spec)).toBe(false);
-		await hooks.remove("1");
-		expect(
-			await new HookStore(storage).seed("triage", async () => true, spec),
-		).toBe(false);
-		expect(await hooks.read()).toEqual([]);
-	});
-
 	it("numbers each automation, and takes them away by number or by event", async () => {
 		const hooks = new HookStore(new MemoryStorage());
 		expect(await hooks.read()).toEqual([]);

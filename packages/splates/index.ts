@@ -1,16 +1,10 @@
 #!/usr/bin/env bun
-import { basename } from "node:path";
-import { LEGACY, legacyWarnings, systemPs } from "@splates/server/config";
 import { assets } from "@splates/server/server";
-import { NodeFs } from "core/system";
+import { NodeFs, NodePs } from "core/system";
 import { handOffDev } from "./handoff";
 import { projectArgs, splates } from "./splates";
 
-// The bin's old name, kept for one release.
-if (basename(process.argv[1] ?? "") === LEGACY) {
-	legacyWarnings.once(LEGACY, "splates");
-}
-const ps = systemPs();
+const ps = new NodePs();
 const { project, argv } = projectArgs(ps.args);
 const handedOff = await handOffDev(argv, ps.cwd());
 if (handedOff !== null) {

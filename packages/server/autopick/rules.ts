@@ -16,7 +16,7 @@ import { migrateRules } from "./migrate";
 // processes and no `bun:` modules, and takes only types from `../models`.
 
 /** Rules that check out, or the first problem with them, in a line the page can show. */
-export type CheckedRules =
+type CheckedRules =
 	| { ok: true; rules: AutopickRules }
 	| { ok: false; problem: string };
 
@@ -176,7 +176,7 @@ const ROW = z.object(
 );
 
 /** What `auto-pick.json` holds: every kind and depth routed to a lineup it lists. */
-export const AUTOPICK_RULES = z
+const AUTOPICK_RULES = z
 	.object({
 		format: z.literal(RULES_FORMAT),
 		threshold: z.number().min(0).max(1),

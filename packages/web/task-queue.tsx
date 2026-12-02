@@ -1,17 +1,13 @@
 import { age } from "@splates/server/age";
 import type { ReserveHold } from "@splates/server/autopick/browser";
 import type { TaskRecord } from "@splates/server/board";
+import type { SlotsSnapshot } from "@splates/server/slots";
 import { type JSX, type ReactNode, useContext, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { AgentQueuedMark } from "./agent-queued-mark";
 import { blockedQueue, upNext, useUndoQueued } from "./blocked-fix";
 import { Board } from "./board";
 import { Card } from "./card";
-import {
-	findHeldForTask,
-	GovernorHoldBadge,
-	useGovernor,
-} from "./governor-inline";
 import { QueueColumn } from "./queue-column";
 import { QueueEmpty } from "./queue-rows";
 import { ReserveLine, useQuotaReserve } from "./quota-reserve";
@@ -21,17 +17,20 @@ export function QueuedColumn({
 	shown = () => true,
 	staleness,
 	queueError = null,
+	slots,
 }: {
 	/** Which of the queue to list. */
 	shown?: (todo: TaskRecord) => boolean;
 	staleness: number;
 	/** Why the queue failed to check on its last sweep; null while healthy. */
 	queueError?: string | null;
+	/** Machine-wide soft agent slot state, when available. */
+	slots?: SlotsSnapshot | undefined;
 }): JSX.Element {
 	const { todos } = useContext(Board);
 	const holds = useQuotaReserve();
-	const governor = useGovernor();
 	const queued = upNext(todos).filter(shown);
+	const slotsFull = slots !== undefined && slots.active >= slots.effectiveLimit;
 	return (
 		<QueueColumn
 			title="Queued"
@@ -43,7 +42,6 @@ export function QueuedColumn({
 			) : (
 				<ol aria-label="queued tasks" className="flex flex-col gap-1.5">
 					{queued.map((todo) => {
-						const held = findHeldForTask(governor, todo);
 						return (
 							<li key={todo.id}>
 								<Card
@@ -62,13 +60,14 @@ export function QueuedColumn({
 												</p>
 											)}
 											<AgentQueuedMark todo={todo} />
-											{held !== null && (
-												<GovernorHoldBadge reason={held.reason} />
-											)}
-											{holds[todo.id] === undefined ? (
-												waited(todo)
-											) : (
+											{holds[todo.id] !== undefined ? (
 												<ReserveLine hold={holds[todo.id] as ReserveHold} />
+											) : slotsFull ? (
+												<span className="font-medium text-blue-600 tabular-nums dark:text-blue-400">
+													slots full ({slots.active}/{slots.effectiveLimit})
+												</span>
+											) : (
+												waited(todo)
 											)}
 										</>
 									}

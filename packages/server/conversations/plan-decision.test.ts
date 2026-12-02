@@ -1,12 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import {
-	planApproved,
-	planDecision,
-	planPending,
-	reviewHold,
-	reviewPending,
-} from "./plan-decision";
+import { planPending, reviewHold } from "./plan-decision";
 import { type Message, SERVER_TOLD } from "./state";
+import { planApproved, planDecision, reviewPending } from "./testing";
 
 const PLAN = `## 📝 Plan: Limit upload size
 

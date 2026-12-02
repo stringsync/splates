@@ -1,6 +1,7 @@
 import { makeAssistantDataUI, useAuiState } from "@assistant-ui/react";
 import type { Compaction, Step, Tool } from "@splates/server/conversations";
 import { RECONNECT } from "@splates/server/plans/browser";
+import { SystemWallClock } from "core/time";
 import {
 	CheckIcon,
 	ChevronRightIcon,
@@ -31,6 +32,8 @@ import { flagged, label, type Work, warning, worked } from "./work";
 import { relative, type Trees } from "./work-paths";
 import { workingSpan } from "./work-time";
 import { Going, TimelineItem } from "./work-timeline";
+
+const wallClock = new SystemWallClock();
 
 /**
  * Renders a `data-work` part: what an agent did before the words it led to,
@@ -157,7 +160,7 @@ export function WorkRow({
 									: `Worked ${recorded.elapsed}`
 								: since === null
 									? "Working"
-									: `Working ${workingSpan(work, waiting ? Date.now() : now)}`}
+									: `Working ${workingSpan(work, waiting ? wallClock.now() : now)}`}
 						</span>
 						{liveBuddy !== null && (
 							<ChevronRightIcon className="size-3.5 shrink-0 transition-transform duration-200 ease-[cubic-bezier(0.32,0.72,0,1)] group-data-open/work:rotate-90 motion-reduce:transition-none" />

@@ -188,7 +188,7 @@ function Waveform({
 }
 
 /**
- * What went wrong with the last take, above the composer's action row until
+ * What went wrong with the last take, above the box that took it until
  * the next one or a dismiss, in the box `by` names that took it: a blocked
  * mic with how to allow it on this device, a missing key with where to add
  * it, a take stopped on its own.
@@ -210,7 +210,7 @@ function Notice({ dictation, by }: { dictation: Dictation; by: string }) {
 	return (
 		<div
 			role="alert"
-			className="dictation-notice flex items-start gap-2 px-2.5 text-sm text-amber-700 dark:text-amber-400"
+			className="dictation-notice flex items-start gap-2 rounded-xl border border-amber-300 bg-amber-50 py-1.5 pr-1.5 pl-3.5 text-sm text-amber-700 dark:border-amber-500/40 dark:bg-amber-950/40 dark:text-amber-400"
 		>
 			<div className="min-w-0 flex-1">
 				<p>

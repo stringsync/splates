@@ -12,8 +12,8 @@ import type { Facts } from "../records";
 import { add } from "../tasks";
 import { Shell } from "../terminal";
 import type { Testing } from "../testing";
-import { ObservedLock, openConcurrency } from "./concurrency-fixture";
 import { merge } from "./merge";
+import { FakeObservedLock, openConcurrency } from "./testing";
 
 setDefaultTimeout(30_000);
 
@@ -37,7 +37,7 @@ describe("merge concurrency", () => {
 		const tested: string[] = [];
 		const facts: Partial<Facts["merge"]> = {};
 		const betaStarted = Promise.withResolvers<void>();
-		const waiting = new ObservedLock(deps.premerge);
+		const waiting = new FakeObservedLock(deps.premerge);
 		betaPs.simulate(async () => {
 			tested.push(await deps.git.head(beta));
 			betaStarted.resolve();

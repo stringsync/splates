@@ -3,7 +3,7 @@ import {
 	type ElsewhereBoards,
 	sameBlocker,
 	settled,
-} from "./elsewhere";
+} from "./elsewhere-standing";
 import type { Task } from "./task";
 import type { Tasks } from "./tasks";
 

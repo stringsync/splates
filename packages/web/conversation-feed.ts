@@ -5,6 +5,7 @@ import {
 	listed,
 } from "@splates/server/conversations/browser";
 import type { Resource } from "core/disposable";
+import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
 import { type IdProvider, UuidProvider } from "core/id";
 import {
@@ -15,10 +16,10 @@ import {
 } from "core/time";
 import type { AgentChoice } from "./agent-choice";
 import { answered, scoped } from "./api";
-import { Draws } from "./conversation-draws";
 import { type Expected, holds, unfiled } from "./conversation-expected";
 import { ConversationHistory } from "./conversation-history";
 import type { ConversationFeedOptions, Listing } from "./conversation-options";
+import { Draws } from "./draws";
 import { EARLY_READS } from "./early-reads";
 import type { Expectation, Expecter } from "./expecting";
 import { LiveStream } from "./live-stream";
@@ -388,7 +389,7 @@ export class ConversationFeed
 			...(this.unsent.get(id) ?? []),
 			{
 				message,
-				why: error instanceof Error ? error.message : String(error),
+				why: messageOf(error),
 			},
 		]);
 		this.show(this.recorded);

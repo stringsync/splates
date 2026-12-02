@@ -1,6 +1,8 @@
 import type { CredRequest } from "@splates/server/creds";
 import type { SetupProgress } from "@splates/server/setup";
 import { WindowBackgroundObserver } from "core/browser";
+import { messageOf } from "core/error";
+import { Duration, SystemTimer } from "core/time";
 import {
 	createContext,
 	type JSX,
@@ -10,8 +12,10 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { HeldJourneys } from "./held-journeys";
 import { setup } from "./setup-api";
-import { HeldJourneys } from "./setup-held";
+
+const systemTimer = new SystemTimer();
 
 /** This machine's setup as the page last read it, and how to read it again. */
 export interface SetupState {
@@ -72,7 +76,7 @@ export function useSetupState(_changed: unknown): SetupState {
 			},
 			(failed: unknown) => {
 				if (read === reads.current) {
-					setError(failed instanceof Error ? failed.message : String(failed));
+					setError(messageOf(failed));
 					setReading(false);
 				}
 			},
@@ -88,8 +92,11 @@ export function useSetupState(_changed: unknown): SetupState {
 			refresh();
 			return;
 		}
-		const timer = setTimeout(refresh, FIRST_READ_DELAY_MS);
-		return () => clearTimeout(timer);
+		const timer = systemTimer.setTimeout(
+			refresh,
+			Duration.ms(FIRST_READ_DELAY_MS),
+		);
+		return () => timer.dispose();
 	}, [refresh, cached]);
 	useEffect(() => {
 		const observer = new WindowBackgroundObserver();

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import { MergeLine, type Stack } from "./line";
+import { MergeLine } from "./merge-line";
+import type { Stack } from "./testing";
 
 const silent = { info: () => {}, error: () => {} };
 const stays = async () => {};

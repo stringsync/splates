@@ -1,7 +1,8 @@
 import type { Resource } from "core/disposable";
 import { Dispatcher, type Eventful } from "core/events";
 import { type IdProvider, UuidProvider } from "core/id";
-import { type Fs, type Lock, MemoryLock, NodeFs } from "core/system";
+import type { Logger } from "core/log";
+import { type Fs, type Lock, MemoryLock, NodeFs, NodePs } from "core/system";
 import {
 	SystemTimer,
 	SystemWallClock,
@@ -18,7 +19,7 @@ import {
 } from "../agents";
 import { type ArtifactLimits, ArtifactRoom } from "../artifacts";
 import type { Health } from "../autopick/health";
-import { ARTIFACT_LIMITS, systemPs } from "../config";
+import { ARTIFACT_LIMITS } from "../config";
 import { fail } from "../exit";
 import type { Limits, Offered } from "../models";
 import { installedVersion } from "../server/shared";
@@ -88,6 +89,7 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 	private readonly projects: ProjectRoster;
 	private readonly ownsMedia: ((path: string) => boolean) | undefined;
 	private readonly isMerging: ((task: string) => Promise<boolean>) | undefined;
+	private readonly log: Logger | undefined;
 	private readonly artifacts: ArtifactLimits;
 	/** What every conversation's artifacts make room through, across the project. */
 	private readonly room: ArtifactRoom;
@@ -121,7 +123,8 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 		this.launcher = opts.launcher ?? launcherOf(opts.launch ?? launch);
 		this.env = opts.env;
 		this.placer = opts.placer;
-		this.machine = opts.machine ?? new LocalWorkerMachine(systemPs(), this.fs);
+		this.machine =
+			opts.machine ?? new LocalWorkerMachine(new NodePs(), this.fs);
 		this.starting = opts.starting ?? new MemoryLock();
 		this.timer = opts.timer ?? new SystemTimer();
 		this.clock = opts.clock ?? new SystemWallClock();
@@ -137,6 +140,7 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 		this.projects = opts.projects ?? new NoopProjectRoster();
 		this.ownsMedia = opts.ownsMedia;
 		this.isMerging = opts.isMerging;
+		this.log = opts.log;
 		this.artifacts = opts.artifacts ?? ARTIFACT_LIMITS;
 		this.room = new ArtifactRoom({
 			storage: this.storage,
@@ -181,6 +185,7 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 			projects: this.projects,
 			...(this.ownsMedia === undefined ? {} : { ownsMedia: this.ownsMedia }),
 			...(this.isMerging === undefined ? {} : { isMerging: this.isMerging }),
+			...(this.log === undefined ? {} : { log: this.log }),
 		};
 	}
 

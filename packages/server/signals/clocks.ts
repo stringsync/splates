@@ -1,8 +1,8 @@
 import type { Resource } from "core/disposable";
 import { Duration, type Timer } from "core/time";
-import type { SignalBook } from "./book";
 import { callOf, STANDARD_SIGNAL_FUNCTIONS } from "./call";
 import { clockNext, newClock, type SignalClock } from "./clock-schedule";
+import type { SignalBook } from "./signal-book";
 
 /** Start clock signals with `start`, then call `arm` to raise them while subscribed. Dispose on shutdown. */
 export class Clocks {

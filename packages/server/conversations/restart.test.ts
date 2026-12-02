@@ -3,12 +3,12 @@ import { CounterIdProvider } from "core/id";
 import { FakeFs } from "core/system/testing";
 import { FakeClock, FakeTimer, FakeWallClock } from "core/time/testing";
 import { FakeAgent, FakeAgentPs, say } from "../agents/testing";
-import { ConnectedWorker, WorkerProcessHost, WorkerSession } from "../workers";
-import { WorkerSocketPair } from "../workers/testing";
+import { ConnectedWorker, WorkerSession } from "../workers";
+import { WorkerProcessHost, WorkerSocketPair } from "../workers/testing";
 import type { Conversation } from "./conversation";
-import { evalsDir } from "./evals";
+import { evalsDir } from "./conversation-evals";
+import type { Entry } from "./conversation-log";
 import { Conversations } from "./index";
-import type { Entry } from "./log";
 import { eventually, until } from "./testing";
 
 const DIR = "/repo/.git/splates/conversations";

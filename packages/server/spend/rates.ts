@@ -2,7 +2,7 @@
 const RATES = "https://api.frankfurter.app";
 
 /** An amount in the display currency, with what it was converted from. */
-export interface Converted {
+interface Converted {
 	dollars: number;
 	original: {
 		amount: number;

@@ -1,3 +1,4 @@
+import { messageOf } from "core/error";
 import type { SetupMachine, SetupStep } from "./setup";
 
 /** Whether `step` is on the roster for this machine; a throw reading that hides it. */
@@ -18,7 +19,7 @@ export async function checked(
 	} catch (error) {
 		return {
 			done: false,
-			problem: error instanceof Error ? error.message : String(error),
+			problem: messageOf(error),
 		};
 	}
 }

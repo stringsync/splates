@@ -15,8 +15,8 @@ import {
 	stampLines,
 } from "./command-logs";
 import { fetchCommandLogs } from "./rec";
-import { Scrubber } from "./scrub";
-import type { Manifest } from "./session";
+import { Scrubber } from "./scrubber";
+import type { Manifest } from "./session-folder";
 
 const START = Date.parse("2026-11-17T12:00:00.000Z");
 const STOP = Date.parse("2026-11-17T12:05:00.000Z");

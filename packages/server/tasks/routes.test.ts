@@ -343,4 +343,50 @@ describe("dev tasks", () => {
 			expect((await retry("nope")).status).toBe(404);
 		});
 	});
+
+	it("reads archived finished tasks by key or task name through /api/finished/:key", async () => {
+		const endedAt = "2026-09-01T00:00:00.000Z";
+		const key = `12-${Date.parse(endedAt)}`;
+		await deps.service.finished.record({
+			id: 12,
+			task: "archived-work",
+			subject: "older work",
+			ended: "merged",
+			reason: null,
+			base: "main",
+			commit: "beef999",
+			startedAt: "2026-08-31T00:00:00.000Z",
+			endedAt,
+			conversation: null,
+			took: [],
+			plan: "# archived-work\n\n## After\n\nStill readable.\n",
+		});
+		await deps.service.finished.sweep({
+			now: Date.parse("2026-12-01T00:00:00.000Z"),
+		});
+
+		await serving(deps, async (_snapshot, port) => {
+			const byKey = await fetch(`http://127.0.0.1:${port}/api/finished/${key}`);
+			const byName = await fetch(
+				`http://127.0.0.1:${port}/api/finished/archived-work`,
+			);
+			const missing = await fetch(
+				`http://127.0.0.1:${port}/api/finished/no-such-task`,
+			);
+
+			expect(byKey.status).toBe(200);
+			expect(await byKey.json()).toMatchObject({
+				key,
+				task: "archived-work",
+				commit: "beef999",
+			});
+			expect(byName.status).toBe(200);
+			expect(await byName.json()).toMatchObject({
+				key,
+				task: "archived-work",
+				commit: "beef999",
+			});
+			expect(missing.status).toBe(404);
+		});
+	});
 });

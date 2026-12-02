@@ -1,4 +1,4 @@
-import type { PageCopies } from "./page-copies";
+import type { PageCopies } from "./indexed-page-copies";
 
 /**
  * Hand one to the page in a test, then open the page again, to see it draw

@@ -83,4 +83,14 @@ describe("exit", () => {
 		expect(process.lastExit()).toBeUndefined();
 		expect(log.entries).toEqual([]);
 	});
+
+	it("lets the caller map a refusal reason to a different exit code", async () => {
+		const mapped = exits((reason) => (reason === "usage" ? 77 : EXIT[reason]));
+
+		await mapped({ log, ps }, async () => {
+			fail("usage", "bad flag", {});
+		});
+
+		expect(process.lastExit()).toBe(77);
+	});
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { sha256 } from "./aws-sign";
+import { sha256 } from "./aws-signer";
 import type { Replica } from "./replica";
 
 /**

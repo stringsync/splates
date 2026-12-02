@@ -1,6 +1,6 @@
 import type { Fs } from "core/system";
-import { EVENTS_FILE } from "./pointer";
-import { detectSignals, MOMENTS_JSONL, renderSignals } from "./signals";
+import { EVENTS_FILE } from "./pointer-events";
+import { detectSignals, MOMENTS_JSONL, renderSignals } from "./signal-detector";
 
 /** Detects signals in a session folder's events and logs, and writes them to its moments file. */
 export async function writeSignals(

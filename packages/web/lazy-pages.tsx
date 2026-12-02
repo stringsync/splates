@@ -1,4 +1,6 @@
 import { aborts } from "core/abort";
+import { messageOf } from "core/error";
+import { SystemWallClock } from "core/time";
 import {
 	Component,
 	type ComponentType,
@@ -10,6 +12,8 @@ import {
 } from "react";
 import { expiring, WAITS } from "./api";
 import { ReadFailed, StillWaiting } from "./countdown";
+
+const wallClock = new SystemWallClock();
 
 /**
  * A page that loads when it is first opened rather than with the app. A slow
@@ -80,10 +84,10 @@ function reloadForNewBuild(
 		return;
 	}
 	const last = Number(sessionStorage.getItem(RELOADED_AT) ?? 0);
-	if (Date.now() - last < 60_000) {
+	if (wallClock.now() - last < 60_000) {
 		return;
 	}
-	sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+	sessionStorage.setItem(RELOADED_AT, String(wallClock.now()));
 	reload();
 }
 
@@ -99,9 +103,7 @@ class ChunkFailed extends Component<
 			failed:
 				error instanceof DOMException && error.name === "TimeoutError"
 					? `no answer in ${WAITS.load.ms / 1000}s`
-					: error instanceof Error
-						? error.message
-						: String(error),
+					: messageOf(error),
 		};
 	}
 
@@ -126,9 +128,6 @@ export const SetupPage = onDemand(async () => ({
 }));
 export const StatsPage = onDemand(async () => ({
 	default: (await import("./stats")).StatsPage,
-}));
-export const ResourcesPage = onDemand(async () => ({
-	default: (await import("./resources-page")).ResourcesPage,
 }));
 export const ShipsPage = onDemand(async () => ({
 	default: (await import("./ships-page")).ShipsPage,

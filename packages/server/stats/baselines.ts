@@ -49,7 +49,7 @@ export interface Baseline {
 }
 
 /** Where a measure's values fall among a project's tasks. */
-export interface Spread {
+interface Spread {
 	/** The tasks that kept it. */
 	tasks: number;
 	median: number;
@@ -68,7 +68,7 @@ export type Measure =
 	| "decidedByYou"
 	| "failedMerges";
 
-export const MEASURES: readonly Measure[] = [
+const MEASURES: readonly Measure[] = [
 	"spentMs",
 	"cost",
 	"lines",
@@ -77,7 +77,7 @@ export const MEASURES: readonly Measure[] = [
 ];
 
 /** Each tuned here, so a comparison that cries wolf is one number to change. */
-export const BASELINE = {
+const BASELINE = {
 	/** How far back the tasks compared against ended. */
 	windowMs: 7 * 24 * 60 * 60 * 1000,
 	/** Fewer tasks than this keeping a measure, and it gives no comparison. */

@@ -1,11 +1,11 @@
 /** A line of a diff, as assistant-ui's `CodeDiff` draws one. */
-export interface DiffLine {
+interface DiffLine {
 	kind: "context" | "added" | "removed";
 	text: string;
 }
 
 /** A run of changed lines and the context around them. */
-export interface Hunk {
+interface Hunk {
 	/** Where it is, as git heads it: `@@ -10,6 +10,8 @@`. */
 	range: string;
 	lines: DiffLine[];

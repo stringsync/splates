@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 import { FakeTimer } from "core/time/testing";
 import { MemoryStorage } from "../storage/testing";
-import { SignalBook } from "./book";
 import { callOf, STANDARD_SIGNAL_FUNCTIONS } from "./call";
 import { clockDuration, clockNext, normalizeClock } from "./clock-schedule";
 import { Clocks } from "./clocks";
+import { SignalBook } from "./signal-book";
 
 test("duration words and canonical units agree; guesses and old family name are refused", () => {
 	expect(clockDuration("2 days")).toBe(172800000);

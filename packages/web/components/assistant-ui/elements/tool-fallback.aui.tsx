@@ -13,6 +13,7 @@ import {
 	useScrollLock,
 	useToolCallElapsed,
 } from "@assistant-ui/react";
+import { messageOf } from "core/error";
 import {
 	AlertCircleIcon,
 	CheckIcon,
@@ -791,9 +792,7 @@ function ToolFallbackApprovalImpl({
 				await send();
 			} catch (sendError) {
 				setSubmitted(false);
-				setError(
-					sendError instanceof Error ? sendError.message : String(sendError),
-				);
+				setError(messageOf(sendError));
 			}
 		})();
 	};

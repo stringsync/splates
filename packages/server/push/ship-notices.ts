@@ -2,7 +2,7 @@ import type { Waiting } from "../ship";
 import { plain } from "./notices";
 
 /** A ship prompt worth a push: where it waits, and what to say of it. */
-export interface ShipNotice {
+interface ShipNotice {
 	waiting: Waiting;
 	title: string;
 	body: string;

@@ -1,4 +1,4 @@
-import type { Question } from "./plan";
+import type { Question } from "./plans";
 
 /** What a reply says to one question: the letters it picks, then its words. */
 export interface Answer {
@@ -79,17 +79,6 @@ export function takenOf(asked: Question): Answer {
 			.map((choice) => choice.key),
 		words: "",
 	};
-}
-
-/** Whether `answer` changes what `asked` recommends: says anything but its `(chosen)` choices. */
-export function changes(asked: Question, answer: Answer): boolean {
-	const taken = takenOf(asked).picks;
-	return (
-		!isEmpty(answer) &&
-		(answer.words.trim() !== "" ||
-			answer.picks.length !== taken.length ||
-			answer.picks.some((key) => !taken.includes(key)))
-	);
 }
 
 /**

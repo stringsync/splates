@@ -3,18 +3,12 @@ import type { Deps, Middleware } from "core/cmd";
 import { FileLock, type Fs, type Lock, type Ps } from "core/system";
 import { TaskStore, Tasks } from "../board";
 import type { Config } from "../config";
-import {
-	LEGACY_DIR,
-	loadConfig,
-	moveLegacyDir,
-	movePlan,
-	unmigrated,
-} from "../config";
+import { loadConfig } from "../config";
 import { Creds, type SecretStores, SYSTEM_STORES } from "../creds";
 import { fail } from "../exit";
 import { Git } from "../git";
 import { CoordinatorLanding, TaskBranches, type TrunkLanding } from "../merge";
-import { PLAN_FILE, PlanStore, Plans } from "../plans";
+import { PlanStore, Plans } from "../plans";
 import { SLOT, Slots } from "../ports";
 import { Projects, type Reach, reaches } from "../projects";
 import { RUNNING } from "../server/release";
@@ -24,10 +18,10 @@ import { FsStorage, type Storage } from "../storage";
 import { WorktreeService } from "../tasks";
 import { Shell } from "../terminal";
 import { Format } from "./format";
-import { ProjectHome } from "./home";
 import { Journal } from "./journal";
 import { LeaseLock } from "./lease-lock";
 import { inLinkedWorktree, MIGRATING, Migration } from "./migration";
+import { ProjectHome } from "./project-home";
 
 /**
  * Runs the action against the repository `cwd` sits in, or the registered
@@ -98,7 +92,7 @@ export interface Repository {
 }
 
 /** How `repository` treats records in an older format than this splates's. */
-export interface RepositoryOptions {
+interface RepositoryOptions {
 	/**
 	 * Brings them forward before the action runs. Set by `splates server` alone;
 	 * every other command refuses old records until the server has migrated them.
@@ -118,10 +112,10 @@ export interface RepositoryOptions {
  * project runs it: a reach that project must have granted, or `own` for a
  * command no other project may run there at all.
  */
-export type Needs = Reach | "own";
+type Needs = Reach | "own";
 
 /** What `repository` adds beyond the repository itself. */
-export interface Reached {
+interface Reached {
 	/**
 	 * The main tree of the other project the command is run from, as checked
 	 * against what it `needs`; null when run from this one, or from none.
@@ -193,13 +187,7 @@ async function conversationHome(
 		try {
 			const records = (await home.exists())
 				? await home.open()
-				: new FsStorage(
-						unmigrated(
-							`${each.root}/.git/splates`,
-							`${each.root}/.git/${LEGACY_DIR}`,
-						),
-						fs,
-					);
+				: new FsStorage(`${each.root}/.git/splates`, fs);
 			if (await records.log(`conversations/${id}.jsonl`).exists()) {
 				return each.root;
 			}
@@ -231,7 +219,7 @@ const ALLOW_WORKTREE_MIGRATION = "SPLATES_ALLOW_WORKTREE_MIGRATION";
  * backed up, run in a child `splates migrate` of this splates, and put back
  * when it fails.
  */
-export function migrationOf(
+function migrationOf(
 	format: Format,
 	{ fs, ps, log }: Deps & { fs: Fs },
 	/** Where the records end up, whose old files are left aside once moved. */
@@ -299,19 +287,12 @@ export async function migrateRecords(
 	return migration.format.current;
 }
 
-/**
- * The guarded migration of the records under `gitDir`, once an old name for
- * their directory has moved to splates's.
- */
+/** The guarded migration of the records under `gitDir`. */
 export async function recordsMigration(
 	deps: Deps & { fs: Fs },
 	gitDir: string,
 ): Promise<Migration> {
 	const { fs, ps, log } = deps;
-	await moveLegacyDir(`${gitDir}/${LEGACY_DIR}`, `${gitDir}/splates`, {
-		fs,
-		log,
-	});
 	const splatesDir = `${gitDir}/splates`;
 	const home = new ProjectHome(dirname(gitDir), {
 		fs,
@@ -365,15 +346,9 @@ export async function openRepository(
 	// Every worktree shares one `.git`, so state kept under it is visible to
 	// every agent and is inherently untracked.
 	const gitDir = stdout.trim();
-	if (migrates) {
-		await moveLegacyDir(`${gitDir}/${LEGACY_DIR}`, `${gitDir}/splates`, {
-			fs,
-			log,
-		});
-	}
 	// Where the records were kept before the database: still where a checkout
 	// that has not moved them is.
-	const splatesDir = unmigrated(`${gitDir}/splates`, `${gitDir}/${LEGACY_DIR}`);
+	const splatesDir = `${gitDir}/splates`;
 	// The registry is the user's, shared by every repository on this machine:
 	// `SPLATES_HOME` moves it, as the tests do to keep theirs out of the user's.
 	const projects = Projects.ofMachine({ fs, ps, log });
@@ -447,16 +422,10 @@ export async function openRepository(
 	});
 	await service.init();
 	if (migrates) {
-		for (const worktree of await service.list()) {
-			await movePlan(worktree.path, PLAN_FILE, fs);
-		}
 		await new Plans(fs).exclude(gitDir);
 	}
 
 	const creds = await Creds.open(storage, git.root, secrets);
-	if (migrates) {
-		await creds.copyLegacy();
-	}
 
 	return {
 		fs,

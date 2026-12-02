@@ -1,3 +1,4 @@
+import { messageOf } from "core/error";
 import type { Logger } from "core/log";
 import type { Ps } from "core/system";
 import { z } from "zod";
@@ -18,7 +19,7 @@ const Listed = z.object({
 });
 
 /** What `splates ports` is run with. */
-export interface PortsOptions {
+interface PortsOptions {
 	/** Only this task's; empty for every task's. */
 	task: string;
 	/**
@@ -51,7 +52,7 @@ export async function portsLs(opts: PortsOptions): Promise<void> {
 	} catch (error) {
 		fail(
 			"not_found",
-			`splates server at ${url} could not be reached: ${error instanceof Error ? error.message : String(error)}; give its URL with --dev`,
+			`splates server at ${url} could not be reached: ${messageOf(error)}; give its URL with --dev`,
 		);
 	}
 	if (!response.ok) {

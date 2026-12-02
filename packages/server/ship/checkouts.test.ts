@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { Testing } from "../testing";
-import { GitRunCheckouts } from "./checkouts";
+import { GitRunCheckouts } from "./git-run-checkouts";
 
 describe("GitRunCheckouts", () => {
 	let env: Testing;

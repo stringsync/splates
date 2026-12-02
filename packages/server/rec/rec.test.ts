@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { FakePs } from "core/system/testing";
-import { onThisMachine, Rec } from "./rec";
+import { Rec } from "./rec";
+import { onThisMachine } from "./testing";
 
 const LOCAL = "http://localhost:4410";
 const over = (host: string) =>

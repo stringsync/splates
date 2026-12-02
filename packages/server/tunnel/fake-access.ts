@@ -1,4 +1,7 @@
+import { SystemWallClock } from "core/time";
 import { Access } from "./access";
+
+const wallClock = new SystemWallClock();
 
 const CONFIG = { issuer: "https://team.cloudflareaccess.com", aud: "app-aud" };
 
@@ -51,7 +54,7 @@ export class FakeAccess {
 		const signed = `${part({ alg: "RS256", kid: "k1" })}.${part({
 			iss: CONFIG.issuer,
 			aud: [CONFIG.aud],
-			exp: Date.now() / 1000 + 60,
+			exp: wallClock.now() / 1000 + 60,
 			...who,
 		})}`;
 		const signature = await crypto.subtle.sign(

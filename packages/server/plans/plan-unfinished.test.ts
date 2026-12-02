@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { ready, unfinished, whatIsLeft } from "./plan";
+import { ready, unfinished, whatIsLeft } from "./plans";
 
 const GOOD = `# alpha
 

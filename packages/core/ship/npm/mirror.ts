@@ -1,7 +1,7 @@
 import { dirname, join, relative } from "node:path";
 import { type Fs, NodeFs, NodePs, type Ps } from "core/system";
 import { cleanGitignore, stripSkillPaths, stripVetIgnores } from "./clean";
-import { FOLD_FILE, type Fold } from "./workspace";
+import { FOLD_FILE, type Fold } from "./package-files";
 
 /** What a mirror is written from and to. */
 export interface MirrorOptions {
@@ -646,7 +646,7 @@ export const PUBLISH_CORE_FILES = [
 	"ship/npm/cli.ts",
 	"ship/npm/build.ts",
 	"ship/npm/declarations.ts",
-	"ship/npm/workspace.ts",
+	"ship/npm/package-files.ts",
 ];
 
 /** Source files whose standalone `vet-ignore` comments are stripped in mirrors. */

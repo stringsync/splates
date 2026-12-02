@@ -1,5 +1,6 @@
 import { dirname, resolve } from "node:path";
 import { Scanner } from "@tailwindcss/oxide";
+import { NodeFs } from "core/system";
 import { compile } from "tailwindcss";
 import { MIC_PAGE, MIC_PAGE_HTML } from "../mic-page";
 
@@ -28,6 +29,8 @@ export interface ControlPage {
 
 const here = import.meta.dir;
 
+const fs = new NodeFs();
+
 let built: Promise<ControlPage> | undefined;
 
 function controlPage(): Promise<ControlPage> {
@@ -51,28 +54,29 @@ async function buildFromSource(): Promise<ControlPage> {
 	const [js, css, html] = await Promise.all([
 		script(),
 		styles(),
-		Bun.file(`${here}/index.html`).text(),
+		fs.read(`${here}/index.html`),
 	]);
 	return { html, js, css };
 }
 
 async function readPrebuilt(): Promise<ControlPage | undefined> {
-	const js = Bun.file(`${here}/control.js`);
-	const css = Bun.file(`${here}/control.css`);
-	if (!(await js.exists()) || !(await css.exists())) {
+	const js = `${here}/control.js`;
+	const css = `${here}/control.css`;
+	if (!(await fs.exists(js)) || !(await fs.exists(css))) {
 		return undefined;
 	}
-	const html = await Bun.file(`${here}/index.html`).text();
-	return { js: await js.text(), css: await css.text(), html };
+	const html = await fs.read(`${here}/index.html`);
+	return { js: await fs.read(js), css: await fs.read(css), html };
 }
 
 /** Writes the built page into `dir`: `control.js`, `control.css` and `index.html`. */
 export async function writeControl(dir: string): Promise<void> {
 	const { html, js, css } = await buildFromSource();
+	await fs.mkdir(dir);
 	await Promise.all([
-		Bun.write(`${dir}/control.js`, js),
-		Bun.write(`${dir}/control.css`, css),
-		Bun.write(`${dir}/index.html`, html),
+		fs.write(`${dir}/control.js`, js),
+		fs.write(`${dir}/control.css`, css),
+		fs.write(`${dir}/index.html`, html),
 	]);
 }
 
@@ -95,7 +99,7 @@ async function script(): Promise<string> {
 
 /** The stylesheet, with only the utilities the page uses. */
 async function styles(): Promise<string> {
-	const compiler = await compile(await Bun.file(`${here}/styles.css`).text(), {
+	const compiler = await compile(await fs.read(`${here}/styles.css`), {
 		base: here,
 		loadStylesheet: async (id: string, from: string) => {
 			const path = id.startsWith(".")
@@ -104,7 +108,7 @@ async function styles(): Promise<string> {
 			return {
 				path,
 				base: dirname(path),
-				content: await Bun.file(path).text(),
+				content: await fs.read(path),
 			};
 		},
 	});
@@ -118,9 +122,9 @@ async function styles(): Promise<string> {
 async function stylesheet(id: string): Promise<string> {
 	for (let dir = here; ; dir = dirname(dir)) {
 		const root = `${dir}/node_modules/${id}`;
-		const manifest = Bun.file(`${root}/package.json`);
-		if (await manifest.exists()) {
-			const { exports, style } = await manifest.json();
+		const manifest = `${root}/package.json`;
+		if (await fs.exists(manifest)) {
+			const { exports, style } = JSON.parse(await fs.read(manifest));
 			return resolve(root, exports?.["."]?.style ?? style ?? "index.css");
 		}
 		if (dir === dirname(dir)) {

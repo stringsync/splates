@@ -22,7 +22,6 @@ export type PageAreaId =
 	| "auto-pick"
 	| "rigs"
 	| "stats"
-	| "resources"
 	| "ships"
 	| "signals"
 	| "rec"
@@ -100,14 +99,6 @@ export const PAGE_AREAS: Record<Page, PageArea> = {
 		Icon: ChartColumnIcon,
 		description:
 			"Track task cost, turnaround time, and completion rates across models.",
-		scope: "everywhere",
-		compact: false,
-	},
-	resources: {
-		area: "resources",
-		Icon: GaugeIcon,
-		description:
-			"Keeps this Mac near its CPU target so agents, merges and this page stay quick.",
 		scope: "everywhere",
 		compact: false,
 	},

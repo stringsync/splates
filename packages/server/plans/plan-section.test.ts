@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { sectionApart } from "./plan";
+import { sectionApart } from "./testing";
 
 const PLAN = "# alpha\n\n## Goal\nship it\n\n## Notes\n- lives in plan.ts\n";
 

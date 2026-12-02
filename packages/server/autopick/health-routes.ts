@@ -1,7 +1,10 @@
 import type { Fs } from "core/system";
+import { SystemWallClock } from "core/time";
 import { body } from "../server/shared";
 import { FsStorage } from "../storage";
 import { type Avoided, Health, statusPage } from "./health";
+
+const wallClock = new SystemWallClock();
 
 /** The models Autopick is passing over, for the Autopick page. */
 export class HealthRoutes {
@@ -16,7 +19,11 @@ export class HealthRoutes {
 
 	/** The models passed over now, most errors first. */
 	readonly read = async (): Promise<Response> =>
-		Response.json((await this.#health.avoided(new Date())) satisfies Avoided[]);
+		Response.json(
+			(await this.#health.avoided(
+				new Date(wallClock.now()),
+			)) satisfies Avoided[],
+		);
 
 	/** Tries the model the body's `agent` and `model` name at once ("Use anyway"). */
 	readonly clear = async (request: Request): Promise<Response> => {
@@ -24,8 +31,8 @@ export class HealthRoutes {
 		await this.#health.clear(
 			String(agent),
 			typeof model === "string" ? model : null,
-			new Date(),
+			new Date(wallClock.now()),
 		);
-		return Response.json(await this.#health.avoided(new Date()));
+		return Response.json(await this.#health.avoided(new Date(wallClock.now())));
 	};
 }

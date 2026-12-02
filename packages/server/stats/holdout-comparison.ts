@@ -2,7 +2,7 @@
 export const HOLDOUT_MIN_TASKS = 10;
 
 /** How far the held-out problem rate may sit above the regular one and still count as doing as well. */
-export const HOLDOUT_MARGIN = 0.05;
+const HOLDOUT_MARGIN = 0.05;
 
 /** One side of a cell's holdout comparison. */
 export interface HoldoutSide {

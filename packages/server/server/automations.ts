@@ -1,4 +1,6 @@
 import type { Resource } from "core/disposable";
+import { UuidProvider } from "core/id";
+import { SystemWallClock } from "core/time";
 import { startAutopick } from "../autopick";
 import { type Conversations, SERVER_TOLD } from "../conversations";
 import {
@@ -28,6 +30,10 @@ import { dotted } from "../signals";
 import { AgentCheckouts } from "./agent-checkouts";
 import { AutomationCheckouts } from "./automation-checkouts";
 import type { Project } from "./project";
+
+const ids = new UuidProvider();
+
+const wallClock = new SystemWallClock();
 
 /**
  * One project's automations as `splates server` runs them: each on a task
@@ -132,7 +138,7 @@ export class Automations implements Resource {
 			// A one-time clock fires once: its subscription is then over.
 			if (isOneTimeClock(name) && automation.source === undefined) {
 				await this.#store
-					.finish(automation.id, new Date().toISOString())
+					.finish(automation.id, new Date(wallClock.now()).toISOString())
 					.catch((error: unknown) => this.#project.log.error(String(error)));
 			}
 		}
@@ -159,7 +165,7 @@ export class Automations implements Resource {
 		return {
 			name: event,
 			from: "",
-			at: new Date().toISOString(),
+			at: new Date(wallClock.now()).toISOString(),
 			numbers: Array.isArray(numbers) ? numbers : [],
 			task: typeof task === "string" ? task : null,
 		};
@@ -243,15 +249,6 @@ export class Automations implements Resource {
 		);
 	}
 
-	/** Sets an agent automation once per project, as `HookStore.seed` says. */
-	seed(
-		key: string,
-		wanted: () => Promise<boolean>,
-		spec: { name: string; signal: string; prompt: string },
-	): Promise<boolean> {
-		return this.#store.seed(key, wanted, spec);
-	}
-
 	/** Starts running them, catching up on what came while the server was down. */
 	async start(conversations: Conversations, journal: Journal): Promise<void> {
 		const { storage, tasks, log } = this.#project;
@@ -303,7 +300,7 @@ export class Automations implements Resource {
 		this.#scheduler = await Scheduler.start({
 			...fireDeps,
 			automations: this.all,
-			clock: { now: () => Date.now() },
+			clock: { now: () => wallClock.now() },
 		});
 		// Asked to run from the command line, as `splates hook run`.
 		try {
@@ -394,13 +391,13 @@ export class Automations implements Resource {
 		};
 		return {
 			runs: this.#runs,
-			now: () => new Date().toISOString(),
+			now: () => new Date(wallClock.now()).toISOString(),
 			log,
 			actions: {
 				run: async (command, fired, id, name) => {
 					const url = this.#serverUrl?.() ?? null;
 					const { exitCode, stderr } = await this.#checkouts.within(
-						`run-${crypto.randomUUID()}`,
+						`run-${ids.next()}`,
 						(cwd) =>
 							ps.spawnCapture(["sh", "-c", command], {
 								cwd,
@@ -410,11 +407,7 @@ export class Automations implements Resource {
 									...(url === null ? {} : { SPLATES_DEV: url }),
 								},
 								// A shell hook runs for the server, never under a conversation or rig it may have inherited.
-								unset: [
-									"SPLATES_CONVERSATION",
-									"ARBOR_CONVERSATION",
-									"SPLATES_RIG",
-								],
+								unset: ["SPLATES_CONVERSATION", "SPLATES_RIG"],
 								...("signal" in fired
 									? { stdin: JSON.stringify(fired.payload ?? null) }
 									: {}),

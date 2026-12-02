@@ -10,8 +10,8 @@ import {
 import { ReplyContext } from "./card-reply";
 import { MergeCardContext } from "./merge-card";
 import { Refusal, useRefusal } from "./refusal";
-import { grantRetry, Untold } from "./retry-grant";
 import { SplatesEvent, type SplatesEventView } from "./splates-event";
+import { grantRetry, Untold } from "./untold";
 
 type MergeEvent = Extract<Event, { action: "merge" }>;
 

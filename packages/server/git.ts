@@ -27,7 +27,7 @@ export interface GitRunner {
 export type GitFiles = Pick<Fs, "exists" | "read">;
 
 /** What a `Git` works through; the real ones by default. */
-export interface GitOptions {
+interface GitOptions {
 	ps?: Ps;
 	/** Where a worktree's git directory is read, on the machine git runs on. */
 	fs?: GitFiles;
@@ -703,7 +703,7 @@ function lines(out: string): string[] {
 }
 
 /** One commit as `Git.log` reads it. */
-export interface Commit {
+interface Commit {
 	hash: string;
 	/** When it was written, as ISO 8601. */
 	at: string;
@@ -714,4 +714,4 @@ export interface Commit {
 	files: string[];
 }
 
-export { processGit, sshUrl } from "./git-process";
+export { processGit } from "./git-process";

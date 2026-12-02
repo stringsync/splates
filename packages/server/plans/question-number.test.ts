@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { questionNumber } from "./plan";
+import { questionNumber } from "./testing";
 
 describe("questionNumber", () => {
 	it.each(["9", "q9", "Q9", "9.", " q9: "])(

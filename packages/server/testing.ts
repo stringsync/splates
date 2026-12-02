@@ -14,6 +14,7 @@ import {
 	type SpawnOptions,
 } from "core/system";
 import { FakeProcess } from "core/system/testing";
+import { SystemWallClock } from "core/time";
 import { TaskStore, Tasks } from "./board";
 import type { Config } from "./config";
 import { Creds, type SecretStores } from "./creds";
@@ -25,7 +26,8 @@ import { PLAN_FILE, PlanStore } from "./plans";
 import { MACHINE_HOME, SLOT, Slots } from "./ports";
 import { Projects } from "./projects";
 import { Format, Journal, ProjectHome } from "./records";
-import { assets, PREMERGE_HELD } from "./server/shared";
+import { assets } from "./server/assets";
+import { PREMERGE_HELD } from "./server/shared";
 import { Adherence, Outcomes } from "./stats";
 import { FsStorage, SqliteStorage } from "./storage";
 import { WorktreeService } from "./tasks";
@@ -143,11 +145,13 @@ export class Testing implements AsyncDisposable {
 			ships: [],
 			rigs: [],
 			on: {},
-			queueLoad: null,
 			autoAllowBusyRuns: false,
 			leaseStalenessMs: 90_000,
 			removedCapacity: 50,
 			finishedCapacity: 500,
+			finishedRetentionMs: 30 * 24 * 60 * 60 * 1000,
+			finishedMediaRetentionMs: 14 * 24 * 60 * 60 * 1000,
+			finishedMediaCapacity: 500 * 1024 * 1024,
 			mergeRetryCount: 2,
 			mergeConflictCount: 3,
 			logCapacity: 200,
@@ -230,11 +234,8 @@ export class Testing implements AsyncDisposable {
 			SPLATES_CORES: _cores,
 			...inherited
 		} = process.env;
-		// The same under their old `ARBOR_*` names, which splates still reads.
 		this.proc.env = {
-			...Object.fromEntries(
-				Object.entries(inherited).filter(([key]) => !key.startsWith("ARBOR_")),
-			),
+			...inherited,
 			SPLATES_HOME: this.splatesHome,
 		};
 		this.slots = Slots.ofMachine(this);
@@ -316,7 +317,12 @@ export class Testing implements AsyncDisposable {
 				JSON.stringify({
 					format: 2,
 					projects: init
-						? [{ root: testing.root, added: new Date().toISOString() }]
+						? [
+								{
+									root: testing.root,
+									added: new Date(new SystemWallClock().now()).toISOString(),
+								},
+							]
 						: [],
 					focused: [],
 					ids: { [testing.root]: testing.projectId },
@@ -586,7 +592,7 @@ afterAll(async () => {
 export const LIVE_PID = 1;
 
 /** What a refusal carries beyond its reason, when a test says. */
-export interface BailOptions {
+interface BailOptions {
 	/** A fragment of the message the person reading it gets, or every one. */
 	message?: string | string[];
 	/** Everything the refusal reports alongside the reason. */
@@ -662,3 +668,6 @@ async function refusal(work: unknown): Promise<Exit | null> {
 		throw entry;
 	}
 }
+
+export { FakeGitPs } from "./fake-git-ps";
+export { gitBinary } from "./git-process";

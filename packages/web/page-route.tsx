@@ -85,7 +85,6 @@ export type Page =
 	| "tasks"
 	| "conversations"
 	| "stats"
-	| "resources"
 	| "ships"
 	| "rigs"
 	| "rec"
@@ -124,12 +123,6 @@ export const PAGES: {
 		label: "Autopick",
 		Icon: SparkleIcon,
 		scope: "project",
-	},
-	{
-		value: "resources",
-		label: "Resources",
-		Icon: GaugeIcon,
-		scope: "everywhere",
 	},
 	{
 		value: "stats",
@@ -179,7 +172,6 @@ export const PHONE_PAGES: Record<Page, string> = {
 		"flex h-[calc(100dvh-var(--top-bar-height)-var(--phone-header-height,2.75rem)-1px-env(safe-area-inset-top))] min-w-0 flex-col px-4 pt-3.5",
 	tasks: "px-4 pt-4 pb-6",
 	stats: STANDARD_PHONE_PAGE,
-	resources: STANDARD_PHONE_PAGE,
 	ships: STANDARD_PHONE_PAGE,
 	rigs: STANDARD_PHONE_PAGE,
 	rec: STANDARD_PHONE_PAGE,

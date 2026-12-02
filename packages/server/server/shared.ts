@@ -1,8 +1,7 @@
 // What the other modules build on, apart from the server itself, so using it
 // never loads the whole process.
 
-export { assets } from "./assets";
-export type { EventSink, StreamWatcher } from "./http";
+export type { EventSink, StreamWatcher } from "./host-gate";
 export {
 	body,
 	eventStream,
@@ -14,21 +13,8 @@ export {
 	MEDIA_TYPES,
 	refuse,
 	uploads,
-} from "./http";
+} from "./host-gate";
 export { DEFAULT_PORT } from "./ports";
-export {
-	BESIDE_GATE_NICE,
-	CHECKED_COMMIT,
-	GATE_DEADLINE,
-	GATE_PHASES,
-	leaseMarkerPath,
-	PREMERGE_HELD,
-	PREMERGE_HOLD_MS,
-	PREMERGE_TIMEOUT_MS,
-	premergeLockOfProject,
-	projectRootOf,
-	RECENT_FAILED_FILES,
-} from "./premerge";
 export type { DevMachine, Handler, Project, Served } from "./project";
 export type { ProjectWatch } from "./project-watch";
 export type { Behind, Release, Stuck } from "./release";
@@ -39,3 +25,13 @@ export type { Connection } from "./sockets";
 export { CONNECTIONS } from "./sockets";
 export { RESTART, SERVING } from "./supervise";
 export type { PlacedAcquireOptions, PlacedLock } from "./ticketed-lock";
+export {
+	BESIDE_GATE_NICE,
+	CHECKED_COMMIT,
+	GATE_DEADLINE,
+	GATE_PHASES,
+	PREMERGE_HELD,
+	PREMERGE_HOLD_MS,
+	premergeLockOfProject,
+	RECENT_FAILED_FILES,
+} from "./timed-lock";

@@ -18,10 +18,12 @@ import { OpenBoards, repository } from "@splates/server/records";
 import type { SplatesDeps } from "@splates/server/server";
 import { DEFAULT_TIMEOUT, taskWait, untilAfter } from "@splates/server/tasks";
 import { cli } from "core/cmd";
-import { Duration } from "core/time";
+import { Duration, SystemWallClock } from "core/time";
 import { z } from "zod";
 import { blockerFlags } from "./blockers";
 import { assigneeIn, folderOf, here, laneIn, position } from "./flags";
+
+const wallClock = new SystemWallClock();
 
 /** `splates task`, the queue, which the root cli mounts after the commands for the task you work on. */
 export const splatesTask = cli<SplatesDeps>("task").description(
@@ -189,7 +191,7 @@ splatesTask
 								closesOn: closesOnFrom(
 									opts["closes-on"],
 									opts.since,
-									Date.now(),
+									wallClock.now(),
 								),
 							}),
 				}),
@@ -342,7 +344,11 @@ splatesTask
 							closesOn:
 								opts["closes-on"] === "none"
 									? null
-									: closesOnFrom(opts["closes-on"], opts.since, Date.now()),
+									: closesOnFrom(
+											opts["closes-on"],
+											opts.since,
+											wallClock.now(),
+										),
 						}),
 			}),
 		);

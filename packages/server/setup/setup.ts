@@ -1,4 +1,5 @@
 import type { SecretStore } from "core/creds";
+import { messageOf } from "core/error";
 import type { Fs, Ps } from "core/system";
 import { z } from "zod";
 import type { Config } from "../config";
@@ -13,8 +14,8 @@ import {
 	type StepField,
 } from "./fields";
 import { forgetProbes } from "./probes";
+import { SetupUndo, type StepUndo, type UndoPlan } from "./setup-undo";
 import { StepProblem } from "./step-problem";
-import { SetupUndo, type StepUndo, type UndoPlan } from "./undo";
 
 /**
  * Set splates up on this machine: `read` says where each roster step stands,
@@ -105,9 +106,7 @@ export class Setup {
 		try {
 			await step.submit?.(this.#machine, answers);
 		} catch (error) {
-			throw new StepProblem(
-				error instanceof Error ? error.message : String(error),
-			);
+			throw new StepProblem(messageOf(error));
 		}
 		forgetProbes(this.#machine);
 		const { done, problem } = await checked(step, this.#machine);
@@ -498,7 +497,7 @@ export interface StepProgress {
 }
 
 /** What a step hands its own page body, as JSON. */
-export type StepData = Record<string, unknown>;
+type StepData = Record<string, unknown>;
 
 export interface AreaProgress {
 	id: string;

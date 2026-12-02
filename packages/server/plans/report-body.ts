@@ -11,7 +11,7 @@ export interface TimelineItem {
 }
 
 /** A terminal report body split into its summary, timeline items, inline Before/After, and any trailing prose. */
-export interface ReportBody {
+interface ReportBody {
 	summary: string;
 	timeline: TimelineItem[];
 	/** Inline `#### Before` section from the report body, when written there; else "". */

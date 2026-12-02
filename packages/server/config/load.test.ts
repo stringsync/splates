@@ -4,9 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeFs } from "core/system";
 import { Git } from "../git";
-import { FakeGitPs } from "../git-testing";
-import { Testing } from "../testing";
-import { loadConfig } from "./load";
+import { FakeGitPs, Testing } from "../testing";
+import { loadConfig } from "./config-files";
 
 describe("loadConfig", () => {
 	const fs = new NodeFs();

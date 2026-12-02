@@ -1,7 +1,7 @@
 import { Duration } from "core/time";
 import type { Message } from "./state";
 
-export type EventWait =
+type EventWait =
 	| { type: "task"; task: string }
 	| { type: "idle"; duration: Duration };
 

@@ -1,5 +1,6 @@
 import type { ElsewhereBlocker, TaskRecord } from "@splates/server/board";
 import { cycle, followers } from "@splates/server/board/browser";
+import { Duration, SystemTimer } from "core/time";
 import {
 	CornerDownRightIcon,
 	HourglassIcon,
@@ -40,6 +41,8 @@ import { arranged, linked, linkedElsewhere } from "./board-expectations";
 import { useExpectSnapshot } from "./expecting";
 import { ElsewhereList, ElsewherePicker } from "./links-elsewhere";
 import { Refusal, useRefusal } from "./refusal";
+
+const systemTimer = new SystemTimer();
 
 /**
  * An open todo's place among the others, in a quiet row of properties under
@@ -215,8 +218,11 @@ function LanePicker({
 		if (!naming) {
 			return;
 		}
-		const later = setTimeout(() => box.current?.focus());
-		return () => clearTimeout(later);
+		const later = systemTimer.setTimeout(
+			() => box.current?.focus(),
+			Duration.ms(0),
+		);
+		return () => later.dispose();
 	}, [naming]);
 	const items = [
 		...lanes.map((lane) => ({

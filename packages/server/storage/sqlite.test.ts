@@ -183,6 +183,22 @@ describe("SqliteStorage", () => {
 		expect(Bun.file(path).size).toBeLessThan(MB);
 	});
 
+	it("compacts free pages in chunks on demand and skips work once already compact", async () => {
+		const storage = await open();
+		const path = `${made[0]}/state.db`;
+		await storage.collection("blobs").write("a", "x".repeat(MB * 14));
+		const grown = Bun.file(path).size;
+
+		await storage.collection("blobs").remove("a");
+		const first = await storage.compact();
+		const second = await storage.compact();
+
+		expect(grown).toBeGreaterThan(MB * 14);
+		expect(first).toBe(true);
+		expect(second).toBe(false);
+		expect(Bun.file(path).size).toBeLessThan(MB);
+	});
+
 	it("adds the owner index to an existing database without changing live or rotated log sizes", async () => {
 		const storage = await open();
 		const log = storage.log<{ text: string }>("conversations/one.jsonl", {

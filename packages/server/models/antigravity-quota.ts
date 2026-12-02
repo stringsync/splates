@@ -93,7 +93,7 @@ function newestAt(limits: readonly Limit[]): string {
 }
 
 /** One grouped Antigravity quota family with its short display label and active windows. */
-export interface AntigravityQuotaGroup {
+interface AntigravityQuotaGroup {
 	/** Raw group name as `agy` reports it (e.g. `"Gemini Models"`). */
 	group: string;
 	/** Short display label (e.g. `"Gemini"`, `"Claude & GPT"`). */

@@ -1,6 +1,16 @@
 export { readAgentChain } from "./agent-chain";
 export { readAgentSettings, saveAgentSettings } from "./agent-settings";
 export {
+	ApiError,
+	answered,
+	answeredFrom,
+	expiring,
+	scoped,
+	send,
+	sendJson,
+	WAITS,
+} from "./api-error";
+export {
 	type Budgets,
 	budgets,
 	endRaise,
@@ -14,35 +24,15 @@ export {
 } from "./budgets";
 export { readChainSpends } from "./chain-spend";
 export {
+	clearCred,
+	credHistory,
 	dismissCred,
 	type KeptCreds,
 	keptCreds,
 	removeCred,
 	saveCred,
+	setCredPolicy,
 } from "./creds";
-export {
-	admitGovernorWorkload,
-	type BottlenecksNow,
-	type BottleneckWindows,
-	clearGovernorOverride,
-	type GovernorEnvelope,
-	type GovernorScorecard,
-	governorBottlenecks,
-	governorBottlenecksNow,
-	governorDecisions,
-	governorEvents,
-	governorLeases,
-	governorProcesses,
-	governorScorecard,
-	governorState,
-	governorTelemetry,
-	governorWorkloads,
-	setGovernorOverride,
-	stopGovernorWorkload,
-	type TelemetrySample,
-	updateGovernor,
-	updateGovernorHealth,
-} from "./governor";
 export {
 	addBoard,
 	addLane,
@@ -87,22 +77,19 @@ export {
 	searchRecSessions,
 } from "./rec";
 export {
-	ApiError,
-	answered,
-	answeredFrom,
-	expiring,
-	scoped,
-	send,
-	sendJson,
-	WAITS,
-} from "./request";
-export {
 	pauseSubscription,
 	type Signals,
 	signals,
 	stopProbe,
 	stopWait,
 } from "./signals";
+export {
+	boostSlots,
+	dismissSlotNudge,
+	readSlots,
+	revertSlots,
+	setBaseSlots,
+} from "./slots";
 export {
 	billing,
 	clearPlan,

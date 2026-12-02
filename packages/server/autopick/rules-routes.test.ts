@@ -1,12 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { OpenPortProvider } from "core/system";
-
-import { dev } from "../server";
-import { json } from "../server/testing";
+import { dev, json } from "../server/testing";
 import { Testing } from "../testing";
+import type { AutopickRulesView } from "./autopick-rules-routes";
 import { DEFAULT_RULES } from "./defaults";
 import type { AutopickRules } from "./rules";
-import type { AutopickRulesView } from "./rules-routes";
 import { routedTo, withCell } from "./testing";
 
 const MINE: AutopickRules = {

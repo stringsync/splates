@@ -1,12 +1,17 @@
+import type { Resource } from "core/disposable";
+import { messageOf } from "core/error";
+import { Duration, SystemTimer } from "core/time";
 import { type JSX, useCallback, useEffect, useRef, useState } from "react";
 import { cn } from "#web/lib/utils.ts";
+
+const systemTimer = new SystemTimer();
 
 /** How long a refused write says so beside the control that made it. */
 const REFUSED_MS = 4000;
 
 /** What to say of a write the server refused: what did not happen, and why. */
 export function refusalOf(title: string, error: unknown): string {
-	return `${title}: ${error instanceof Error ? error.message : String(error)}`;
+	return `${title}: ${messageOf(error)}`;
 }
 
 /** Says, beside the control that made it, that a write was refused. */
@@ -24,28 +29,28 @@ export function useRefusals<K>(): {
 	const [refusals, setRefusals] = useState<ReadonlyMap<K, string>>(
 		() => new Map(),
 	);
-	const timers = useRef(new Map<K, ReturnType<typeof setTimeout>>());
+	const timers = useRef(new Map<K, Resource>());
 	useEffect(() => {
 		const all = timers.current;
 		return () => {
 			for (const timer of all.values()) {
-				clearTimeout(timer);
+				timer.dispose();
 			}
 		};
 	}, []);
 	const refuse = useCallback((key: K, title: string, error: unknown) => {
-		clearTimeout(timers.current.get(key));
+		timers.current.get(key)?.dispose();
 		setRefusals((shown) => new Map(shown).set(key, refusalOf(title, error)));
 		timers.current.set(
 			key,
-			setTimeout(() => {
+			systemTimer.setTimeout(() => {
 				timers.current.delete(key);
 				setRefusals((shown) => {
 					const left = new Map(shown);
 					left.delete(key);
 					return left;
 				});
-			}, REFUSED_MS),
+			}, Duration.ms(REFUSED_MS)),
 		);
 	}, []);
 	return { refusals, refuse };

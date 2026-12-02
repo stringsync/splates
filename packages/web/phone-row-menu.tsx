@@ -1,6 +1,8 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { ConversationState } from "@splates/server/conversations";
 import { openingOf } from "@splates/server/conversations/browser";
+import type { Resource } from "core/disposable";
+import { Duration, SystemTimer } from "core/time";
 import {
 	ArchiveIcon,
 	CircleDotIcon,
@@ -37,6 +39,8 @@ import { stopTurn, useQuiet } from "./quiet";
 import type { Refuse } from "./refusal";
 import { MoveUnder, usePlaces } from "./reparent";
 
+const systemTimer = new SystemTimer();
+
 /** How long a finger rests on a row before its menu opens. */
 const HOLD_MS = 500;
 
@@ -58,12 +62,12 @@ export function useLongPress(onPress: () => void): {
 		stopPropagation: () => void;
 	}) => void;
 } {
-	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+	const timer = useRef<Resource | undefined>(undefined);
 	const start = useRef<{ x: number; y: number } | null>(null);
 	const pressed = useRef(false);
-	useEffect(() => () => clearTimeout(timer.current), []);
+	useEffect(() => () => timer.current?.dispose(), []);
 	const stop = () => {
-		clearTimeout(timer.current);
+		timer.current?.dispose();
 		start.current = null;
 	};
 	const press = () => {
@@ -75,7 +79,7 @@ export function useLongPress(onPress: () => void): {
 		onPointerDown: (event) => {
 			pressed.current = false;
 			start.current = { x: event.clientX, y: event.clientY };
-			timer.current = setTimeout(press, HOLD_MS);
+			timer.current = systemTimer.setTimeout(press, Duration.ms(HOLD_MS));
 		},
 		onPointerMove: (event) => {
 			if (

@@ -1,11 +1,13 @@
 import { Markdown } from "core/md";
-import { Duration } from "core/time";
+import { Duration, SystemWallClock } from "core/time";
 import type { TaskRecord } from "../board";
 import type { ConversationState } from "../conversations";
 import type { Details } from "../tasks";
 import { stretches } from "./asked";
 import { queueIsSettled } from "./permission";
-import { goalLine, openQuestions, type Question, STUB_STEPS } from "./plan";
+import { goalLine, openQuestions, type Question, STUB_STEPS } from "./plans";
+
+const wallClock = new SystemWallClock();
 
 /** One agent the page shows: a conversation, its task, or both. */
 export interface Needing {
@@ -25,7 +27,7 @@ export function needs({
 	tasks,
 	conversations,
 	todos,
-	now = Date.now(),
+	now = wallClock.now(),
 }: {
 	tasks: Details[];
 	conversations: ConversationState[];
@@ -110,7 +112,7 @@ export type Need =
  * `## Blocked` or its last reply (or for an external agent, went quiet on), a failure, or for a task, no agent left on
  * it (see `orphaned`).
  */
-export type Why = "ask" | "review" | "questions" | "failed" | "orphaned";
+type Why = "ask" | "review" | "questions" | "failed" | "orphaned";
 
 const KINDS: Need["kind"][] = ["waiting", "assuming", "working", "idle"];
 
@@ -127,7 +129,7 @@ function isLive(task: Details): boolean {
 export function externals(
 	tasks: Details[],
 	conversations: ConversationState[],
-	now: number = Date.now(),
+	now: number = wallClock.now(),
 ): Needing[] {
 	const listed = conversations.filter((each) => !each.archived);
 	return tasks
@@ -148,7 +150,7 @@ export function externals(
 export function needOfExternal(
 	task: Details,
 	conversations: ConversationState[],
-	now: number = Date.now(),
+	now: number = wallClock.now(),
 ): Need {
 	const asked = need(task, null, now);
 	const left = orphaned(task, conversations);
@@ -238,7 +240,7 @@ function working(task: Details | null): Extract<Need, { kind: "working" }> {
 export function need(
 	task: Details | null,
 	conversation: ConversationState | null,
-	now: number = Date.now(),
+	now: number = wallClock.now(),
 	todos?: readonly TaskRecord[],
 ): Need {
 	const open = task?.plan ? openQuestions(task.plan) : [];

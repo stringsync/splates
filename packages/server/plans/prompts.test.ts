@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { directive, leadingDirectives, MERGE } from "./prompts";
+import { directive, leadingDirectives } from "./prompts";
 
 describe("directives", () => {
 	it("splits the directives a text starts with from the rest", () => {
@@ -30,16 +30,12 @@ describe("directives", () => {
 		);
 	});
 
-	it("reads arbor's directive as splates's", () => {
-		expect(directive(" [ARBOR MERGE] ")).toBe(MERGE);
-	});
-
 	it("reads a queued task's directive from before the rename as its task's", () => {
 		expect(
 			[
 				"[SPLATES TODO #12]",
 				"[SPLATES TODO DONE #12]",
-				"[ARBOR TODO ADDED #12]",
+				"[SPLATES TODO ADDED #12]",
 				"[SPLATES TODO later]",
 			].map(directive),
 		).toEqual([
@@ -48,12 +44,5 @@ describe("directives", () => {
 			"[SPLATES TASK ADDED #12]",
 			"[SPLATES TODO later]",
 		]);
-	});
-
-	it("reads an arbor directive leading a text as splates's", () => {
-		expect(leadingDirectives("[ARBOR TASK alpha] go on")).toEqual({
-			directives: ["[SPLATES TASK alpha]"],
-			rest: "go on",
-		});
 	});
 });

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeFs } from "core/system/testing";
 import { FakeTimer } from "core/time/testing";
 import { FsStorage } from "../storage";
-import { ConversationLog, type Entry, LOG_FORMAT } from "./log";
+import { ConversationLog, type Entry, LOG_FORMAT } from "./conversation-log";
 
 describe("ConversationLog, relaunched after the last process's frame 40", () => {
 	let fs: FakeFs;

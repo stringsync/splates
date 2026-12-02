@@ -1,175 +1,159 @@
-import type { Fs, ListeningEntry, ProcessEntry, Ps } from "core/system";
-import { prepareScratch } from "../agents";
-import { type GitResult, type GitRunner, processGit } from "../git";
-import { descendants } from "./process-host";
-
-/** A file's size, and its bytes from where the caller last read up to. */
-export interface WorkerRead {
-	size: number;
-	bytes: Uint8Array;
-}
+import { Duration } from "core/time";
 
 /**
- * What the server asks of the machine a task runs on: git in its
- * worktree around each tool call (`Watch`), a background command's output
- * (`ConversationBackground`), the process table (`heldBy`), and the ports
- * its processes listen on (`TaskPorts`).
+ * The least time a `Machine` measures its CPU share over, by default; pass
+ * `window` to it to measure over another.
  */
-export interface WorkerMachine extends GitRunner {
-	/**
-	 * `git -C <cwd> <args>`, `env` added to its environment, as `GitRunner`
-	 * runs it: untrimmed. A token in `env` is held in memory there, never on
-	 * disk.
-	 */
-	git(
-		cwd: string,
-		args: string[],
-		env?: Record<string, string>,
-	): Promise<GitResult>;
-	processes(): Promise<ProcessEntry[]>;
-	listening(): Promise<ListeningEntry[]>;
-	/** `path` from byte `from` on; a missing file reads as empty. */
-	read(path: string, from: number): Promise<WorkerRead>;
-	/** Whether anything is at `path`, a file or a directory. */
-	exists(path: string): Promise<boolean>;
-	/** Makes the directories `agent` may write in its scratch workspace at `cwd`. */
-	scratch(agent: string, cwd: string): Promise<void>;
-	/**
-	 * Stops every process whose working directory is `path` or under it,
-	 * which a dev server an agent left running, reparented away from it, is.
-	 * Pass `exclude` to leave specific pids and their descendants (such as
-	 * the agent finishing its turn) alone.
-	 */
-	stopUnder(path: string, exclude?: readonly number[]): Promise<void>;
-	/**
-	 * Stops each pid in `pids` and all of its descendants, skipping this
-	 * worker process and any pids listed in `exclude`.
-	 */
-	stopProcessTree(pids: number[], exclude?: readonly number[]): Promise<void>;
-}
+// A share over a shorter stretch swings with every burst on a busy machine.
+const CPU_WINDOW = Duration.secs(3);
 
-/** The machine this process runs on, as a worker answers for it. */
-export class LocalWorkerMachine implements WorkerMachine {
-	readonly git: WorkerMachine["git"];
+/**
+ * How busy this machine is, for the page and the busy checks. Pass `window`
+ * to set how long each CPU share is measured over (`CPU_WINDOW` by default).
+ */
+export class Machine {
+	readonly #sensors: MachineSensors;
+	readonly #window: Duration;
+	/** Whether a share has been measured yet: the first is, however soon. */
+	#measured = false;
+	#last: { busy: number; total: number };
+	/** The share last read, given again to a read too soon to count anything. */
+	#cpu = 0;
+	/** Splates' share, kept as `#cpu` is. */
+	#splatesCpu = 0;
+	/** The CPU time each of splates' processes had spent at the reading before. */
+	#spent: Map<number, number> | null = null;
 
 	constructor(
-		private readonly ps: Ps,
-		private readonly fs: Fs,
+		sensors: MachineSensors,
+		{ window = CPU_WINDOW }: { window?: Duration } = {},
 	) {
-		this.git = processGit(ps).git;
+		this.#sensors = sensors;
+		this.#window = window;
+		this.#last = this.#times();
 	}
 
-	processes(): Promise<ProcessEntry[]> {
-		return this.ps.processes();
-	}
-
-	listening(): Promise<ListeningEntry[]> {
-		return this.ps.listening();
-	}
-
-	exists(path: string): Promise<boolean> {
-		return this.fs.exists(path);
-	}
-
-	scratch(agent: string, cwd: string): Promise<void> {
-		return prepareScratch(this.fs, agent, cwd, this.ps.env("HOME"));
-	}
-
-	async stopUnder(
-		path: string,
-		exclude: readonly number[] = [],
-	): Promise<void> {
-		const found = await this.ps
-			.spawnCapture(["lsof", "-a", "-d", "cwd", "-Fpn"])
-			.catch(() => null);
-		if (found === null) {
-			return;
+	async read(): Promise<MachineReading> {
+		const sensors = this.#sensors;
+		const now = this.#times();
+		const total = now.total - this.#last.total;
+		const splates = await sensors.splates().catch(() => null);
+		const smoothed = sensors.cpu?.() ?? null;
+		if (smoothed !== null) {
+			this.#cpu = clamp(smoothed);
 		}
-		const skip = new Set<number>([this.ps.pid, ...exclude]);
-		if (exclude.length > 0) {
-			const table = await this.ps.processes().catch(() => null);
-			if (table === null) {
-				return;
+		// CPU times are in ms summed over every core, so a stretch of the
+		// window takes that many ms on each. Sooner, the last share stands, as
+		// when several pages and checks ask each second.
+		const cores = Math.max(sensors.cpus().length, 1);
+		const due = !this.#measured || total >= this.#window.ms * cores;
+		if (total > 0 && due) {
+			this.#measured = true;
+			if (smoothed === null) {
+				this.#cpu = clamp((now.busy - this.#last.busy) / total);
 			}
-			for (const pid of exclude) {
-				for (const child of descendants(table, pid)) {
-					skip.add(child);
-				}
+			if (splates !== null) {
+				// CPU times are in ms, summed over every core, as `total` is.
+				this.#splatesCpu =
+					this.#spent === null
+						? 0
+						: clamp((spentSince(splates, this.#spent) * 1000) / total);
+				this.#spent = new Map(splates.map((each) => [each.pid, each.cpu]));
 			}
+			this.#last = now;
 		}
-		const pids = cwdPids(found.stdout, path).filter((pid) => !skip.has(pid));
-		if (pids.length > 0) {
-			await this.ps
-				.spawn(["kill", "-TERM", ...pids.map(String)])
-				.catch(() => {});
-		}
+		const totalmem = sensors.totalmem();
+		const bytes = splates?.reduce((sum, each) => sum + each.memory, 0) ?? 0;
+		return {
+			kind: sensors.platform === "darwin" ? "Mac" : "machine",
+			cpu: this.#cpu,
+			memory: totalmem > 0 ? clamp(1 - sensors.freemem() / totalmem) : 0,
+			load: sensors.loadavg()[0] ?? 0,
+			cores: sensors.cpus().length,
+			temperature: await sensors.temperature().catch(() => null),
+			splates:
+				splates === null
+					? null
+					: {
+							cpu: this.#splatesCpu,
+							memory: totalmem > 0 ? clamp(bytes / totalmem) : 0,
+							bytes,
+						},
+		};
 	}
 
-	async stopProcessTree(
-		pids: number[],
-		exclude: readonly number[] = [],
-	): Promise<void> {
-		if (pids.length === 0) {
-			return;
+	#times(): { busy: number; total: number } {
+		let busy = 0;
+		let total = 0;
+		for (const { times } of this.#sensors.cpus()) {
+			const all = times.user + times.nice + times.sys + times.idle + times.irq;
+			busy += all - times.idle;
+			total += all;
 		}
-		const table = await this.ps.processes().catch(() => []);
-		const skip = new Set<number>([this.ps.pid, ...exclude]);
-		const targets = new Set<number>();
-		for (const pid of pids) {
-			if (pid <= 0 || skip.has(pid)) {
-				continue;
-			}
-			targets.add(pid);
-			for (const child of descendants(table, pid)) {
-				if (child > 0 && !skip.has(child)) {
-					targets.add(child);
-				}
-			}
-		}
-		if (targets.size > 0) {
-			await this.ps
-				.spawn(["kill", "-TERM", ...[...targets].map(String)])
-				.catch(() => {});
-		}
-	}
-
-	async read(path: string, from: number): Promise<WorkerRead> {
-		if (!(await this.fs.exists(path))) {
-			return { size: 0, bytes: new Uint8Array(0) };
-		}
-		const bytes = await this.fs.readBytes(path);
-		return { size: bytes.byteLength, bytes: bytes.slice(from) };
+		return { busy, total };
 	}
 }
 
-/**
- * What the platform runs inside, for the list to show: `wsl2` under
- * Windows' WSL, which sets `WSL_DISTRO_NAME` in every process it starts;
- * null on the bare machine.
- */
-export function hostOf(ps: Ps): string | null {
-	return ps.env("WSL_DISTRO_NAME") ? "wsl2" : null;
+/** How hard the machine `splates server` runs on is working right now. */
+export interface MachineReading {
+	/** What the page calls the machine: "Mac" on macOS, else "machine". */
+	kind: "Mac" | "machine";
+	/** The share of CPU time busy since the reading before, 0 to 1. */
+	cpu: number;
+	/** The share of memory in use, 0 to 1. */
+	memory: number;
+	/** The load average over the last minute. */
+	load: number;
+	cores: number;
+	/** The hottest CPU sensor in °C, or null where none can be read. */
+	temperature: number | null;
+	/**
+	 * What splates itself takes of the machine: the server, the supervisor it
+	 * runs under and every process under them, agents and their tools
+	 * included. CPU and memory are shares of the whole machine, as `cpu` and
+	 * `memory` are; null where the process table cannot be read.
+	 */
+	splates: { cpu: number; memory: number; bytes: number } | null;
+}
+
+/** One of splates' processes, as a reading counts it. */
+export interface ProcessUse {
+	pid: number;
+	/** CPU time it has spent since it started, in seconds. */
+	cpu: number;
+	/** Memory it holds, in bytes. */
+	memory: number;
+}
+
+/** What a `Machine` reads the machine through: `OsSensors` for this one. */
+export interface MachineSensors {
+	platform: NodeJS.Platform;
+	/** Host CPU share already smoothed by the shared sampler, when one runs. */
+	cpu?(): number | null;
+	cpus(): { times: Record<"user" | "nice" | "sys" | "idle" | "irq", number> }[];
+	loadavg(): number[];
+	freemem(): number;
+	totalmem(): number;
+	temperature(): Promise<number | null>;
+	/** Each of splates' processes, or null where they cannot be listed. */
+	splates(): Promise<ProcessUse[] | null>;
 }
 
 /**
- * The pids in `lsof -Fpn` output whose working directory is `path` or under
- * it, matched on whole path segments so a sibling folder with the same prefix
- * is left alone.
+ * The CPU seconds `processes` spent since `before` was taken: all of it for
+ * one started since. One that ended in between takes its last stretch along.
  */
-export function cwdPids(output: string, path: string): number[] {
-	const root = path.replace(/\/+$/, "");
-	const pids: number[] = [];
-	let pid = 0;
-	for (const line of output.split("\n")) {
-		if (line.startsWith("p")) {
-			pid = Number(line.slice(1));
-		} else if (line.startsWith("n") && pid > 0) {
-			// Linux appends " (deleted)" once the worktree directory is gone.
-			const cwd = line.slice(1).replace(/ \(deleted\)$/, "");
-			if (cwd === root || cwd.startsWith(`${root}/`)) {
-				pids.push(pid);
-			}
-		}
+function spentSince(
+	processes: ProcessUse[],
+	before: Map<number, number>,
+): number {
+	let spent = 0;
+	for (const { pid, cpu } of processes) {
+		spent += Math.max(0, cpu - (before.get(pid) ?? 0));
 	}
-	return pids;
+	return spent;
+}
+
+function clamp(share: number): number {
+	return Math.min(Math.max(share, 0), 1);
 }

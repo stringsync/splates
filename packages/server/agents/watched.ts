@@ -6,7 +6,12 @@ export class Watched {
 		private readonly git: WatchGit,
 		private readonly cwd: string,
 		private readonly before: Promise<Look>,
-	) {}
+	) {
+		// A worker git call may reject while the command is still running or after
+		// the agent stops before `done` is called; mark it handled here so it never
+		// becomes an unhandled rejection while `looked()` and `done()` still see it.
+		this.before.catch(() => {});
+	}
 
 	/** Starts watching a command run in `cwd`, looking at git as it stands. */
 	static start(git: WatchGit, cwd: string): Watched {

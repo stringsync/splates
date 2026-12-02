@@ -2,11 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { CounterIdProvider } from "core/id";
 import { MemoryLogger } from "core/log";
 import { MemoryStorage } from "../storage/testing";
-import { ShipCommands } from "./commands";
-import { ShipComposer } from "./compose";
-import { ShipEngine } from "./engine";
-import { ShipFixes } from "./fixes";
-import { ShipRunRoutes } from "./run-routes";
+import { ShipCommands } from "./ship-commands";
+import { ShipComposer } from "./ship-composer";
+import { ShipEngine } from "./ship-engine";
+import { ShipFixes } from "./ship-fixes";
+import { ShipRunRoutes } from "./ship-run-routes";
 import { FakeShipPs, FakeStepProcesses } from "./testing";
 
 describe("ShipRunRoutes", () => {
@@ -232,6 +232,26 @@ describe("ShipRunRoutes", () => {
 				at: 5,
 			},
 		]);
+	});
+
+	it("acknowledges a finished run's recap only from the page", async () => {
+		const { routes, processes } = setup();
+		await routes.shipRuns(request("", { picks: [{ name: "net" }] }));
+		const deploy = await processes.started("net/deploy");
+		const outside = await routes.shipRunRecapSeen(
+			request("/0/recap-seen", {}, { "sec-fetch-site": "none" }),
+		);
+		expect(outside.status).toBe(403);
+		const early = await routes.shipRunRecapSeen(request("/0/recap-seen", {}));
+		expect(early.status).toBe(409);
+		deploy.exit(0);
+		await until(
+			async () =>
+				(await (await routes.shipRun(request("/0"))).json()).status === "done",
+		);
+		const acked = await routes.shipRunRecapSeen(request("/0/recap-seen", {}));
+		expect(acked.status).toBe(200);
+		expect((await acked.json()).recapSeen).toBe(5);
 	});
 });
 

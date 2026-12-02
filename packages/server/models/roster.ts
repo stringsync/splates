@@ -272,7 +272,7 @@ interface RosterEntry {
 }
 
 /** A validated roster with its unrecognized fields kept for editing. */
-export interface RosterFile {
+interface RosterFile {
 	format?: number;
 	agents: RosterAgent[];
 	[key: string]: unknown;
@@ -503,7 +503,7 @@ export function modelsOf(agent: Agent): RosterModel[] {
 }
 
 /** What the router compares models by; every field is always known. */
-export interface ModelTraits {
+interface ModelTraits {
 	tier: number;
 	speed: Speed;
 	costRank: number;

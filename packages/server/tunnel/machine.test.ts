@@ -3,8 +3,9 @@ import { FakeSecretStore } from "core/creds/testing";
 import { FakeFs } from "core/system/testing";
 import { FsStorage } from "../storage";
 import { MemoryStorage } from "../storage/testing";
-import { asideOf, machineTunnel } from "./machine";
-import { SavedTunnel } from "./saved";
+import { machineTunnel } from "./machine";
+import { SavedTunnel } from "./saved-tunnel";
+import { asideOf } from "./testing";
 
 describe("machineTunnel", () => {
 	const home = "/home/.splates";

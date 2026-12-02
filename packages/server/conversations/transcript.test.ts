@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { Message } from "./state";
-import { TRANSCRIPT_CHARS, transcriptOf } from "./transcript";
+import { TRANSCRIPT_CHARS } from "./testing";
+import { transcriptOf } from "./transcript";
 
 describe("transcriptOf", () => {
 	const said = (role: Message["role"], parts: Message["parts"]): Message => ({

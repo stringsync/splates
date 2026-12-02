@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { FakeFs } from "core/system/testing";
 import { KIMI_ARGV } from "./kimi";
-import { isKimi, kimiLimits, limitsIn } from "./kimi-limits";
+import { isKimi, kimiLimits } from "./kimi-limits";
+import { limitsIn } from "./testing";
 
 describe("kimiLimits", () => {
 	it("knows the roster's Kimi and a kimi of the person's own", () => {

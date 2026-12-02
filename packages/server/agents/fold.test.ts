@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type * as acp from "@agentclientprotocol/sdk";
-import { type ConversationState, unused } from "../conversations";
+import type { ConversationState } from "../conversations";
+import { unused } from "../conversations/testing";
 import { type AsyncTaskUpdate, foldBackground } from "./acp-extensions";
 import { fold } from "./fold";
 import { backgroundEnded, backgroundStarted } from "./testing";

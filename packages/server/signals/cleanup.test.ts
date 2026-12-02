@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { MemoryStorage } from "../storage/testing";
-import { SignalBook } from "./book";
 import type { AutomationOn } from "./overview";
-import { SignalRoutes } from "./routes";
+import { SignalBook } from "./signal-book";
+import { SignalRoutes } from "./signal-routes";
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;

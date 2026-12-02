@@ -1,11 +1,12 @@
+import { messageOf } from "core/error";
 import type { Logger } from "core/log";
 import type { Git } from "../git";
 import type { FailedTest } from "../tasks";
 import type { FailureAttribution } from "./attribution";
 import { bisect, type Culprit, pinByFile } from "./bisect";
 import { blame } from "./blame";
-import type { GateRun, MergeGate } from "./gate";
-import type { Member, MergeLine } from "./line";
+import type { GateRun, MergeGate } from "./merge-gate";
+import type { Member, MergeLine } from "./merge-line";
 import type { MergeState } from "./merge-state";
 import { tail } from "./refusal";
 
@@ -112,9 +113,7 @@ export async function splitBatch(
 			(await pinByFile(git, cwd, stack, printed)) ??
 			(await bisect({ gate }, { cwd, task }, stack));
 	} catch (error) {
-		log.error(
-			`could not bisect the batch: ${error instanceof Error ? error.message : String(error)}`,
-		);
+		log.error(`could not bisect the batch: ${messageOf(error)}`);
 	}
 	await state.requireLease();
 	if (culprit === null) {

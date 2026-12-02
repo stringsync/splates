@@ -2,8 +2,9 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { FakeTimer } from "core/time/testing";
 import { MemoryStorage } from "../storage/testing";
-import { SignalBook } from "./book";
-import { type ProbeAsk, Probes, payloadOf } from "./probes";
+import { Probes } from "./probes";
+import { SignalBook } from "./signal-book";
+import { type ProbeAsk, payloadOf } from "./testing";
 import type { SignalProbe } from "./types";
 
 const HOUR = 3_600_000;

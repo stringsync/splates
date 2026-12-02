@@ -5,8 +5,8 @@ import { FakeFs } from "core/system/testing";
 import { Creds } from "../creds";
 import { FsStorage } from "../storage";
 import { MemoryStorage } from "../storage/testing";
-import { API_TOKEN, SavedTunnel, TUNNEL_TOKEN, tunnelSetup } from "../tunnel";
-import { FakeCloudflare } from "../tunnel/testing";
+import { API_TOKEN, SavedTunnel, tunnelSetup } from "../tunnel";
+import { FakeCloudflare, TUNNEL_TOKEN } from "../tunnel/testing";
 import { slotTunnelSetup } from "./slot-tunnel";
 
 describe("slotTunnelSetup", () => {

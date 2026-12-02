@@ -1,5 +1,7 @@
 import { age } from "@splates/server/age";
 import type { FinishedPlan, FinishedTask } from "@splates/server/tasks";
+import { useReactive, useResource } from "core/react";
+import { SystemWallClock } from "core/time";
 import { CircleCheckIcon, CircleSlashIcon } from "lucide-react";
 import {
 	type JSX,
@@ -20,6 +22,8 @@ import {
 import { cn } from "#web/lib/utils.ts";
 import { ApiError, answered, scoped } from "./api";
 import { ReadFailed, ReadingNow } from "./countdown";
+import { FinishedTaskLookup } from "./finished-task-lookup";
+import { FinishedTasksController } from "./finished-tasks-controller";
 import { Markdown } from "./markdown";
 import { QueueColumn } from "./queue-column";
 import { QueueEmpty } from "./queue-rows";
@@ -36,28 +40,22 @@ import {
 	TONES,
 } from "./task-sections";
 
+const wallClock = new SystemWallClock();
+
 /** Shows what finished today, with a button for earlier tasks. Pass a new `moved` to refresh the list. */
 export function FinishedTasks({ moved }: { moved: string }): JSX.Element {
-	const [listed, setListed] = useState<FinishedTask[] | null>(null);
-	const [failed, setFailed] = useState(false);
+	const controller = useResource(() => new FinishedTasksController(), []);
+	const { listed, failed } = useReactive(
+		controller,
+		(each) => ({ listed: each.listed, failed: each.failed }),
+		["changed"],
+	);
 	const [opened, setOpened] = useState<string | null>(null);
 	const [earlier, setEarlier] = useState(false);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `moved` is what says to read the list again
 	useEffect(() => {
-		let current = true;
-		finishedTasks().then(
-			(read) => {
-				if (current) {
-					setListed(read);
-					setFailed(false);
-				}
-			},
-			() => current && setFailed(true),
-		);
-		return () => {
-			current = false;
-		};
-	}, [moved]);
+		controller.load();
+	}, [controller, moved]);
 	const today = (listed ?? []).filter((task) => endedToday(task));
 	const older = (listed ?? []).length - today.length;
 	const shown = earlier ? (listed ?? []) : today;
@@ -66,11 +64,11 @@ export function FinishedTasks({ moved }: { moved: string }): JSX.Element {
 			<QueueColumn
 				title="Done"
 				why="Permanent column: tasks that ended today. A card arrives when its task is merged or removed."
-				count={listed === null ? "" : today.length}
+				count={listed === undefined ? "" : today.length}
 			>
-				{failed && listed === null ? (
+				{failed && listed === undefined ? (
 					<QueueEmpty>Couldn’t read the done tasks.</QueueEmpty>
-				) : listed === null ? null : (
+				) : listed === undefined ? null : (
 					<>
 						{shown.length === 0 && <QueueEmpty>Nothing done today</QueueEmpty>}
 						{shown.length > 0 && (
@@ -122,7 +120,10 @@ export function FinishedTasks({ moved }: { moved: string }): JSX.Element {
 
 /** Whether `task` ended on today's date, here. */
 function endedToday(task: FinishedTask): boolean {
-	return new Date(task.endedAt).toDateString() === new Date().toDateString();
+	return (
+		new Date(task.endedAt).toDateString() ===
+		new Date(wallClock.now()).toDateString()
+	);
 }
 
 /**
@@ -130,41 +131,24 @@ function endedToday(task: FinishedTask): boolean {
  * that has merged or been removed since something mentioned it.
  */
 export function FinishedByName({ name }: { name: string }): JSX.Element {
-	// A key, null once the list holds no such task, undefined while reading.
-	const [key, setKey] = useState<string | null | undefined>(undefined);
-	const [failed, setFailed] = useState(false);
-	const [attempt, setAttempt] = useState(0);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `attempt` is what says to read again
+	const lookup = useResource(() => new FinishedTaskLookup(name), [name]);
+	const match = useReactive(lookup, (each) => each.match, ["changed"]);
 	useEffect(() => {
-		let current = true;
-		finishedTasks().then(
-			(read) => {
-				if (current) {
-					setKey(read.find((each) => each.task === name)?.key ?? null);
-				}
-			},
-			() => current && setFailed(true),
-		);
-		return () => {
-			current = false;
-		};
-	}, [name, attempt]);
-	if (typeof key === "string") {
-		return <FinishedDialog opened={key} row={null} />;
+		lookup.load();
+	}, [lookup]);
+	if (match.status === "found") {
+		return <FinishedDialog opened={match.key} row={null} />;
 	}
 	return (
 		<DialogContent className={cn(TASK_DIALOG, PHONE_SHEET)}>
 			<DialogHeader>
 				<DialogTitle>{name}</DialogTitle>
-				{failed ? (
+				{match.status === "failed" ? (
 					<ReadFailed
 						error="Couldn't read the finished tasks, so this one may still be kept."
-						onRetry={() => {
-							setFailed(false);
-							setAttempt(attempt + 1);
-						}}
+						onRetry={() => lookup.load()}
 					/>
-				) : key === undefined ? (
+				) : match.status === "loading" ? (
 					<ReadingNow label="Reading…" />
 				) : (
 					<DialogDescription>No record of this task is kept.</DialogDescription>
@@ -216,6 +200,11 @@ function FinishedRow({
 	);
 }
 
+type FinishedPlanState =
+	| { status: "loading" }
+	| { status: "loaded"; plan: FinishedPlan }
+	| { status: "failed" };
+
 /**
  * One finished task in the dialog every task opens in: how it ended in the
  * header, the plan it ended on split into tabs as a live task's is, and on
@@ -229,19 +218,21 @@ function FinishedDialog({
 	/** What the list already holds of it, shown while its plan loads. */
 	row: FinishedTask | null;
 }): JSX.Element {
-	const [read, setRead] = useState<FinishedPlan | null>(null);
-	const [failed, setFailed] = useState(false);
+	const [state, setState] = useState<FinishedPlanState>({ status: "loading" });
 	const [tab, setTab] = useState("overview");
 	useEffect(() => {
 		let current = true;
+		setState({ status: "loading" });
 		finishedTask(opened).then(
-			(found) => current && setRead(found),
-			() => current && setFailed(true),
+			(plan) => current && setState({ status: "loaded", plan }),
+			() => current && setState({ status: "failed" }),
 		);
 		return () => {
 			current = false;
 		};
 	}, [opened]);
+	const read = state.status === "loaded" ? state.plan : null;
+	const failed = state.status === "failed";
 	const task = read ?? row;
 	const plan = useMemo(
 		() => (read === null || read.plan === "" ? null : planParts(read.plan)),
@@ -367,15 +358,6 @@ function endedHow(task: FinishedTask): string {
 		return `onto ${task.base}${commit}, ${when}`;
 	}
 	return `${task.reason === null ? "" : `as ${task.reason}, `}${when}`;
-}
-
-/** Every task that merged or was removed in this project, newest first. */
-async function finishedTasks(): Promise<FinishedTask[]> {
-	const response = await answered(scoped("/api/finished"));
-	if (!response.ok) {
-		throw new ApiError("error", `finished tasks: ${response.status}`);
-	}
-	return (await response.json()) as FinishedTask[];
 }
 
 /** The finished task kept as `key`, with the SPLATES.md it ended on. */

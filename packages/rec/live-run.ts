@@ -1,8 +1,8 @@
 import { LiveSignals } from "./live-signals";
 import { LiveSpeech } from "./live-speech";
+import type { LogEntries } from "./other-pages";
 import type { ToControl } from "./protocol";
 import type { RecorderDeps, Run } from "./run";
-import type { LogEntries } from "./sinks";
 import { SpeechPanel } from "./speech-panel";
 
 export interface LiveRunOptions {

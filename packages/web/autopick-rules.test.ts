@@ -9,7 +9,7 @@ import {
 	DEFAULT_RULES,
 } from "@splates/server/autopick/browser";
 import { routedTo } from "@splates/server/autopick/testing";
-import { RulesEditor, type RulesStore } from "./autopick-rules";
+import { RulesEditor, type RulesStore } from "./rules-editor";
 
 describe("RulesEditor", () => {
 	it("adds a pick at the thinking level the lineup's others take, once", async () => {

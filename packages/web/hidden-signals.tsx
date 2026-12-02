@@ -1,8 +1,11 @@
+import { SystemWallClock } from "core/time";
 import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
 import { type JSX, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { type HiddenSignal, reviveSignal } from "./api/signals";
 import { ago } from "./signal-of";
+
+const wallClock = new SystemWallClock();
 
 /**
  * The signals cleanup hid, folded under a "Hidden (n)" header, each with a
@@ -11,7 +14,7 @@ import { ago } from "./signal-of";
 export function HiddenSignals({
 	hidden,
 	onRevived,
-	now = Date.now(),
+	now = wallClock.now(),
 }: {
 	hidden: HiddenSignal[];
 	onRevived: () => void;

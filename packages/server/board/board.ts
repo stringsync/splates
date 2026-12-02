@@ -104,7 +104,7 @@ export async function boardAdd(
 	return record;
 }
 
-export interface BoardUpdateOptions {
+interface BoardUpdateOptions {
 	/** What it is called from now on. */
 	name?: string;
 	/** Where it goes among the boards, 1 the first. */
@@ -150,7 +150,7 @@ export function boardRenamed(board: BoardRecord): Facts["board rename"] {
 }
 
 /** What deleting a board may do. */
-export interface BoardRemoveOptions {
+interface BoardRemoveOptions {
 	/** The person's permission to lose lanes that hold tasks. */
 	force?: boolean;
 }

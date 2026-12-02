@@ -1,4 +1,5 @@
 import type { IdProvider } from "core/id";
+import type { Logger } from "core/log";
 import type { Fs, Lock } from "core/system";
 import type { Timer, WallClock } from "core/time";
 import type { Agent, Launch, Launcher, Watch } from "../agents";
@@ -87,4 +88,6 @@ export interface ConversationsOptions {
 	ownsMedia?: (path: string) => boolean;
 	/** Whether `task` has an active merge under way (rebase, checks, gate, or landing). */
 	isMerging?: (task: string) => Promise<boolean>;
+	/** Where background worker or watch failures are recorded; none by default. */
+	log?: Logger;
 }

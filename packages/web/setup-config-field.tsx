@@ -1,37 +1,20 @@
-import type { FieldProgress } from "@splates/server/setup";
-import type { FileDiff } from "@splates/server/tasks";
-import {
-	createContext,
-	type JSX,
-	useContext,
-	useEffect,
-	useState,
-} from "react";
+import { useDisposerEffect, useReactive, useResource } from "core/react";
+import { createContext, type JSX, useContext } from "react";
 import { Alert, AlertDescription } from "#web/components/ui/alert.tsx";
 import { Button } from "#web/components/ui/button.tsx";
 import { Field, FieldLabel } from "#web/components/ui/field.tsx";
-import { taskDiff } from "./api";
 import { DiffFiles } from "./changes";
+import {
+	ConfigChangeController,
+	type ConfigChanges,
+	type ConfigField,
+} from "./config-change-controller";
 import { Markdown } from "./markdown";
-import { restartIdle } from "./project-api";
 
-type ConfigField = Extract<FieldProgress, { kind: "config" }>;
-
-/** How the page has an agent change the config, and approve what it made. */
-export interface ConfigChanges {
-	/** Starts a conversation that makes `field`'s change, answering its id. */
-	start(field: ConfigField): Promise<string>;
-	/** Tells that conversation the person approved the diff, so it merges. */
-	merge(conversation: string): Promise<void>;
-	/** Opens that conversation. */
-	open(conversation: string): void;
-}
+export type { ConfigChanges };
 
 /** The page's config changes; null where no agent can be started. */
 export const ConfigChangesContext = createContext<ConfigChanges | null>(null);
-
-/** The conversation making each task's change, which outlives the field. */
-const MAKING = new Map<string, string>();
 
 /** How often a started task's diff is read again. */
 const POLL_MS = 3000;
@@ -50,40 +33,27 @@ export function ConfigChangeField({
 	pollMs?: number;
 }): JSX.Element {
 	const changes = useContext(ConfigChangesContext);
-	const [conversation, setConversation] = useState(
-		MAKING.get(field.task) ?? null,
+	const controller = useResource(
+		() => new ConfigChangeController(field, pollMs),
+		[field, pollMs],
 	);
-	const [files, setFiles] = useState<FileDiff[]>([]);
-	const [landed, setLanded] = useState(false);
-	const [error, setError] = useState<string | null>(null);
-	const [restarted, setRestarted] = useState(false);
-	const [approved, setApproved] = useState(false);
-	useEffect(() => {
-		let stopped = false;
-		let seen = false;
-		const read = async () => {
-			const now = await taskDiff(field.task).catch(() => null);
-			if (stopped) {
-				return;
-			}
-			if (now !== null && now.length > 0) {
-				seen = true;
-				setFiles(now);
-			} else if (seen) {
-				// The task's tree went with its merge.
-				setFiles([]);
-				setLanded(true);
-			}
-		};
-		void read();
-		const timer = setInterval(() => void read(), pollMs);
-		return () => {
-			stopped = true;
-			clearInterval(timer);
-		};
-	}, [field.task, pollMs]);
-	const fail = (failed: unknown) =>
-		setError(failed instanceof Error ? failed.message : String(failed));
+	useDisposerEffect(
+		(disposer) => disposer.use(controller.start()),
+		[controller],
+	);
+	const { conversation, files, landed, error, restarted, approved } =
+		useReactive(
+			controller,
+			(each) => ({
+				conversation: each.conversation,
+				files: each.files,
+				landed: each.landed,
+				error: each.error,
+				restarted: each.restarted,
+				approved: each.approved,
+			}),
+			["changed"],
+		);
 	return (
 		<Field>
 			<FieldLabel>{field.label}</FieldLabel>
@@ -92,38 +62,22 @@ export function ConfigChangeField({
 			</p>
 			{files.length > 0 && <DiffFiles files={files} />}
 			<div className="flex flex-wrap items-center gap-3">
-				{conversation === null && files.length === 0 && !landed && (
+				{conversation === undefined && files.length === 0 && !landed && (
 					<Button
 						type="button"
 						variant="outline"
 						disabled={changes === null}
-						onClick={() => {
-							setError(null);
-							changes?.start(field).then((id) => {
-								MAKING.set(field.task, id);
-								setConversation(id);
-							}, fail);
-						}}
+						onClick={() => controller.startAgent(changes)}
 					>
 						Have an agent make this change
 					</Button>
 				)}
-				{files.length > 0 && conversation !== null && !approved && (
-					<Button
-						type="button"
-						onClick={() => {
-							setError(null);
-							setApproved(true);
-							changes?.merge(conversation).catch((failed: unknown) => {
-								setApproved(false);
-								fail(failed);
-							});
-						}}
-					>
+				{files.length > 0 && conversation !== undefined && !approved && (
+					<Button type="button" onClick={() => controller.approve(changes)}>
 						Approve and merge
 					</Button>
 				)}
-				{conversation !== null && !landed && (
+				{conversation !== undefined && !landed && (
 					<Button
 						type="button"
 						variant="link"
@@ -134,18 +88,12 @@ export function ConfigChangeField({
 					</Button>
 				)}
 				{landed && !restarted && (
-					<Button
-						type="button"
-						onClick={() => {
-							setError(null);
-							restartIdle().then(() => setRestarted(true), fail);
-						}}
-					>
+					<Button type="button" onClick={() => controller.restart()}>
 						Restart server
 					</Button>
 				)}
 			</div>
-			{files.length > 0 && conversation === null && (
+			{files.length > 0 && conversation === undefined && (
 				<p className="text-muted-foreground text-sm">
 					A task holds this change: open its conversation to approve it.
 				</p>
@@ -163,7 +111,7 @@ export function ConfigChangeField({
 					Restarting… press Next once the page is back.
 				</p>
 			)}
-			{error !== null && (
+			{error !== undefined && (
 				<p role="alert" className="text-destructive text-sm">
 					{error}
 				</p>

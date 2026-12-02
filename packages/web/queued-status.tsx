@@ -4,7 +4,6 @@ import { type JSX, type ReactNode, useContext } from "react";
 import { cn } from "#web/lib/utils.ts";
 import { upNext } from "./blocked-fix";
 import { Board } from "./board";
-import { GovernorQueuedHold } from "./governor-inline";
 import { ReserveBanner, useQuotaReserve } from "./quota-reserve";
 import { TONES } from "./task-sections";
 import { type Wait, waitsOn } from "./waits-on";
@@ -28,7 +27,6 @@ export function WaitingPanel({ todo }: { todo: TaskRecord }): JSX.Element {
 	}
 	return (
 		<div className="flex flex-col gap-2">
-			<GovernorQueuedHold todo={todo} />
 			<section
 				role="status"
 				aria-label="Queued"

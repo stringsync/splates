@@ -1,4 +1,5 @@
 import type * as acp from "@agentclientprotocol/sdk";
+import { SystemWallClock } from "core/time";
 import type {
 	ConversationState,
 	Field,
@@ -18,6 +19,8 @@ import {
 	updateCompaction,
 } from "./compaction";
 import { fill, parentOf, toolIn } from "./tool-calls";
+
+const wallClock = new SystemWallClock();
 
 /**
  * Folds one ACP update, sent `at`, into the messages: text runs on in the
@@ -67,7 +70,8 @@ export function fold(
 						resets:
 							report.retry.nextRetryAt ??
 							new Date(
-								Date.parse(at ?? new Date().toISOString()) + CAP_HOLD,
+								Date.parse(at ?? new Date(wallClock.now()).toISOString()) +
+									CAP_HOLD,
 							).toISOString(),
 						at,
 					},
@@ -272,7 +276,7 @@ export function fold(
  * `unifiedWindows` when it sends them, else the one it names. Its
  * `utilization` runs from 0 to 1, and `resetsAt` is in seconds.
  */
-export function limitsIn(update: acp.UsageUpdate, at: string | null): Limit[] {
+function limitsIn(update: acp.UsageUpdate, at: string | null): Limit[] {
 	const info = update._meta?.["_claude/rateLimit"] as
 		| {
 				rateLimitType?: unknown;
@@ -396,7 +400,7 @@ function besideSpawn(
 }
 
 /** Marks the agent's message at the end, if it is the last, as having moved `at`. */
-export function moved(state: ConversationState, at: string | null): void {
+function moved(state: ConversationState, at: string | null): void {
 	const last = state.messages.at(-1);
 	if (last?.role === "agent" && at !== null) {
 		last.until = at;

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { evalRunOf } from "@splates/server/conversations/browser";
+import { evalRunOf } from "@splates/server/conversations/testing";
 import { evalLiveOf as liveOf } from "./eval-live";
 import { EvalLiveCard } from "./eval-live-card";
 import { cleanup, fireEvent, render, waitFor } from "./testing-library";

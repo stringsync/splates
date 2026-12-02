@@ -27,10 +27,9 @@ import { backToShipDepth, shipDepth, useShipHistory } from "./ship-history";
 import { ShipNeededFirst } from "./ship-needed-first";
 import { ShipPastRuns, ShipRunList } from "./ship-past-runs";
 import { chosen, ShipPickList, ShipPickLoading } from "./ship-pick-list";
-import { recapSeen } from "./ship-recap-seen";
 import { ShipReview } from "./ship-review";
 import { SHIP_BUS } from "./ship-run-bus";
-import { ShipRunScreen } from "./ship-run-view";
+import { ShipRunScreen } from "./ship-run-screen";
 import { useSpawnedOf } from "./ship-spawned-of";
 import { ShipSupervise } from "./ship-supervise";
 import { TopBar } from "./top-bar";
@@ -165,7 +164,8 @@ export function ShipsPage({
 						if (
 							opening &&
 							(latest?.status === "failed" ||
-								(latest?.status === "done" && latest.id !== recapSeen())) &&
+								(latest?.status === "done" &&
+									latest.recapSeen === undefined)) &&
 							!opened.current &&
 							mounted.current &&
 							location.hash === "#ships"

@@ -1,4 +1,4 @@
-import type { Output, Printer } from "./process-ctx";
+import type { Output, Printer } from "./step-ctxs";
 
 /** Output cut into whole lines, each handed on as it completes. */
 export class LineOutput implements Output {

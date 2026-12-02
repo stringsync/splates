@@ -1,9 +1,9 @@
+import { messageOf } from "core/error";
 import type { Logger } from "core/log";
 import type { Fs, Ps } from "core/system";
 import type { Git } from "../git";
 import type { Projects } from "../projects";
 import { serverOf } from "../workers";
-
 import type { RemoveReason } from "./worktree";
 
 /**
@@ -73,7 +73,7 @@ export async function follow(
 		}
 	} catch (error) {
 		log.error(
-			`splates server at ${url} could not be told of the move: ${error instanceof Error ? error.message : String(error)}`,
+			`splates server at ${url} could not be told of the move: ${messageOf(error)}`,
 		);
 	}
 }
@@ -118,7 +118,7 @@ export async function serveProject({
 		}
 	} catch (error) {
 		log.error(
-			`splates server at ${url} could not be asked to serve ${slug}: ${error instanceof Error ? error.message : String(error)}`,
+			`splates server at ${url} could not be asked to serve ${slug}: ${messageOf(error)}`,
 		);
 	}
 }

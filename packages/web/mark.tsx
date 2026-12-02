@@ -1,5 +1,6 @@
 import type { ConversationState } from "@splates/server/conversations";
 import type { Ending, Need } from "@splates/server/plans";
+import { SystemWallClock } from "core/time";
 import {
 	CircleCheckIcon,
 	CircleSlashIcon,
@@ -18,6 +19,8 @@ import { Dot } from "./dot";
 import { placeInLine } from "./merge-place";
 import { Spinner } from "./pending";
 import { type Quiet, quietTitle } from "./quiet";
+
+const wallClock = new SystemWallClock();
 
 /** Whether a conversation has no live or starting agent process (excluding queued-to-start holds). */
 export function isDisconnected(
@@ -365,5 +368,5 @@ const PULSE_MS = 2000;
  * other merging mark, however late it mounted, so they glow together.
  */
 function pulseInSync(): CSSProperties {
-	return { animationDelay: `-${Date.now() % PULSE_MS}ms` };
+	return { animationDelay: `-${wallClock.now() % PULSE_MS}ms` };
 }

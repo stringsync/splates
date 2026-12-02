@@ -5,7 +5,7 @@ import type {
 	UnusedQuotaReport,
 } from "@splates/server/spend";
 import { Duration } from "core/time";
-import { type Answering, ApiError, answered } from "./request";
+import { type Answering, ApiError, answered } from "./api-error";
 
 /** The dollars spent from `since` to `until` (ISO timestamps), across every project on this machine. */
 export async function spend(

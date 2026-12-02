@@ -1,8 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { FakeTimer } from "core/time/testing";
 import { MemoryStorage } from "../storage/testing";
-import { SignalBook } from "./book";
-import { SignalExpiration } from "./expiration";
+import { SignalBook } from "./signal-book";
+import { SignalExpiration } from "./signal-expiration";
 import { expirationOf } from "./time";
 
 const START = Date.parse("2026-11-19T12:00:00Z");

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type { SignalClock } from "../signals/clock-schedule";
 import { MemoryStorage } from "../storage/testing";
+import { HookStore } from "./hook-store";
 import { migrateSchedules } from "./migrate-schedules";
-import { RunStore } from "./runs";
-import { HookStore } from "./store";
+import { RunStore } from "./run-store";
 
 function shelf() {
 	const clocks: SignalClock[] = [];

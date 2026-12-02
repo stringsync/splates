@@ -101,7 +101,10 @@ describe("remove", () => {
 		});
 
 		it("returns the tasks it put back", async () => {
-			expect(await remove(deps, "alpha")).toEqual({ released: [] });
+			expect(await remove(deps, "alpha")).toEqual({
+				released: [],
+				reapedCreds: [],
+			});
 		});
 
 		it("refuses a deferral with no why or no blocker, saying how to name them, and keeps the tree", async () => {
@@ -258,6 +261,7 @@ describe("remove", () => {
 
 		expect(await remove(deps, "alpha", { reason: "moot" })).toEqual({
 			released: [],
+			reapedCreds: [],
 		});
 
 		expect(await deps.tasks.all()).toEqual([]);

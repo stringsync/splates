@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { decisions, questions } from "./plan";
+import { decisions } from "./plans";
+import { questions } from "./testing";
 
 describe("decisions", () => {
 	it("keeps each question's size apart from its line, and what became of its pick", () => {

@@ -2,11 +2,11 @@ import { isAbsolute, resolve } from "node:path";
 import { ConsoleLogger, color, type Logger } from "core/log";
 import { FileLock, type Fs, NodeFs, NodePs, type Ps } from "core/system";
 import { FsStorage } from "../storage";
-import { TaskStore } from "./store";
+import { TaskStore } from "./task-store";
 import { Tasks } from "./tasks";
 
 /** Where the repository at `dir` keeps its tasks, and what to do it with. */
-export interface LanesFromTagsOptions {
+interface LanesFromTagsOptions {
 	/** The root of a repository, or of one of its worktrees. */
 	dir: string;
 	log?: Logger;

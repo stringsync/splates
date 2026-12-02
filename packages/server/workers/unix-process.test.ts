@@ -5,11 +5,11 @@ import { NodeFs, NodePs } from "core/system";
 import { Duration, sleep } from "core/time";
 import { printed } from "../agents/testing";
 import { Testing } from "../testing";
-import { WorkerDaemon } from "./daemon";
-import { WorkerRegistry } from "./registry";
-import { UnixWorkerListener } from "./unix-listener";
-import { UnixWorkerSocket } from "./unix-socket";
-import type { ConnectedWorker } from "./worker";
+import type { ConnectedWorker } from "./connected-worker";
+import { UnixWorkerListener } from "./unix-worker-listener";
+import { UnixWorkerSocket } from "./unix-worker-socket";
+import { WorkerDaemon } from "./worker-daemon";
+import { WorkerRegistry } from "./worker-registry";
 
 describe("processes over the Unix worker link", () => {
 	let deps: Testing;

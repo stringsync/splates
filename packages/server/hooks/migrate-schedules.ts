@@ -1,7 +1,7 @@
 import { callOf, STANDARD_SIGNAL_FUNCTIONS } from "../signals/call";
 import { newClock, type SignalClock } from "../signals/clock-schedule";
-import type { RunStore } from "./runs";
-import type { HookStore } from "./store";
+import type { HookStore } from "./hook-store";
+import type { RunStore } from "./run-store";
 
 /** Where the clocks of the signals book are kept. */
 export interface ClockShelf {

@@ -7,8 +7,7 @@ import manifest from "../package.json" with { type: "json" };
 export const RUNNING: string = manifest.version;
 
 /** Where npm says which version of splates is the latest. */
-export const REGISTRY =
-	"https://registry.npmjs.org/@stringsync%2fsplates/latest";
+const REGISTRY = "https://registry.npmjs.org/@stringsync%2fsplates/latest";
 
 /** How long a check waits on the registry before giving up for this round. */
 const PATIENCE = Duration.secs(10);
@@ -54,7 +53,7 @@ export interface Stuck {
  * The directories splates runs from in a checkout: its own, and the wren
  * library it imports, whose commits change what the server runs just as much.
  */
-export const SOURCE = [
+const SOURCE = [
 	dirname(import.meta.dirname),
 	`${dirname(dirname(import.meta.dirname))}/splates`,
 	`${dirname(dirname(import.meta.dirname))}/web`,

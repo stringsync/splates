@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeClock, FakeTimer } from "core/time/testing";
-import { ANSWER_WITHIN, type WorkerProcess } from "./process";
-import { WorkerSession } from "./session";
-import { WorkerSocketPair } from "./testing";
-import { ConnectedWorker } from "./worker";
+import { ConnectedWorker } from "./connected-worker";
+import { ANSWER_WITHIN, WorkerSocketPair } from "./testing";
+import type { WorkerProcess } from "./worker-process";
+import { WorkerSession } from "./worker-session";
 
 describe("A process taken back that its rejoined worker never answers for", () => {
 	let timer: FakeTimer;

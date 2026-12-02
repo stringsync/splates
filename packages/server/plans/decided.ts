@@ -1,5 +1,5 @@
 import type { Outcome } from "../stats";
-import type { Decision } from "./plan";
+import type { Decision } from "./plans";
 
 /** How many calls in `outcome` the person made: the questions put to them. */
 export function madeByYou(outcome: Outcome): number {
@@ -11,7 +11,7 @@ export function madeByYou(outcome: Outcome): number {
  * decisions one each, or for a line from before they were kept, its counts
  * read back as unsized questions.
  */
-export function decided(
+function decided(
 	outcome: Outcome,
 ): [Pick<Decision, "size" | "ended">, number][] {
 	if (outcome.decisions !== undefined) {

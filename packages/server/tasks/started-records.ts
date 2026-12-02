@@ -1,3 +1,4 @@
+import { SystemWallClock } from "core/time";
 import { Attachments } from "../artifacts";
 import {
 	type BoardRecord,
@@ -9,6 +10,8 @@ import {
 	unqueued,
 } from "../board";
 import type { TaskState } from "./worktree";
+
+const wallClock = new SystemWallClock();
 
 /**
  * Started tasks as their worktrees read them, from the numbered store the
@@ -196,7 +199,7 @@ export class StartedRecords {
 			text: "",
 			position: 0,
 			from: null,
-			createdAt: new Date().toISOString(),
+			createdAt: new Date(wallClock.now()).toISOString(),
 			takenBy: null,
 			files: [],
 			blockedBy: [],

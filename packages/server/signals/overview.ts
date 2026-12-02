@@ -1,4 +1,4 @@
-import { dotted, projectOf } from "./book";
+import { dotted, projectOf } from "./signal-book";
 import type {
 	SignalOverview,
 	SignalProbe,
@@ -11,7 +11,7 @@ import { RETENTION_MS } from "./types";
 export { idle, listening } from "./idle";
 
 /** One conversation's waits, for the Signals page to list as subscribers. */
-export interface WaitsOf {
+interface WaitsOf {
 	conversation: string;
 	title: string | null;
 	archived: boolean;

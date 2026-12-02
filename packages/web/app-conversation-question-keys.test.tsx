@@ -208,6 +208,72 @@ describe("App's question card keys", () => {
 		]);
 	});
 
+	it("submits on Enter from a plan card's review page after stepping from Decide by keyboard", async () => {
+		const view = await testing.openConversations([
+			conversation({
+				title: "Header",
+				messages: [
+					message("user", "fix the header"),
+					message(
+						"agent",
+						"## 📝 Plan: wrap the header\n\n**Goal:** The header overflows.\n\n1. Which pages need it?\n   - (a) Todos (chosen)\n   - (b) Tasks",
+					),
+				],
+			}),
+		]);
+		const first = await waitFor(() =>
+			within(card(view, "1")).getByRole("button", { name: /Todos/ }),
+		);
+		await waitFor(() => expect(document.activeElement === first).toBe(true));
+
+		// Q1 -> Decide -> approve -> Review -> submit, all with Enter.
+		await act(async () =>
+			fireEvent.keyDown(document.activeElement as Element, { key: "Enter" }),
+		);
+		const approve = view.getByRole("checkbox", { name: "Approve" });
+		expect(document.activeElement === approve).toBe(true);
+		await act(async () => fireEvent.click(approve));
+		await act(async () => fireEvent.keyDown(approve, { key: "Enter" }));
+
+		const more = view.getByRole("textbox", { name: "Anything else" });
+		expect(document.activeElement === more).toBe(true);
+		await act(async () =>
+			fireEvent.keyDown(document.activeElement as Element, { key: "Enter" }),
+		);
+
+		const [sent] = testing.posted("/api/conversations/c1/prompt") as {
+			body: { text: string };
+		}[];
+		expect(sent?.body.text).toStartWith("Approve: wrap the header");
+	});
+
+	it("submits on Enter after turning to the review page via Next or the Review step", async () => {
+		const view = await testing.openConversations([asking()]);
+		const first = await waitFor(() =>
+			within(card(view, "1")).getByRole("button", { name: /Todos/ }),
+		);
+		await act(async () => fireEvent.click(first));
+
+		// Jump straight to Review via the step pill, then submit with Enter.
+		const review = view.getByRole("button", { name: "review and send" });
+		await act(async () => {
+			review.focus();
+			fireEvent.click(review);
+		});
+		const more = view.getByRole("textbox", { name: "Anything else" });
+		expect(document.activeElement === more).toBe(true);
+		await act(async () =>
+			fireEvent.keyDown(document.activeElement as Element, { key: "Enter" }),
+		);
+
+		expect(testing.posted("/api/conversations/c1/prompt")).toEqual([
+			{
+				method: "POST",
+				body: { text: "> **Which pages need it?**\n\n- (a) Todos" },
+			},
+		]);
+	});
+
 	it("keeps a note that starts like a choice as typed, picking nothing", async () => {
 		const view = await testing.openConversations([asking()]);
 		await showAll(view);

@@ -1,18 +1,12 @@
 import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { CompositeLogger } from "core/log";
-import { SystemTimer } from "core/time";
+import { SystemTimer, SystemWallClock } from "core/time";
 import { StartLock, Watch } from "../agents";
 import { artifactLimits } from "../artifacts";
 import { Health, statusPage } from "../autopick";
 import { TaskStore, Tasks } from "../board";
-import {
-	type Config,
-	LEGACY_DIR,
-	loadConfig,
-	moveLegacyDir,
-	unmigrated,
-} from "../config";
+import { type Config, loadConfig } from "../config";
 import { Conversations } from "../conversations";
 import { cannotReach, SYSTEM_STORES } from "../creds";
 import { fail } from "../exit";
@@ -74,6 +68,8 @@ import {
 	supervise,
 	UNBUILT,
 } from "./supervise";
+
+const wallClock = new SystemWallClock();
 
 /**
  * Runs `splates server` with its flags, serving the page for every registered
@@ -143,11 +139,6 @@ async function start(
 	}
 	// Served from a child, so the page can restart it.
 	if (ctx.ps.env(SERVING) === undefined) {
-		// Before the worker or a slot reads the home, once for the machine.
-		if (ctx.ps.env("SPLATES_HOME") === undefined) {
-			const home = ctx.ps.env("HOME") ?? homedir();
-			await moveLegacyDir(`${home}/.${LEGACY_DIR}`, `${home}/.splates`, ctx);
-		}
 		// A checkout builds its page before each start, so a restart onto new
 		// source serves its page.
 		const checkout = (await sourceCommit(ctx.ps)) !== null;
@@ -291,13 +282,7 @@ async function start(
 		}
 		return (await home.exists())
 			? await home.open()
-			: new FsStorage(
-					unmigrated(
-						`${project}/.git/splates`,
-						`${project}/.git/${LEGACY_DIR}`,
-					),
-					ctx.fs,
-				);
+			: new FsStorage(`${project}/.git/splates`, ctx.fs);
 	};
 	void outcomes
 		.backfill(async (project, conversation) =>
@@ -382,6 +367,7 @@ async function start(
 		launcher: worker,
 		placer: placement.project(generalRoot),
 		machine: worker,
+		log: ctx.log,
 		starting,
 		offered,
 		limits,
@@ -390,21 +376,21 @@ async function start(
 			isAntigravity(agent)
 				? antigravityLimits({
 						ps: ctx.ps,
-						now: () => Date.now(),
+						now: () => wallClock.now(),
 						cwd: generalRoot,
 					})
 				: isCodex(agent)
 					? codexLimits({
 							launch: worker.launch,
 							timer: new SystemTimer(),
-							now: () => Date.now(),
+							now: () => wallClock.now(),
 							cwd: generalRoot,
 							codex: ctx.ps.env("CODEX_PATH"),
 						})
 					: isKimi(agent)
 						? kimiLimits({
 								fs: ctx.fs,
-								now: () => Date.now(),
+								now: () => wallClock.now(),
 								home:
 									ctx.ps.env("KIMI_CODE_HOME") ??
 									`${ctx.ps.env("HOME") ?? homedir()}/.kimi-code`,
@@ -469,6 +455,7 @@ async function start(
 					launcher: worker,
 					placer: placement.project(git.root),
 					machine: worker,
+					log: ctx.log,
 					starting,
 					offered,
 					limits,
@@ -480,21 +467,21 @@ async function start(
 						isAntigravity(agent)
 							? antigravityLimits({
 									ps: ctx.ps,
-									now: () => Date.now(),
+									now: () => wallClock.now(),
 									cwd: git.root,
 								})
 							: isCodex(agent)
 								? codexLimits({
 										launch: worker.launch,
 										timer: new SystemTimer(),
-										now: () => Date.now(),
+										now: () => wallClock.now(),
 										cwd: git.root,
 										codex: ctx.ps.env("CODEX_PATH"),
 									})
 								: isKimi(agent)
 									? kimiLimits({
 											fs: ctx.fs,
-											now: () => Date.now(),
+											now: () => wallClock.now(),
 											home:
 												ctx.ps.env("KIMI_CODE_HOME") ??
 												`${ctx.ps.env("HOME") ?? homedir()}/.kimi-code`,
@@ -521,13 +508,23 @@ async function start(
 			worker,
 			coordinator,
 			limits,
-			telemetry: true,
 		},
 	);
+	// Backstop for the long-running server: log any unhandled rejection with its
+	// stack instead of letting Bun exit and kill every running agent. Tests and
+	// CLI commands do not run this path, so bugs still fail loudly there.
+	const rejections = ctx.ps.on("unhandledRejection", (reason: unknown) => {
+		const detail =
+			reason instanceof Error
+				? (reason.stack ?? reason.message)
+				: String(reason);
+		ctx.log.error(`unhandled rejection (server kept running): ${detail}`);
+	});
 	const loop = new LoopWatch(ctx.log);
 	return {
 		port: server.port,
 		disposeAsync: async () => {
+			rejections.dispose();
 			loop.dispose();
 			await server.disposeAsync();
 		},

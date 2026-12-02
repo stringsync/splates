@@ -281,11 +281,13 @@ export function QuestionCards({
 	const [seen, setSeen] = useState<ReadonlySet<number>>(() => new Set([0]));
 	// Whether the page turned to takes the focus, and raises the keyboard
 	// even on a touch screen, as when Enter turned it from a field; null when
-	// the focus stays where it is, as on the button that turned it.
+	// the focus stays where it is, as on the button that turned it. Turning to
+	// the review page always lands on its stop (quietly on touch) because Next
+	// unmounts into Send and the Review pill would otherwise swallow Enter.
 	const landing = useRef<{ typing: boolean } | null>(null);
 	const turn = (to: number, land: { typing: boolean } | null = null) => {
 		const move = () => {
-			landing.current = land;
+			landing.current = land ?? (to === reviewPage ? { typing: false } : null);
 			setPage(to);
 			setSeen((before) => new Set(before).add(to));
 			panel.current?.closest("[data-sheet]")?.scrollTo({ top: 0 });
@@ -400,7 +402,11 @@ export function QuestionCards({
 					(hasIntro || listed.length > 0 || (lone === null && answer === null))
 				}
 				stop={paging ? "decision" : undefined}
-				onNext={paging ? () => turn(reviewPage) : undefined}
+				onNext={
+					paging
+						? () => turn(reviewPage, { typing: raises(document.activeElement) })
+						: undefined
+				}
 				// A comment on the decision alone, apart from Anything else.
 				note={{
 					value: decisionNote,

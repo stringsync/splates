@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeFs } from "core/system/testing";
+import { AutopickStore } from "./autopick-store";
 import { DEFAULT_RULES } from "./defaults";
 import type { AutopickRules } from "./rules";
-import { AutopickStore } from "./store";
 
 const PATH = "/home/.splates/auto-pick.json";
 

@@ -1,4 +1,5 @@
 import type { Stuck } from "@splates/server/server";
+import { messageOf } from "core/error";
 import { RotateCwIcon, SendIcon, TriangleAlertIcon } from "lucide-react";
 import { type JSX, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
@@ -106,7 +107,7 @@ function StuckButton({
 			await onInvestigate(stuck);
 			setOpen(false);
 		} catch (failed) {
-			setError(failed instanceof Error ? failed.message : String(failed));
+			setError(messageOf(failed));
 		} finally {
 			setSending(false);
 		}

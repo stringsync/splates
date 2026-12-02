@@ -1,12 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import os from "node:os";
-import {
-	darwinAvailable,
-	heldPages,
-	pressureOf,
-	swapOf,
-	vmPages,
-} from "./darwin-memory";
+import { darwinAvailable } from "./darwin-memory";
+import { heldPages, pressureOf, swapOf, vmPages } from "./testing";
 
 describe("darwin memory", () => {
 	it("counts app memory, wired and compressed, not file cache", () => {

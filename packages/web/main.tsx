@@ -12,9 +12,9 @@ import { EVENTS_PREVIEW, EventsPreview } from "./events-preview";
 import { EverywhereContext } from "./everywhere-context";
 import { EverywhereFeed } from "./everywhere-feed";
 import { answerFrameDiagrams } from "./frame-diagrams";
+import { IndexedPageCopies } from "./indexed-page-copies";
 import { NoopPageCopy } from "./noop-page-copy";
 import type { Stale } from "./page-cache";
-import { IndexedPageCopies } from "./page-copies";
 import { PageCopy } from "./page-copy";
 import { livePage } from "./page-kill";
 import { ProjectApp } from "./project-app";
@@ -36,6 +36,9 @@ if ("standalone" in navigator) {
 
 // Read before the first render, so the page never paints in the wrong theme.
 const settings = new Settings(localStorage);
+
+// Canned replies were removed; drop any list a person had saved.
+localStorage.removeItem("splates.canned-replies");
 followAppearance(
 	settings,
 	document.documentElement,

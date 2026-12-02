@@ -287,7 +287,7 @@ export function AttachmentChipsPlugin(): null {
 	// or with an unsent draft, or when its chip is in the text already.
 	const attachments = useAuiState((state) => state.composer.attachments);
 	useEffect(() => {
-		const chips = new AttachmentChips(editor);
+		const chips = new ComposerEditor(editor);
 		// Each is named by its place on its shelf, images apart from the rest.
 		for (const shelf of ["image", "file"] as const) {
 			const shelved = attachments.filter(
@@ -307,7 +307,7 @@ export function AttachmentChipsPlugin(): null {
  * The attachment chips in an editor's words: write one at the caret as its
  * file is attached, and take one out as its file is removed.
  */
-export class AttachmentChips {
+class ComposerEditor {
 	constructor(private readonly editor: LexicalEditor) {}
 
 	/** Writes the chip of attachment `id` at the caret, unless it is there already. */
@@ -485,7 +485,7 @@ export function ChipWriterPlugin({
 						$spaceAfter(chip);
 					}
 				}),
-			forget: (placed) => new AttachmentChips(editor).forget(placed),
+			forget: (placed) => new ComposerEditor(editor).forget(placed),
 		};
 		return () => {
 			writer.current = null;
@@ -600,3 +600,5 @@ function $spaceAfter(node: LexicalNode): void {
 		space.select(1, 1);
 	}
 }
+
+export { ComposerEditor as AttachmentChips };

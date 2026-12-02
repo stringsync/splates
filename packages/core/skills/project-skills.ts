@@ -1,5 +1,6 @@
 import { color, type Logger } from "core/log";
 import type { Fs, Ps } from "core/system";
+import { versionOf } from "./skill-version";
 
 /**
  * The `skills` CLI, held to one major release so the flags passed here keep
@@ -25,14 +26,6 @@ export interface ProjectSkillsOptions {
 	 * `skills/<name>/SKILL.md` there, which `bunx skills add` finds.
 	 */
 	source: string;
-}
-
-/** The `version:` in a skill's frontmatter, or null when it has none. */
-export function versionOf(md: string): string | null {
-	// frontmatter only, so a `version:` inside a fenced example in the body is
-	// not mistaken for the real one
-	const frontmatter = md.match(/^---\n([\s\S]*?)\n---/)?.[1] ?? "";
-	return frontmatter.match(/^version:\s*(.+)$/m)?.[1]?.trim() ?? null;
 }
 
 /**

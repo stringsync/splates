@@ -1,7 +1,11 @@
 import type { ProcessHandle } from "../agents/process";
-import type { ShipEngine } from "./engine";
 import { FakeRun } from "./fake-run";
-import type { DoneAnswer, StepProcesses, StepRequest } from "./step-processes";
+import type {
+	DoneAnswer,
+	StepProcesses,
+	StepRequest,
+} from "./shell-step-processes";
+import type { ShipEngine } from "./ship-engine";
 
 /**
  * Hand it to a {@link ShipEngine} in a test in place of real processes. Set

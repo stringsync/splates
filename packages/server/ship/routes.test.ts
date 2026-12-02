@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { ShipCommands } from "./commands";
-import { ShipPlanRoutes } from "./routes";
+import { ShipCommands } from "./ship-commands";
+import { ShipPlanRoutes } from "./ship-plan-routes";
 import { FakeShipPs } from "./testing";
 
 describe("ShipPlanRoutes", () => {

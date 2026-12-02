@@ -4,4 +4,4 @@
  * that edits them.
  */
 export { idFor } from "./cells";
-export { checkRules, lineupFor, planOf } from "./rules";
+export { checkRules, planOf } from "./rules";

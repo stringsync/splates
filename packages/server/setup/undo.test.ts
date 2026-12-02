@@ -7,8 +7,8 @@ import {
 	type SetupMachine,
 	type SetupStep,
 } from "./setup";
+import type { StepUndo } from "./setup-undo";
 import { StepProblem } from "./step-problem";
-import type { StepUndo } from "./undo";
 
 const HOME = "/home/.splates";
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { MemoryStorage } from "../storage/testing";
-import { SignalBook } from "./book";
-import { pageKillOf, reportPageKill } from "./page-kills";
+import { SignalBook } from "./signal-book";
+import { pageKillOf, reportPageKill } from "./testing";
 
 const home = () => {
 	const now = Date.parse("2026-11-19T12:00:00Z");

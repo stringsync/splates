@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { OpenPortProvider } from "core/system";
 import { FakeAgent } from "../agents/testing";
 import { Conversations } from "../conversations";
-import type { Stats } from "../stats";
+import type { Stats } from "../stats/testing";
 import type { Snapshot } from "../tasks";
 import { add } from "../tasks";
 import { Testing } from "../testing";

@@ -1,7 +1,10 @@
+import { UuidProvider } from "core/id";
 import { z } from "zod";
 import type { Document } from "../storage";
 import type { KeptShell } from "../terminal";
-import { WorkerProtocol } from "./protocol";
+import { WorkerProtocol } from "./worker-protocol";
+
+const idProvider = new UuidProvider();
 
 /** What `coordinator.json` holds. */
 const Kept = z.object({
@@ -64,7 +67,7 @@ export class CoordinatorState {
 		}
 		const state = new CoordinatorState(
 			document,
-			crypto.randomUUID(),
+			idProvider.next(),
 			WorkerProtocol.version,
 			[],
 			[],

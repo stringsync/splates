@@ -15,6 +15,7 @@ import {
 } from "@splates/server/plans/browser";
 import type { RecSessionSummary } from "@splates/server/rec/browser";
 import type { Details } from "@splates/server/tasks";
+import { SystemWallClock } from "core/time";
 import {
 	BanIcon,
 	BookmarkIcon,
@@ -42,6 +43,8 @@ import { useHeldConversations } from "./handed-out";
 import { liveCount, subscribersText } from "./signal-summary";
 import { TaskIcon } from "./task-icon";
 import { useSignals } from "./use-signals";
+
+const wallClock = new SystemWallClock();
 
 /**
  * What `#` offers in the composer, by category: picking an item writes it
@@ -267,7 +270,7 @@ function matchesQuery(item: TriggerItem, lower: string): boolean {
 
 /** "3h ago · 2m 5s · 4 moments". */
 function describeSession(session: RecSessionSummary): string {
-	const minutes = Math.floor((Date.now() - session.startedAt) / 60_000);
+	const minutes = Math.floor((wallClock.now() - session.startedAt) / 60_000);
 	const age =
 		minutes < 1
 			? "just now"

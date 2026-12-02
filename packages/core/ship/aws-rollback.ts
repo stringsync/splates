@@ -1,6 +1,7 @@
 // Follows what a failed deploy left a CloudFormation stack in: a rollback
 // still running, a finished one, a `--no-rollback` pause, or a rollback that
 // itself failed and blocks every later deploy until it is continued.
+import { messageOf } from "core/error";
 import type { Ctx } from "./ctx";
 
 /** How the aws CLI reaches a stack. */
@@ -81,7 +82,7 @@ export async function explainFailure(
 	cause: unknown,
 ): Promise<Error> {
 	const status = await settle(ctx, ref);
-	const why = cause instanceof Error ? cause.message : String(cause);
+	const why = messageOf(cause);
 	if (status === "UPDATE_ROLLBACK_FAILED") {
 		const stuck = await failedResources(ctx, ref);
 		ctx.update(`${ref.name}'s rollback failed`);
@@ -236,11 +237,15 @@ export async function stackState(
 
 /**
  * Waits for the change set `id` to finish running on the stack: until the
- * stack names it as its last change set and is no longer `*_IN_PROGRESS`,
- * showing its latest event. Returns the stack's status then, or the last one
- * read when it is still running after twice the polls a rollback gets.
- * Throws promptly when `describe-stacks` reports a non-transient auth/SSO or
- * missing-stack error, or fails `POLL_FAILURES` times in a row.
+ * stack has started executing it (seen with `id` or in a `*_IN_PROGRESS`
+ * state) and is no longer `*_IN_PROGRESS`, showing its latest event. Also
+ * checks the change set's `ExecutionStatus` after a poll when the stack stays
+ * settled without `id`, catching fast rollbacks that clear `ChangeSetId` to
+ * `None` before the first poll and change sets that fail to execute. Returns
+ * the stack's status then, or the last one read when it is still running after
+ * twice the polls a rollback gets. Throws promptly when `describe-stacks`
+ * reports a non-transient auth/SSO or missing-stack error, or fails
+ * `POLL_FAILURES` times in a row.
  */
 export async function awaitChangeSet(
 	ctx: Pick<Ctx, "sh" | "update">,
@@ -249,6 +254,7 @@ export async function awaitChangeSet(
 ): Promise<string | undefined> {
 	let status: string | undefined;
 	let failures = 0;
+	let started = false;
 	for (let poll = 0; poll < POLLS * 2; poll++) {
 		const state = await readStackState(ctx, ref, poll ? POLL_SECONDS : 0);
 		if (!state.ok) {
@@ -268,16 +274,48 @@ export async function awaitChangeSet(
 		}
 		failures = 0;
 		status = state.status;
-		if (state.changeSetId === id && !status.endsWith("_IN_PROGRESS")) {
+		const inProgress = status.endsWith("_IN_PROGRESS");
+		if (state.changeSetId === id || inProgress) {
+			started = true;
+		}
+		if (started && !inProgress) {
 			return status;
 		}
-		if (status.endsWith("_IN_PROGRESS")) {
+		if (!started && !inProgress && poll > 0 && id) {
+			const execution = await changeSetExecution(ctx, ref, id);
+			if (execution === "EXECUTE_FAILED" || execution === "OBSOLETE") {
+				throw new Error(
+					`${ref.name}'s change set is ${execution} while the stack is ${status}`,
+				);
+			}
+			if (
+				execution === "EXECUTE_COMPLETE" &&
+				!state.changeSetId &&
+				(status.includes("ROLLBACK") || status.endsWith("_FAILED"))
+			) {
+				return status;
+			}
+		}
+		if (inProgress) {
 			ctx.update(
 				`${ref.name} is ${status.toLowerCase().replaceAll("_", " ")}${await latestEvent(ctx, ref)}`,
 			);
 		}
 	}
 	return status;
+}
+
+async function changeSetExecution(
+	ctx: Pick<Ctx, "sh">,
+	ref: StackRef,
+	id: string,
+): Promise<string | undefined> {
+	const raw = (
+		await ctx.sh(
+			`${aws(ref, "cloudformation describe-change-set")} --stack-name ${quoteWord(ref.cfnName)} --change-set-name ${quoteWord(id)} --query 'ExecutionStatus' --output text 2>&1 || true`,
+		)
+	).trim();
+	return raw.match(/^[A-Z]+(?:_[A-Z]+)*$/)?.[0];
 }
 
 async function latestEvent(

@@ -1,13 +1,16 @@
 import { basename } from "node:path";
+import { SystemWallClock } from "core/time";
 import type { Attachment, Attachments } from "../artifacts";
 import type { Autopicked } from "../autopick";
 import { fail } from "../exit";
 import type { AgentPick } from "../models";
 import type { Deferral, DeferralAsk } from "./deferral";
-import { type ElsewhereBlocker, sameBlocker } from "./elsewhere";
 import { ElsewhereLinks } from "./elsewhere-links";
+import { type ElsewhereBlocker, sameBlocker } from "./elsewhere-standing";
 import type { ChainRoot, QueuedBy } from "./queued-by";
 import type { Tasks } from "./tasks";
+
+const wallClock = new SystemWallClock();
 
 export type { ChainRoot, QueuedBy };
 
@@ -57,7 +60,7 @@ export class Task {
 
 	/** How long it has waited, in milliseconds. */
 	get waited(): number {
-		return Date.now() - this.createdAt.getTime();
+		return wallClock.now() - this.createdAt.getTime();
 	}
 
 	/**
@@ -237,7 +240,7 @@ export class Task {
 		}
 		const deferred: Deferral = {
 			why: ask.why.trim(),
-			at: new Date().toISOString(),
+			at: new Date(wallClock.now()).toISOString(),
 			task,
 			...(conversation === undefined ? {} : { conversation }),
 			tasks: [
@@ -284,7 +287,7 @@ export class Task {
 			const known = before?.tasks ?? [];
 			const deferred: Deferral = {
 				why: before?.why ?? "waiting on tasks to merge",
-				at: new Date().toISOString(),
+				at: new Date(wallClock.now()).toISOString(),
 				task,
 				...(conversation === undefined
 					? before?.conversation === undefined
@@ -436,7 +439,7 @@ export function enqueued<T extends TaskRecord>(state: T, by: QueuedBy): T {
 		...rest,
 		stage: "queued",
 		queuedBy: by,
-		queuedAt: new Date().toISOString(),
+		queuedAt: new Date(wallClock.now()).toISOString(),
 	} as T;
 }
 
@@ -473,7 +476,7 @@ function closesOnOf(closesOn: ClosesOn | null): Partial<TaskRecord> {
 }
 
 /** A task's words, place or files changed: new ones added, some of the old kept. */
-export interface TaskChange {
+interface TaskChange {
 	/** A new line; the old one stays when this is absent. */
 	subject?: string;
 	/** A new name for the task that takes it; the old stays when this is absent. */

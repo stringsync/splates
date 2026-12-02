@@ -4,7 +4,7 @@ import type { ConversationsEvents } from "../conversations";
 import type { AutomationCheckouts } from "./automation-checkouts";
 
 /** The conversations an agent automation's checkout lives as long as. */
-export interface CheckoutConversations
+interface CheckoutConversations
 	extends Eventful<Pick<ConversationsEvents, "changed" | "removed">> {
 	/** Whether conversation `id` is still here and not archived. */
 	live(id: string): Promise<boolean>;

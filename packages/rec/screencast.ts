@@ -1,7 +1,7 @@
 import { Disposer, type Resource } from "core/disposable";
 import { Duration, sleep, type WallClock } from "core/time";
-import type { Cdp, CdpEvent } from "./cdp";
-import type { PageFilter } from "./sinks";
+import type { Cdp, CdpEvent } from "./cdp-socket";
+import type { PageFilter } from "./other-pages";
 
 /** One painted frame of a tab, as Chrome's screencast sends it. */
 export interface Frame {

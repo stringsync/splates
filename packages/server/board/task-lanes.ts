@@ -3,9 +3,9 @@ import { BACKLOG_LANE, protectBacklog } from "./backlog";
 import { type BoardRecord, boardsOf, DEFAULT_BOARD } from "./boards";
 import { aptName, type LaneRecord, named, settle } from "./lanes";
 import type { QueuedBy } from "./queued-by";
-import type { TaskStore } from "./store";
 import { enqueued, type TaskRecord, unqueued } from "./task";
 import { parseTaskFile, TASK_FILE } from "./task-file";
+import type { TaskStore } from "./task-store";
 import type { Tasks } from "./tasks";
 
 /** How `queueLane` queues: who it says queued the tasks, and which alone it may queue. */
@@ -17,7 +17,7 @@ export interface LaneQueueOptions {
 }
 
 /** How `dropLane` removes a lane. */
-export interface DropLaneOptions {
+interface DropLaneOptions {
 	/** Refuse a lane that still holds tasks. */
 	emptyOnly?: boolean;
 }
@@ -607,7 +607,7 @@ function laneName(name: string, others: LaneRecord[]): string {
 }
 
 /** The project's boards as stored, in order, the default one always among them. */
-export async function storedBoards(store: TaskStore): Promise<BoardRecord[]> {
+async function storedBoards(store: TaskStore): Promise<BoardRecord[]> {
 	const raw = await store.records.read("boards").catch(() => null);
 	try {
 		return boardsOf(raw === null ? null : JSON.parse(raw));
@@ -617,7 +617,7 @@ export async function storedBoards(store: TaskStore): Promise<BoardRecord[]> {
 }
 
 /** The lane records in `file`, none when it is missing or will not parse. */
-export async function storedLanes(
+async function storedLanes(
 	store: TaskStore,
 	file: string,
 ): Promise<LaneRecord[]> {

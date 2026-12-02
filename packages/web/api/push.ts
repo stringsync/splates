@@ -1,5 +1,5 @@
 import type { Wants } from "@splates/server/push/browser";
-import { ApiError, answered, sendJson } from "./request";
+import { ApiError, answered, sendJson } from "./api-error";
 
 /** The public key this device subscribes to the server's pushes with. */
 export async function pushKey(): Promise<string> {

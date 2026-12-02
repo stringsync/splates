@@ -1,7 +1,7 @@
 import { extname } from "node:path";
 import { color, type Logger } from "core/log";
 import type { Fs, Ps } from "core/system";
-import { SystemTimer } from "core/time";
+import { SystemTimer, SystemWallClock } from "core/time";
 import { ConversationLog } from "../conversations";
 import { EXIT, fail, type Reason } from "../exit";
 import { SERVER_WAIT_MS, type WorktreeService } from "../tasks";
@@ -16,10 +16,12 @@ import {
 import { externalHtmlRefs } from "./html";
 import { viewerOf } from "./viewers";
 
+const wallClock = new SystemWallClock();
+
 /** What `fetch` is used for here, so a test can stand in for it. */
 type Send = (url: string, init: RequestInit) => Promise<Response>;
 
-export interface ArtifactDeps {
+interface ArtifactDeps {
 	service: WorktreeService;
 	log: Logger;
 	fs: Fs;
@@ -153,7 +155,7 @@ async function open(deps: ArtifactDeps, id: string): Promise<Artifacts> {
 	const log = logOf(deps, id);
 	const held = (await log.replay())?.state.artifacts ?? [];
 	return new Artifacts(deps.service.storage.within("conversations"), id, {
-		now: () => new Date().toISOString(),
+		now: () => new Date(wallClock.now()).toISOString(),
 		limits: artifactLimits(deps.service.config),
 		held: () => held,
 		record: async (change) => {

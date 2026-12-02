@@ -1,5 +1,5 @@
-import { queuedOf, type StoredTask } from "./store";
 import { type TaskRecord, type TaskStage, wording } from "./task";
+import { queuedOf, type StoredTask } from "./task-store";
 
 /** A task's file name under `tasks/`: its number, then `.md`. */
 export const TASK_FILE = /^\d+\.md$/;
@@ -38,10 +38,7 @@ export function decodeTask(raw: string): Record<string, unknown> | null {
 }
 
 /** The stage of a task whose record has none: `available`. */
-export function stageOf(state: {
-	stage?: TaskStage;
-	assignee?: unknown;
-}): TaskStage {
+function stageOf(state: { stage?: TaskStage; assignee?: unknown }): TaskStage {
 	return state.stage ?? "available";
 }
 

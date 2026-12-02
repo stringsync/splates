@@ -138,18 +138,23 @@ describe("creds", () => {
 			by: "splates tunnel setup",
 		});
 
-		expect(await deps.creds.kept()).toEqual([
+		expect(await deps.creds.kept()).toMatchObject([
 			{
 				name: "DATABASE_URL",
 				scope: "project",
 				provider: "system",
 				savedBy: null,
+				policy: { kind: "keep" },
+				aliveSince: null,
+				historyCount: 0,
 			},
 			{
 				name: "TUNNEL_TOKEN",
 				scope: "device",
 				provider: "system",
 				savedBy: "splates tunnel setup",
+				policy: { kind: "keep" },
+				historyCount: 1,
 			},
 		]);
 	});
@@ -221,37 +226,104 @@ describe("splates creds", () => {
 		expect(JSON.parse(listed)).toMatchObject({
 			requested: [{ name: "API_TOKEN", status: "open" }],
 			kept: [{ name: "DATABASE_URL", scope: "project" }],
+			cleared: [],
 		});
 		expect(listed).not.toContain("postgres://secret");
 	});
-});
 
-describe("copyLegacy", () => {
-	let deps: Testing;
-
-	beforeEach(async () => {
-		deps = await Testing.open();
-	});
-
-	afterEach(() => deps.disposeAsync());
-
-	it("keeps each of arbor's creds under splates's name too, in the same store", async () => {
-		await deps.deviceStore.set("ARBOR_CLOUDFLARE_API_TOKEN", "secret");
-
-		await deps.creds.copyLegacy();
-
-		expect(await deps.deviceStore.names()).toEqual([
-			"ARBOR_CLOUDFLARE_API_TOKEN",
-			"SPLATES_CLOUDFLARE_API_TOKEN",
+	it("supports --ttl on request, clear, history, and cleared entries in list", async () => {
+		await splates.run(deps, [
+			"creds",
+			"request",
+			"TEMP_TOKEN",
+			"--purpose",
+			WHY,
+			"--instructions",
+			HOW,
+			"--ttl",
+			"1h",
 		]);
+		const [req] = await env.creds.requests();
+		expect(req?.policy).toEqual({
+			kind: "ttl",
+			ttlMs: 3_600_000,
+			expiresAt: null,
+		});
+
+		await env.creds.save("TEMP_TOKEN", "ephemeral-val");
+		await splates.run(deps, ["creds", "list"]);
+		expect(env.out()).toContain("expires ");
+
+		await splates.run(deps, ["creds", "clear", "TEMP_TOKEN"]);
+		expect(await env.projectStore.get("TEMP_TOKEN")).toBeUndefined();
+
+		await splates.run(deps, ["creds", "list", "--json"]);
+		const listed = JSON.parse(String(env.log.entries.at(-1)?.message)) as {
+			kept: unknown[];
+			cleared: { name: string }[];
+		};
+		expect(listed.kept).toEqual([]);
+		expect(listed.cleared).toMatchObject([{ name: "TEMP_TOKEN" }]);
+
+		await splates.run(deps, ["creds", "history", "TEMP_TOKEN", "--json"]);
+		const historyText = String(env.log.entries.at(-1)?.message);
+		expect(JSON.parse(historyText)).toMatchObject([
+			{ name: "TEMP_TOKEN", clearReason: "manual" },
+		]);
+		expect(historyText).not.toContain("ephemeral-val");
 	});
 
-	it("leaves a cred splates already keeps", async () => {
-		await deps.deviceStore.set("ARBOR_TUNNEL_TOKEN", "old");
-		await deps.deviceStore.set("SPLATES_TUNNEL_TOKEN", "new");
+	it("refuses --until-task-ends outside a worktree or combined with --ttl", async () => {
+		await splates.run(deps, [
+			"creds",
+			"request",
+			"TASK_TOKEN",
+			"--purpose",
+			WHY,
+			"--instructions",
+			HOW,
+			"--until-task-ends",
+		]);
+		expect(env.out()).toContain('"reason":"usage"');
+		expect(env.out()).toContain("worktree");
 
-		await deps.creds.copyLegacy();
+		await splates.run(deps, [
+			"creds",
+			"request",
+			"TASK_TOKEN",
+			"--purpose",
+			WHY,
+			"--instructions",
+			HOW,
+			"--ttl",
+			"1h",
+			"--until-task-ends",
+		]);
+		expect(env.out()).toContain("not both");
+	});
 
-		expect(await deps.deviceStore.get("SPLATES_TUNNEL_TOKEN")).toBe("new");
+	it("binds --until-task-ends to the current worktree and reaps it on remove", async () => {
+		await splates.run(deps, ["add", "ephem-task", "--goal", "Use a temp key."]);
+		const worktree = await env.service.find("ephem-task");
+		env.ps.cd(worktree.path);
+		await splates.run(deps, [
+			"creds",
+			"request",
+			"TASK_KEY",
+			"--purpose",
+			WHY,
+			"--instructions",
+			HOW,
+			"--until-task-ends",
+		]);
+		await env.creds.save("TASK_KEY", "task-secret");
+		expect(await env.projectStore.get("TASK_KEY")).toBe("task-secret");
+
+		env.ps.cd(env.root);
+		await splates.run(deps, ["remove", "ephem-task", "--reason", "nothing"]);
+		expect(await env.projectStore.get("TASK_KEY")).toBeUndefined();
+		expect(await env.creds.history("TASK_KEY")).toMatchObject([
+			{ name: "TASK_KEY", task: "ephem-task", clearReason: "task_removed" },
+		]);
 	});
 });

@@ -1,3 +1,4 @@
+import { messageOf } from "core/error";
 import type { Logger } from "core/log";
 import {
 	type Conversation,
@@ -44,7 +45,7 @@ export async function startDispatched({
 			await startOne(worktree, dispatch, conversations, log);
 		} catch (error) {
 			log.error(
-				`${dispatch.agent} could not start on ${worktree.task}, and is tried again: ${error instanceof Error ? error.message : String(error)}`,
+				`${dispatch.agent} could not start on ${worktree.task}, and is tried again: ${messageOf(error)}`,
 			);
 		}
 	}
@@ -112,7 +113,7 @@ async function startOne(
 		}
 	})().catch((error: unknown) =>
 		log.error(
-			`${dispatch.agent} did not take ${worktree.task}: ${error instanceof Error ? error.message : String(error)}`,
+			`${dispatch.agent} did not take ${worktree.task}: ${messageOf(error)}`,
 		),
 	);
 }

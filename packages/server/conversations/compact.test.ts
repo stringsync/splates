@@ -3,7 +3,7 @@ import type * as acp from "@agentclientprotocol/sdk";
 import { FakeTimer } from "core/time/testing";
 import { MemoryStorage } from "../storage/testing";
 import { compacted } from "./compact";
-import { ConversationLog, type Entry } from "./log";
+import { ConversationLog, type Entry } from "./conversation-log";
 
 describe("compacted", () => {
 	it("joins a tool call's streamed input into its last update", async () => {

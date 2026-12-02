@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { FakePs } from "core/system/testing";
 import { FakeClock, FakeTimer } from "core/time/testing";
 import { eventually } from "../conversations/testing";
-import type { WorkerChannel } from "./channel";
-import { descendants, WorkerProcessHost } from "./process-host";
-import { WorkerSession } from "./session";
 import { WorkerSocketPair } from "./testing";
+import type { WorkerChannel } from "./worker-channel";
+import { descendants, WorkerProcessHost } from "./worker-process-host";
+import { WorkerSession } from "./worker-session";
 
 describe("WorkerProcessHost", () => {
 	let ps: FakePs;

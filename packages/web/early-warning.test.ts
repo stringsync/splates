@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { conflictWarning, earlyWarning } from "@splates/server/server/browser";
-import { overlapWarnings } from "@splates/server/tasks";
+import { conflictWarning, earlyWarning } from "@splates/server/server/testing";
+import { overlapWarnings } from "@splates/server/tasks/testing";
 import { earlyWarningOf, warningLines } from "./early-warning";
 
 describe("splates server's early warnings", () => {

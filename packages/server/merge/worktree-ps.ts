@@ -4,8 +4,7 @@ import type {
 	StartOptions,
 	TerminalOptions,
 } from "core/system";
-import { mergeMarker, WORKLOAD_ENV } from "../governor";
-import type { MergeAsk } from "./served";
+import type { MergeAsk } from "./served-merges";
 
 /**
  * The server's process as a `splates merge` in `ask.cwd` saw its own: the
@@ -81,12 +80,9 @@ export class WorktreePs implements Ps {
 		return this.inner.once(event, handler);
 	}
 
-	// Each process the merge starts says in its environment it is the merge's,
-	// for the host telemetry, which cannot see the pids of what it spawns.
 	private options<T extends StartOptions>(opts?: T): T {
 		const env: Record<string, string> = {
 			...this.ask.env,
-			[WORKLOAD_ENV]: mergeMarker(this.ask.task),
 			...opts?.env,
 		};
 		return { ...opts, cwd: opts?.cwd ?? this.dir, env } as T;

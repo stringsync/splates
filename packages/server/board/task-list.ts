@@ -10,7 +10,7 @@ import {
 	ElsewhereStanding,
 	elsewhereLine,
 	elsewhereName,
-} from "./elsewhere";
+} from "./elsewhere-standing";
 import {
 	blockersOf,
 	followers,
@@ -22,7 +22,7 @@ import {
 import { cameFrom, type TaskRecord } from "./task";
 import type { Tasks } from "./tasks";
 
-export interface TaskListOptions {
+interface TaskListOptions {
 	/** Print the tasks as JSON instead of a table. */
 	json?: boolean;
 	/** Only those no task has taken: the ones free to pick up. */
@@ -104,7 +104,7 @@ export async function taskList(
 	);
 }
 
-export interface TaskShowOptions {
+interface TaskShowOptions {
 	/** Print the task as JSON instead of prose. */
 	json?: boolean;
 	/** The other projects' slugs, whose tasks a `wren #4` names, not this one's. */

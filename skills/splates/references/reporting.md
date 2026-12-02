@@ -117,14 +117,11 @@ indented under it.
 ## Run-command permission card
 
 Before any costly, risky, irreversible, or invasive command (regardless of
-whether `splates machine` reports `governed`, `busy`, or `not busy`), or before
-a heavy command when `splates machine` reports `busy` (governor disabled,
-`skipBusyApprovals` off, or unreachable), ask with a run-command permission
+whether `splates machine` reports `busy` or `not busy`), or before
+a heavy command when `splates machine` reports `busy`, ask with a run-command permission
 card: the exact command alone on a backticked line, then `Reason: risk`,
 `Reason: cost`, or `Reason: busy` on its own line (`busy` only when machine
-load is the sole reason and the machine is not `governed`; when `splates
-machine` reports `governed`, run heavy commands directly with no `Reason: busy`
-card; when ungoverned, the server may auto-allow `Reason: busy` once idle), and
+load is the sole reason; the server may auto-allow `Reason: busy` once idle), and
 under it why you ask and what it adds. For `splates retry <task>` after
 `budget_exhausted`, omit `Reason:` and use `- ` bullets on what each attempt
 failed on and what will get it through (see [merge.md](merge.md)). End your

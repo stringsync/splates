@@ -1,11 +1,11 @@
 import * as acp from "@agentclientprotocol/sdk";
 import type { Resource } from "core/disposable";
-import type { Lock } from "core/system";
+import { messageOf } from "core/error";
+import { type Lock, NodePs } from "core/system";
 import { Duration, type Timer } from "core/time";
-import { systemPs } from "../config";
 import { SERVING } from "../server/shared";
+import { AgentStream } from "./agent-stream";
 import { scratchLaunch } from "./scratch";
-import { AgentStream } from "./stream";
 
 /** An agent splates can hold a conversation with over ACP, and how to start it. */
 export interface Agent {
@@ -91,7 +91,7 @@ export function launcherOf(launch: Launch): Launcher {
 export const launch: Launch = (argv, cwd, env) => {
 	// So a `splates server` the agent runs supervises itself rather than serving
 	// as this one's child.
-	const child = systemPs().start(
+	const child = new NodePs().start(
 		scratchLaunch(argv, cwd, env, process.platform),
 		{
 			cwd,
@@ -116,7 +116,7 @@ export const launch: Launch = (argv, cwd, env) => {
 		handle: null,
 		stderr: () => tail,
 		exited: child.exited.catch((error: unknown) => {
-			tail = `cannot start ${argv[0]} in ${cwd}: ${error instanceof Error ? error.message : String(error)}`;
+			tail = `cannot start ${argv[0]} in ${cwd}: ${messageOf(error)}`;
 			return 127;
 		}),
 		kill: () => child.kill(),

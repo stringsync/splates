@@ -2,6 +2,7 @@ import type { DictationAdapter } from "@assistant-ui/react";
 import type { OpenLink } from "core/dictate";
 import { BufferedSink, DictationFailure, type Microphone } from "core/dictate";
 import type { Resource } from "core/disposable";
+import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
 import { Duration } from "core/time";
 import { DictationSession } from "./dictation-session";
@@ -331,10 +332,7 @@ function failureOf(error: unknown): DictationFailure {
 	if (error instanceof DictationFailure) {
 		return error;
 	}
-	return new DictationFailure(
-		error instanceof Error ? error.message : String(error),
-		undefined,
-	);
+	return new DictationFailure(messageOf(error), undefined);
 }
 
 function capitalized(text: string): string {

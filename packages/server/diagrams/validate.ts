@@ -1,8 +1,9 @@
-import { D2Renderer } from "./renderer";
-import type { DiagramRenderer } from "./routes";
+import { messageOf } from "core/error";
+import { D2Renderer } from "./d2-renderer";
+import type { DiagramRenderer } from "./diagram-routes";
 
 /** One fenced `d2` block found in a markdown document. */
-export interface D2Block {
+interface D2Block {
 	source: string;
 	/** 1-based line number of the opening fence. */
 	line: number;
@@ -20,7 +21,7 @@ const INDEX_PREFIX = /^index:(\d+:\d+):/;
  * errors pass through as their message string.
  */
 export function formatD2Error(error: unknown): string {
-	const raw = (error instanceof Error ? error.message : String(error)).trim();
+	const raw = messageOf(error).trim();
 	if (raw.startsWith("[")) {
 		try {
 			const parsed: unknown = JSON.parse(raw);

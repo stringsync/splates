@@ -1,4 +1,4 @@
-import type { DraftFiles } from "./draft-files";
+import type { DraftFiles } from "./indexed-draft-files";
 
 /** Draft files kept nowhere: none come back after a reload. */
 export class NoopDraftFiles implements DraftFiles {

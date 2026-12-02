@@ -1,3 +1,4 @@
+import { messageOf } from "core/error";
 import type { Step } from "./step";
 
 /**
@@ -45,10 +46,7 @@ export async function runSteps(
 	}
 
 	if (failure) {
-		const message =
-			failure.error instanceof Error
-				? failure.error.message
-				: String(failure.error);
+		const message = messageOf(failure.error);
 		throw new Error(`The step "${failure.id}" failed: ${message}`);
 	}
 }

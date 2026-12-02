@@ -1,8 +1,4 @@
 import type { QueueSpot } from "@splates/server/conversations";
-import {
-	QUEUE_RESUME_CPU,
-	QUEUE_RESUME_MEMORY,
-} from "@splates/server/queue/browser";
 import type { QueueListing } from "@splates/server/workers";
 import { Duration } from "core/time";
 import {
@@ -126,9 +122,6 @@ function waitSays(spot: QueueSpot, _held: number | null, span: string): string {
 	if (reason === "paused") {
 		return `The queue is paused, so what splates starts on its own waits. It has waited ${span}, and starts once you resume it on the Queue page.`;
 	}
-	if (reason === "machine busy") {
-		return busySays(spot);
-	}
 	if (reason === "worker draining") {
 		return `This machine's worker is draining, so it takes no new agents (as when it is being updated to the server's build). It has waited ${span}, and starts once a worker takes work again.`;
 	}
@@ -138,30 +131,6 @@ function waitSays(spot: QueueSpot, _held: number | null, span: string): string {
 	return `It ${reason}. It has waited ${span}.`;
 }
 
-/** A share as a whole percent. */
-function percent(share: number): string {
-	return `${Math.round(share * 100)}%`;
-}
-
-/**
- * Where a machine-busy wait stands, short enough for one line: each reading
- * still above what the queue resumes at, or the countdown once none is.
- */
-function busySays({ capacity }: QueueSpot): string {
-	if (capacity === undefined) {
-		return "Waiting for machine capacity";
-	}
-	const over = [
-		capacity.cpu >= QUEUE_RESUME_CPU &&
-			`CPU ${percent(capacity.cpu)}, needs under ${percent(QUEUE_RESUME_CPU)}`,
-		capacity.memory >= QUEUE_RESUME_MEMORY &&
-			`Memory ${percent(capacity.memory)}, needs under ${percent(QUEUE_RESUME_MEMORY)}`,
-	].filter((said) => said !== false);
-	return over.length > 0
-		? over.join(" · ")
-		: `Capacity back, resuming in ${capacity.recoverySeconds}s`;
-}
-
 /**
  * What to try for a wait at `spot` that wants the person, past
  * `QUEUE_LATE` or at once, held for queued task `held` or else in line to start:
@@ -169,20 +138,13 @@ function busySays({ capacity }: QueueSpot): string {
  */
 function lateSays(spot: QueueSpot, held: number | null): string | null {
 	const { reason } = spot;
-	if (
-		reason === "machine busy" ||
-		reason.startsWith("needs you") ||
-		reason.startsWith(REFUSED)
-	) {
+	if (reason.startsWith("needs you") || reason.startsWith(REFUSED)) {
 		return null;
 	}
 	if (reason === "starting") {
 		return "Taking longer than usual. A fresh install can take a few minutes; if the start fails, this says why.";
 	}
-	return held === null ||
-		reason === "worker draining" ||
-		reason === "paused" ||
-		reason === "machine busy"
+	return held === null || reason === "worker draining" || reason === "paused"
 		? "Taking longer than usual. The Queue page shows what waits and why."
 		: null;
 }
@@ -216,7 +178,6 @@ export function QueueBanner({
 	const late = wants ? lateSays(spot, held) : null;
 	const { reason } = spot;
 	const [blocker] = numbersIn(reason);
-	const busy = reason === "machine busy";
 	const says = waitSays(spot, held, waited(spot.since, now));
 	return (
 		<div
@@ -231,16 +192,11 @@ export function QueueBanner({
 				<HourglassIcon
 					className={cn("size-4 shrink-0", wants && "text-warning")}
 				/>
-				<span
-					className={cn("min-w-0 flex-1", busy && "truncate")}
-					title={busy ? says : undefined}
-				>
+				<span className="min-w-0 flex-1">
 					<span className="font-medium text-foreground">
-						{busy
-							? `Queued ${ordinal(spot.position)} of ${spot.of}:`
-							: held === null
-								? `Waiting to start, ${ordinal(spot.position)} of ${spot.of} in line.`
-								: `Queued, ${ordinal(spot.position)} of ${spot.of} to start.`}
+						{held === null
+							? `Waiting to start, ${ordinal(spot.position)} of ${spot.of} in line.`
+							: `Queued, ${ordinal(spot.position)} of ${spot.of} to start.`}
 					</span>{" "}
 					{says}
 					{late !== null && <span data-slot="queue-late"> {late}</span>}
@@ -297,7 +253,7 @@ export function QueueBanner({
 						</Button>
 					)}
 			</div>
-			{wants && reason !== "starting" && !busy && (
+			{wants && reason !== "starting" && (
 				<a
 					href="#tasks"
 					className={cn(

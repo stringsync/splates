@@ -3,7 +3,7 @@ import { ensure } from "core/assert";
 import { Duration, SystemWallClock } from "core/time";
 import { FakeWallClock } from "core/time/testing";
 import { addedFacts } from "../board";
-import { NoopJournal } from "../records";
+import { NoopJournal } from "../records/testing";
 import type { FailedTest } from "../tasks";
 import { Testing } from "../testing";
 import { queueFailedTests } from "./queue-failures";

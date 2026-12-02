@@ -1,4 +1,5 @@
 import type { SignalOverview } from "@splates/server/signals";
+import { SystemWallClock } from "core/time";
 import {
 	CircleStopIcon,
 	EllipsisIcon,
@@ -51,6 +52,8 @@ import {
 } from "./signal-summary";
 import { SignalTitle } from "./signal-title";
 
+const wallClock = new SystemWallClock();
+
 /**
  * One signal on its own page: on top, how it stands now (the last poll's
  * outcome and when it ran, or when it last fired), and below, folded until
@@ -72,7 +75,7 @@ export function SignalDetail({
 	onChanged: () => Promise<void>;
 	className?: string;
 }): JSX.Element {
-	const now = Date.now();
+	const now = wallClock.now();
 	const [error, setError] = useState<string | null>(null);
 	const act = (what: () => Promise<void>) => {
 		setError(null);

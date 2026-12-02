@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { gitBinary } from "../git-process";
-import { LIVE_PID, Testing } from "../testing";
+import { gitBinary, LIVE_PID, Testing } from "../testing";
 import { add } from "./add";
 import { claim } from "./claim";
 

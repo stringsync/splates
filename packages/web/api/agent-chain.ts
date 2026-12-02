@@ -1,5 +1,5 @@
 import type { ChainView } from "@splates/server/queue/browser";
-import { ApiError, answered, scoped } from "./request";
+import { ApiError, answered, scoped } from "./api-error";
 
 /** The task chain `conversation` belongs to, or null when no agent-queued task hangs from it. */
 export async function readAgentChain(

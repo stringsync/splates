@@ -1,5 +1,5 @@
 import { fail } from "../exit";
-import { checkName, dotted } from "../signals/book";
+import { checkName, dotted } from "../signals/signal-book";
 import { sinceOf } from "../signals/time";
 import type { SignalRaise } from "../signals/types";
 import type { ClosesOn, Firing, TaskRecord } from "./task";
@@ -37,7 +37,7 @@ export function signalTasks(states: readonly TaskRecord[]): TaskRecord[] {
 }
 
 /** What the board needs of the signal service to close tasks on firings. */
-export interface SignalTaskDeps {
+interface SignalTaskDeps {
 	tasks: Tasks;
 	/** Every raise of the last week, by signal name, oldest first. */
 	raises(): Promise<Record<string, SignalRaise[]>>;

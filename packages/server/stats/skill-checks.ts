@@ -33,14 +33,14 @@ export type Beat =
 	| { kind: "edit"; paths: string[] };
 
 /** How one place a rule applied went. */
-export interface Verdict {
+interface Verdict {
 	ok: boolean;
 	/** What was checked, and what was found when it failed. */
 	why: string;
 }
 
 /** A rule a program can decide; `judge` returns no verdicts where it does not apply. */
-export interface Check {
+interface Check {
 	id: string;
 	/** The rule, as the Stats page names it. */
 	rule: string;
@@ -169,7 +169,7 @@ export const CHECKS: readonly Check[] = [
 ];
 
 /** What the Setup page sends to start a conversation on one step. */
-const SETUP = /^\s*\[(?:SPLATES|ARBOR) SETUP ([^\]\s]+)\]/;
+const SETUP = /^\s*\[SPLATES SETUP ([^\]\s]+)\]/;
 
 /**
  * Each setup step a conversation was asked to walk the user through, with

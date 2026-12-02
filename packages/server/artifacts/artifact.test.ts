@@ -1,12 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { conversationOf } from "../conversations";
 import { Testing } from "../testing";
-import {
-	addArtifact,
-	listArtifacts,
-	mimeTypeOf,
-	removeArtifact,
-} from "./artifact";
+import { addArtifact, listArtifacts, removeArtifact } from "./artifact";
+import { mimeTypeOf } from "./testing";
 
 describe("artifact", () => {
 	let deps: Testing;

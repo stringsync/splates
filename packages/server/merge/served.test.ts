@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Exit } from "../exit";
 import { Testing } from "../testing";
-import { type MergeAsk, type RunMerge, ServedMerges } from "./served";
+import { type MergeAsk, type RunMerge, ServedMerges } from "./served-merges";
 
 const ASK: MergeAsk = {
 	task: "alpha",

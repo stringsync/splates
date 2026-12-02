@@ -13,10 +13,10 @@ import { Switch } from "#web/components/ui/switch.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { LineupsTab } from "./autopick-lineups";
 import { RoutesTab } from "./autopick-routes";
-import type { RulesEditor } from "./autopick-rules";
 import { ReadingNow } from "./countdown";
 import { PageSection } from "./page-section";
 import { Refusal, useRefusal } from "./refusal";
+import type { RulesEditor } from "./rules-editor";
 
 /**
  * Lineups, route assignments and settings, each applied independently.

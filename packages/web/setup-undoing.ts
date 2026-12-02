@@ -1,4 +1,5 @@
 import type { SetupProgress, UndoCred, UndoPlan } from "@splates/server/setup";
+import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
 import { setupUndoPlan, undoSetup } from "./setup-api";
 
@@ -92,7 +93,7 @@ export class SetupUndoing implements Eventful<SetupUndoingEvents> {
 		} catch (error) {
 			this.set({
 				kind: "failed",
-				problem: error instanceof Error ? error.message : String(error),
+				problem: messageOf(error),
 			});
 		}
 	}

@@ -2,6 +2,7 @@ import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import type { ConversationState } from "@splates/server/conversations";
 import type { Details } from "@splates/server/tasks";
 import { useReactive } from "core/react";
+import { Duration, SystemTimer } from "core/time";
 import {
 	type JSX,
 	memo,
@@ -64,8 +65,7 @@ import { BackgroundWaitBar, MergeWaitBar } from "./conversation-wait-bars";
 import { HiddenTalkTask } from "./directives";
 import type { Drafts } from "./drafts";
 import { EvalRuns, EvalRunUI } from "./eval-live-card";
-import { EventUI } from "./event-lines";
-import { GovernorThreadBar } from "./governor-inline";
+import { EventUI, SlotEventUI } from "./event-lines";
 import { useHeldConversations } from "./handed-out";
 import { useTouch } from "./hooks/use-touch";
 import { IdleBanner } from "./idle-banner";
@@ -112,6 +112,8 @@ import {
 	TreesContext,
 	WorkUI,
 } from "./work-row";
+
+const systemTimer = new SystemTimer();
 
 /** A conversation's page: its messages and the composer to reply in. ⌥⌘⌫ archives it. */
 export const Thread = memo(function Thread(
@@ -314,12 +316,12 @@ function Conversation({
 		};
 		scrollToBar();
 		const frame = requestAnimationFrame(scrollToBar);
-		const timer = setTimeout(() => {
+		const timer = systemTimer.setTimeout(() => {
 			setArrivedTask((current) => (current === target ? null : current));
-		}, 2000);
+		}, Duration.secs(2));
 		return () => {
 			cancelAnimationFrame(frame);
-			clearTimeout(timer);
+			timer.dispose();
 		};
 	}, [arrivedTask]);
 	const projects = useProjects();
@@ -467,6 +469,7 @@ function Conversation({
 																<StepsUI />
 																<WorkUI />
 																<EventUI />
+																<SlotEventUI />
 																<StoppedUI />
 																<CompactionUI />
 																<BackgroundUI />
@@ -592,11 +595,6 @@ function Conversation({
 																											/>
 																											<MergeWaitBar
 																												task={task}
-																											/>
-																											<GovernorThreadBar
-																												conversation={
-																													conversation
-																												}
 																											/>
 																											<Refusal
 																												refusal={refusal}

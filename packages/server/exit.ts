@@ -75,7 +75,9 @@ export function fail(
  * human explanation on stderr) and is the only place that ends the process.
  * An agent branches on the first and reads the second.
  */
-export function exits<C extends Deps>(): Middleware<C> {
+export function exits<C extends Deps>(
+	codeOf: (reason: Reason, ctx: C) => number = (reason) => EXIT[reason],
+): Middleware<C> {
 	return async (ctx, next) => {
 		try {
 			await next(ctx);
@@ -85,7 +87,7 @@ export function exits<C extends Deps>(): Middleware<C> {
 			}
 			ctx.log.info(JSON.stringify({ reason: e.reason, ...e.data }));
 			ctx.log.error(e.message);
-			ctx.ps.exit(EXIT[e.reason]);
+			ctx.ps.exit(codeOf(e.reason, ctx));
 		}
 	};
 }

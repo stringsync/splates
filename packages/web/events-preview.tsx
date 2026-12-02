@@ -1,3 +1,4 @@
+import { SystemWallClock } from "core/time";
 import { MoonIcon, SunIcon } from "lucide-react";
 import { type JSX, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
@@ -5,6 +6,8 @@ import type { Settings } from "./settings";
 import { SplatesEvent } from "./splates-event";
 import { type FixtureItem, fixtureThread } from "./splates-event-fixtures";
 import { WaitEvent } from "./wait-event";
+
+const wallClock = new SystemWallClock();
 
 /** The address that opens the preview in place of the app. */
 export const EVENTS_PREVIEW = "#events-preview";
@@ -20,7 +23,7 @@ export function EventsPreview({
 }: {
 	settings: Settings;
 }): JSX.Element {
-	const [now] = useState(() => Date.now());
+	const [now] = useState(() => wallClock.now());
 	const [dark, setDark] = useState(() =>
 		document.documentElement.classList.contains("dark"),
 	);

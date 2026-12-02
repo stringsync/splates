@@ -9,7 +9,7 @@ import {
 } from "../records";
 
 /** What `Migrations` works with. */
-export interface MigrationsHome {
+interface MigrationsHome {
 	fs: Fs;
 	ps: Ps;
 	log: Logger;

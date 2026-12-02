@@ -1,10 +1,11 @@
 import type { PortLink } from "@splates/server/ports";
+import type { SlotsSnapshot } from "@splates/server/slots";
 import type {
 	MachineReading,
 	QueueListing,
 	WorkerPool,
 } from "@splates/server/workers";
-import { ApiError, answered, scoped, send, sendJson } from "./request";
+import { ApiError, answered, scoped, send, sendJson } from "./api-error";
 
 /**
  * The email Cloudflare Access signed this page's visitor in with, or null
@@ -36,6 +37,8 @@ export async function taskPorts(): Promise<PortLink[]> {
  */
 export type MachineStatus = MachineReading & {
 	queue: QueueListing[];
+	/** Machine-wide soft agent slot limit state; absent on older servers. */
+	slots?: SlotsSnapshot;
 };
 
 /** Moves the agent of conversation `id` to `position` in the queue for a worker slot, from 1. */

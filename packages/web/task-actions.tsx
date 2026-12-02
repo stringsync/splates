@@ -1,6 +1,7 @@
 import type { ConversationState } from "@splates/server/conversations";
 import { paused } from "@splates/server/conversations/browser";
 import type { Details } from "@splates/server/tasks";
+import { messageOf } from "core/error";
 import {
 	ArchiveIcon,
 	CheckIcon,
@@ -497,7 +498,7 @@ export function useRetry(task: Details): {
 		setFailed(null);
 		retryTask(task.task).catch((error: unknown) => {
 			setState("idle");
-			setFailed(error instanceof Error ? error.message : String(error));
+			setFailed(messageOf(error));
 		});
 	};
 	return {

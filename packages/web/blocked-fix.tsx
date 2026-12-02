@@ -6,6 +6,7 @@ import {
 	queueOrder,
 	waitedOn,
 } from "@splates/server/queue/browser";
+import { Duration, SystemTimer } from "core/time";
 import { ListPlusIcon, Unlink2Icon } from "lucide-react";
 import { type JSX, useContext, useEffect, useState } from "react";
 import {
@@ -18,6 +19,8 @@ import { queueTodo } from "./api";
 import { Board, still, touchArea } from "./board";
 import { queued } from "./board-expectations";
 import { useExpectSnapshot } from "./expecting";
+
+const systemTimer = new SystemTimer();
 
 /**
  * Says how to clear a blocked task: queue the tasks it waits on, blockers
@@ -164,8 +167,11 @@ export function BlockedFixButton({
 		if (done === null) {
 			return;
 		}
-		const timer = setTimeout(() => setDone(null), 15_000);
-		return () => clearTimeout(timer);
+		const timer = systemTimer.setTimeout(
+			() => setDone(null),
+			Duration.secs(15),
+		);
+		return () => timer.dispose();
 	}, [done]);
 	if (done !== null) {
 		return (

@@ -125,7 +125,7 @@ export type StepField =
 	  };
 
 /** One choice a `choice` field lists. */
-export interface StepOption {
+interface StepOption {
 	value: string;
 	label: string;
 }
@@ -164,6 +164,6 @@ export type FieldProgress =
 	| { kind: "choice"; name: string; label: string; options: StepOption[] };
 
 /** The task that changes `step`'s config: named, so the page finds its diff. */
-export function configTaskOf(step: SetupStep): string {
+function configTaskOf(step: SetupStep): string {
 	return `setup-${step.id}`;
 }

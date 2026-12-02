@@ -2,7 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { FakeFs, FakePs } from "core/system/testing";
 import { assets } from "./assets";
-import { type DevFlags, serveDev } from "./start";
+import { serveDev } from "./start";
+import type { DevFlags } from "./testing";
 
 const flags: DevFlags = {
 	port: 4269,

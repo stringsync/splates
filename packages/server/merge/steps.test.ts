@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { Duration } from "core/time";
 import { FakeClock, FakeWallClock } from "core/time/testing";
-import { MergeSteps } from "./steps";
+import { MergeSteps } from "./merge-steps";
 
 describe("MergeSteps", () => {
 	let clock: FakeClock;

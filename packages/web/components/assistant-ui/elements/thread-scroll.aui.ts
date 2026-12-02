@@ -1,6 +1,10 @@
 import { useAuiState } from "@assistant-ui/react";
+import type { Resource } from "core/disposable";
+import { Duration, SystemTimer } from "core/time";
 import { type RefObject, useEffect, useLayoutEffect, useRef } from "react";
-import { ReadingPlace } from "#web/components/assistant-ui/elements/thread-place.aui.ts";
+import { ReadingPlace } from "#web/components/assistant-ui/elements/reading-place.ts";
+
+const systemTimer = new SystemTimer();
 
 /** Keep focused thread content clear of the sticky composer. */
 export function useClearOf(
@@ -161,10 +165,10 @@ export function useTrackRead(
 		if (!loaded || scroller == null || report === undefined) {
 			return;
 		}
-		let timer: ReturnType<typeof setTimeout> | undefined;
+		let timer: Resource | undefined;
 		let pending = 0;
 		const flush = () => {
-			clearTimeout(timer);
+			timer?.dispose();
 			timer = undefined;
 			if (pending > last.current) {
 				last.current = pending;
@@ -192,8 +196,8 @@ export function useTrackRead(
 				}
 				if (index + 1 > pending) {
 					pending = index + 1;
-					clearTimeout(timer);
-					timer = setTimeout(flush, 600);
+					timer?.dispose();
+					timer = systemTimer.setTimeout(flush, Duration.ms(600));
 				}
 				return;
 			}

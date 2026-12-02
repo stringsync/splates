@@ -1,3 +1,4 @@
+import { messageOf } from "core/error";
 import type { Expected } from "./plans";
 import {
 	type Charge,
@@ -32,7 +33,7 @@ export interface ProviderStatus {
 	expected?: Expected[];
 }
 
-export interface BillingOptions {
+interface BillingOptions {
 	cred(name: string): Promise<string | undefined>;
 	/** The display currency; USD unsaid. */
 	currency?: string;
@@ -127,12 +128,7 @@ export async function pullBilling(
 				expected,
 			});
 		} catch (error) {
-			statuses.push(
-				status(
-					"unreachable",
-					error instanceof Error ? error.message : String(error),
-				),
-			);
+			statuses.push(status("unreachable", messageOf(error)));
 		}
 	}
 	return statuses;

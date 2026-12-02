@@ -3,8 +3,8 @@
 // 8-byte float64 of when the server received it, in wall-clock ms, then the
 // JPEG) and recording chunks the other.
 
-import type { LaserShape } from "./pointer";
-import type { SignalKind } from "./signals";
+import type { LaserShape } from "./pointer-events";
+import type { SignalKind } from "./signal-detector";
 
 /** A screencast frame as one binary message: its time, then its JPEG. */
 export function packFrame(at: number, jpeg: Uint8Array): Uint8Array {

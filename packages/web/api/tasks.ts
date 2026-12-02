@@ -1,7 +1,7 @@
 import type { MergeEstimates, QuarantinedTest } from "@splates/server/merge";
 import type { Landed, PeriodId, Stats } from "@splates/server/stats/browser";
 import type { FileDiff } from "@splates/server/tasks";
-import { ApiError, answered, scoped, send, sendJson } from "./request";
+import { ApiError, answered, scoped, send, sendJson } from "./api-error";
 
 /**
  * The files and directories (ending in `/`) a task's tree holds, or the main

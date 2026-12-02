@@ -1,5 +1,8 @@
 import type { Fs } from "core/system";
+import { SystemWallClock } from "core/time";
 import { kimiSubscription } from "../models";
+
+const wallClock = new SystemWallClock();
 
 /**
  * A charge on the bill that no provider has billed yet as splates sees it:
@@ -43,25 +46,6 @@ export interface PlanView {
 	renewalDay: number | null;
 	/** Whether an auto-detected plan exists underneath, so clearing a manual override falls back to it. */
 	hasDetected: boolean;
-}
-
-/** Turns a saved monthly plan override into a recurring {@link Plan}. */
-export function planFromOverride(
-	provider: PlanProvider,
-	override: PlanOverride,
-): Plan {
-	const day = String(
-		Math.min(Math.max(Math.round(override.renewalDay), 1), 31),
-	).padStart(2, "0");
-	return {
-		provider,
-		service: "Monthly plan",
-		amount: override.amount,
-		currency: override.currency,
-		everyMonths: 1,
-		// January always has 31 days, so any renewal day 1–31 anchors cleanly for renewals().
-		since: `2000-01-${day}T00:00:00.000Z`,
-	};
 }
 
 /** Combines auto-detected plans with manual per-provider overrides, overrides taking precedence. */
@@ -208,7 +192,7 @@ export async function readPlans(
 		const subscription = await kimiSubscription({
 			fs,
 			...kimi,
-			now: now ?? (() => Date.now()),
+			now: now ?? (() => wallClock.now()),
 		});
 		if (subscription !== null) {
 			plans.push({ provider: "kimi", ...subscription });
@@ -217,7 +201,7 @@ export async function readPlans(
 	return plans;
 }
 
-export interface PlansOptions {
+interface PlansOptions {
 	/** Where Kimi Code keeps its login and how to ask for its subscription. */
 	kimi?: {
 		home: string;
@@ -302,4 +286,23 @@ function jwtClaims(token: unknown): any {
 	} catch {
 		return null;
 	}
+}
+
+/** Turns a saved monthly plan override into a recurring {@link Plan}. */
+function planFromOverride(
+	provider: PlanProvider,
+	override: PlanOverride,
+): Plan {
+	const day = String(
+		Math.min(Math.max(Math.round(override.renewalDay), 1), 31),
+	).padStart(2, "0");
+	return {
+		provider,
+		service: "Monthly plan",
+		amount: override.amount,
+		currency: override.currency,
+		everyMonths: 1,
+		// January always has 31 days, so any renewal day 1–31 anchors cleanly for renewals().
+		since: `2000-01-${day}T00:00:00.000Z`,
+	};
 }

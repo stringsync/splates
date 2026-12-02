@@ -2,7 +2,7 @@ import { fail } from "../exit";
 import { normalizeClock } from "./clock-schedule";
 
 /** A signal's identity: the signal function, and its arguments with keys sorted and values normalized. */
-export interface Call {
+interface Call {
 	fn: string;
 	args: Record<string, string | number | boolean>;
 	/** `name` alone, or `name({ key: value, ... })`, the form that names the signal. */
@@ -10,7 +10,7 @@ export interface Call {
 }
 
 /** One field of a signal function's arguments, as `splates.config.ts` declares it. */
-export interface SignalFunctionField {
+interface SignalFunctionField {
 	type: "string" | "number" | "boolean";
 	description: string;
 	optional?: boolean;
@@ -28,14 +28,54 @@ export interface SignalFunction {
 	poll?: { interval: string; script: string };
 }
 
+/**
+ * Reads `name` or `name(<JSON5>)`. The argument is parsed, never
+ * evaluated, may span lines, and ends at the parenthesis matching the first.
+ */
+export function parseCall(text: string): ParsedCall {
+	const source = text.trim();
+	const named = OLD_FUNCTION_NAME.exec(source);
+	if (named === null) {
+		fail(
+			"usage",
+			`'${text}' is no signal: write <signal function>(<arguments>), as clock.in("2 days") or mdom.released`,
+			{ name: text },
+		);
+	}
+	const fn = named[0].replaceAll("/", ".");
+	const rest = source.slice(named[0].length).trim();
+	if (rest === "") {
+		return { fn, args: undefined };
+	}
+	if (!rest.startsWith("(")) {
+		fail("usage", `'${text}': expected '(' after ${fn}`, { name: text });
+	}
+	const close = matching(rest);
+	if (close === -1) {
+		fail("usage", `'${text}': the parenthesis after ${fn} never closes`, {
+			name: text,
+		});
+	}
+	if (rest.slice(close + 1).trim() !== "") {
+		fail("usage", `'${text}': nothing may follow the closing parenthesis`, {
+			name: text,
+		});
+	}
+	const inner = rest.slice(1, close).trim();
+	if (inner === "") {
+		return { fn, args: undefined };
+	}
+	try {
+		return { fn, args: Bun.JSON5.parse(inner) as unknown };
+	} catch {
+		fail("usage", `'${text}': the arguments are not JSON5 (${inner})`, {
+			name: text,
+		});
+	}
+}
+
 /** The prefixes only standard signal functions may use. */
-export const RESERVED_PREFIXES = [
-	"clock.",
-	"task.",
-	"machine.",
-	"quota.",
-	"governor.",
-] as const;
+const RESERVED_PREFIXES = ["clock.", "task.", "machine.", "quota."] as const;
 
 const QUOTA: Record<string, SignalFunctionField> = {
 	agent: {
@@ -142,102 +182,7 @@ export const STANDARD_SIGNAL_FUNCTIONS: Record<string, SignalFunction> = {
 		main: "agent",
 		examples: ['quota.restored({ agent: "claude", window: "seven_day" })'],
 	},
-	"governor.tripped": {
-		description:
-			"The resource governor's breaker tripped: back to observe, every priority restored",
-		examples: ["governor.tripped"],
-	},
-	"governor.regressed": {
-		description:
-			"The governor lost its alternating trials against legacy; its capabilities lock",
-		examples: ["governor.regressed"],
-	},
-	"governor.verdict": {
-		description:
-			"The governor's trials against legacy reached a call (not worse or regressed) for the capabilities on trial",
-		examples: ["governor.verdict"],
-	},
-	"governor.locked": {
-		description:
-			"A governor capability was switched off and locked, for a regression or repeated trips",
-		examples: ["governor.locked"],
-	},
-	"governor.starved": {
-		description:
-			"The governor held a start or kept a tree in background QoS past its limit",
-		examples: ["governor.starved"],
-	},
-	"governor.memory-critical": {
-		description: "Host memory turned critical under the governor",
-		examples: ["governor.memory-critical"],
-	},
-	"governor.benchmark-inconclusive": {
-		description: "An exclusive benchmark run was contaminated or cut short",
-		examples: ["governor.benchmark-inconclusive"],
-	},
-	"governor.triage": {
-		description:
-			"A governor incident worth an agent's look: a regression, a lock or an active breaker trip, at most twice a day",
-		examples: ["governor.triage"],
-	},
 };
-
-/** A call as written: its signal function and the arguments given, if any. */
-export interface ParsedCall {
-	fn: string;
-	/** The JSON5 value in the parentheses; undefined with none. */
-	args: unknown;
-}
-
-const FUNCTION_NAME = /^[\w-]+(?:\.[\w-]+)+/;
-/** The older `<project>/<name>` is read as its dotted form. */
-const OLD_FUNCTION_NAME = /^[\w-]+(?:[./][\w-]+)+/;
-
-/**
- * Reads `name` or `name(<JSON5>)`. The argument is parsed, never
- * evaluated, may span lines, and ends at the parenthesis matching the first.
- */
-export function parseCall(text: string): ParsedCall {
-	const source = text.trim();
-	const named = OLD_FUNCTION_NAME.exec(source);
-	if (named === null) {
-		fail(
-			"usage",
-			`'${text}' is no signal: write <signal function>(<arguments>), as clock.in("2 days") or mdom.released`,
-			{ name: text },
-		);
-	}
-	const fn = named[0].replaceAll("/", ".");
-	const rest = source.slice(named[0].length).trim();
-	if (rest === "") {
-		return { fn, args: undefined };
-	}
-	if (!rest.startsWith("(")) {
-		fail("usage", `'${text}': expected '(' after ${fn}`, { name: text });
-	}
-	const close = matching(rest);
-	if (close === -1) {
-		fail("usage", `'${text}': the parenthesis after ${fn} never closes`, {
-			name: text,
-		});
-	}
-	if (rest.slice(close + 1).trim() !== "") {
-		fail("usage", `'${text}': nothing may follow the closing parenthesis`, {
-			name: text,
-		});
-	}
-	const inner = rest.slice(1, close).trim();
-	if (inner === "") {
-		return { fn, args: undefined };
-	}
-	try {
-		return { fn, args: Bun.JSON5.parse(inner) as unknown };
-	} catch {
-		fail("usage", `'${text}': the arguments are not JSON5 (${inner})`, {
-			name: text,
-		});
-	}
-}
 
 /** What each signal function is known as: the standard ones, and the project's declared. */
 export type SignalFunctions = Record<string, SignalFunction>;
@@ -456,3 +401,14 @@ function endOfString(text: string, start: number): number {
 	}
 	return -1;
 }
+
+/** A call as written: its signal function and the arguments given, if any. */
+interface ParsedCall {
+	fn: string;
+	/** The JSON5 value in the parentheses; undefined with none. */
+	args: unknown;
+}
+
+const FUNCTION_NAME = /^[\w-]+(?:\.[\w-]+)+/;
+/** The older `<project>/<name>` is read as its dotted form. */
+const OLD_FUNCTION_NAME = /^[\w-]+(?:[./][\w-]+)+/;

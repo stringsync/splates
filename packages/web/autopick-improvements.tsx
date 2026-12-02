@@ -1,3 +1,4 @@
+import { messageOf } from "core/error";
 import { LightbulbIcon } from "lucide-react";
 import { type JSX, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
@@ -35,7 +36,7 @@ export function AutopickImprovements(): JSX.Element | null {
 			}
 			await refreshAutopickImprovements();
 		} catch (error) {
-			setRefused(error instanceof Error ? error.message : String(error));
+			setRefused(messageOf(error));
 		} finally {
 			setBusy(false);
 		}

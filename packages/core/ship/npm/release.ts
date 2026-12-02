@@ -5,9 +5,9 @@ import type { Ctx } from "../ctx";
 import { type Step, step } from "../step";
 import type { Bump } from "../target";
 import { releaseTag } from "../unshipped";
+import type { Fold } from "./package-files";
 import { isSemver, next } from "./version";
 import { WORKFLOW_FILE, WORKFLOW_PATH, workflow } from "./workflow";
-import type { Fold } from "./workspace";
 
 /**
  * The steps of releasing `package` to npm through its public mirror, to spread

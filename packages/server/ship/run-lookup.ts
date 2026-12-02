@@ -1,6 +1,6 @@
 import { RunError } from "./run-error";
 import type { RunState, StepState, TargetState } from "./run-state";
-import type { StepRequest } from "./step-processes";
+import type { StepRequest } from "./shell-step-processes";
 
 /** The `done` or `run` request of `step`, with what its upstream released. */
 export function requestOf(
@@ -57,8 +57,4 @@ export function* stepsOf(
 
 export function keyOf(target: string, step: string): string {
 	return `${target}\n${step}`;
-}
-
-export function messageOf(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
 }

@@ -1,7 +1,6 @@
 import type { AsyncResource } from "core/disposable";
 import { Dispatcher, type Eventful } from "core/events";
-import type { Ps, TerminalChild } from "core/system";
-import { systemPs } from "../config";
+import { NodePs, type Ps, type TerminalChild } from "core/system";
 import { SERVING } from "../server/shared";
 
 /** What a shell on a `Pty` says: bytes it wrote, and that it is gone. */
@@ -11,7 +10,7 @@ export interface PtyEvents extends Record<string, unknown> {
 }
 
 /** Where and how big a `Pty` starts. */
-export interface PtyOptions {
+interface PtyOptions {
 	argv: string[];
 	cwd: string;
 	cols: number;
@@ -37,7 +36,7 @@ export class Pty implements AsyncResource, Eventful<PtyEvents> {
 		cols,
 		rows,
 		env = {},
-		ps = systemPs(),
+		ps = new NodePs(),
 	}: PtyOptions) {
 		const child = ps.startOnTerminal(argv, {
 			cols,

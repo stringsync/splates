@@ -5,7 +5,7 @@ import { Testing } from "../testing";
 import { add } from "./add";
 import { claim } from "./claim";
 import { remove } from "./remove";
-import { show } from "./show";
+import { show } from "./task-details";
 
 const ROSTERED = {
 	id: "fake",
@@ -248,6 +248,39 @@ describe("show", () => {
 			status: "finished",
 			ended: "removed",
 			reason: "moot",
+		});
+	});
+
+	it("shows a finished task even after its plan has been archived past the retention window", async () => {
+		await deps.service.finished.record({
+			id: 8,
+			task: "ancient",
+			subject: "old work",
+			ended: "merged",
+			reason: null,
+			base: "main",
+			commit: "feed123",
+			startedAt: "2026-09-01T00:00:00.000Z",
+			endedAt: "2026-09-02T00:00:00.000Z",
+			conversation: null,
+			took: [],
+			plan: "# ancient\n\n## After\n\nKept in archive.\n",
+		});
+		const swept = await deps.service.finished.sweep({
+			now: Date.parse("2026-12-01T00:00:00.000Z"),
+		});
+		expect(swept.archivedPlans).toBe(1);
+		expect(await deps.service.finished.list()).toEqual([]);
+		deps.log.clear();
+
+		await show(deps, "ancient", { json: true });
+
+		expect(JSON.parse(deps.out())).toMatchObject({
+			task: "ancient",
+			status: "finished",
+			ended: "merged",
+			commit: "feed123",
+			plan: "# ancient\n\n## After\n\nKept in archive.",
 		});
 	});
 });

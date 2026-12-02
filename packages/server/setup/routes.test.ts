@@ -2,8 +2,8 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeSecretStore } from "core/creds/testing";
 import { FakeFs } from "core/system/testing";
 import { DICTATION_AREA } from "./area-dictation";
-import { SetupRoutes } from "./routes";
 import { Setup, type SetupMachine, type SetupProgress } from "./setup";
+import { SetupRoutes } from "./setup-routes";
 
 const HOME = "/home/.splates";
 

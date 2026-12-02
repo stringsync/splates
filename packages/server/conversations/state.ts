@@ -5,7 +5,7 @@ import type { OpenCodeUsage } from "../models";
 import { stretches } from "../plans/browser";
 import type { Event } from "../records";
 import type { SignalProbe, SignalWait } from "../signals/types";
-import type { EvalRun } from "./evals";
+import type { EvalRun } from "./conversation-evals";
 
 /** What a session has used before its agent says anything of it. */
 export function unused(): Usage {
@@ -19,6 +19,55 @@ export function unused(): Usage {
 	};
 }
 
+/** Why a conversation's agent let go of its slot. */
+export type SlotFreeReason =
+	| "merged"
+	| "removed"
+	| "done"
+	| "blocked"
+	| "archived"
+	| "stopped"
+	| "disconnected"
+	| "idle";
+
+/**
+ * A conversation's agent taking or freeing a slot under the machine's soft
+ * limit, with how many held one and the limit just after.
+ */
+export type SlotEvent =
+	| {
+			kind: "slot-acquired";
+			active: number;
+			limit: number;
+			/** Taken by the person carrying on after it had freed its slot. */
+			reengaged: boolean;
+			at: string;
+	  }
+	| {
+			kind: "slot-freed";
+			reason: SlotFreeReason;
+			active: number;
+			limit: number;
+			at: string;
+	  };
+
+/** A conversation the person took up again after it freed its slot. */
+interface Reengaged {
+	at: string;
+	/** Its slot took the machine past its limit. */
+	over: boolean;
+}
+
+/** Keeps `event` on `state`, setting or clearing whether it was re-engaged. */
+export function applySlot(state: ConversationState, event: SlotEvent): void {
+	state.slots = [...(state.slots ?? []), event];
+	if (event.kind === "slot-freed") {
+		delete state.reengaged;
+	} else if (event.reengaged) {
+		state.reengaged = { at: event.at, over: event.active > event.limit };
+	}
+}
+
 /** Where a queued task waits to start, as the page shows it. */
 export interface QueueSpot {
 	/** From 1, the next to start. */
@@ -27,10 +76,8 @@ export interface QueueSpot {
 	of: number;
 	/** When it joined the queue. */
 	since: string;
-	/** Why it waits: "starting", "paused", "machine busy", "could not start: …" or a blocker wait. */
+	/** Why it waits: "starting", "paused", "could not start: …" or a blocker wait. */
 	reason: string;
-	/** Measurements used by the scheduler while capacity holds a start. */
-	capacity?: import("../queue").QueueCapacityReading;
 }
 
 /** Everything the page shows of one conversation. */
@@ -207,6 +254,14 @@ export interface ConversationState {
 	wakes?: true;
 	/** The signals its agent waits on or waited on, in the order it began each. */
 	signals: SignalWait[];
+	/** When its agent took and freed a slot under the machine's limit, oldest first; absent for none. */
+	slots?: SlotEvent[];
+	/**
+	 * The person took it up again after it freed its slot, and whether that
+	 * pushed the slots over the limit; cleared once it frees its slot again.
+	 * Absent while it was not.
+	 */
+	reengaged?: Reengaged;
 	/** The signal probes its agent started, in the order it started each. */
 	probes: SignalProbe[];
 	/** The evals its agent ran with `bin/evals run`, in the order each started. */
@@ -300,7 +355,7 @@ export interface AutopickSet {
 }
 
 /** A conversation's Autopick, and whether the person has moved off it since. */
-export interface AutopickMark extends AutopickSet {
+interface AutopickMark extends AutopickSet {
 	/** The person set the model or effort since, or switched it off, which then stands. */
 	overridden: boolean;
 	/**
@@ -537,7 +592,7 @@ export interface Tool {
 }
 
 /** How a command a tool call left in the background went. */
-export interface Backgrounded {
+interface Backgrounded {
 	/** The agent's id for it, as the conversation's `Background` names it. */
 	id: string;
 	state: BackgroundState;
@@ -844,6 +899,8 @@ export function listed(state: ConversationState): ConversationState {
 		// a merge's failed tests made them half of what a listing weighed.
 		events: [],
 		evals: [],
+		// The thread alone shows when it took and freed slots.
+		...(state.slots === undefined ? {} : { slots: [] }),
 		...(state.hasEvals === true || (state.evals?.length ?? 0) > 0
 			? { hasEvals: true as const }
 			: {}),

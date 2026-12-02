@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { evalRunOf } from "@splates/server/conversations/browser";
+import { evalRunOf } from "@splates/server/conversations/testing";
 import type { Event } from "@splates/server/records";
 import type { SignalProbe } from "@splates/server/signals";
 import { ListPlusIcon, TriangleAlertIcon } from "lucide-react";

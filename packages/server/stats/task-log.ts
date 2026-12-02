@@ -1,6 +1,5 @@
 import type * as acp from "@agentclientprotocol/sdk";
 import { agentTurn, fold, tally } from "../agents";
-import { LEGACY_PLAN_FILE } from "../config";
 import type { AutopickSet, Entry, LiftReason, Pairing } from "../conversations";
 import {
 	blank,
@@ -117,7 +116,7 @@ export async function taskLog(
 	return result;
 }
 
-export interface TaskLogOptions {
+interface TaskLogOptions {
 	/**
 	 * The API list prices to price an agent's turns at when it says no cost
 	 * of its own, asked for only then; none prices nothing.
@@ -340,11 +339,7 @@ function summed(
 					(result.failedCommands[part.command] ?? 0) + 1;
 			}
 			for (const edit of part.edits) {
-				if (
-					![PLAN_FILE, LEGACY_PLAN_FILE].some((name) =>
-						edit.path.endsWith(`/${name}`),
-					)
-				) {
+				if (![PLAN_FILE].some((name) => edit.path.endsWith(`/${name}`))) {
 					result.editedLines += lines(edit.old) + lines(edit.new);
 				}
 			}

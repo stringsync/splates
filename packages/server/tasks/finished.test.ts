@@ -119,7 +119,9 @@ describe("Finished", () => {
 	});
 
 	it("drops only the copies of one past the attachment room, keeping its record", async () => {
-		finished = new Finished(new FsStorage("/state", fs), fs, 5, 1);
+		finished = new Finished(new FsStorage("/state", fs), fs, 5, {
+			attachmentCapacity: 1,
+		});
 		await finished.record(
 			ended(1, "2026-10-01T01:00:00.000Z", { plan: "![a](/held/a.png)" }),
 			() => true,

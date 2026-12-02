@@ -1,6 +1,6 @@
 import type { Resource } from "core/disposable";
 import { UuidProvider } from "core/id";
-import { Debouncer, SystemTimer, SystemWallClock } from "core/time";
+import { Debouncer, Duration, SystemTimer, SystemWallClock } from "core/time";
 import { launcherOf, launch as launchHere } from "../agents/process";
 import {
 	AutopickRoutes,
@@ -20,14 +20,8 @@ import {
 	NoopConversations,
 	SERVER_TOLD,
 } from "../conversations";
-import { CredRoutes } from "../creds";
+import { CredRoutes, type ReapedCred } from "../creds";
 import { fail } from "../exit";
-import {
-	type AdmissionGate,
-	conversationRoots,
-	rigRoots,
-	TRIAGE_SUBSCRIPTION,
-} from "../governor";
 import type { AgentPick } from "../models";
 import {
 	BLOCKERS_CLEARED,
@@ -41,8 +35,6 @@ import {
 	AgentQueueRoutes,
 	AgentQueueSettingsStore,
 	QUEUE_SWEEP,
-	type QueueAdmission,
-	QueueCapacity,
 	QueueRunner,
 } from "../queue";
 import { Replicator } from "../replica";
@@ -74,11 +66,13 @@ import { BusyRunWatch } from "./busy-run-watch";
 import { ConflictWatch } from "./conflict-watch";
 import { EventWaitWatch } from "./event-wait-watch";
 import { heldFor } from "./held";
-import { MergeRoutes } from "./merges";
+import { MergeRoutes } from "./merge-routes";
 import type { DevContext, Project, Served } from "./project-types";
 import { ProjectWatch, SETTLE } from "./project-watch";
 import { QuotaHandoffWatch } from "./quota-handoff-watch";
 import { ShipFixFollowUp } from "./ship-fix-follow-up";
+
+const wallClock = new SystemWallClock();
 
 /**
  * Everything one project's page talks to: its records, its stream of
@@ -136,7 +130,6 @@ export async function serveProject(
 	const replicator = context.replicas.of(project);
 	let events: Resource | null = null;
 	if (conversations !== null) {
-		const capacity = new QueueCapacity();
 		const machine = context.machine ?? new Machine(new OsSensors(project.fs));
 		queueRunner = QueueRunner.watch({
 			queued: () => project.tasks.stored(),
@@ -180,22 +173,18 @@ export async function serveProject(
 			},
 			held: heldFor(conversations, service, log),
 			paused: () => context.paused(),
-			benchmark: () => context.benchmarkHold?.() ?? null,
-			overloaded: async () =>
-				capacity.overloaded(project.config.queueLoad, await machine.read()),
-			capacity: () => capacity.reading,
-			// Its changes reach the queue as the scheduler's, which it also gates.
-			...(context.admission === undefined
+			...(context.slots === undefined
 				? {}
 				: {
-						admission: queueAdmission(
-							context.admission,
-							project.service.git.root,
-						),
+						slots: {
+							reason: () => context.slots?.reason() ?? null,
+							report: (waiting: number) =>
+								context.slots?.report(service.git.root, waiting),
+						},
 					}),
 			reserve: async (queued) => {
 				const { quotaReserve } = await agentSettings.read();
-				const now = new Date();
+				const now = new Date(wallClock.now());
 				const context = await contextOf(project, conversations, now);
 				return reserveHold({
 					reserve: quotaReserve,
@@ -206,17 +195,12 @@ export async function serveProject(
 					now,
 				});
 			},
-			onError: () => watch.tick(),
 			log,
 		});
+		queueRunner.events.on("error", () => watch.tick());
 		watch.setQueueError(() => queueRunner?.error() ?? null);
 		const unwatch = context.onWorkerRoom(() => void queueRunner?.sweep());
-		const stopRuns = BusyRunWatch.begin(
-			project,
-			conversations,
-			machine,
-			context.skipBusyApprovals,
-		);
+		const stopRuns = BusyRunWatch.begin(project, conversations, machine);
 		const stopWaits = EventWaitWatch.begin(project, conversations, machine);
 		const stopQuotaHandoff = QuotaHandoffWatch.beginForProject(
 			project,
@@ -232,24 +216,6 @@ export async function serveProject(
 		};
 		events = await JournalEvents.follow({ journal, conversations, log });
 		await automations.start(conversations, journal);
-		// The governor's triage agent, where the project carries its skill.
-		await automations
-			.seed(
-				TRIAGE_SUBSCRIPTION.key,
-				async () => {
-					const root = project.service.git.root;
-					for (const skill of TRIAGE_SUBSCRIPTION.skills) {
-						if (await project.fs.exists(`${root}/${skill}`)) {
-							return true;
-						}
-					}
-					return false;
-				},
-				TRIAGE_SUBSCRIPTION,
-			)
-			.catch((error: unknown) =>
-				log.error(`setting the governor triage subscription: ${String(error)}`),
-			);
 		conversations.url = context.url;
 		conversations.lift = lifting(project, conversations, { slug });
 		const startAll = (): void => {
@@ -459,21 +425,121 @@ export async function serveProject(
 		);
 	}
 
+	const raiseCredSignal = async (
+		name: string,
+		payload: unknown,
+	): Promise<void> => {
+		await context.raiseSignal?.(`${await slug()}/${name}`, "creds", payload);
+	};
+	const notifyCredsCleared = async (
+		reaped: readonly ReapedCred[],
+	): Promise<void> => {
+		if (reaped.length === 0) {
+			return;
+		}
+		for (const each of reaped) {
+			await journal
+				.record(
+					"creds clear",
+					null,
+					async () => {},
+					() => ({ name: each.name, scope: each.scope, reason: each.reason }),
+				)
+				.catch((error: unknown) => log.error(String(error)));
+			await raiseCredSignal(`cred.cleared/${each.name}`, {
+				name: each.name,
+				scope: each.scope,
+				reason: each.reason,
+			}).catch((error: unknown) => log.error(String(error)));
+		}
+		watch.tick();
+	};
+	const credTimer = new SystemTimer();
+	let reapingCreds = Promise.resolve();
+	const sweepCreds = (reasonOverride?: "startup_sweep"): void => {
+		reapingCreds = reapingCreds
+			.then(async () => {
+				const active = new Set((await service.list()).map(({ task }) => task));
+				const reaped = await project.creds.reapExpired(active, {
+					reasonOverride,
+				});
+				await notifyCredsCleared(reaped);
+			})
+			.catch((error: unknown) =>
+				log.error(
+					`splates server could not reap expired creds: ${String(error)}`,
+				),
+			);
+	};
+	// Reap expired creds before serving requests; announce signals after
+	// serveProject returns so raising a signal cannot re-enter project startup.
+	const startupReaped = await project.creds
+		.reapExpired(new Set((await service.list()).map(({ task }) => task)), {
+			reasonOverride: "startup_sweep",
+		})
+		.catch((error: unknown) => {
+			log.error(
+				`splates server could not reap expired creds: ${String(error)}`,
+			);
+			return [];
+		});
+	if (startupReaped.length > 0) {
+		reapingCreds = Promise.resolve().then(() =>
+			notifyCredsCleared(startupReaped),
+		);
+	}
+	const credSweep = credTimer.setInterval(
+		() => sweepCreds(),
+		Duration.secs(30),
+	);
+	const finishedAbort = new AbortController();
+	let sweepingFinished = Promise.resolve();
+	const runFinishedSweep = (): void => {
+		sweepingFinished = sweepingFinished
+			.then(async () => {
+				const result = await service.finished.sweep({
+					signal: finishedAbort.signal,
+				});
+				if (
+					result.migratedMedia > 0 ||
+					result.archivedPlans > 0 ||
+					result.prunedMedia > 0 ||
+					result.compacted
+				) {
+					log.info(
+						`finished retention: migrated ${result.migratedMedia} media folders, archived ${result.archivedPlans} plans, pruned ${result.prunedMedia} local media folders${result.compacted ? ", compacted database" : ""}`,
+					);
+				}
+			})
+			.catch((error: unknown) => {
+				if (!finishedAbort.signal.aborted) {
+					log.error(
+						`splates server could not sweep finished records: ${String(error)}`,
+					);
+				}
+			});
+	};
+	runFinishedSweep();
+	const finishedSweep = credTimer.setInterval(
+		() => runFinishedSweep(),
+		Duration.mins(6 * 60),
+	);
+
 	const talks = new ConversationRoutes(
 		project,
 		conversations,
 		context.everywhere,
 		null,
 	);
-	const taskRoutes = new TaskRoutes(project, listed, watch);
+	const taskRoutes = new TaskRoutes(project, listed, watch, notifyCredsCleared);
 	return {
 		...taskRoutes,
 		...new MergeRoutes(
 			project,
 			undefined,
 			conversations,
-			context.gateHeadroom ?? null,
 			context.diagrams ?? null,
+			notifyCredsCleared,
 		),
 		...new BoardRoutes(project, talks, watch, {
 			boards: context.boards,
@@ -489,9 +555,7 @@ export async function serveProject(
 			new AgentChainStore(storage.document("agent-queue-chains.json")),
 			() => new Set(queueRunner?.holds().keys() ?? []),
 		),
-		...new CredRoutes(project, watch, async (name, payload) => {
-			await context.raiseSignal?.(`${await slug()}/${name}`, "creds", payload);
-		}),
+		...new CredRoutes(project, watch, raiseCredSignal),
 		...new BudgetRoutes(project),
 		...automations.routes,
 		...new ShipPlanRoutes(shipCommands),
@@ -588,10 +652,6 @@ export async function serveProject(
 		kept: async (name) =>
 			(await project.creds.credentials.get(name)) !== undefined,
 		refresh: watch.changed,
-		roots: async () => [
-			...conversationRoots((await conversations?.list()) ?? []),
-			...rigRoots(rigRuns.live()),
-		],
 		signalFunctions: () => project.config.signals ?? {},
 		expireSignal: (name, why) => automations.expireSignal(name, why),
 		retireFamilies: (known) => automations.retireFamilies(known),
@@ -623,18 +683,6 @@ export async function serveProject(
 			);
 		},
 		shipPrompts: async () => (await shipEngine.list()).flatMap(waitingIn),
-		governorSight: async () => {
-			const { tasks, todos } = await watch.current();
-			return {
-				slug: await slug(),
-				tasks,
-				todos,
-				conversations: ((await conversations?.list()) ?? []).map(
-					({ state }) => state,
-				),
-				demand: queueRunner?.demand() ?? null,
-			};
-		},
 		needing: async () => {
 			const { tasks, todos } = await watch.current();
 			return {
@@ -691,7 +739,12 @@ export async function serveProject(
 			return rigs || ships;
 		},
 		async disposeAsync() {
+			finishedAbort.abort();
+			finishedSweep.dispose();
+			await sweepingFinished;
 			rigRuns.dispose();
+			credSweep.dispose();
+			await reapingCreds;
 			await conflicts.disposeAsync();
 			runWatch.dispose();
 			superviseWatch.dispose();
@@ -717,25 +770,6 @@ export async function serveProject(
  * `splates server` then starts its agent, holding a worker's slot. Throws
  * with what `add` said on a refusal.
  */
-/** The governor's gate as the queue of the project at `root` asks it: every queued task is Normal. */
-function queueAdmission(gate: AdmissionGate, root: string): QueueAdmission {
-	const id = (task: number) => `task:${root}#${task}`;
-	return {
-		governing: () => gate.governing,
-		ask: (queued, take) =>
-			gate.ask(
-				{
-					id: id(queued.id),
-					label: `Queued task #${queued.id} ${queued.subject}`,
-					class: "normal",
-					task: null,
-				},
-				{ take },
-			),
-		withdraw: (task) => gate.withdraw(id(task)),
-	};
-}
-
 async function startQueuedTask(
 	{ ps, service }: Project,
 	url: string | null,

@@ -42,7 +42,7 @@ import {
 import { cn } from "#web/lib/utils.ts";
 import { AgentMark } from "./agent-icons";
 import { effortLabel, pickNames } from "./autopick-looks";
-import type { RulesEditor } from "./autopick-rules";
+import type { RulesEditor } from "./rules-editor";
 
 /**
  * Choose one model per agent and drag picks into fallback order.

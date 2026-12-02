@@ -4,8 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeFs } from "core/system";
 import { FakeFs } from "core/system/testing";
-import { DirReplica, type Replica, S3Replica } from "./index";
-import { FakeReplica, FakeS3 } from "./testing";
+import {
+	DirReplica,
+	FakeReplica,
+	FakeS3,
+	type Replica,
+	S3Replica,
+} from "./testing";
 
 const made: string[] = [];
 afterAll(async () => {

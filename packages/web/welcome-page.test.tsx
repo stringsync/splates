@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { resize } from "./drivers";
+import { resize } from "./drivers-testing";
 import { setupProgress } from "./setup-testing";
 import { act, cleanup, fireEvent, Testing, waitFor } from "./testing";
 

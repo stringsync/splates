@@ -1,7 +1,10 @@
 import type { RecState } from "@splates/server/rec/browser";
+import { Duration, SystemTimer } from "core/time";
 import { Check, Copy } from "lucide-react";
 import { type JSX, useState } from "react";
 import { Button } from "./components/ui/button";
+
+const systemTimer = new SystemTimer();
 
 export type LastOutcome = NonNullable<RecState["status"]["lastOutcome"]>;
 
@@ -44,7 +47,7 @@ function CopyReference({ name }: { name: string }): JSX.Element {
 			onClick={() => {
 				void navigator.clipboard.writeText(`#rec:${name}`).then(() => {
 					setCopied(true);
-					setTimeout(() => setCopied(false), 2000);
+					systemTimer.setTimeout(() => setCopied(false), Duration.secs(2));
 				});
 			}}
 		>

@@ -1,4 +1,4 @@
-import { type AwsCredentials, AwsSigner } from "./aws-sign";
+import { type AwsCredentials, AwsSigner } from "./aws-signer";
 import { md5 } from "./replica";
 
 /**

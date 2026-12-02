@@ -1,6 +1,10 @@
 import { color, type Logger } from "core/log";
+import { Duration, SystemTimer } from "core/time";
+
+const timer = new SystemTimer();
+
 import type { Git } from "../git";
-import type { MergeLine, Settled } from "./line";
+import type { MergeLine, Settled } from "./merge-line";
 
 /** What following came to: the lock, to lead, or a batch's result. */
 export type Followed =
@@ -97,7 +101,7 @@ export async function follow(
 	const poll =
 		doomed === undefined
 			? undefined
-			: setInterval(() => {
+			: timer.setInterval(() => {
 					if (asking || stacked || offer.stacked()) {
 						return;
 					}
@@ -114,7 +118,7 @@ export async function follow(
 						.finally(() => {
 							asking = false;
 						});
-				}, pollMs);
+				}, Duration.ms(pollMs));
 	let capacity: AsyncDisposable | null = null;
 	try {
 		capacity = await reserve(controller.signal);
@@ -123,7 +127,7 @@ export async function follow(
 			throw error;
 		}
 	} finally {
-		clearInterval(poll);
+		poll?.dispose();
 	}
 	const alone = offer.solo();
 	// Leading now, or done: no leader may stack the branch from here.
@@ -165,7 +169,7 @@ export async function waitAlone(
 	pollMs = 1000,
 ): Promise<Followed> {
 	const waiting = new AbortController();
-	const poll = setInterval(() => {
+	const poll = timer.setInterval(() => {
 		if (doomed) {
 			void doomed().then((yes) => {
 				if (yes) {
@@ -173,7 +177,7 @@ export async function waitAlone(
 				}
 			});
 		}
-	}, pollMs);
+	}, Duration.ms(pollMs));
 	try {
 		return { capacity: await reserve(waiting.signal) };
 	} catch (error) {
@@ -182,7 +186,7 @@ export async function waitAlone(
 		}
 		return { doomed: true };
 	} finally {
-		clearInterval(poll);
+		poll.dispose();
 	}
 }
 

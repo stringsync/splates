@@ -1,9 +1,11 @@
 import type { Logger } from "core/log";
 import type { Fs, Lock, Ps } from "core/system";
-import { Duration, sleep } from "core/time";
+import { Duration, SystemWallClock, sleep } from "core/time";
 import { z } from "zod";
-import { LEGACY_DIR, splatesHome } from "../config";
+import { splatesHome } from "../config";
 import { type Document, FsStorage, type Storage } from "../storage";
+
+const wallClock = new SystemWallClock();
 
 /** The file in a slot's home that its server writes its pid to. */
 export const SERVER_PID = "server.pid";
@@ -24,7 +26,7 @@ const STOP_WAIT = Duration.secs(5);
 const FORMAT = 1;
 
 /** What `Slots` works with besides its claims. */
-export interface SlotsDeps {
+interface SlotsDeps {
 	/** The machine's home, where each slot's home sits beside the claims. */
 	home: string;
 	fs: Fs;
@@ -85,9 +87,7 @@ export class Slots {
 	async owns(tree: string): Promise<boolean> {
 		const { fs } = this.deps;
 		return (
-			(await fs.exists(tree)) &&
-			!(await fs.exists(`${tree}/.git/splates`)) &&
-			!(await fs.exists(`${tree}/.git/${LEGACY_DIR}`))
+			(await fs.exists(tree)) && !(await fs.exists(`${tree}/.git/splates`))
 		);
 	}
 
@@ -227,9 +227,9 @@ export class Slots {
 			return null;
 		}
 		await ps.spawnCapture(["kill", String(pid)]);
-		const deadline = Date.now() + STOP_WAIT.ms;
+		const deadline = wallClock.now() + STOP_WAIT.ms;
 		while (ps.alive(pid)) {
-			if (Date.now() >= deadline) {
+			if (wallClock.now() >= deadline) {
 				await ps.spawnCapture(["kill", "-KILL", String(pid)]);
 				break;
 			}
@@ -374,7 +374,7 @@ const Claims = z.object({
 });
 
 /** The claims' file as stored. */
-export type SlotsFile = z.infer<typeof Claims>;
+type SlotsFile = z.infer<typeof Claims>;
 
 /** A claimed word, the tree that holds it, and its server while one runs. */
 export interface Held {
@@ -391,7 +391,7 @@ export interface Held {
 }
 
 /** Options for {@link Slots.ofMachine}. */
-export interface MachineSlotsOptions {
+interface MachineSlotsOptions {
 	/** Animal words currently held elsewhere (such as tunnel-exposed rigs). */
 	reserved?: () => Promise<ReadonlySet<string>>;
 }

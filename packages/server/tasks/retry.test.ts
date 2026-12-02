@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Testing } from "../testing";
 import { add } from "./add";
-import { retry } from "./retry";
+import { retry } from "./testing";
 
 describe("retry", () => {
 	let deps: Testing;

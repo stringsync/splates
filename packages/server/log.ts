@@ -6,7 +6,7 @@ import { table } from "./table";
 /** Enough to cover a session's worth of work without scrolling. */
 export const DEFAULT_COUNT = 20;
 
-export interface LogOptions {
+interface LogOptions {
 	/** How many of the most recent entries to show. */
 	count?: number;
 	/** Print the entries as JSON instead of a table. */

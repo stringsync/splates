@@ -11,18 +11,18 @@ import {
 	type ElsewhereBoards,
 	elsewhereName,
 	sameBlocker,
-} from "./elsewhere";
+} from "./elsewhere-standing";
 import { NoopElsewhereBoards } from "./noop-elsewhere-boards";
 import { similarTasks, similarWarning } from "./similar-warning";
 import type { ClosesOn, Task, TaskOrigin } from "./task";
 import type { Tasks } from "./tasks";
 
-export interface TaskFileOptions {
+interface TaskFileOptions {
 	/** Files to attach, relative to the current directory or absolute. */
 	files?: string[];
 }
 
-export interface TaskAddOptions extends TaskFileOptions {
+interface TaskAddOptions extends TaskFileOptions {
 	/** The name the task that takes it starts under; one from its subject by default. */
 	slug?: string;
 	/** Whatever more there is to say than the subject. */
@@ -115,7 +115,7 @@ export function addedFacts(task: Task): Facts["task add"] {
 	};
 }
 
-export interface TaskUpdateOptions extends TaskFileOptions {
+interface TaskUpdateOptions extends TaskFileOptions {
 	/** A new line; the old one stays when this is absent or empty. */
 	subject?: string;
 	/** A new name for the task that takes it; the old stays when this is absent or empty. */

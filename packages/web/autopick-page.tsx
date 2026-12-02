@@ -22,7 +22,6 @@ import {
 import { AutopickAvoided } from "./autopick-avoided";
 import { AutopickImprovements } from "./autopick-improvements";
 import { AutopickLog } from "./autopick-log";
-import { cellKeyLabel, pickedCell, RulesEditor } from "./autopick-rules";
 import { RulesEditorView } from "./autopick-rules-editor";
 import { autopickRuns } from "./autopick-runs";
 import { AutopickScorecard } from "./autopick-scorecard";
@@ -30,6 +29,7 @@ import { IconBadge } from "./gallery-card";
 import { guardNavigation } from "./navigation-guard";
 import { PageHeaderCta } from "./page-header";
 import { PageSection } from "./page-section";
+import { cellKeyLabel, pickedCell, RulesEditor } from "./rules-editor";
 import { TopBar } from "./top-bar";
 
 /**

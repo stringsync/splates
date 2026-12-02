@@ -3,8 +3,8 @@ import { MemoryLogger } from "core/log";
 import { MemoryLock } from "core/system";
 import { FakeFs, FakePs } from "core/system/testing";
 import { FsStorage } from "../storage";
-import { stopLeftover } from "./slot";
 import { SERVER_PID, Slots, slotOf } from "./slots";
+import { stopLeftover } from "./testing";
 
 describe("stopLeftover", () => {
 	const slot = slotOf("fox") ?? { word: "fox", emoji: "🦊" };

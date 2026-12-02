@@ -71,22 +71,14 @@ describe("App", () => {
 
 		expect(view.queryByRole("tab", { name: /Stats/ })).toBeNull();
 		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: /^More \(7\)/ })),
+			fireEvent.click(view.getByRole("button", { name: /^More \(6\)/ })),
 		);
 		const menu = await view.findByRole("menu");
 		expect(
 			within(menu)
 				.getAllByRole("menuitem")
 				.map((item) => item.textContent),
-		).toEqual([
-			"Creds",
-			"Autopick",
-			"Resources",
-			"Stats",
-			"Rigs",
-			"Billing",
-			"Setup",
-		]);
+		).toEqual(["Creds", "Autopick", "Stats", "Rigs", "Billing", "Setup"]);
 		expect(view.queryByRole("button", { name: /^Less/ })).toBeNull();
 		await act(async () =>
 			fireEvent.click(within(menu).getByRole("menuitem", { name: "Stats" })),
@@ -127,7 +119,7 @@ describe("App", () => {
 		const view = await testing.open();
 
 		const boards = view.getByRole("tab", { name: /Boards/ });
-		const more = view.getByRole("button", { name: /^More \(7\)/ });
+		const more = view.getByRole("button", { name: /^More \(6\)/ });
 		const archived = view.getByRole("button", { name: "Archived" });
 		const settings = view.getByRole("button", { name: "Settings" });
 		expect(

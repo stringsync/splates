@@ -1,4 +1,5 @@
 import type { RunState } from "@splates/server/ship";
+import { SystemWallClock } from "core/time";
 import {
 	BotIcon,
 	CircleCheckIcon,
@@ -19,6 +20,8 @@ import { todoAddress } from "./page-address";
 import { PageSection } from "./page-section";
 import { Spinner } from "./pending";
 import type { SpawnedStatus, SpawnedWork } from "./ship-spawned-work";
+
+const wallClock = new SystemWallClock();
 
 type RunNote = RunState["notes"][number];
 
@@ -187,7 +190,7 @@ export function RunNotes({ notes }: { notes: RunNote[] }): JSX.Element | null {
 											: `${note.target} · ${note.step}`}
 									</span>
 									<span className="ml-auto text-[11px] text-muted-foreground tabular-nums">
-										{spanOf(Date.now() - note.at)} ago
+										{spanOf(wallClock.now() - note.at)} ago
 									</span>
 								</div>
 								<p className="whitespace-pre-wrap text-pretty text-sm leading-relaxed">

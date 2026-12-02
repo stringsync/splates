@@ -1,4 +1,4 @@
-import type { Signal } from "./signals";
+import type { Signal } from "./signal-detector";
 
 /** A signal in a line: its kind and the facts that name it. */
 export function describeSignal(signal: Signal): string {

@@ -5,7 +5,7 @@ import type { Bump } from "./wire";
  * Where a run stands: under way, every step done, stopped on a failure, or
  * stopped by the user.
  */
-export type RunStatus = "running" | "done" | "failed" | "stopped";
+type RunStatus = "running" | "done" | "failed" | "stopped";
 
 export type RunState = {
 	id: string;
@@ -21,6 +21,8 @@ export type RunState = {
 	supervise?: Supervision;
 	/** Whether confirm prompts are answered Yes by the server; off when absent. */
 	autoApprove?: boolean;
+	/** When the user first saw or dismissed this run's recap. */
+	recapSeen?: number;
 };
 
 /**
@@ -30,7 +32,7 @@ export type RunState = {
 export type Supervision = { budget: number; spent: number };
 
 /** A note an agent added to a run, about one of its steps or the run as a whole. */
-export type RunNote = {
+type RunNote = {
 	at: number;
 	task: string;
 	text: string;
@@ -98,7 +100,7 @@ export type StepState = {
  * A failed step's fix: board task `task`, and how it ended, absent while the
  * agent is at work on it.
  */
-export type StepFix = {
+type StepFix = {
 	task: number;
 	at: number;
 	ended?: "merged" | "removed" | "abandoned";
@@ -121,7 +123,7 @@ export type TargetState = {
 };
 
 /** How many of a step's last output lines its state shows; the run file has them all. */
-export const OUTPUT_LINES = 200;
+const OUTPUT_LINES = 200;
 
 /** `events`, a run file's lines, folded into where the run `id` stands. */
 export function foldRun(id: string, events: readonly RunEvent[]): RunState {
@@ -265,6 +267,11 @@ export function applyRunEvent(state: RunState, event: RunEvent): RunState {
 					: target,
 			),
 		};
+	}
+	if (event.type === "recap-seen") {
+		return state.recapSeen === undefined
+			? { ...state, recapSeen: event.at }
+			: state;
 	}
 	if (event.type === "noted") {
 		const { type: _, ...note } = event;

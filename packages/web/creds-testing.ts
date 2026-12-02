@@ -12,6 +12,7 @@ export const REQUEST: CredRequest = {
 	task: "alpha",
 	status: "open",
 	requestedAt: "2026-10-14T12:00:00.000Z",
+	policy: { kind: "keep" },
 };
 
 /**

@@ -6,7 +6,7 @@ import type {
 	RunView,
 } from "@splates/server/rigs/browser";
 import { Duration } from "core/time";
-import { ApiError, answered, scoped } from "./request";
+import { ApiError, answered, scoped } from "./api-error";
 
 /** The project's rigs, their runs, the trees a run may start on, and saved presets. */
 export async function rigsPage({

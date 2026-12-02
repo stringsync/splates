@@ -1,5 +1,8 @@
+import { SystemWallClock } from "core/time";
 import { fail } from "../exit";
 import { scheduleOf } from "../hooks/schedule";
+
+const wallClock = new SystemWallClock();
 
 const DAY = 86_400_000;
 /** A persisted clock's resolved meaning, shared by cards and the runner. */
@@ -48,7 +51,7 @@ export function clockDuration(text: string): number {
 }
 
 /** Local calendar fields in a named zone. */
-export function zoned(at: number, tz: string): Date {
+function zoned(at: number, tz: string): Date {
 	const parts = new Intl.DateTimeFormat("en-CA", {
 		timeZone: tz,
 		year: "numeric",
@@ -159,7 +162,7 @@ function atOf(text: string, now: number, tz: string): number {
 export function normalizeClock(
 	fn: string,
 	args: Record<string, string | number | boolean>,
-	now = Date.now(),
+	now = wallClock.now(),
 ): void {
 	if (!fn.startsWith("clock.")) {
 		return;

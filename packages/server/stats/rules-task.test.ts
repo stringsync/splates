@@ -1,6 +1,7 @@
 import { expect, it } from "bun:test";
-import { rulesTarget, rulesTaskText } from "./rules-task";
+import { rulesTaskText } from "./rules-task";
 import type { ScorecardRow } from "./scorecard";
+import { rulesTarget } from "./testing";
 
 it("reads lifts as the judge's, holdout lifts as keeping the lineup, the rest as up or down a step", () => {
 	expect(rulesTarget(row({ verdict: "weak", signals: ["lifts"] }))).toBe(

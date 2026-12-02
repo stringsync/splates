@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { type Beat, judge, splatesCalls } from "./skill-checks";
+import { type Beat, judge } from "./skill-checks";
+import { splatesCalls } from "./testing";
 
 describe("skill checks", () => {
 	it("splatesCalls: finds splates where a shell would run it, not in a quoted message", () => {

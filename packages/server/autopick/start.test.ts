@@ -5,8 +5,8 @@ import { type Conversation, Conversations } from "../conversations";
 import { eventually, until } from "../conversations/testing";
 import { add } from "../tasks";
 import { Testing } from "../testing";
-import { type AutopickWords, startAutopick } from "./index";
-import { FakeJudge, routedTo, withCell } from "./testing";
+import { startAutopick } from "./index";
+import { type AutopickWords, FakeJudge, routedTo, withCell } from "./testing";
 
 /** A second agent for Autopick to choose over the one the rules fall back on. */
 const OTHER: Agent = { id: "other", name: "Other", argv: ["other-acp"] };

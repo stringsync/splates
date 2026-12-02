@@ -1,10 +1,10 @@
+import type { Jev } from "core/jev";
 import type { Fs } from "core/system";
-import type { Jev } from "./jev";
 import type { Moment, MomentEvent, MomentsResult } from "./moment-types";
 import { buildMoments, rankAbout } from "./moments";
-import type { Manifest } from "./session";
+import type { Manifest } from "./session-folder";
+import { MOMENTS_JSONL, type Signal } from "./signal-detector";
 import { describeSignal } from "./signal-text";
-import { MOMENTS_JSONL, type Signal } from "./signals";
 import { clock, type Transcript } from "./timeline";
 
 export const MOMENTS_MD = "moments.md";

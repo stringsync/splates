@@ -1,3 +1,5 @@
+import { parseFrontmatterFields, splitFrontmatter } from "./frontmatter";
+
 /**
  * A markdown document you can pull data out of: frontmatter fields, sections
  * by heading, fenced code. Markdown is the glue language between humans and
@@ -121,29 +123,19 @@ function frontmatter(text: string): {
 	body: string;
 	offset: number; // lines the frontmatter occupies, for section line numbers
 } {
-	const match = text.match(/^---\n([\s\S]*?)\n---(?:\n|$)/);
-	if (!match) {
+	const front = splitFrontmatter(text);
+	if (front === null) {
 		return { fields: {}, body: text, offset: 0 };
 	}
-	const fields: Record<string, string> = {};
-	// flat `key: value` scalars only, not YAML. Nested data belongs in the
-	// body. Swap in a YAML parser if a real document ever needs more.
-	for (const line of (match[1] ?? "").split("\n")) {
-		const kv = line.match(/^(\S+):\s*(.*)$/);
-		if (kv?.[1]) {
-			// quoted values mean the value, as they would in YAML
-			fields[kv[1]] = (kv[2] ?? "").trim().replace(/^(["'])(.*)\1$/, "$2");
-		}
-	}
 	return {
-		fields,
-		body: text.slice(match[0].length),
-		offset: match[0].split("\n").length - 1,
+		fields: parseFrontmatterFields(front.raw),
+		body: front.body,
+		offset: front.offset,
 	};
 }
 
 function sections(body: string, offset: number): Section[] {
-	const lines = body.split("\n");
+	const lines = body.split(/\r?\n/);
 	const heads: { heading: string; level: number; index: number }[] = [];
 	let fence: string | null = null;
 	for (const [index, line] of lines.entries()) {

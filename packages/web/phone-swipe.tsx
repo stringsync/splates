@@ -1,3 +1,5 @@
+import type { Resource } from "core/disposable";
+import { Duration, SystemTimer } from "core/time";
 import {
 	type JSX,
 	type PointerEvent,
@@ -8,6 +10,8 @@ import {
 	useState,
 } from "react";
 import { ArchiveBacking, showPast } from "./phone-swipe-cue";
+
+const systemTimer = new SystemTimer();
 
 /** The pull distance at which releasing a swipe archives its row or screen. */
 export const SWIPE_PX = 120;
@@ -73,8 +77,8 @@ export function Swipeable({
 	const past = useRef(false);
 	// Set when a swipe ends, so the tap the browser sends after it opens nothing.
 	const swiped = useRef(false);
-	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-	useEffect(() => () => clearTimeout(timer.current), []);
+	const timer = useRef<Resource | undefined>(undefined);
+	useEffect(() => () => timer.current?.dispose(), []);
 	// Not once it has left: the archive landing must not bring the closed-up
 	// row back for a moment before the list drops it.
 	// Puts the row at `to`, following the finger at once or easing there.
@@ -111,16 +115,16 @@ export function Swipeable({
 		setLeaving(true);
 		slide("translateX(-100%)", "ease-in", -SWIPE_PX);
 		setHeight(box.current?.offsetHeight ?? 0);
-		timer.current = setTimeout(() => {
+		timer.current = systemTimer.setTimeout(() => {
 			setHeight(0);
-			timer.current = setTimeout(() => {
+			timer.current = systemTimer.setTimeout(() => {
 				// Something it would lose may have started meanwhile.
 				if (archive.asks()) {
 					back();
 				}
 				archive.file(undefined, back);
-			}, ms);
-		}, ms);
+			}, Duration.ms(ms));
+		}, Duration.ms(ms));
 	};
 	const end = () => {
 		start.current = null;
@@ -231,8 +235,8 @@ export function EdgeSwipe({
 	const swiping = useRef(false);
 	// Where the finger last was, for a pull the browser cancels midway.
 	const last = useRef(0);
-	const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
-	useEffect(() => () => clearTimeout(timer.current), []);
+	const timer = useRef<Resource | undefined>(undefined);
+	useEffect(() => () => timer.current?.dispose(), []);
 	// Puts the screen `dx` pixels left (0 or less), fading the backing in with
 	// the pull and deepening it once letting go would archive.
 	const slide = (dx: number, ease: "none" | "ease-out" | "ease-in") => {
@@ -278,7 +282,7 @@ export function EdgeSwipe({
 			? 0
 			: LEAVE_MS;
 		slide(-window.innerWidth, "ease-in");
-		timer.current = setTimeout(() => {
+		timer.current = systemTimer.setTimeout(() => {
 			// The screen is off, so the backing is hidden before the page moves
 			// on: the snapshot the browser keeps of it for a swipe back would
 			// otherwise show a bare Archive screen.
@@ -286,7 +290,7 @@ export function EdgeSwipe({
 				backing.current.style.opacity = "0";
 			}
 			archive.file(undefined, settle);
-		}, ms);
+		}, Duration.ms(ms));
 	};
 	return (
 		<>

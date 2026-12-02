@@ -7,8 +7,8 @@ import {
 	selectContainers,
 } from "./docker";
 import { LogWriter } from "./log-writer";
-import type { Scrubber } from "./scrub";
-import type { LineSink, LogEntries, Notes } from "./sinks";
+import type { LineSink, LogEntries, Notes } from "./other-pages";
+import type { Scrubber } from "./scrubber";
 import { fileSafe, sourceLine } from "./sources";
 import { parseTailSpec, Tail } from "./tail";
 

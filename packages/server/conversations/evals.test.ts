@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeFs } from "core/system/testing";
 import { FakeTimer } from "core/time/testing";
-import { ConversationEvals, evalRunOf, evalsDir } from "./evals";
+import { ConversationEvals, evalsDir } from "./conversation-evals";
 import type { ConversationDeps, ConversationHost } from "./host";
 import type { ConversationState } from "./state";
+import { evalRunOf } from "./testing";
 
 const START = {
 	type: "start",

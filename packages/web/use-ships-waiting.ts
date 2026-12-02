@@ -4,7 +4,6 @@ import { Duration, SystemTimer } from "core/time";
 import { useSyncExternalStore } from "react";
 import { shipRuns, shipWaiting } from "./api/ship";
 import { shownProject } from "./project-places";
-import { recapSeen, subscribeRecapSeen } from "./ship-recap-seen";
 import { SHIP_BUS } from "./ship-run-bus";
 
 /** How often the nav asks what ship prompts are open. */
@@ -30,7 +29,7 @@ export function useShipFailed(): boolean {
 
 /** Whether opening Ships will show the newest successful run's unread recap. */
 export function useShipRecapReady(): boolean {
-	return useSyncExternalStore(subscribeRecap, SHARED.recapReady, () => false);
+	return useSyncExternalStore(SHARED.subscribe, SHARED.recapReady, () => false);
 }
 
 /** The runs the nav poll already read for the shown project, or null until read. */
@@ -54,7 +53,7 @@ export function knownActiveShip(): RunState | null {
 	const latest = runs.at(0);
 	if (
 		latest?.status === "failed" ||
-		(latest?.status === "done" && latest.id !== recapSeen())
+		(latest?.status === "done" && latest.recapSeen === undefined)
 	) {
 		return latest;
 	}
@@ -75,15 +74,6 @@ export function knownShippedActive(): RunState | null {
 	return latest?.status === "failed" ? latest : null;
 }
 
-function subscribeRecap(listener: () => void): () => void {
-	const stopRuns = SHARED.subscribe(listener);
-	const stopSeen = subscribeRecapSeen(listener);
-	return () => {
-		stopRuns();
-		stopSeen();
-	};
-}
-
 /** The ship prompts open, asked every few seconds while anything listens. */
 class ShipsWaiting {
 	// A poll, not a stream: the page's streams already take most of the few
@@ -92,7 +82,7 @@ class ShipsWaiting {
 	private waiting = NONE;
 	private said = "[]";
 	private running = false;
-	private recap: string | null = null;
+	private recap = false;
 	private failed = false;
 	private runs: readonly RunState[] | null = null;
 	private project: string | null = null;
@@ -126,8 +116,7 @@ class ShipsWaiting {
 
 	readonly isFailed = (): boolean => this.failed;
 
-	readonly recapReady = (): boolean =>
-		!this.running && this.recap !== null && this.recap !== recapSeen();
+	readonly recapReady = (): boolean => !this.running && this.recap;
 
 	readonly knownRuns = (): readonly RunState[] | null =>
 		this.project === shownProject() ? this.runs : null;
@@ -138,7 +127,7 @@ class ShipsWaiting {
 		const index = prior.findIndex((each) => each.id === state.id);
 		const next =
 			index === -1
-				? [state, ...prior]
+				? [...prior, state].sort((one, other) => other.started - one.started)
 				: prior.map((each, at) => (at === index ? state : each));
 		this.runs = next;
 		this.project = project;
@@ -175,7 +164,9 @@ class ShipsWaiting {
 				: runs.some((run) => run.status === "running");
 		const latest = runs?.at(0);
 		const recap =
-			runs === null ? this.recap : latest?.status === "done" ? latest.id : null;
+			runs === null
+				? this.recap
+				: latest?.status === "done" && latest.recapSeen === undefined;
 		const failed = runs === null ? this.failed : latest?.status === "failed";
 		const waitingChanged = fresh !== null && said !== this.said;
 		if (

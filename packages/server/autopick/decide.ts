@@ -118,13 +118,13 @@ export interface DecideContext {
 }
 
 /** What `decide` reads. */
-export interface DecideInput extends DecideContext {
+interface DecideInput extends DecideContext {
 	/** What the judge said of the task. */
 	classification: Classification;
 }
 
 /** What `decideWithout` reads. */
-export interface DecideWithoutInput extends DecideContext {
+interface DecideWithoutInput extends DecideContext {
 	/** Why there is no classification, as `classify` said. */
 	reason: string;
 }

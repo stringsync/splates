@@ -11,7 +11,7 @@ export interface ServerOf {
 }
 
 /** What `serverOf` reads to find the server. */
-export interface ServerOfOptions {
+interface ServerOfOptions {
 	dev?: string;
 	ps: Ps;
 	fs?: Fs;

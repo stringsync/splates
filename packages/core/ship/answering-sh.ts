@@ -1,7 +1,7 @@
 import type { Ps } from "core/system";
 import { Debouncer, type Duration, type Timer } from "core/time";
 import type { Ctx } from "./ctx";
-import type { Output } from "./process-ctx";
+import type { Output } from "./step-ctxs";
 
 /** Who answers what a command asks: the step's own prompts. */
 export type Asker = Pick<Ctx, "confirm" | "openLink" | "ask">;

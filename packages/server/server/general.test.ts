@@ -6,8 +6,7 @@ import { type EverywhereListing, GENERAL, GENERAL_NAME } from "../projects";
 import { Testing } from "../testing";
 import { LocalWorkerMachine } from "../workers";
 import type { GeneralOptions } from "./general";
-import { dev } from "./index";
-import { eventually, json } from "./testing";
+import { dev, eventually, json } from "./testing";
 
 const AGENT = { id: "fake", name: "Fake", argv: ["fake-acp"] };
 const ID = "0b5c2a8e-9f4d-4c1e-8a3b-2d6f7e9c1a4b";

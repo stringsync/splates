@@ -2,8 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { readdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { OpenPortProvider } from "core/system";
-import { dev } from "../server";
-import { json, post, serving } from "../server/testing";
+import { dev, json, post, serving } from "../server/testing";
 import { Testing } from "../testing";
 
 /** Every file under `dir` that holds `needle`, by path. */
@@ -82,8 +81,12 @@ describe("dev creds", () => {
 						scope: "project",
 						provider: "system",
 						savedBy: null,
+						policy: { kind: "keep" },
+						aliveSince: null,
+						historyCount: 0,
 					},
 				],
+				cleared: [],
 				providers: ["system"],
 				labels: {
 					system: {
@@ -206,6 +209,88 @@ describe("dev creds", () => {
 			expect((await snapshot()).creds).toMatchObject([{ status: "open" }]);
 			expect(await deps.projectStore.names()).toEqual([]);
 			await expectNowhere(deps, "-secret");
+		});
+	});
+
+	it("supports policy save, policy patch, manual clear, history, and permanent delete", async () => {
+		await serving(deps, async (_snapshot, port) => {
+			const saved = await json(port, "/api/creds/SHORT_KEY", "PUT", {
+				value: "ephemeral-secret",
+				scope: "project",
+				policy: { kind: "ttl", ttl: "1h" },
+			});
+			expect(saved.status).toBe(200);
+
+			const patched = await json(port, "/api/creds/SHORT_KEY/policy", "PATCH", {
+				scope: "project",
+				policy: { kind: "ttl", ttl: "24h" },
+			});
+			expect(patched.status).toBe(200);
+			const patchedBody = (await patched.json()) as {
+				policy: { kind: string; ttlMs: number };
+			};
+			expect(patchedBody.policy.kind).toBe("ttl");
+			expect(patchedBody.policy.ttlMs).toBe(86_400_000);
+
+			const cleared = await json(port, "/api/creds/SHORT_KEY/clear", "POST", {
+				scope: "project",
+			});
+			expect(cleared.status).toBe(200);
+			expect(await deps.projectStore.get("SHORT_KEY")).toBeUndefined();
+
+			const listed = (await (
+				await fetch(`http://127.0.0.1:${port}/api/creds`)
+			).json()) as {
+				kept: unknown[];
+				cleared: { name: string; historyCount: number }[];
+			};
+			expect(listed.kept).toEqual([]);
+			expect(listed.cleared).toMatchObject([
+				{ name: "SHORT_KEY", historyCount: 1 },
+			]);
+
+			const deleted = await json(
+				port,
+				"/api/creds/SHORT_KEY?scope=project",
+				"DELETE",
+			);
+			expect(deleted.status).toBe(200);
+
+			const afterDelete = (await (
+				await fetch(`http://127.0.0.1:${port}/api/creds`)
+			).json()) as { cleared: unknown[] };
+			expect(afterDelete.cleared).toEqual([]);
+
+			const history = (await (
+				await fetch(`http://127.0.0.1:${port}/api/creds/SHORT_KEY/history`)
+			).json()) as { windows: { name: string; clearReason: string }[] };
+			expect(history.windows).toMatchObject([
+				{ name: "SHORT_KEY", clearReason: "manual" },
+			]);
+			await expectNowhere(deps, "ephemeral-secret");
+		});
+	});
+
+	it("reaps expired creds on server startup", async () => {
+		await deps.creds.save("EXPIRED_KEY", "old-secret", {
+			scope: "project",
+			policy: { kind: "ttl", ttlMs: 1_000, expiresAt: null },
+			now: new Date("2020-01-01T00:00:00.000Z"),
+		});
+		expect(await deps.projectStore.get("EXPIRED_KEY")).toBe("old-secret");
+
+		await serving(deps, async (_snapshot, port) => {
+			expect(await deps.projectStore.get("EXPIRED_KEY")).toBeUndefined();
+			const listed = (await (
+				await fetch(`http://127.0.0.1:${port}/api/creds`)
+			).json()) as {
+				kept: unknown[];
+				cleared: { name: string; lastWindow: { clearReason: string } }[];
+			};
+			expect(listed.kept).toEqual([]);
+			expect(listed.cleared).toMatchObject([
+				{ name: "EXPIRED_KEY", lastWindow: { clearReason: "startup_sweep" } },
+			]);
 		});
 	});
 });

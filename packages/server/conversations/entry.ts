@@ -3,7 +3,7 @@ import type { AsyncTaskUpdate, Flag, ProcessHandle } from "../agents";
 import type { ArtifactChange } from "../artifacts";
 import type { ObservedTurn } from "../models";
 import type { SignalProbe, SignalWait } from "../signals/types";
-import type { CapturedMedia } from "./media";
+import type { CapturedMedia } from "./conversation-media";
 import type {
 	Ask,
 	Attached,
@@ -17,6 +17,7 @@ import type {
 	Limit,
 	Reminder,
 	Setting,
+	SlotEvent,
 } from "./state";
 
 /**
@@ -234,6 +235,8 @@ type Said =
 	/** What the agent asks the person, by the request id `rpc` to answer on, when known; null once answered. */
 	| { kind: "ask"; rpc: acp.JsonRpcId | null; ask: Ask }
 	| { kind: "ask"; ask: null }
+	/** Its agent took or freed a slot under the machine's limit. */
+	| { kind: "slot"; event: SlotEvent }
 	/** Word of a command the agent left running in the background. */
 	| { kind: "background"; update: AsyncTaskUpdate; at?: string }
 	| {

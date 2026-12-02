@@ -3,10 +3,10 @@ import { fail } from "../exit";
 import type { Git } from "../git";
 import type { Facts } from "../records";
 import type { Worktree, WorktreeService } from "../tasks";
-import type { TaskBranches } from "./branches";
+import type { TrunkLanding } from "./coordinator-landing";
 import { landLocally } from "./local-landing";
 import { MergeState } from "./merge-state";
-import type { TrunkLanding } from "./trunk";
+import type { TaskBranches } from "./task-branches";
 
 /**
  * Lands the exact tip certified by a gate, or returns null when its base

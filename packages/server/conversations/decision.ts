@@ -1,6 +1,6 @@
 /** What the person decided on a plan card: approve, approve with a review
  * before it merges, or not yet: hold off and talk first. */
-export type PlanAction = "approve" | "review" | "revise";
+type PlanAction = "approve" | "review" | "revise";
 
 /** The page's decision lines, newest wording first; `Approve & start` and
  * `Approve plan` are what cards sent before Approve and Approve & review, and

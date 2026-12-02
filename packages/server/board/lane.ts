@@ -14,7 +14,7 @@ import type { TaskRecord } from "./task";
 import type { LaneQueueOptions } from "./task-lanes";
 import type { Tasks } from "./tasks";
 
-export interface LaneListOptions {
+interface LaneListOptions {
 	/** Print the lanes as JSON instead of a table. */
 	json?: boolean;
 }
@@ -54,7 +54,7 @@ export async function laneList(
 	);
 }
 
-export interface LaneShowOptions {
+interface LaneShowOptions {
 	/** Print the lane as JSON instead of prose. */
 	json?: boolean;
 }

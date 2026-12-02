@@ -1,34 +1,12 @@
-export type {
-	Config,
-	ConfigFile,
-	ProjectConfig,
-	RecConfig,
-	RecLogSource,
-} from "./config";
+export type { Config, ConfigFile, RecConfig, RecLogSource } from "./config";
 export { defineConfig } from "./config";
-export { splatesHome } from "./home";
-export {
-	LEGACY,
-	LEGACY_DIR,
-	LEGACY_PLAN_FILE,
-	legacyWarnings,
-	movedPath,
-	moveLegacyDir,
-	movePlan,
-	removeLegacySkill,
-	renamed,
-	renameLegacyFiles,
-	unmigrated,
-} from "./legacy-names";
-export { systemPs } from "./legacy-ps";
 export {
 	ARTIFACT_LIMITS,
 	CONFIG_FILE,
 	ConfigFiles,
 	loadConfig,
-	PREMERGE_TIMEOUT_MS,
-} from "./load";
+} from "./config-files";
+export { splatesHome } from "./home";
 export { recLogSources } from "./rec-logs";
-export type { PathScope, ShipSettings } from "./scopes";
-export { pickScope, Scopes, shipSettings } from "./scopes";
+export { pickScope, Scopes } from "./scopes";
 export { typedConfig } from "./source";

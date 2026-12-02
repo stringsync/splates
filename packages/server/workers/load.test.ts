@@ -2,11 +2,12 @@ import { describe, expect, it } from "bun:test";
 import { NodePs, OpenPortProvider } from "core/system";
 import { FakeFs } from "core/system/testing";
 import { Duration } from "core/time";
-import { dev } from "../server";
+import { dev } from "../server/testing";
 import { Testing } from "../testing";
 import { darwinTemperature } from "./darwin-temperature";
-import { Machine, type MachineSensors, type ProcessUse } from "./load";
-import { OsSensors, ownPids, parseTable } from "./os-sensors";
+import { Machine, type MachineSensors, type ProcessUse } from "./machine";
+import { OsSensors } from "./os-sensors";
+import { ownPids, parseTable } from "./testing";
 
 describe("machine", () => {
 	it("reads the CPU share busy since the reading before", async () => {

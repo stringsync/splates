@@ -84,7 +84,7 @@ export const DEPTHS: readonly TaskClass<DepthId>[] = [
 	},
 ];
 
-export const BREADTHS = [
+const BREADTHS = [
 	question(
 		"spot",
 		"One spot",
@@ -101,7 +101,7 @@ export const BREADTHS = [
 		"Does the task need reading and changing several modules or packages? A mechanical rename can have this breadth and still have shallow reasoning depth.",
 	),
 ] as const;
-export const CLARITY_IDS = ["settled", "unresolved"] as const;
+const CLARITY_IDS = ["settled", "unresolved"] as const;
 export type ClarityId = (typeof CLARITY_IDS)[number];
 
 /** How settled the requested behavior is, independent of tone and reasoning depth. */
@@ -117,7 +117,7 @@ export const CLARITIES: readonly TaskClass<ClarityId>[] = [
 		"Is the user exploring what should happen or asking for help choosing an approach, leaving consequential product or behavior choices open? Confident phrasing alone does not settle these choices. Do not count routine implementation choices or uncertainty about a bug cause when the desired behavior is clear.",
 	),
 ] as const;
-export const STAKES = [
+const STAKES = [
 	question(
 		"routine",
 		"Routine",
@@ -129,7 +129,7 @@ export const STAKES = [
 		"Does the task involve migrations, stored data integrity, security or credentials, publishing or releases, where an incorrect change has material consequences?",
 	),
 ] as const;
-export const VERIFICATIONS = [
+const VERIFICATIONS = [
 	question(
 		"automated",
 		"Automated",

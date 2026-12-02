@@ -5,13 +5,8 @@ import { laneAdd, laneQueue, taskAdd, taskUpdate } from "../board";
 import type { QueueSpot } from "../conversations";
 import { Testing } from "../testing";
 import { queueAdd, queueRemove } from "./commands";
-import {
-	type HeldConversation,
-	type HeldConversations,
-	QueueRunner,
-	type QueueStart,
-} from "./runner";
-import { FakeAdmission, FakePicker, GOVERNED, GOVERNED_SINCE } from "./testing";
+import { type HeldConversations, QueueRunner } from "./queue-runner";
+import { FakePicker, type HeldConversation, type QueueStart } from "./testing";
 
 describe("QueueRunner", () => {
 	let deps: Testing;
@@ -29,16 +24,14 @@ describe("QueueRunner", () => {
 	let timer: FakeTimer;
 	/** Whether the runner is paused, as the server's records say. */
 	let paused: boolean;
-	/** Whether the machine's load holds the queue back. */
-	let overloaded: boolean;
+	/** Why slots hold queued starts, null while one may start. */
+	let full: string | null;
+	/** How many queued tasks the runner last said wait. */
+	let waiting: number[];
 	/** Whether the quota reserve holds agent-queued tasks. */
 	let reserved: boolean;
-	/** Why a benchmark holds every start, or null. */
-	let benchmark: string | null;
 	/** The deferred tasks sent back to their conversations, by id. */
 	let resumed: number[];
-	/** The governor's admission gate, where a test wires one. */
-	let gate: FakeAdmission | undefined;
 
 	/** Waits out every start under way, and the runner's note that it ended. */
 	const settled = async (): Promise<void> => {
@@ -70,9 +63,10 @@ describe("QueueRunner", () => {
 			},
 			held,
 			paused: () => paused,
-			overloaded: () => overloaded,
-			...(gate === undefined ? {} : { admission: gate }),
-			benchmark: () => benchmark,
+			slots: {
+				reason: () => full,
+				report: (count) => waiting.push(count),
+			},
 			reserve: async () =>
 				reserved
 					? { reserve: 0.25, agents: [], frees: "2026-11-23T15:00:00Z" }
@@ -89,11 +83,10 @@ describe("QueueRunner", () => {
 		picker = new FakePicker();
 		timer = new FakeTimer();
 		paused = false;
-		overloaded = false;
+		full = null;
+		waiting = [];
 		reserved = false;
-		benchmark = null;
 		resumed = [];
-		gate = undefined;
 		starting = async (each) => {
 			await (await deps.tasks.find(each.queued.id)).take(each.task);
 			if (each.held !== undefined) {
@@ -253,24 +246,27 @@ describe("QueueRunner", () => {
 		expect(started.map(({ queued }) => queued.id)).toEqual([1]);
 	});
 
-	it("starts nothing while a benchmark holds the machine, saying why on each held conversation, and starts once it ends", async () => {
+	it("starts nothing while slots are full, saying so on each held conversation, and reports how many wait", async () => {
 		await taskAdd(deps, "One", null, { assignee: { agent: "claude" } });
-		await queueAdd(deps, [1]);
-		benchmark = "waiting for benchmark: vexml render";
-		overloaded = true;
+		await taskAdd(deps, "Two", null, { assignee: { agent: "claude" } });
+		await queueAdd(deps, [1, 2]);
+		full = "slots full (8/8)";
 
 		await runner.sweep();
 		await settled();
 		expect(started).toEqual([]);
 		expect(held.placed()).toEqual([
-			{ queued: 1, position: 1, reason: "waiting for benchmark: vexml render" },
+			{ queued: 1, position: 1, reason: "slots full (8/8)" },
+			{ queued: 2, position: 2, reason: "slots full (8/8)" },
 		]);
+		expect(waiting.at(-1)).toBe(2);
 
-		benchmark = null;
-		overloaded = false;
+		full = null;
 		await runner.sweep();
 		await settled();
 		expect(started.map(({ queued }) => queued.id)).toEqual([1]);
+		runner.dispose();
+		expect(waiting.at(-1)).toBe(0);
 	});
 
 	it("holds an agent-queued task inside the quota reserve, never the person's, and starts it once a window frees up", async () => {
@@ -296,129 +292,6 @@ describe("QueueRunner", () => {
 		await gapPasses();
 		expect(started.map(({ queued }) => queued.id)).toEqual([1, 2]);
 		expect(runner.holds().size).toBe(0);
-	});
-
-	it("starts nothing while the machine is overloaded, saying so, and starts on the sweep after the load falls", async () => {
-		await taskAdd(deps, "One", null, { assignee: { agent: "claude" } });
-		await queueAdd(deps, [1]);
-		overloaded = true;
-
-		await runner.sweep();
-		await settled();
-		expect(started).toEqual([]);
-		expect(held.placed()).toEqual([
-			{ queued: 1, position: 1, reason: "machine busy" },
-		]);
-
-		overloaded = false;
-		await runner.sweep();
-		await settled();
-		expect(started.map(({ queued }) => queued.id)).toEqual([1]);
-	});
-
-	it("while the governor governs, asks its gate instead of the load, saying why each waits and since when", async () => {
-		await taskAdd(deps, "One", null, { assignee: { agent: "claude" } });
-		await taskAdd(deps, "Two", null, { assignee: { agent: "claude" } });
-		await queueAdd(deps, [1, 2]);
-		runner.dispose();
-		gate = new FakeAdmission();
-		runner = watch();
-		// The per-project load hold would hold everything: it is not asked.
-		overloaded = true;
-
-		await runner.sweep();
-		await settled();
-		expect(started).toEqual([]);
-		expect(held.placed()).toEqual([
-			{ queued: 1, position: 1, reason: GOVERNED },
-			{ queued: 2, position: 2, reason: GOVERNED },
-		]);
-		expect([...held.spots.values()][0]?.since).toBe(
-			new Date(GOVERNED_SINCE).toISOString(),
-		);
-		expect(runner.demand()).toMatchObject({
-			ready: 2,
-			starting: 0,
-			busy: false,
-		});
-
-		gate.admitted.add(1);
-		await runner.sweep();
-		await settled();
-		expect(started.map(({ queued }) => queued.id)).toEqual([1]);
-		expect(gate.taken).toEqual([1]);
-	});
-
-	it("holds every start for a benchmark ahead of the governor's gate, which takes none meanwhile", async () => {
-		await taskAdd(deps, "One", null, { assignee: { agent: "claude" } });
-		await queueAdd(deps, [1]);
-		runner.dispose();
-		gate = new FakeAdmission();
-		gate.admitted.add(1);
-		runner = watch();
-		benchmark = "waiting for benchmark: vexml render";
-
-		await runner.sweep();
-		await settled();
-		expect(started).toEqual([]);
-		expect(gate.taken).toEqual([]);
-		expect(held.placed()).toEqual([
-			{ queued: 1, position: 1, reason: "waiting for benchmark: vexml render" },
-		]);
-
-		benchmark = null;
-		await runner.sweep();
-		await settled();
-		expect(started.map(({ queued }) => queued.id)).toEqual([1]);
-	});
-
-	it("withdraws what leaves the line, and starts at once as legacy when the gate stops governing", async () => {
-		await taskAdd(deps, "One", null, { assignee: { agent: "claude" } });
-		await taskAdd(deps, "Two", null, { assignee: { agent: "claude" } });
-		await queueAdd(deps, [1, 2]);
-		runner.dispose();
-		gate = new FakeAdmission();
-		runner = watch();
-		await runner.sweep();
-		await settled();
-		expect(started).toEqual([]);
-
-		await queueRemove(deps, [1]);
-		await runner.sweep();
-		expect(gate.withdrawn).toEqual([1]);
-
-		gate.governing = () => false;
-		await runner.sweep();
-		await settled();
-		expect(started.map(({ queued }) => queued.id)).toEqual([2]);
-	});
-
-	it("tells what wanted to start against what was let start, for the governor's counts", async () => {
-		await taskAdd(deps, "One", null, { assignee: { agent: "claude" } });
-		await taskAdd(deps, "Two", null, { assignee: { agent: "claude" } });
-		await queueAdd(deps, [1, 2]);
-		overloaded = true;
-
-		await runner.sweep();
-		await settled();
-		expect(runner.demand()).toEqual({
-			ready: 2,
-			reserved: 0,
-			starting: 0,
-			busy: true,
-			paused: false,
-		});
-
-		overloaded = false;
-		starting = () => new Promise<void>(() => {});
-		await runner.sweep();
-		expect(runner.demand()).toEqual({
-			ready: 1,
-			reserved: 0,
-			starting: 1,
-			busy: false,
-			paused: false,
-		});
 	});
 
 	it("starts queued tasks nothing blocks one at a time, a gap apart, with at most two starting at once", async () => {
@@ -846,10 +719,10 @@ describe("QueueRunner", () => {
 				}),
 			},
 			start: async () => {},
-			onError: (error) => seen.push(error),
 			log: new MemoryLogger(),
 			timer,
 		});
+		failing.events.on("error", (error) => seen.push(error));
 		try {
 			await failing.sweep();
 			expect(failing.error()).toBe("auto-pick.json is invalid");

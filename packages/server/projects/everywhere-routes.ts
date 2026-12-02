@@ -377,7 +377,7 @@ export interface EverywhereBoard {
 }
 
 /** What the global General destination contributes to the same feed. */
-export interface GeneralFeed {
+interface GeneralFeed {
 	root: string;
 	conversations: Conversations;
 	current(): Promise<Snapshot>;

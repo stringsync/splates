@@ -1,7 +1,7 @@
 import type { Resource } from "core/disposable";
 import type { Child, Ps } from "core/system";
 import { Duration, sleep } from "core/time";
-import type { LineSink } from "./sinks";
+import type { LineSink } from "./other-pages";
 import { parseStamp } from "./sources";
 
 export interface Container {

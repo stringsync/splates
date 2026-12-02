@@ -1,4 +1,6 @@
 import type { Resource } from "core/disposable";
+import { messageOf } from "core/error";
+import { UuidProvider } from "core/id";
 import type { Logger } from "core/log";
 import { Duration, type Timer, type WallClock } from "core/time";
 import { z } from "zod";
@@ -18,7 +20,9 @@ import { md5, type Replica } from "./replica";
 import { replicated } from "./replicated";
 import type { ReplicaStatus } from "./status";
 
-export interface ReplicatorOptions {
+const ids = new UuidProvider();
+
+interface ReplicatorOptions {
 	/** The project's records, every key of which is copied but those `replicated` keeps back. */
 	storage: Storage;
 	replica: Replica;
@@ -60,10 +64,14 @@ export class Replicator implements Resource {
 	private scheduled: Resource | null = null;
 	private flushing: Promise<void> | null = null;
 	private stopped = false;
-	/** The status last recorded, as JSON. */
+	/** The status and sync cursor last recorded, as JSON. */
 	private recordedAs = "";
 	/** Whether this run has written the manifest yet. */
 	private claimed = false;
+	/** The storage cursor as of the last caught-up batch for this replica. */
+	private syncedCursor: string | null = null;
+	/** The storage cursor captured at the start of `catchUp`, for its first `ship`. */
+	private catchUpCursor: string | null = null;
 
 	constructor(private readonly opts: ReplicatorOptions) {
 		this.batch = opts.batch ?? Duration.secs(3);
@@ -151,7 +159,9 @@ export class Replicator implements Resource {
 		this.pending.add(key);
 		this.behindSince ??= this.opts.clock.now();
 		// Until it has caught up, `start` or a retry ships everything anyway.
-		if (this.origin !== null) {
+		// While a flush is running or backing off after a failure, do not
+		// schedule a competing batch timer that would pile up or bypass backoff.
+		if (this.origin !== null && this.flushing === null && this.failures === 0) {
 			this.schedule(this.batch);
 		}
 	}
@@ -167,16 +177,17 @@ export class Replicator implements Resource {
 	}
 
 	/**
-	 * Reads the manifest and listing, settles whose replica it is, and marks
-	 * every key on either side to be shipped, which ships only what differs.
+	 * Reads the manifest and listing, settles whose replica it is, and queues
+	 * only keys changed since the last caught-up sync (plus any missing on
+	 * either side), falling back to a full scan when no prior cursor applies.
 	 * False when it cannot replicate yet.
 	 */
 	private async catchUp(): Promise<boolean> {
 		const { storage, replica } = this.opts;
 		try {
 			const manifest = await this.manifest();
-			const origin = await this.ownOrigin();
-			if (manifest !== null && manifest.origin !== origin) {
+			const record = await this.ownRecord();
+			if (manifest !== null && manifest.origin !== record.origin) {
 				this.error = `${replica.name} holds the records of another server, last caught up on ${manifest.host}: restore from it, or give this project's replica its own prefix`;
 				this.opts.log.error(this.error);
 				return false;
@@ -184,19 +195,60 @@ export class Replicator implements Resource {
 			const listing = readListing(await replica.list(""));
 			this.values = listing.values;
 			this.logs = listing.logs;
-			this.origin = origin;
+			this.origin = record.origin;
 			this.caughtUpAt = manifest?.caughtUpAt ?? null;
-			const keys = new Set([
-				...(await storage.keys("")),
-				...this.values.keys(),
-				...this.logs.keys(),
-			]);
-			for (const key of keys) {
-				if (replicated(key)) {
-					this.pending.add(key);
+			this.claimed =
+				manifest !== null &&
+				manifest.host === this.opts.host &&
+				manifest.caughtUpAt !== null;
+			const priorCursor =
+				manifest !== null && record.synced?.replica === replica.name
+					? record.synced.cursor
+					: null;
+			this.syncedCursor = priorCursor;
+			const diff =
+				storage.changedSince !== undefined
+					? await storage.changedSince("", priorCursor)
+					: null;
+			this.catchUpCursor = diff?.cursor ?? null;
+			const localKeys = await storage.keys("");
+			if (diff !== null && diff.keys !== null) {
+				const localSet = new Set(localKeys);
+				for (const key of diff.keys) {
+					if (replicated(key)) {
+						this.pending.add(key);
+					}
+				}
+				for (const key of localKeys) {
+					if (replicated(key) && !this.values.has(key) && !this.logs.has(key)) {
+						this.pending.add(key);
+					}
+				}
+				for (const key of this.values.keys()) {
+					if (replicated(key) && !localSet.has(key)) {
+						this.pending.add(key);
+					}
+				}
+				for (const key of this.logs.keys()) {
+					if (replicated(key) && !localSet.has(key)) {
+						this.pending.add(key);
+					}
+				}
+			} else {
+				const keys = new Set([
+					...localKeys,
+					...this.values.keys(),
+					...this.logs.keys(),
+				]);
+				for (const key of keys) {
+					if (replicated(key)) {
+						this.pending.add(key);
+					}
 				}
 			}
-			this.behindSince ??= this.opts.clock.now();
+			if (this.pending.size > 0) {
+				this.behindSince ??= this.opts.clock.now();
+			}
 		} catch (error) {
 			this.failed(error);
 			return false;
@@ -206,18 +258,45 @@ export class Replicator implements Resource {
 
 	/** Ships each pending key, then the manifest, leaving any that failed to be tried again. */
 	private async ship(): Promise<void> {
+		let batchCursor = this.catchUpCursor;
+		this.catchUpCursor = null;
+		if (batchCursor === null && this.opts.storage.changedSince !== undefined) {
+			const diff = await this.opts.storage.changedSince("", this.syncedCursor);
+			batchCursor = diff.cursor;
+			if (diff.keys !== null) {
+				for (const key of diff.keys) {
+					if (replicated(key)) {
+						this.pending.add(key);
+					}
+				}
+			}
+		}
 		const keys = [...this.pending].sort();
 		this.pending.clear();
 		const startedAt = this.opts.clock.now();
 		const failed: unknown[] = [];
+		let aborted = false;
+		let sliceStart = performance.now();
 		await limited(keys, CONCURRENCY, async (key) => {
+			if (aborted || this.stopped) {
+				this.pending.add(key);
+				return;
+			}
+			if (performance.now() - sliceStart >= YIELD_EVERY_MS) {
+				await yieldToEventLoop();
+				sliceStart = performance.now();
+			}
 			try {
 				await this.shipKey(key);
 			} catch (error) {
+				aborted = true;
 				failed.push(error);
 				this.pending.add(key);
 			}
 		});
+		if (this.stopped) {
+			return;
+		}
 		// The first batch writes the manifest even with nothing to ship, to take the replica.
 		if (failed.length === 0 && (keys.length > 0 || !this.claimed)) {
 			try {
@@ -234,6 +313,9 @@ export class Replicator implements Resource {
 		this.error = null;
 		if (this.pending.size === 0) {
 			this.behindSince = null;
+			if (batchCursor !== null) {
+				this.syncedCursor = batchCursor;
+			}
 		} else {
 			this.schedule(this.batch);
 		}
@@ -335,18 +417,21 @@ export class Replicator implements Resource {
 		this.claimed = true;
 	}
 
-	/** The id this server's replicas are begun with, made the first time. */
-	private async ownOrigin(): Promise<string> {
-		const kept = await this.opts.storage
+	/** This server's origin and last synced cursor, making an origin the first time. */
+	private async ownRecord(): Promise<z.infer<typeof RECORD>> {
+		return this.opts.storage
 			.document(RECORD_KEY, { schema: RECORD })
-			.update((current) => current ?? { origin: crypto.randomUUID() });
-		return kept.origin;
+			.update((current) => current ?? { origin: ids.next() });
 	}
 
-	/** Records the status beside the origin when it changed since last recorded. */
+	/** Records the status and sync cursor beside the origin when either changed. */
 	private async record(): Promise<void> {
 		const status = this.status();
-		const text = JSON.stringify(status);
+		const synced =
+			this.syncedCursor === null
+				? undefined
+				: { replica: this.opts.replica.name, cursor: this.syncedCursor };
+		const text = JSON.stringify({ status, synced });
 		if (text === this.recordedAs) {
 			return;
 		}
@@ -355,8 +440,9 @@ export class Replicator implements Resource {
 			await this.opts.storage
 				.document(RECORD_KEY, { schema: RECORD })
 				.update((current) => ({
-					origin: current?.origin ?? this.origin ?? crypto.randomUUID(),
+					origin: current?.origin ?? this.origin ?? ids.next(),
 					status,
+					synced: synced ?? current?.synced,
 				}));
 		} catch (error) {
 			this.recordedAs = "";
@@ -366,7 +452,7 @@ export class Replicator implements Resource {
 
 	/** Records why the batch failed and tries again later, waiting longer each time. */
 	private failed(error: unknown): void {
-		const message = error instanceof Error ? error.message : String(error);
+		const message = messageOf(error);
 		if (message !== this.error) {
 			this.opts.log.error(`replica ${this.opts.replica.name}: ${message}`);
 		}
@@ -394,11 +480,25 @@ const STATUS = z.object({
 	error: z.string().nullable(),
 });
 
+const SYNCED = z.object({
+	replica: z.string(),
+	cursor: z.string(),
+});
+
 const RECORD = z.object({
 	origin: z.string(),
 	/** As of the last batch, for `splates replica` to read with the server stopped or elsewhere. */
 	status: STATUS.optional(),
+	/** The storage cursor as of the last caught-up batch for this replica. */
+	synced: SYNCED.optional(),
 });
 
 /** How many keys are shipped at once. */
 const CONCURRENCY = 8;
+
+/** How long a synchronous catch-up slice runs before yielding to the event loop. */
+const YIELD_EVERY_MS = 8;
+
+function yieldToEventLoop(): Promise<void> {
+	return new Promise((resolve) => setImmediate(resolve));
+}

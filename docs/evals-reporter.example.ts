@@ -2,6 +2,9 @@
 // Usage: bun evals-reporter.example.ts <results.json> <batch-dir>
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { SystemWallClock } from "core/time";
+
+const wallClock = new SystemWallClock();
 
 type Input = {
 	case: string;
@@ -24,7 +27,7 @@ writeFileSync(
 	join(dir, "batch.json"),
 	JSON.stringify({
 		format: "splates-evals/1",
-		startedAt: new Date().toISOString(),
+		startedAt: new Date(wallClock.now()).toISOString(),
 		cells: inputs.map((each, index) => ({
 			id: `c${index}`,
 			case: each.case,

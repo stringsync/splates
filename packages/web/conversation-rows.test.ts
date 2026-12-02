@@ -1,10 +1,7 @@
 import "./register-dom";
 import { describe, expect, it } from "bun:test";
-import {
-	type Need,
-	type Needing,
-	questions,
-} from "@splates/server/plans/browser";
+import type { Need, Needing } from "@splates/server/plans/browser";
+import { questions } from "@splates/server/plans/testing";
 import {
 	automated,
 	isHostOf,

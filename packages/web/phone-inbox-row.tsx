@@ -1,5 +1,6 @@
 import { leftRunning } from "@splates/server/conversations/browser";
 import { answersTo, type Needing } from "@splates/server/plans/browser";
+import { SystemWallClock } from "core/time";
 import type { JSX } from "react";
 import { cn } from "#web/lib/utils.ts";
 import { RowIcon } from "./agent-icons";
@@ -18,6 +19,8 @@ import { Refusal } from "./refusal";
 import { useRowRefusal } from "./row-refusal";
 import { automaticWait, boardRef, useRowStatus } from "./row-status";
 import { TaskIcon } from "./task-icon";
+
+const wallClock = new SystemWallClock();
 
 /**
  * One agent in the inbox: its mark, name, what it waits on, and how long
@@ -176,7 +179,7 @@ function movedAt({ conversation, task }: Needing): string | null {
 	if (at == null) {
 		return null;
 	}
-	const minutes = Math.floor((Date.now() - Date.parse(at)) / 60_000);
+	const minutes = Math.floor((wallClock.now() - Date.parse(at)) / 60_000);
 	if (Number.isNaN(minutes)) {
 		return null;
 	}

@@ -5,7 +5,7 @@
  * `moments.jsonl`. Nothing here depends on a prompt, except `about`, which
  * re-ranks against one.
  */
-import type { Answer, Jev, Question } from "./jev";
+import type { Jev, JevAnswer, JevQuestion, JevRequest } from "core/jev";
 import {
 	ABOUT_WEIGHT,
 	IMPORTANCE,
@@ -18,8 +18,8 @@ import {
 	SIGNAL_WEIGHTS,
 	SPEECH_WEIGHTS,
 } from "./moment-types";
+import type { Signal } from "./signal-detector";
 import { describeSignal } from "./signal-text";
-import type { Signal } from "./signals";
 import { target, type Utterance } from "./timeline";
 
 /** How far before an utterance starts and after it ends a signal can still be about it. */
@@ -68,7 +68,7 @@ export function utteranceRequest(
 	neighbours: { previous?: string; next?: string },
 	pointed: string | undefined,
 	signals: Signal[],
-): { state: unknown; questions: Record<string, Question> } {
+): JevRequest {
 	const state = {
 		utterance,
 		previous: neighbours.previous,
@@ -76,7 +76,7 @@ export function utteranceRequest(
 		"element under the pointer": pointed,
 		events: signals.map(describeSignal),
 	};
-	const questions: Record<string, Question> = {
+	const questions: Record<string, JevQuestion> = {
 		problem: {
 			type: "noul",
 			instructions:
@@ -168,10 +168,8 @@ export async function buildMoments(
 					mine,
 				);
 				try {
-					judgment = judgmentFrom(
-						await input.jev.ask(request.state, request.questions),
-						mine,
-					);
+					const { answers } = await input.jev.ask(request);
+					judgment = judgmentFrom(answers, mine);
 				} catch (error) {
 					failures++;
 					if (failures === 1) {
@@ -256,8 +254,8 @@ export async function rankAbout(
 ): Promise<Moment[]> {
 	const scored = await Promise.all(
 		moments.map(async (moment) => {
-			const answers = await jev.ask(
-				{
+			const { answers } = await jev.ask({
+				state: {
 					request: about,
 					moment: {
 						said: moment.said,
@@ -265,14 +263,14 @@ export async function rankAbout(
 						events: moment.signals.map(describeSignal),
 					},
 				},
-				{
+				questions: {
 					about: {
 						type: "noul",
 						instructions:
 							"`moment` is relevant to what `request` asks about: it shows, mentions or helps explain it.",
 					},
 				},
-			);
+			});
 			const answer = answers.about;
 			const relevance = answer?.type === "noul" ? answer.noul : 0;
 			return {
@@ -360,7 +358,7 @@ const either = (left: number, right: number): number =>
 	1 - (1 - left) * (1 - right);
 
 function judgmentFrom(
-	answers: Record<string, Answer>,
+	answers: Record<string, JevAnswer>,
 	signals: Signal[],
 ): Judgment {
 	const noul = (id: string): number | undefined => {

@@ -1,7 +1,7 @@
-import type { GovernorState } from "@splates/server/governor";
 import type { Snapshot } from "@splates/server/tasks";
 import type { JSX, ReactNode } from "react";
 import { cn } from "#web/lib/utils.ts";
+import { SlotPill } from "./agent-slots";
 import type { MachineStatus } from "./api";
 import { CheckpointRefusal, PowerBadge, useCheckpoint } from "./checkpoint";
 import { OfflineBanner } from "./freshness";
@@ -22,8 +22,6 @@ export function AppHeader({
 	outdated,
 	offline,
 	machine,
-	governor,
-	onOpenResources,
 }: {
 	/** The project's name. */
 	name: string;
@@ -32,8 +30,6 @@ export function AppHeader({
 	outdated: string | null;
 	offline: boolean;
 	machine: MachineStatus | null;
-	governor?: GovernorState | null;
-	onOpenResources?: () => void;
 }): JSX.Element {
 	return (
 		<header className="flex min-w-0 shrink-0 flex-col">
@@ -49,8 +45,6 @@ export function AppHeader({
 					outdated={outdated}
 					offline={offline}
 					machine={machine}
-					governor={governor}
-					onOpenResources={onOpenResources}
 				/>
 			</div>
 			{offline && <OfflineBanner />}
@@ -68,15 +62,11 @@ export function AppStatus({
 	outdated,
 	offline,
 	machine,
-	governor,
-	onOpenResources,
 }: {
 	snapshot: Snapshot | null;
 	outdated: string | null;
 	offline: boolean;
 	machine: MachineStatus | null;
-	governor?: GovernorState | null;
-	onOpenResources?: () => void;
 }): JSX.Element {
 	return (
 		<>
@@ -85,9 +75,8 @@ export function AppStatus({
 				outdated={outdated}
 				offline={offline}
 				machine={machine}
-				governor={governor}
-				onOpenResources={onOpenResources}
 			/>
+			{!offline && <SlotPill machine={machine} />}
 			<Restarting offline={offline} className="min-w-0" />
 		</>
 	);
@@ -140,15 +129,11 @@ function ServerBadges({
 	outdated,
 	offline,
 	machine,
-	governor,
-	onOpenResources,
 }: {
 	snapshot: Snapshot | null;
 	outdated: string | null;
 	offline: boolean;
 	machine: MachineStatus | null;
-	governor?: GovernorState | null;
-	onOpenResources?: () => void;
 }): JSX.Element {
 	return (
 		<>
@@ -157,13 +142,7 @@ function ServerBadges({
 				outdated={outdated}
 				offline={offline}
 			/>
-			{!offline && (
-				<MachineBadge
-					reading={machine}
-					governor={governor}
-					onOpenResources={onOpenResources}
-				/>
-			)}
+			{!offline && <MachineBadge reading={machine} />}
 			{!offline && <MergeBadge snapshot={snapshot} />}
 			{!offline && <QueueBadge queue={machine?.queue ?? []} />}
 		</>

@@ -3,8 +3,11 @@
 // files say what each step did. `slow` waits on `go` before it writes
 // `slow.done`, so a test can kill the server while it is mid-step; `ask`
 // asks for a code and writes what it is given.
-import { existsSync, writeFileSync } from "node:fs";
+
 import { serve, step, target } from "core/ship";
+import { NodeFs } from "core/system";
+
+const fs = new NodeFs();
 
 const app = target({
 	name: "app",
@@ -12,11 +15,11 @@ const app = target({
 		step({
 			id: "slow",
 			does: "Wait for go, then mark slow done",
-			done: async () => existsSync("slow.done"),
+			done: async () => fs.exists("slow.done"),
 			run: async (ctx) => {
 				ctx.update("waiting for go");
 				await ctx.sh("while [ ! -e go ]; do sleep 0.02; done");
-				writeFileSync("slow.done", "");
+				await fs.write("slow.done", "");
 				ctx.update("went");
 			},
 		}),
@@ -24,9 +27,9 @@ const app = target({
 			id: "ask",
 			does: "Ask for a code and keep it",
 			dependencies: ["slow"],
-			done: async () => existsSync("code"),
+			done: async () => fs.exists("code"),
 			run: async (ctx) => {
-				writeFileSync("code", await ctx.ask("Code?"));
+				await fs.write("code", await ctx.ask("Code?"));
 			},
 		}),
 	],

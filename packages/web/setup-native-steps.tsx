@@ -1,4 +1,5 @@
 import type { StepProgress } from "@splates/server/setup";
+import { Duration, SystemTimer } from "core/time";
 import { type JSX, useEffect } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { Field, FieldLabel } from "#web/components/ui/field.tsx";
@@ -6,6 +7,8 @@ import { Switch } from "#web/components/ui/switch.tsx";
 import { useCopy } from "./card";
 import type { SetupJourney } from "./setup-journey";
 import type { StepBodies } from "./setup-steps";
+
+const systemTimer = new SystemTimer();
 
 /** The sign-in and model pages of the agent journeys. */
 export const NATIVE_STEPS: StepBodies = {
@@ -59,8 +62,11 @@ function SignIn({
 		if (done) {
 			return;
 		}
-		const timer = setInterval(() => void journey.recheck(), RECHECK_MS);
-		return () => clearInterval(timer);
+		const timer = systemTimer.setInterval(
+			() => void journey.recheck(),
+			Duration.ms(RECHECK_MS),
+		);
+		return () => timer.dispose();
 	}, [done, journey]);
 	return (
 		<>

@@ -1,7 +1,9 @@
 import { aborts } from "core/abort";
 import type { Logger } from "core/log";
 import type { Fs, Lock, Ps } from "core/system";
-import { Duration, sleep } from "core/time";
+import { Duration, SystemWallClock, sleep } from "core/time";
+
+const wallClock = new SystemWallClock();
 
 /**
  * A lock whose waiters are told their place in line as they wait: 1 is next
@@ -159,7 +161,7 @@ export class TicketedLock implements PlacedLock {
 	 */
 	private async issue(prefix: string): Promise<string> {
 		await this.fs.mkdir(this.dir, { recursive: true });
-		const at = new Date();
+		const at = new Date(wallClock.now());
 		const name = `${prefix}${String(at.getTime()).padStart(15, "0")}-${this.ps.pid}-${this.issued++}`;
 		await this.fs.write(`${this.dir}/${name}`, JSON.stringify(this.holder()));
 		return name;
@@ -187,7 +189,7 @@ export class TicketedLock implements PlacedLock {
 		return {
 			pid: this.ps.pid,
 			hostname: this.ps.hostname,
-			at: new Date().toISOString(),
+			at: new Date(wallClock.now()).toISOString(),
 		};
 	}
 
@@ -242,7 +244,7 @@ export class TicketedLock implements PlacedLock {
 		}
 		if (holder === null) {
 			// Still being written, most likely: only one unreadable for long is gone.
-			return Date.now() - Number(name.replace(/^!+/, "").split("-")[0]) >
+			return wallClock.now() - Number(name.replace(/^!+/, "").split("-")[0]) >
 				this.stalenessMs
 				? { pid: "?", why: "it cannot be read" }
 				: null;
@@ -259,7 +261,7 @@ const AHEAD = "!";
 /** Starts the name of a ticket bumped to the front, which sorts before every `AHEAD` one. */
 const BUMPED = "!!";
 
-export interface TicketedLockOptions {
+interface TicketedLockOptions {
 	fs: Fs;
 	ps: Ps;
 	log: Logger;

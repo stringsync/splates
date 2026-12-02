@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
-import { HostGate } from "./http";
+import { HostGate } from "./host-gate";
 
 describe("JSON response compression", () => {
 	const payload = { text: "test output ".repeat(1000) };

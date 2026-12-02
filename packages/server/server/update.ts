@@ -1,7 +1,6 @@
 import { color, type Logger } from "core/log";
 import type { Fs, Ps } from "core/system";
 import { lanesFromTags } from "../board";
-import { LEGACY, removeLegacySkill, renameLegacyFiles } from "../config";
 import { typeConfig } from "../config/type-config";
 import { fail } from "../exit";
 import { isNewer, RUNNING } from "./release";
@@ -76,7 +75,7 @@ export async function update({
  * records and any server serving them are left alone, so it suits a task's
  * worktree, where a ship's bump runs it once the new splates is installed.
  */
-export async function refresh({
+async function refresh({
 	root,
 	fs,
 	ps,
@@ -90,13 +89,8 @@ export async function refresh({
 	log: Logger;
 	release?: string;
 }): Promise<void> {
-	// Before the skill, whose download can fail, so the config is read by its
-	// new name either way.
-	await renameLegacyFiles({ root, fs, ps, log });
 	const skills = projectSkills(root, { fs, ps, log });
 	await skills.add(["splates"], release ?? RUNNING);
-	// Only once splates's is in, so a project is never left with neither.
-	await removeLegacySkill(`${root}/${skills.path(LEGACY)}`, { fs, log });
 	await typeConfig({ root, fs, log });
 }
 

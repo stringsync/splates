@@ -1,4 +1,5 @@
 import type { PlanView, SpendReport } from "@splates/server/spend";
+import { SystemWallClock } from "core/time";
 import type { JSX, ReactNode } from "react";
 import { Card } from "#web/components/ui/card.tsx";
 import {
@@ -14,6 +15,8 @@ import {
 } from "./billing-sums";
 import { StillWaiting } from "./countdown";
 import { Meter } from "./meter";
+
+const wallClock = new SystemWallClock();
 
 /**
  * The range's one figure, the bill: what was billed and what is expected
@@ -42,7 +45,7 @@ export function Headline({
 	const all = whole(total);
 	const api = apiTotal(total);
 	const upcoming = report?.upcoming ?? [];
-	const pace = projecting ? projected(total.billed, Date.now()) : null;
+	const pace = projecting ? projected(total.billed, wallClock.now()) : null;
 	const ahead =
 		pace === null || report === null
 			? null
@@ -79,7 +82,7 @@ export function Headline({
 				{ahead !== null && (
 					<div className="flex flex-col gap-1">
 						<span className="text-muted-foreground text-sm">
-							Projected by {monthEnd(Date.now())}
+							Projected by {monthEnd(wallClock.now())}
 						</span>
 						<span className="font-medium text-2xl leading-none tracking-tight text-muted-foreground tabular-nums">
 							{dollars(Math.round(ahead * 100) / 100)}
@@ -111,7 +114,7 @@ export function Headline({
 					)}
 					{ahead !== null && upcoming.length > 0 && (
 						<p className="text-muted-foreground text-xs">
-							Still to come by {monthEnd(Date.now())}:{" "}
+							Still to come by {monthEnd(wallClock.now())}:{" "}
 							{upcoming
 								.map(
 									(row) =>

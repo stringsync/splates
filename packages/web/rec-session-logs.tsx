@@ -1,6 +1,7 @@
 import type { RecSessionDetail } from "@splates/server/rec/browser";
-import { type JSX, useEffect, useState } from "react";
-import { recLog } from "./api";
+import { useReactive, useResource } from "core/react";
+import { type JSX, useEffect } from "react";
+import { RecSessionLogsController } from "./rec-session-logs-controller";
 
 /** The session's command log sources that failed or were cut, each with the command that fetches it again. */
 export function FailedLogs({
@@ -45,17 +46,19 @@ export function Logs({
 	name: string;
 	files: string[];
 }): JSX.Element {
-	const [file, setFile] = useState(files[0] ?? null);
-	const [text, setText] = useState<string | null>(null);
+	const controller = useResource(
+		() => new RecSessionLogsController(name, files),
+		[name, files],
+	);
+	const { file, text } = useReactive(
+		controller,
+		(each) => ({ file: each.file, text: each.text }),
+		["changed"],
+	);
 	useEffect(() => {
-		setText(null);
-		if (file !== null) {
-			recLog(name, file).then(setText, () =>
-				setText("Could not read this log."),
-			);
-		}
-	}, [name, file]);
-	if (file === null) {
+		controller.load();
+	}, [controller]);
+	if (file === undefined) {
 		return <p className="text-muted-foreground text-sm">No logs.</p>;
 	}
 	return (
@@ -66,7 +69,7 @@ export function Logs({
 						key={each}
 						type="button"
 						aria-pressed={each === file}
-						onClick={() => setFile(each)}
+						onClick={() => controller.select(each)}
 						className={`rounded-full border px-3 py-1 text-sm ${each === file ? "border-primary bg-primary/10 text-primary" : "bg-card"}`}
 					>
 						{each}

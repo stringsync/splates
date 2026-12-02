@@ -5,7 +5,7 @@ import { parsePackets, summarize } from "./bench";
 import { chromeArgs, parseActivePort } from "./chrome";
 import { packFrame, unpackFrame } from "./protocol";
 import { rec, sessionDir } from "./rec";
-import { type Manifest, recordingName } from "./session";
+import { type Manifest, recordingName } from "./session-folder";
 
 describe("chrome", () => {
 	test("debugs on its own profile and opens the working window on the url", () => {

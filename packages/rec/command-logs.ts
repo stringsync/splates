@@ -1,5 +1,7 @@
+import { messageOf } from "core/error";
 import type { Fs, Ps } from "core/system";
-import type { Scrubber } from "./scrub";
+import { Duration, SystemTimer, type Timer } from "core/time";
+import type { Scrubber } from "./scrubber";
 import { parseStamp, sourceLine } from "./sources";
 
 /** A `--logs` value: a name, how its offset-less stamps read, and the shell command that prints its lines. */
@@ -151,6 +153,8 @@ export interface RunCommandLogOptions {
 	retry: string;
 	timeoutMs?: number;
 	maxLines?: number;
+	/** Times the run out; the system's by default. */
+	timer?: Timer;
 }
 
 /**
@@ -163,7 +167,10 @@ export async function runCommandLog(
 	const { source, timeoutMs = TIMEOUT_MS, maxLines = MAX_LINES } = opts;
 	const command = fillCommand(source.command, source);
 	const stop = new AbortController();
-	const timer = setTimeout(() => stop.abort("time"), timeoutMs);
+	const deadline = (opts.timer ?? new SystemTimer()).setTimeout(
+		() => stop.abort("time"),
+		Duration.ms(timeoutMs),
+	);
 	let stdout = "";
 	let stderr = "";
 	let newlines = 0;
@@ -192,7 +199,7 @@ export async function runCommandLog(
 	} catch (cause) {
 		error = cause;
 	} finally {
-		clearTimeout(timer);
+		deadline.dispose();
 	}
 	// What an earlier run said goes; JSON drops the undefined keys.
 	const rest = {
@@ -205,9 +212,7 @@ export async function runCommandLog(
 	if (!cut && (error !== undefined || exitCode !== 0)) {
 		const why =
 			error !== undefined
-				? error instanceof Error
-					? error.message
-					: String(error)
+				? messageOf(error)
 				: `exited ${exitCode}${stderr.trim() ? `: ${lastLine(stderr)}` : ""}`;
 		return {
 			...rest,

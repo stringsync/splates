@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { ConsoleLogger } from "core/log";
-import { TimedLock } from "./premerge";
+import { TimedLock } from "./testing";
 
 describe("TimedLock", () => {
 	let calls: string[];

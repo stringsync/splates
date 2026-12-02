@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeTimer } from "core/time/testing";
+import { ConversationSignals } from "./conversation-signals";
 import type { Entry } from "./entry";
 import type { ConversationDeps, ConversationHost } from "./host";
-import { ConversationSignals, wakeOf } from "./signals";
 import type { ConversationState } from "./state";
+import { wakeOf } from "./testing";
 
 const HOUR = 3_600_000;
 

@@ -17,8 +17,6 @@ import { TooltipIconButton } from "#web/components/assistant-ui/elements/tooltip
 import { cn } from "#web/lib/utils.ts";
 import { BoxDictation } from "./box-dictation";
 import { BoxEditor, type BoxEditorProps, caretToEnd } from "./box-editor";
-import { CannedPicker } from "./canned-picker";
-import { withCanned } from "./canned-responses";
 import { ReplyContext } from "./card-reply";
 import { BoxMic } from "./dictate-button";
 import { COMPOSER, type Dictation } from "./dictation";
@@ -34,7 +32,7 @@ type Props = Omit<BoxEditorProps, "inset"> & {
 };
 
 /**
- * A card's answer box: type, paste files, dictate, or add a canned reply
+ * A card's answer box: type, paste files or dictate
  * from its buttons. Pass `files` to allow attachments and `roomy` on a phone.
  */
 export function CardBox(props: Props): JSX.Element {
@@ -120,77 +118,77 @@ function Box({
 		return () => cancelAnimationFrame(frame);
 	}, [taking]);
 	return (
-		<div
-			ref={shell}
-			data-dictation-owner={taking && box !== null ? box.by : undefined}
-			className={cn(
-				"group/box relative flex flex-col border border-border/70 bg-muted/30 transition-[background-color,border-color,box-shadow] duration-150 hover:border-border focus-within:border-ring focus-within:bg-background focus-within:ring-3 focus-within:ring-ring/20",
-				roomy ? "rounded-xl" : "rounded-lg",
-			)}
-		>
-			<div className="relative">
-				{/* Kept in place under a take, hidden, so the box holds its height. */}
-				<div
-					inert={taking}
-					aria-hidden={taking || undefined}
-					className={cn(
-						"relative grid items-center",
-						!below && "min-h-(--suffix-height)",
-						taking && "invisible",
-					)}
-				>
-					<BoxEditor
-						{...props}
-						value={value}
-						files={files}
-						onValue={(text) => {
-							onValue(text);
-							if (box !== null) {
-								box.typed(text);
-							}
-						}}
-						inset={roomy ? "px-4" : "px-3"}
-						className={cn(
-							roomy
-								? "py-3 text-base"
-								: "py-2 text-sm pointer-coarse:text-base",
-							!below && BUTTON_ROOM,
-							className,
-						)}
-					/>
-					<Suffix roomy={roomy} shell={shell} below={below} taking={taking}>
-						{files !== null && <AttachPlus files={files} />}
-						<CannedPicker
-							onPick={(reply) => onValue(withCanned(value, reply))}
-						/>
-						{box !== null && <BoxMic box={box} />}
-					</Suffix>
-				</div>
-				{taking && box !== null && (
+		<div className="flex flex-col gap-2">
+			{/* Above the box, so it reads as about the box, not as its text. */}
+			{box !== null && <DictationNotice by={box.by} />}
+			<div
+				ref={shell}
+				data-dictation-owner={taking && box !== null ? box.by : undefined}
+				className={cn(
+					"group/box relative flex flex-col border border-border/70 bg-muted/30 transition-[background-color,border-color,box-shadow] duration-150 hover:border-border focus-within:border-ring focus-within:bg-background focus-within:ring-3 focus-within:ring-ring/20",
+					roomy ? "rounded-xl" : "rounded-lg",
+				)}
+			>
+				<div className="relative">
+					{/* Kept in place under a take, hidden, so the box holds its height. */}
 					<div
+						inert={taking}
+						aria-hidden={taking || undefined}
 						className={cn(
-							"absolute inset-x-0 bottom-0 flex min-w-0 items-center",
-							roomy ? "p-1.5" : "p-1",
+							"relative grid items-center",
+							!below && "min-h-(--suffix-height)",
+							taking && "invisible",
 						)}
 					>
-						<TooltipIconButton
-							tooltip="Discard dictation"
-							side="bottom"
-							type="button"
-							variant="ghost"
-							size="icon"
-							className="size-7 shrink-0 rounded-full pointer-coarse:size-11"
-							aria-label="Discard dictation"
-							onClick={() => box.dictation.cancel()}
-						>
-							<XIcon aria-hidden="true" />
-						</TooltipIconButton>
-						<DictationStatus expanded />
-						<BoxMic box={box} />
+						<BoxEditor
+							{...props}
+							value={value}
+							files={files}
+							onValue={(text) => {
+								onValue(text);
+								if (box !== null) {
+									box.typed(text);
+								}
+							}}
+							inset={roomy ? "px-4" : "px-3"}
+							className={cn(
+								roomy
+									? "py-3 text-base"
+									: "py-2 text-sm pointer-coarse:text-base",
+								!below && BUTTON_ROOM,
+								className,
+							)}
+						/>
+						<Suffix roomy={roomy} shell={shell} below={below} taking={taking}>
+							{files !== null && <AttachPlus files={files} />}
+							{box !== null && <BoxMic box={box} />}
+						</Suffix>
 					</div>
-				)}
+					{taking && box !== null && (
+						<div
+							className={cn(
+								"absolute inset-x-0 bottom-0 flex min-w-0 items-center",
+								roomy ? "p-1.5" : "p-1",
+							)}
+						>
+							<TooltipIconButton
+								tooltip="Discard dictation"
+								side="bottom"
+								type="button"
+								variant="ghost"
+								size="icon"
+								className="size-7 shrink-0 rounded-full pointer-coarse:size-11"
+								aria-label="Discard dictation"
+								onClick={() => box.dictation.cancel()}
+							>
+								<XIcon aria-hidden="true" />
+							</TooltipIconButton>
+							<DictationStatus expanded />
+							<BoxMic box={box} />
+						</div>
+					)}
+				</div>
 			</div>
-			{box !== null && <DictationNotice by={box.by} />}
 		</div>
 	);
 }

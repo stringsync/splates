@@ -2,16 +2,16 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { FakeFs, FakePs } from "core/system/testing";
 import { FakeClock, FakeTimer } from "core/time/testing";
-import { WorkerCallHost } from "./call-host";
-import { WORKER_CAPABILITIES } from "./daemon";
-import { LocalWorkerUpdate } from "./local-update";
-import { LocalWorkerMachine } from "./machine";
-import { STOP_UNDER_EXCLUDE, UPDATE } from "./protocol";
-import { WorkerRecords } from "./records";
-import { WorkerRegistry } from "./registry";
-import { WorkerSession } from "./session";
+import type { ConnectedWorker, WorkerKind } from "./connected-worker";
+import { LocalWorkerMachine } from "./local-worker-machine";
+import { LocalWorkerUpdate } from "./local-worker-update";
 import { WorkerSocketPair } from "./testing";
-import type { ConnectedWorker, WorkerKind } from "./worker";
+import { WorkerCallHost } from "./worker-call-host";
+import { WORKER_CAPABILITIES } from "./worker-daemon";
+import { STOP_UNDER_EXCLUDE, UPDATE } from "./worker-protocol";
+import { WorkerRecords } from "./worker-records";
+import { WorkerRegistry } from "./worker-registry";
+import { WorkerSession } from "./worker-session";
 
 describe("LocalWorkerUpdate", () => {
 	let timer: FakeTimer;

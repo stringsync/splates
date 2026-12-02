@@ -3,7 +3,7 @@ import { FakeSecretStore } from "core/creds/testing";
 import { MemoryLogger } from "core/log";
 import { FakeFs } from "core/system/testing";
 import { FsStorage } from "../storage";
-import { API_TOKEN, SavedTunnel } from "./saved";
+import { API_TOKEN, SavedTunnel } from "./saved-tunnel";
 import { FakeCloudflare } from "./testing";
 import { clearWildcardShadow, ensureWildcardTunnel } from "./wildcard";
 

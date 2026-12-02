@@ -1,8 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import { dirname } from "node:path";
 import { Testing } from "../testing";
-import { BACKUP, ONE_TASK_STORE } from "./one-task-store";
+import { ONE_TASK_STORE } from "./one-task-store";
 import { TASK_FILES } from "./task-files";
+import { BACKUP } from "./testing";
 
 describe("ONE_TASK_STORE", () => {
 	it("makes each todo a queued task under its number, its files beside it", async () => {

@@ -2,7 +2,6 @@ import type { Resource } from "core/disposable";
 import type { Fs } from "core/system";
 import { ownsConversationAttached } from "../artifacts";
 import type { ExhaustedPlans } from "../autopick";
-import { movedPath } from "../config";
 import { ConversationRoutes, type Conversations } from "../conversations";
 import { fail } from "../exit";
 import { continuedReference, needs } from "../plans";
@@ -14,7 +13,7 @@ import {
 	fileResponse,
 	MEDIA_TYPES,
 	refuse,
-} from "./http";
+} from "./host-gate";
 import type { Handler, ProjectHeard, Served } from "./project";
 import { QuotaHandoffWatch } from "./quota-handoff-watch";
 import type { Behind, Release, Stuck } from "./release";
@@ -77,7 +76,7 @@ export class General {
 		this.events = async () => eventStream(this.listeners);
 		this.file = async (request) => {
 			const params = new URL(request.url).searchParams;
-			const path = movedPath(params.get("path") ?? "");
+			const path = params.get("path") ?? "";
 			const type = MEDIA_TYPES[path.split(".").at(-1)?.toLowerCase() ?? ""];
 			const bytes = ownsConversationAttached(this.conversations.dir, path)
 				? await this.opts.fs.readBytes(path).catch(() => null)

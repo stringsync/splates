@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import {
-	activeQuotaExhausted,
-	isQuotaError,
-	isQuotaRefusalReply,
-	quotaExhaustedTurn,
-} from "./quota-exhausted";
+import { isQuotaError, quotaExhaustedTurn } from "./quota-exhausted";
 import { blank, type ConversationState, type Limit } from "./state";
+import { activeQuotaExhausted, isQuotaRefusalReply } from "./testing";
 
 const NOW = new Date("2026-10-19T12:00:00Z");
 

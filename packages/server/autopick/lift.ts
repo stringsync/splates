@@ -1,3 +1,4 @@
+import { SystemWallClock } from "core/time";
 import type {
 	ConversationHost,
 	Conversations,
@@ -27,6 +28,8 @@ import { classificationKey } from "./key";
 import { higher, pickOf } from "./rank";
 import { contextOf, journalPick, setOf } from "./start";
 
+const wallClock = new SystemWallClock();
+
 /**
  * Builds the hook that, on each message the person sends to a conversation
  * Autopick started, has the judge read what they have said and moves the
@@ -42,7 +45,7 @@ export function lifting(
 	{
 		slug = async () => null,
 		judge = (who) => projectJudge(project, slug, who),
-		now = () => new Date(),
+		now = () => new Date(wallClock.now()),
 	}: {
 		/** The judge to ask; the one the project's creds give by default. */
 		judge?: JudgeFor;

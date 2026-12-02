@@ -1,5 +1,5 @@
 /** One task an agent queued on its own, as its `## 🤖 Queued` heading says. */
-export interface QueuedTask {
+interface QueuedTask {
 	id: number;
 	subject: string;
 	/** The agent's one-line `Why:`, empty when it wrote none. */

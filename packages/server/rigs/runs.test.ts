@@ -10,9 +10,9 @@ import {
 	launcherOf,
 } from "../agents/process";
 import { MemoryStorage } from "../storage/testing";
-import { RigCommands } from "./commands";
+import { RigCommands } from "./rig-commands";
+import { type KeptRun, RigRuns } from "./rig-runs";
 import type { RunTree, RunView } from "./run";
-import { type KeptRun, RigRuns } from "./runs";
 
 const fixture = `bun ${join(import.meta.dir, "fixtures/rig.ts")}`;
 

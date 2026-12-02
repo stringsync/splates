@@ -6,8 +6,8 @@ import { Creds } from "../creds";
 import { Exit } from "../exit";
 import { FsStorage } from "../storage";
 import { MemoryStorage } from "../storage/testing";
-import { API_TOKEN, SavedTunnel, TUNNEL_TOKEN } from "./saved";
-import { tunnelSetup } from "./setup";
+import { tunnelSetup } from "./cloudflare-tunnels";
+import { API_TOKEN, SavedTunnel, TUNNEL_TOKEN } from "./saved-tunnel";
 import { FakeCloudflare } from "./testing";
 
 describe("tunnelSetup", () => {
@@ -63,12 +63,14 @@ describe("tunnelSetup", () => {
 			wildcard: { base: "example.com", aud: wildcardApp?.aud ?? "" },
 		});
 		expect(store.values.get(TUNNEL_TOKEN)).toBe(`token-of-${tunnel?.id}`);
-		expect(await creds.kept()).toContainEqual({
-			name: TUNNEL_TOKEN,
-			scope: "device",
-			provider: "system",
-			savedBy: "splates tunnel setup",
-		});
+		expect(await creds.kept()).toContainEqual(
+			expect.objectContaining({
+				name: TUNNEL_TOKEN,
+				scope: "device",
+				provider: "system",
+				savedBy: "splates tunnel setup",
+			}),
+		);
 		expect([...cloudflare.tokens]).toEqual(["Bearer api-token"]);
 	});
 

@@ -6,6 +6,7 @@ import {
 	type Tally,
 	type WorkedFrom,
 } from "@splates/server/stats/browser";
+import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
 import { type CostRates, costRates } from "./cost-rates";
 import { type FlowRates, flowRates } from "./flow-rates";
@@ -106,7 +107,7 @@ export class StatsReport implements Eventful<StatsReportEvents> {
 			if (asked !== this.asked) {
 				return;
 			}
-			this.error = error instanceof Error ? error.message : String(error);
+			this.error = messageOf(error);
 		}
 		this.dispatcher.dispatch("changed");
 	}

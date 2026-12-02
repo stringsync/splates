@@ -1,5 +1,5 @@
 import type { CommandLogSpec } from "./command-logs";
-import type { Source } from "./session";
+import type { Source } from "./session-folder";
 
 /** The sources a session's manifest lists: what recorded it, from the mic's label and the log options. */
 export function manifestSources(

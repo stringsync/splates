@@ -4,16 +4,16 @@ import type { Document } from "../storage";
 const FORMAT = 1;
 
 /** How long an error counts toward avoiding its model, and how long a model is then avoided, in ms. */
-export const AVOID_FOR = 30 * 60_000;
+const AVOID_FOR = 30 * 60_000;
 
 /** Errors of one model within `AVOID_FOR` that avoid it on their own. */
-export const AVOID_AFTER = 3;
+const AVOID_AFTER = 3;
 
 /** How long an error is kept, in ms, so the page can count a day of them. */
 const KEPT = 24 * 3_600_000;
 
 /** One failure of the provider, not of the work, that ended a run. */
-export interface ProviderError {
+interface ProviderError {
 	agent: string;
 	/** The model the run was on, by the agent's own value; null for its default. */
 	model: string | null;
@@ -38,11 +38,11 @@ export interface Avoided {
 }
 
 /** What a provider's status page says is wrong, by agent id; null for none. */
-export interface IncidentSource {
+interface IncidentSource {
 	/** What `agent`'s status page says is wrong; null for nothing, or no page. */
 	(agent: string): Promise<string | null>;
 }
-export type Incidents = IncidentSource;
+type Incidents = IncidentSource;
 
 /**
  * The provider errors runs hit, across projects, kept under the user's

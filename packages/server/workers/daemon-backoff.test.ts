@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { Duration } from "core/time";
-import { jittered } from "./daemon";
+import { jittered } from "./testing";
 
 describe("jittered", () => {
 	it("waits somewhere in the latter half of the backoff", () => {

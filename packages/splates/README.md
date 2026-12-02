@@ -33,13 +33,6 @@ Without splates, `bunx skills add stringsync/splates#v<release> --skill splates`
 installs the same skill. From then on, your agents start each change with
 `splates add` and land it with `splates merge`.
 
-Spinning Plates was arbor (`@webappwiz/arbor`). In a project that used it, run
-`bunx @stringsync/splates update`: it installs the splates skill in place of arbor's and
-renames `arbor.config.ts`. The next `splates server` moves
-`~/.arbor` and each repository's `.git/arbor` to their new names, leaving links
-behind. For one release, `arbor` still runs splates, and the `ARBOR_*`
-variables, `ARBOR.md` and the `[ARBOR …]` directives are still read.
-
 Contributions are welcome: see [Contributing](CONTRIBUTING.md).
 
 ## How it works

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import type { Event, Facts } from "../records";
-import { ESTIMATED_FROM, mergeEstimates } from "./estimates";
+import { mergeEstimates } from "./estimates";
+import { ESTIMATED_FROM } from "./testing";
 
 function merged(
 	facts: Partial<Facts["merge"]>,

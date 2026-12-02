@@ -11,8 +11,8 @@ import type { FakePs } from "core/system/testing";
 import { eventually } from "../server/testing";
 import { Shell } from "../terminal";
 import { LIVE_PID, type Testing } from "../testing";
-import { openConcurrency } from "./concurrency-fixture";
 import { merge } from "./merge";
+import { openConcurrency } from "./testing";
 
 setDefaultTimeout(30_000);
 

@@ -2,9 +2,9 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { Duration } from "core/time";
 import { FakeClock, FakeTimer } from "core/time/testing";
 import { RUNNING } from "../server/shared";
-import { type Negotiated, UPDATE, WorkerProtocol } from "./protocol";
-import { WorkerSession } from "./session";
 import { WorkerSocketPair } from "./testing";
+import { type Negotiated, UPDATE, WorkerProtocol } from "./worker-protocol";
+import { WorkerSession } from "./worker-session";
 
 describe("WorkerSession handshake", () => {
 	let timer: FakeTimer;

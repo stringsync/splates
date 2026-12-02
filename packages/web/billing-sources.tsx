@@ -3,6 +3,7 @@ import type {
 	PlanProvider,
 	PlanView,
 } from "@splates/server/spend";
+import { messageOf } from "core/error";
 import { type FormEvent, type JSX, useState } from "react";
 import { Button, buttonVariants } from "#web/components/ui/button.tsx";
 import { Card, CardList } from "#web/components/ui/card.tsx";
@@ -158,7 +159,7 @@ function PlanRow({
 			await onSave?.(plan.provider, parsedAmount, parsedDay);
 			setEditing(false);
 		} catch (caught) {
-			setFormError(caught instanceof Error ? caught.message : String(caught));
+			setFormError(messageOf(caught));
 		}
 	};
 
@@ -168,7 +169,7 @@ function PlanRow({
 			await onClear?.(plan.provider);
 			setEditing(false);
 		} catch (caught) {
-			setFormError(caught instanceof Error ? caught.message : String(caught));
+			setFormError(messageOf(caught));
 		}
 	};
 

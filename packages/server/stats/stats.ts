@@ -1,3 +1,4 @@
+import { SystemWallClock } from "core/time";
 import {
 	type MergeFailure,
 	REMOVE_REASONS,
@@ -7,6 +8,8 @@ import type { Judged } from "./adherence";
 import { type Baseline, baselines } from "./baselines";
 import type { Outcome } from "./outcomes";
 import { CHECKS } from "./skill-checks";
+
+const wallClock = new SystemWallClock();
 
 /** What the Stats page shows: how tasks ended, bar by bar and by who did them. */
 export interface Stats {
@@ -121,7 +124,7 @@ export interface Tally {
 	removedFor: Record<RemoveReason | "unsaid", number>;
 }
 
-export interface ConflictedFile {
+interface ConflictedFile {
 	conflicts: number;
 	tasks: number;
 }
@@ -130,7 +133,7 @@ export interface ConflictedFile {
 export type WorkedFrom = "phone" | "desktop" | "both";
 
 /** Where `outcome`'s prompts came from, or null when none was said from the page. */
-export function workedFrom(outcome: Outcome): WorkedFrom | null {
+function workedFrom(outcome: Outcome): WorkedFrom | null {
 	const phone = (outcome.promptsFrom?.phone ?? 0) > 0;
 	const desktop = (outcome.promptsFrom?.desktop ?? 0) > 0;
 	return phone && desktop
@@ -171,7 +174,7 @@ export function bucketOf(period: PeriodId): number {
 	return period === "all" ? WEEK : PERIODS[period].bucket;
 }
 
-export interface SummarizeOptions {
+interface SummarizeOptions {
 	period?: PeriodId;
 	now?: Date;
 	/** Each conversation's skill checks as last judged. */
@@ -188,7 +191,7 @@ export function summarize(
 	outcomes: Outcome[],
 	{
 		period = "7d",
-		now = new Date(),
+		now = new Date(wallClock.now()),
 		judged = [],
 		project,
 	}: SummarizeOptions = {},
@@ -473,7 +476,7 @@ function weekOf(at: Date): Date {
 }
 
 /** How one check went over the conversations on one skill version. */
-export interface CheckRate {
+interface CheckRate {
 	id: string;
 	rule: string;
 	/** The conversations it applied in. */
@@ -483,7 +486,7 @@ export interface CheckRate {
 }
 
 /** How the conversations on one splates skill version followed it. */
-export interface SkillVersion {
+interface SkillVersion {
 	/** Null for conversations whose version is unknown. */
 	skill: string | null;
 	conversations: number;
@@ -491,7 +494,7 @@ export interface SkillVersion {
 }
 
 /** Each skill version's pass rates, the newest version first and unknown last. */
-export function rates(judged: Judged[]): SkillVersion[] {
+function rates(judged: Judged[]): SkillVersion[] {
 	return [...Map.groupBy(judged, (each) => each.skill)]
 		.sort(([one], [other]) => newerFirst(one, other))
 		.map(([skill, members]) => ({

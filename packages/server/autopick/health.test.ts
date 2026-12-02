@@ -1,7 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { FakeFs } from "core/system/testing";
 import { FsStorage } from "../storage";
-import { Health, providerFault } from "./health";
+import { Health } from "./health";
+import { providerFault } from "./testing";
 
 describe("Health", () => {
 	it("reads a provider fault as a 5xx or overloaded, not a spent plan or a port a 5xx or an overloaded provider, not a spent plan", () => {

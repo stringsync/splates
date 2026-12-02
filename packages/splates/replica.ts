@@ -15,7 +15,11 @@ import {
 import type { SplatesDeps } from "@splates/server/server";
 import { cli } from "core/cmd";
 import { Credentials } from "core/creds";
+import { messageOf } from "core/error";
+import { SystemWallClock } from "core/time";
 import { z } from "zod";
+
+const wallClock = new SystemWallClock();
 
 /** `splates replica`, which the root cli mounts after `splates budget`. */
 export const splatesReplica = cli<SplatesDeps>("replica").description(
@@ -36,7 +40,9 @@ splatesReplica
 			return;
 		}
 		ctx.log.info(
-			statusLines(status, ctx.config.replica !== null, Date.now()).join("\n"),
+			statusLines(status, ctx.config.replica !== null, wallClock.now()).join(
+				"\n",
+			),
 		);
 	});
 
@@ -95,7 +101,7 @@ splatesReplica
 				].join("\n"),
 			);
 		} catch (error) {
-			fail("usage", error instanceof Error ? error.message : String(error));
+			fail("usage", messageOf(error));
 		}
 	});
 

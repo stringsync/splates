@@ -1,2 +1,2 @@
-export type { Pushed } from "./push";
-export { forgetDevices, Pushes } from "./push";
+export type { Pushed } from "./pushes";
+export { Pushes } from "./pushes";

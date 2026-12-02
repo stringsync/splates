@@ -1,4 +1,5 @@
 import type { FileDiff } from "@splates/server/tasks";
+import { useReactive, useResource } from "core/react";
 import {
 	ChevronRightIcon,
 	ChevronsDownUpIcon,
@@ -15,7 +16,7 @@ import {
 	CollapsibleTrigger,
 } from "#web/components/ui/collapsible.tsx";
 import { cn } from "#web/lib/utils.ts";
-import { taskDiff } from "./api";
+import { ChangesPaneController } from "./changes-pane-controller";
 
 /** What a status says beside a file's path; a change in place says nothing. */
 const STATUS: Record<FileDiff["status"], string | null> = {
@@ -52,9 +53,12 @@ export function ChangesPane({
 	phone: boolean;
 	onClose: () => void;
 }): JSX.Element {
-	const [files, setFiles] = useState<FileDiff[] | null>(null);
-	const [error, setError] = useState<string | null>(null);
-	const [reads, setReads] = useState(0);
+	const controller = useResource(() => new ChangesPaneController(task), [task]);
+	const { files, error } = useReactive(
+		controller,
+		(each) => ({ files: each.files, error: each.error }),
+		["changed"],
+	);
 	useEffect(() => {
 		const close = (event: globalThis.KeyboardEvent) => {
 			// A dialog or menu open over the page takes its Escape first.
@@ -69,22 +73,10 @@ export function ChangesPane({
 		document.addEventListener("keydown", close);
 		return () => document.removeEventListener("keydown", close);
 	}, [onClose]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `version` and `reads` are the signals to read again
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `version` signals the diff may have moved
 	useEffect(() => {
-		let current = true;
-		taskDiff(task).then(
-			(read) => {
-				if (current) {
-					setFiles(read);
-					setError(null);
-				}
-			},
-			(failed: unknown) => current && setError(String(failed)),
-		);
-		return () => {
-			current = false;
-		};
-	}, [task, version, reads]);
+		controller.load();
+	}, [controller, version]);
 
 	return (
 		<aside
@@ -103,7 +95,7 @@ export function ChangesPane({
 					size="icon-sm"
 					aria-label="Reload"
 					title="Read the diff again"
-					onClick={() => setReads((count) => count + 1)}
+					onClick={() => controller.load()}
 				>
 					<RotateCwIcon />
 				</Button>
@@ -117,9 +109,9 @@ export function ChangesPane({
 				</Button>
 			</header>
 			<div className="flex flex-col gap-2 px-4 py-3">
-				{error !== null ? (
+				{error !== undefined ? (
 					<p className="text-destructive">{error}</p>
-				) : files === null ? (
+				) : files === undefined ? (
 					<p className="text-muted-foreground">Reading the diff…</p>
 				) : files.length === 0 ? (
 					<p className="text-muted-foreground">No changes yet.</p>

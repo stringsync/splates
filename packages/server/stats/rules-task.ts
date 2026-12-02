@@ -5,7 +5,7 @@ import type { CellOverrides } from "./overrides";
 import type { ScorecardRow } from "./scorecard";
 
 /** Where a flagged row's evidence points: the judge, or the lineup up or down. */
-export type RulesTarget = "judge" | "keep" | "up" | "down" | "easier";
+type RulesTarget = "judge" | "keep" | "up" | "down" | "easier";
 
 /** What a scorecard row points the rules at, or null for a row not flagged. */
 export function rulesTarget(row: ScorecardRow): RulesTarget | null {

@@ -1,6 +1,6 @@
 {
 	"name": "@stringsync/splates",
-	"version": "2.1.7",
+	"version": "2.1.8",
 	"description": "Runs several AI coding agents on one repository at once, each in its own git worktree",
 	"license": "MIT",
 	"author": "stringsync LLC",
@@ -13,7 +13,6 @@
 	"module": "index.ts",
 	"bin": {
 		"splates": "./index.ts",
-		"arbor": "./index.ts",
 		"rec": "./rec.ts"
 	},
 	"exports": {

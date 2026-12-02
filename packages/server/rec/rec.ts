@@ -1,7 +1,8 @@
-import type { Child, Ps } from "core/system";
+import { type Child, NodeFs, type Ps } from "core/system";
+import { Duration, SystemWallClock, sleep } from "core/time";
 import { z } from "zod";
 import type { RecLogSource } from "../config";
-import { isLocal } from "../server/http";
+import { isLocal } from "../server/host-gate";
 import type { Handler } from "../server/shared";
 import { body } from "../server/shared";
 import type {
@@ -20,8 +21,12 @@ import {
 	NO_PROJECT_LOGS,
 	type ProjectLogs,
 	RecLogSources,
-} from "./log-sources";
+} from "./rec-log-sources";
 import { logEntries, mergeEntries, timelineFileEntries } from "./timeline";
+
+const nodeFs = new NodeFs();
+
+const wallClock = new SystemWallClock();
 
 /**
  * A process recording, however it was started: `rec record`, bare `rec --url`
@@ -162,11 +167,11 @@ export class Rec {
 				exited = true;
 			},
 		);
-		let idleSince = Date.now();
+		let idleSince = wallClock.now();
 		while (!exited) {
 			await Promise.race([
 				child.exited.catch(() => {}),
-				new Promise((resolve) => setTimeout(resolve, this.#pollMs)),
+				sleep(Duration.ms(this.#pollMs)),
 			]);
 			if (exited) {
 				break;
@@ -176,8 +181,8 @@ export class Rec {
 				break;
 			}
 			if ((status.processing ?? []).length > 0) {
-				idleSince = Date.now();
-			} else if (Date.now() - idleSince >= this.#graceMs) {
+				idleSince = wallClock.now();
+			} else if (wallClock.now() - idleSince >= this.#graceMs) {
 				break;
 			}
 		}
@@ -245,16 +250,12 @@ export class Rec {
 		const timeline =
 			shown.timeline === undefined
 				? undefined
-				: await Bun.file(shown.timeline)
-						.text()
-						.catch(() => undefined);
+				: await nodeFs.read(shown.timeline).catch(() => undefined);
 		const logLists = await Promise.all(
 			shown.logs.map(async (path) =>
 				logEntries(
 					base(path),
-					await Bun.file(path)
-						.text()
-						.catch(() => ""),
+					await nodeFs.read(path).catch(() => ""),
 					shown.startedAt,
 				),
 			),
@@ -272,7 +273,7 @@ export class Rec {
 
 	async #video(folder: string): Promise<string | null> {
 		for (const file of ["recording.webm", "recording.mp4"]) {
-			if (await Bun.file(`${folder}/${file}`).exists()) {
+			if (await nodeFs.exists(`${folder}/${file}`)) {
 				return `${folder}/${file}`;
 			}
 		}
@@ -482,7 +483,7 @@ function composeProject(cwd: string): string {
 }
 
 /** How a Rec is set up: how Stop waits for rec, and where the page's log sources come from. */
-export interface RecOptions {
+interface RecOptions {
 	/** How often Stop asks rec what it still processes. */
 	pollMs?: number;
 	/** How long rec may process nothing after Stop before it is killed as stuck. */

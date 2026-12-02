@@ -2,12 +2,12 @@ import { describe, expect, it } from "bun:test";
 import { CounterIdProvider } from "core/id";
 import { MemoryLogger } from "core/log";
 import { MemoryStorage } from "../storage/testing";
-import { RUNS, ShipEngine } from "./engine";
-import { type FixDesk, ShipFixes } from "./fixes";
 import { RunError } from "./run-error";
 import type { RunEvent, RunTarget } from "./run-events";
 import type { RunState, StepState } from "./run-state";
-import { FakeStepProcesses } from "./testing";
+import { RUNS, ShipEngine } from "./ship-engine";
+import { ShipFixes } from "./ship-fixes";
+import { FakeStepProcesses, type FixDesk } from "./testing";
 
 describe("ShipFixes", () => {
 	it("sends a failed step to an agent as a board task with its plan, error and output", async () => {

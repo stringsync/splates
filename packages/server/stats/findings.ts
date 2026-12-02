@@ -101,7 +101,7 @@ export type Finding =
 	| { kind: "slow_tests"; tests: TimedTest[] };
 
 /** What a task leaves to find in, each part absent when it was not kept. */
-export interface Evidence {
+interface Evidence {
 	gateFailures: GateFailure[];
 	retries: number;
 	picksOverturned: number;

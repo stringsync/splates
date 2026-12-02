@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { OpenPortProvider } from "core/system";
 import { FakeAgent } from "../agents/testing";
-import { dev } from "../server";
-import { json } from "../server/testing";
+import { dev, json } from "../server/testing";
 import { Testing } from "../testing";
 import { Conversations } from "./conversations";
 

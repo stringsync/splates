@@ -6,6 +6,7 @@ import {
 } from "@splates/server/conversations/browser";
 import type { Need } from "@splates/server/plans";
 import type { Details } from "@splates/server/tasks";
+import { Duration, SystemTimer } from "core/time";
 import {
 	ArchiveIcon,
 	ArchiveRestoreIcon,
@@ -53,6 +54,8 @@ import { Refusal, type Refuse } from "./refusal";
 import { MoveUnder, usePlaces } from "./reparent";
 import { useRowRefusal } from "./row-refusal";
 import { automaticWait, boardRef, useRowStatus } from "./row-status";
+
+const systemTimer = new SystemTimer();
 
 /** Compact borderless `#id` pill marking a sidebar blocker reference. */
 export function BlockerPill({
@@ -247,6 +250,7 @@ export function Item({
 				// Reserve the status column even when idle so new marks cannot overlap text.
 				className={cn(
 					"flex min-w-0 flex-1 items-center gap-2 py-1.5 pr-9 pl-3 text-left group-focus-within/item:pr-20 group-hover/item:pr-20 pointer-coarse:pr-28",
+					pinned && "pr-14",
 					highlighted && "pr-[4.75rem]",
 					renaming && "hidden",
 					menu && "pr-20",
@@ -300,21 +304,12 @@ export function Item({
 				{pinned && (
 					<PinIcon
 						aria-label="Pinned"
-						// Gone while its buttons show, Unpin among them.
+						// Gone while its buttons show, Unpin among them. Sits where that
+						// button does, so the row's icons keep one spacing with or without
+						// hover.
 						className={cn(
-							"size-3.5 shrink-0 text-muted-foreground group-focus-within/item:hidden group-hover/item:hidden pointer-coarse:hidden",
+							"-translate-y-1/2 absolute top-1/2 right-[33px] size-3.5 text-muted-foreground group-focus-within/item:hidden group-hover/item:hidden pointer-coarse:hidden",
 							menu && "hidden",
-							// Clear of the mark that sits over the row's right padding, or, with
-							// no mark, centred where one would be (its size, 8px from the edge).
-							need.kind === "idle" &&
-								!hosting &&
-								!waiting &&
-								!disconnected &&
-								reported === null &&
-								!conversation.unread &&
-								hint === null
-								? "-mr-1"
-								: "mr-2",
 						)}
 					/>
 				)}
@@ -334,7 +329,7 @@ export function Item({
 			</button>
 			<span
 				className={cn(
-					"pointer-events-none absolute right-2 flex items-center gap-1.5 pointer-coarse:right-22",
+					"pointer-events-none absolute right-1 flex items-center gap-1.5 pr-[5px] pointer-coarse:right-[84px]",
 					renaming && "hidden",
 					menu
 						? "hidden"
@@ -380,6 +375,7 @@ export function Item({
 							<Button
 								size="icon-xs"
 								variant="ghost"
+								className="[&_svg:not([class*='size-'])]:size-3.5"
 								aria-label={`More for ${nameOf(conversation)}`}
 							/>
 						}
@@ -447,6 +443,7 @@ export function Item({
 					<Button
 						size="icon-xs"
 						variant="ghost"
+						className="[&_svg:not([class*='size-'])]:size-3.5"
 						disabled={pending}
 						aria-label={`${pin} ${nameOf(conversation)}`}
 						onClick={() =>
@@ -466,6 +463,7 @@ export function Item({
 					<Button
 						size="icon-xs"
 						variant="ghost"
+						className="[&_svg:not([class*='size-'])]:size-3.5"
 						aria-label={`${put} ${nameOf(conversation)}`}
 						onClick={() => file(archived ? undefined : onLeft)}
 					>
@@ -503,8 +501,11 @@ export function Rename({
 	const box = useRef<HTMLInputElement>(null);
 	useEffect(() => {
 		// After the menu that asked for it hands focus back to its trigger.
-		const later = setTimeout(() => box.current?.select());
-		return () => clearTimeout(later);
+		const later = systemTimer.setTimeout(
+			() => box.current?.select(),
+			Duration.ms(0),
+		);
+		return () => later.dispose();
 	}, []);
 	return (
 		<input

@@ -21,7 +21,6 @@ import {
 	CollapsibleTrigger,
 } from "./components/ui/collapsible";
 import { Dispatching } from "./dispatching";
-import { GovernorTaskStatus } from "./governor-inline";
 import {
 	SubagentComposer,
 	useHeldConversation,
@@ -198,7 +197,6 @@ function Header({
 					</AlertDescription>
 				</Alert>
 			)}
-			<GovernorTaskStatus task={task.task} />
 			{retry}
 		</DialogHeader>
 	);

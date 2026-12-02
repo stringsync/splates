@@ -31,7 +31,7 @@ interface Row {
 	goal?: string | null;
 }
 
-export interface ListOptions {
+interface ListOptions {
 	/** Print the rows as JSON instead of a table. */
 	json?: boolean;
 	/**

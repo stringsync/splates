@@ -52,7 +52,7 @@ export interface LaneState {
 }
 
 /** A task that has to merge first, and where it stands now. */
-export interface Blocker {
+interface Blocker {
 	id: number;
 	subject: string;
 	/** The lane it is in, or null when it is in none. */

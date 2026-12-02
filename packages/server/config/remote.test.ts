@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeFs } from "core/system";
 import { Git } from "../git";
-import { loadConfig } from "./load";
+import { loadConfig } from "./config-files";
 
 describe("loadConfig's remote", () => {
 	const fs = new NodeFs();

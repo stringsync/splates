@@ -1,6 +1,6 @@
 import "./register-dom";
 import { beforeEach, describe, expect, it } from "bun:test";
-import { ReadingPlace } from "#web/components/assistant-ui/elements/thread-place.aui.ts";
+import { ReadingPlace } from "#web/components/assistant-ui/elements/reading-place.ts";
 
 describe("ReadingPlace", () => {
 	let layout: Layout;

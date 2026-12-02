@@ -181,10 +181,10 @@ export const DICTATED =
 	"(Dictated by voice: words that sound alike may be swapped, and names in this project misspelled. Read a near miss as the closest name in the project, and ask before acting on a reading that changes what you do.)";
 
 /** Each `[SPLATES ...]` directive in a text, wherever it stands. */
-export const DIRECTIVES = /\[(?:SPLATES|ARBOR) [A-Z]+(?: [^\]\s]+)*\]/g;
+export const DIRECTIVES = /\[SPLATES [A-Z]+(?: [^\]\s]+)*\]/g;
 
 /** One `[SPLATES ...]` directive at the start of a text, and the space after it. */
-const LEADING = /^\s*(\[(?:SPLATES|ARBOR) [A-Z]+(?: [^\]\s]+)*\])(?:\s+|$)/;
+const LEADING = /^\s*(\[SPLATES [A-Z]+(?: [^\]\s]+)*\])(?:\s+|$)/;
 
 /**
  * The directives `text` starts with, in order, and what follows them; none
@@ -207,17 +207,10 @@ export function leadingDirectives(text: string): {
 	return { directives, rest };
 }
 
-/** arbor's directive prefix, read as splates's for one release. */
-const LEGACY_DIRECTIVE = "[ARBOR ";
-
 /** A todo's directive from before todos became tasks, read as a task's. */
 const LEGACY_TODO = /^\[SPLATES TODO (?=(?:(?:DONE|OPEN|ADDED) )?#\d+\]$)/;
 
 /** Directive `text` trimmed, in the words splates uses for it today. */
 export function directive(text: string): string {
-	const trimmed = text.trim();
-	const splates = trimmed.startsWith(LEGACY_DIRECTIVE)
-		? `[SPLATES ${trimmed.slice(LEGACY_DIRECTIVE.length)}`
-		: trimmed;
-	return splates.replace(LEGACY_TODO, "[SPLATES TASK ");
+	return text.trim().replace(LEGACY_TODO, "[SPLATES TASK ");
 }

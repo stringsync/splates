@@ -8,12 +8,11 @@ import {
 } from "bun:test";
 import { join } from "node:path";
 import { FakePs } from "core/system/testing";
-import { gitBinary } from "../git-process";
 import type { Facts } from "../records";
 import { TicketedLock } from "../server/ticketed-lock";
 import { add } from "../tasks";
 import { Shell } from "../terminal";
-import { Testing } from "../testing";
+import { gitBinary, Testing } from "../testing";
 import { merge } from "./merge";
 
 // Real git in a repo, a bare remote and a second clone each.

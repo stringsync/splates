@@ -5,7 +5,7 @@ export const BUMP = z.enum(["patch", "minor", "major"]);
 export type Bump = z.infer<typeof BUMP>;
 
 /** An exact artifact version, as core's ship takes one: nonempty, untrimmed. */
-export const VERSION = z
+const VERSION = z
 	.string()
 	.min(1)
 	.refine(
@@ -31,7 +31,7 @@ const STEP = z.object({
 export type PlannedStep = z.infer<typeof STEP>;
 
 /** One target's plan as a ship command's `plan` prints it. */
-export const PLAN = z.object({
+const PLAN = z.object({
 	name: z.string().min(1),
 	/** Set when the target takes an artifact version, chosen or bumped to. */
 	versioned: z.boolean().optional(),

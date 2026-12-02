@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { Duration } from "core/time";
 import { FakeTimer } from "core/time/testing";
-import { type D2Engine, D2Renderer } from "./renderer";
+import { D2Renderer } from "./d2-renderer";
+import type { D2Engine } from "./testing";
 
 describe("D2Renderer", () => {
 	test("renders and caches by source and salt", async () => {

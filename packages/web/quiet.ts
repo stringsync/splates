@@ -3,7 +3,7 @@ import type {
 	ConversationState,
 	Tool,
 } from "@splates/server/conversations";
-import { Duration } from "core/time";
+import { Duration, SystemWallClock } from "core/time";
 import { useCallback, useContext, useSyncExternalStore } from "react";
 import { cancelConversation } from "./conversation-api";
 import { EverywhereContext } from "./everywhere-context";
@@ -11,6 +11,8 @@ import type { useExpect } from "./expecting";
 import { HeldFeed } from "./handed-out";
 import { useNow } from "./hooks/use-now";
 import type { Refuse } from "./refusal";
+
+const wallClock = new SystemWallClock();
 
 /** How long a working agent with nothing in flight may go without a word. */
 export const QUIET = Duration.mins(3);
@@ -132,7 +134,7 @@ export function stopTurn(
 	refuse: Refuse,
 	project?: string,
 ): void {
-	const at = new Date().toISOString();
+	const at = new Date(wallClock.now()).toISOString();
 	void expect(
 		conversation.id,
 		(state) => ({

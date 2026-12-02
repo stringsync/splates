@@ -18,9 +18,9 @@ import { UuidProvider } from "core/id";
 import { MemoryLogger } from "core/log";
 import { NodeFs, NodePs } from "core/system";
 import { FsStorage } from "../storage";
-import { RUNS, ShipEngine } from "./engine";
 import type { RunState } from "./run-state";
-import { ShellStepProcesses } from "./step-processes";
+import { ShellStepProcesses } from "./shell-step-processes";
+import { RUNS, ShipEngine } from "./ship-engine";
 
 describe("ShipEngine killed for real", () => {
 	it("carries on a step that was mid-flight when the server was killed", async () => {

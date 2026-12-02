@@ -1,53 +1,13 @@
 import { homedir } from "node:os";
 
 import { AsyncDisposer, type AsyncResource } from "core/disposable";
-import { UuidProvider } from "core/id";
-import { Duration, SystemTimer } from "core/time";
+import { Duration, SystemTimer, SystemWallClock } from "core/time";
 import { AutopickRulesRoutes, ExhaustedPlans, HealthRoutes } from "../autopick";
 import { ConfigFiles } from "../config";
 import { SYSTEM_STORES } from "../creds";
 import { D2Renderer, DiagramRoutes } from "../diagrams";
 import { Dictations, transcriberFor } from "../dictate";
 import { fail } from "../exit";
-import {
-	BottleneckRoutes,
-	BottleneckSampler,
-	type BottleneckWindow,
-	CpuLever,
-	conversationRoots,
-	ExclusiveLeases,
-	GOVERNOR_DECISIONS,
-	GOVERNOR_EVENTS,
-	GOVERNOR_SETTINGS,
-	GOVERNOR_SIGNALS,
-	GOVERNOR_TRIALS,
-	Governor,
-	GovernorHeadroom,
-	GovernorRoutes,
-	GovernorSettings,
-	HealthSignals,
-	HealthWatch,
-	hostTelemetry,
-	LeaseMarkerFile,
-	LeaseRoutes,
-	LeaseStartGate,
-	MemoryLever,
-	mergeFacts,
-	numbersOf,
-	PmsetEnvironment,
-	PRIORITY_JOURNAL,
-	PriorityControl,
-	PriorityJournal,
-	priorityActuatorFor,
-	processProbeFor,
-	RouteTimer,
-	SignalsKept,
-	TelemetrySensors,
-	TRIAGE_SUBSCRIPTION,
-	type TriageLink,
-	TrialState,
-	treePressure,
-} from "../governor";
 import { Limits, splatesHome } from "../models";
 import {
 	claimedFirst,
@@ -78,6 +38,12 @@ import {
 	SignalRoutes,
 	subscriptionsIn,
 } from "../signals";
+import {
+	AgentSlots,
+	NUDGE_WAITING,
+	SlotRoutes,
+	type SlotsFile,
+} from "../slots";
 import { BillingRoutes, readPlans, Spend } from "../spend";
 import { DevOutcomes } from "../stats";
 import { FsStorage } from "../storage";
@@ -92,12 +58,11 @@ import {
 	strained,
 } from "../workers";
 import { General } from "./general";
-import { body, HostGate, LOOPBACK, MAX_BODY_BYTES } from "./http";
+import { body, HostGate, LOOPBACK, MAX_BODY_BYTES } from "./host-gate";
 import { Migrations } from "./migrations";
 import type { DevOptions } from "./options";
 import { Pages } from "./pages";
 import { DEFAULT_PORT, devPorts } from "./ports";
-import { leaseMarkerPath } from "./premerge";
 import {
 	type DevContext,
 	type DevMachine,
@@ -108,14 +73,15 @@ import {
 } from "./project";
 import { RUNNING } from "./release";
 import { Replicas } from "./replicas";
-import { Restarts } from "./restart";
+import { Restarts } from "./restarts";
 import { Serving } from "./serving";
 import { CONNECTIONS, type Connection } from "./sockets";
 import { SERVING } from "./supervise";
 import { Versions } from "./versions";
 
-export type { DevOptions } from "./options";
-export { DEFAULT_PORT, devPorts, PORT_SPAN } from "./ports";
+const wallClock = new SystemWallClock();
+
+export { devPorts } from "./ports";
 
 /** How many times `dev` binds before it gives up on a port that keeps being taken. */
 const BIND_ATTEMPTS = 5;
@@ -133,6 +99,9 @@ const BIND_ATTEMPTS = 5;
 // conversation routes, which run commands on this machine, answer only to
 // its own names or, given `access`, to a verified host; without it, a tunnel
 // reaches no further than the queued tasks.
+/** How often the agent slot nudge reads the machine, while it may show. */
+const SLOT_SAMPLE = Duration.secs(15);
+
 export async function dev(
 	deps: DevMachine,
 	{
@@ -156,7 +125,6 @@ export async function dev(
 		exit = null,
 		deadlineMs,
 		sensors = null,
-		telemetry: sampling = false,
 		workerSocket = null,
 		workers: givenWorkers = null,
 		worker = null,
@@ -167,11 +135,21 @@ export async function dev(
 		pusher,
 		open: givenOpen,
 		limits: givenLimits,
-		bottleneckTimer,
 	}: DevOptions = {},
 ): Promise<DevServer> {
 	const { fs, ps, log, assets, projects, opened = [] } = deps;
 	const machineStorage = FsStorage.ofMachine({ fs, ps, log });
+	// The resource governor is gone; clearing what an older splates left behind
+	// changes nothing when there is none.
+	for (const legacy of [
+		"governor",
+		"governor.json",
+		"governor-priority.json",
+	]) {
+		await fs
+			.rm(`${splatesHome(ps)}/${legacy}`, { recursive: true, force: true })
+			.catch((error: unknown) => log.error(String(error)));
+	}
 	const exhaustedPlans = new ExhaustedPlans();
 	const general =
 		generalOption === null
@@ -209,13 +187,10 @@ export async function dev(
 			{ host: portsHost },
 		);
 	}
-	// Page API times, for the governor's bottleneck sampler.
-	const routeTimer = new RouteTimer();
 	const gate = new HostGate(
 		tunnel === null ? hosts : [...hosts, tunnel.host],
 		log,
 		access === null ? null : new Access(access),
-		routeTimer,
 	);
 	const { guarded, local } = gate;
 	const talk = local;
@@ -233,194 +208,22 @@ export async function dev(
 		reserved: () => devSlots.heldWords(),
 	});
 	// Not any project's: every page and project on this server shares one
-	// machine, read from one host telemetry when it samples.
+	// machine.
 	const supervised = ps.env(SERVING) !== undefined;
-	// Benchmark leases, set once the governor runs; their roots join the telemetry's.
-	let leases: ExclusiveLeases | null = null;
-	/** The gate automatic starts ask, told as a lease starts or stops holding. */
-	let startGate: LeaseStartGate | null = null;
-	const telemetry =
-		sampling && sensors === null
-			? hostTelemetry({
-					ps,
-					fs,
-					timer: new SystemTimer(),
-					log,
-					storage: machineStorage,
-					supervised,
-					roots: async () => {
-						const found = conversationRoots(
-							(await general?.conversations.list().catch(() => [])) ?? [],
-						);
-						for (const settled of await Promise.allSettled(served.values())) {
-							if (settled.status === "fulfilled") {
-								found.push(
-									...((await settled.value.roots?.().catch(() => [])) ?? []),
-								);
-							}
-						}
-						found.push(...(leases?.roots() ?? []));
-						return found;
-					},
-				}).start()
-			: null;
-	// Puts back whatever an earlier server lowered and left journaled, however
-	// it ended, before anything here could lower again; and again on the way out.
-	const priorityProbe = sampling ? processProbeFor(ps, fs) : null;
-	const priority =
-		priorityProbe === null
-			? null
-			: new PriorityControl({
-					probe: priorityProbe,
-					actuator: priorityActuatorFor(ps, fs, priorityProbe),
-					journal: machineStorage.document(PRIORITY_JOURNAL, {
-						schema: PriorityJournal,
-					}),
-					log,
-				});
-	void priority
-		?.restoreAll()
-		.catch((error: unknown) =>
-			log.error(`governor: restoring journaled priorities: ${String(error)}`),
-		);
-	// What the governor and its health watch raise; signals are wired further down.
-	let announce: ((name: string, payload: unknown) => Promise<void>) | null =
-		null;
-	const healthSignals = new HealthSignals({
-		raise: async (name, payload) => {
-			if (announce === null) {
-				log.error(`governor: ${name} raised before signals were ready`);
-				return;
-			}
-			await announce(name, payload);
-		},
-		kept: machineStorage.document(GOVERNOR_SIGNALS, { schema: SignalsKept }),
-		now: Date.now,
-		log,
-	});
-	// The host's one governor, reading the telemetry; in `observe` by default,
-	// it changes CPU priorities only in `active` with `cpuPriority` on.
-	const governor =
-		telemetry === null
-			? null
-			: await new Governor({
-					telemetry,
-					priority,
-					settings: machineStorage.document(GOVERNOR_SETTINGS, {
-						schema: GovernorSettings,
-					}),
-					decisions: machineStorage.log(GOVERNOR_DECISIONS, {
-						segments: "governor/decisions",
-					}),
-					events: machineStorage.log(GOVERNOR_EVENTS),
-					listener: healthSignals,
-					actuators:
-						priority === null || priorityProbe === null
-							? {}
-							: {
-									cpuPriority: new CpuLever({
-										telemetry,
-										probe: priorityProbe,
-										control: priority,
-									}),
-									memoryControl: new MemoryLever({
-										telemetry,
-										probe: priorityProbe,
-										kill: async (pids, signal) => {
-											await ps
-												.spawn(["kill", `-${signal}`, ...pids.map(String)])
-												.catch(() => {});
-										},
-										timer: new SystemTimer(),
-										self: ps.pid,
-									}),
-								},
-					timer: new SystemTimer(),
-					now: Date.now,
-					log,
-				}).start();
-	// Benchmark leases, one at a time on the host: they clear the machine only
-	// with `exclusiveBenchmarks` on in `active`, and judge every run either way.
-	leases =
-		governor === null || telemetry === null
-			? null
-			: new ExclusiveLeases({
-					telemetry,
-					governor,
-					priority,
-					marker: new LeaseMarkerFile(fs, leaseMarkerPath(ps)),
-					environment: new PmsetEnvironment(ps),
-					listener: healthSignals,
-					onHold: () => startGate?.changed(),
-					ids: new UuidProvider(),
-					timer: new SystemTimer(),
-					now: Date.now,
-					log,
-				}).start();
-	const leaseRoutes = leases === null ? null : new LeaseRoutes(leases);
-	const triageLinks = async (): Promise<TriageLink[]> => {
-		const slugs = new Map(
-			(await projects.list().catch(() => [])).map((each) => [
-				each.root,
-				each.slug,
-			]),
-		);
-		const found: TriageLink[] = [];
-		for (const settled of await Promise.allSettled(served.values())) {
-			if (settled.status !== "fulfilled" || !settled.value.conversations) {
-				continue;
-			}
-			const autos = await settled.value.signalAutomationList().catch(() => []);
-			const ids = new Set(
-				autos
-					.filter((each) => each.signal === TRIAGE_SUBSCRIPTION.signal)
-					.map((each) => each.id),
-			);
-			if (ids.size === 0) {
-				continue;
-			}
-			const project = slugs.get(settled.value.root) ?? "";
-			const list = await settled.value.conversations.list().catch(() => []);
-			for (const conv of list) {
-				const state = conv.state;
-				if (state.automation !== undefined && ids.has(state.automation)) {
-					found.push({
-						id: state.id,
-						project,
-						title: state.title ?? "Governor triage",
-						startedAt: state.createdAt,
-						archived: state.archived,
-					});
-				}
-			}
-		}
-		found.sort((one, other) => other.startedAt.localeCompare(one.startedAt));
-		return found.slice(0, 10);
-	};
-	const governorRoutes =
-		governor === null || telemetry === null
-			? null
-			: new GovernorRoutes(governor, telemetry, () => healthWatch, triageLinks);
-	let healthWatch: HealthWatch | null = null;
-	const machine = new Machine(
-		sensors ??
-			(telemetry === null
-				? new OsSensors(fs, { ps, supervised })
-				: new TelemetrySensors(telemetry, () =>
-						new OsSensors(fs).temperature(),
-					)),
-	);
+	const machine = new Machine(sensors ?? new OsSensors(fs, { ps, supervised }));
 	const d2 = new D2Renderer();
+	// Every project's agents run on this one machine, under one soft limit.
+	let placed: () => number = () => 0;
+	const slots = new AgentSlots(
+		machineStorage.document<SlotsFile>("agent-slots.json"),
+		new SystemWallClock(),
+		() => placed(),
+	);
+	await slots.load();
 	const context: DevContext = {
+		slots,
 		machine,
 		diagrams: d2,
-		...(governor === null ? {} : { admission: governor.admission }),
-		...(governor === null
-			? {}
-			: { skipBusyApprovals: () => governor.skipBusyApprovals }),
-		...(governor === null || telemetry === null
-			? {}
-			: { gateHeadroom: new GovernorHeadroom(governor, telemetry) }),
 		replicas,
 		get url() {
 			return url;
@@ -462,7 +265,6 @@ export async function dev(
 		onWorkerRoom: (listener) =>
 			workers.placement.scheduler.events.on("changed", listener),
 		paused: () => workers.records.paused,
-		benchmarkHold: () => leases?.hold() ?? null,
 		raiseSignal: async (name, by, payload) => {
 			await signals.announce(name, by, payload);
 		},
@@ -621,17 +423,16 @@ export async function dev(
 				return pick(project)(request);
 			})(request);
 
-	const workers = givenWorkers ?? new DevWorkers(log);
-	// Automatic agent starts wait at the governor's gate while it governs.
-	if (governor !== null) {
-		// A benchmark lease holds them too, whatever admission says.
-		const gate = new LeaseStartGate(
-			governor.admission,
-			() => leases?.holding() ?? null,
-		);
-		startGate = gate;
-		workers.placement.scheduler.admitThrough(gate);
-	}
+	const workers = givenWorkers ?? new DevWorkers(log, { slots });
+	placed = () => workers.placement.scheduler.active();
+	// A changed limit may let what waits start; a changed count may show the nudge.
+	const unlistenSlots = slots.events.on("changed", () =>
+		workers.placement.scheduler.poke(),
+	);
+	const unlistenPlaced = workers.placement.scheduler.events.on("changed", () =>
+		slots.poke(),
+	);
+	const slotRoutes = new SlotRoutes(slots);
 	const open =
 		givenOpen ??
 		(async (root: string) => {
@@ -661,6 +462,7 @@ export async function dev(
 		shell,
 		{ projectFor, unopened: (request) => migrations.rootFor(request) },
 		workers.local,
+		log,
 	);
 	// Before the worker joins, whose hello says which it kept.
 	terminals.takeBack(coordinator?.terminals ?? []);
@@ -750,22 +552,6 @@ export async function dev(
 		pusher,
 	});
 	disposer.defer(async () => pushes.dispose());
-	disposer.defer(async () => {
-		leases?.dispose();
-		startGate?.dispose();
-		governor?.dispose();
-		await governor?.flushed();
-		await priority
-			?.restoreAll()
-			.catch((error: unknown) =>
-				log.error(`governor: restoring priorities: ${String(error)}`),
-			);
-		priorityProbe?.dispose?.();
-	});
-	disposer.defer(async () => {
-		telemetry?.dispose();
-		await telemetry?.flushed();
-	});
 	// What agents raise and wait on, across every project the server holds.
 	const allConversations = async (open = true) => {
 		if (open) {
@@ -817,9 +603,9 @@ export async function dev(
 	const signalHome: Pick<SignalHome, "book" | "all" | "fire" | "now"> &
 		Pick<SignalHome, "setExpiration"> = {
 		book: new SignalBook(machineStorage.document("signals.json"), () =>
-			Date.now(),
+			wallClock.now(),
 		),
-		now: () => Date.now(),
+		now: () => wallClock.now(),
 		all: allConversations,
 		fire: async (name: string, by: string, payload: unknown) => {
 			for (const settled of await Promise.allSettled(served.values())) {
@@ -862,7 +648,7 @@ export async function dev(
 				await owner?.conversations?.find(probe.conversation).catch(() => null)
 			)?.showProbe(probe);
 		},
-		now: () => Date.now(),
+		now: () => wallClock.now(),
 		timer: new SystemTimer(),
 		log,
 	});
@@ -873,7 +659,7 @@ export async function dev(
 	let recoveringClocks = true;
 	const clocks = new Clocks({
 		book: signalHome.book,
-		now: () => Date.now(),
+		now: () => wallClock.now(),
 		timer: new SystemTimer(),
 		active: async () => {
 			// As with probes, open other projects only to recover an existing schedule.
@@ -915,7 +701,7 @@ export async function dev(
 	disposer.defer(async () => clocks.dispose());
 	expiration = new SignalExpiration({
 		book: signalHome.book,
-		now: () => Date.now(),
+		now: () => wallClock.now(),
 		timer: new SystemTimer(),
 		remove: async (name) => {
 			const probe = await signalHome.book.probe(name);
@@ -987,7 +773,7 @@ export async function dev(
 			return owner === null || !("root" in owner) ? null : owner.root;
 		},
 		probes,
-		now: () => Date.now(),
+		now: () => wallClock.now(),
 		opened: () => allConversations(false),
 	});
 	// Quota as the agents report it, raised as quota.low, quota.unused and quota.restored.
@@ -1004,109 +790,6 @@ export async function dev(
 		log,
 	});
 	disposer.defer(async () => quota.dispose());
-	// Observes, never acts: what every live task waits on, each second.
-	const bottleneckWindows = machineStorage.log<BottleneckWindow>(
-		"governor/bottlenecks.jsonl",
-	);
-	const servedNow = async (): Promise<Served[]> =>
-		(await Promise.allSettled(served.values())).flatMap((settled) =>
-			settled.status === "fulfilled" ? [settled.value] : [],
-		);
-	const bottlenecks = BottleneckSampler.start({
-		...(governor === null
-			? {}
-			: {
-					tag: () => ({
-						mode: governor.mode,
-						flags: governor.flagsOn,
-					}),
-					admissionWaits: () => governor.admission.drainWaits(),
-				}),
-		projects: async () =>
-			(
-				await Promise.all(
-					(
-						await servedNow()
-					).map((each) => each.governorSight?.().catch(() => null)),
-				)
-			).flatMap((sight) => (sight == null ? [] : [sight])),
-		machine: async () => {
-			const { cpu, memory } = await machine.read();
-			return { cpu, memory };
-		},
-		...(telemetry === null
-			? {}
-			: {
-					pressure: (_: string, task: string) =>
-						treePressure(telemetry.latest(), task),
-				}),
-		timings: routeTimer,
-		windows: bottleneckWindows,
-		log,
-		...(bottleneckTimer === undefined ? {} : { timer: bottleneckTimer }),
-	});
-	disposer.defer(() => bottlenecks.disposeAsync());
-	const bottleneckRoutes = new BottleneckRoutes({
-		sampler: bottlenecks,
-		windows: bottleneckWindows,
-		merges: async () => {
-			const slugs = new Map(
-				(await projects.list()).map((each) => [each.root, each.slug]),
-			);
-			const facts = await Promise.all(
-				(await servedNow()).map(async (each) =>
-					mergeFacts(
-						slugs.get(each.root) ?? each.root,
-						await each.journal.all(),
-					),
-				),
-			);
-			return facts.flat().sort((one, other) => one.at - other.at);
-		},
-	});
-	announce = async (name, payload) => {
-		await signals.announce(name, "splates", payload);
-	};
-	// While the governor acts, its health watch alternates governor and
-	// legacy windows and locks a capability that loses.
-	if (governor !== null) {
-		healthWatch = await new HealthWatch({
-			governor,
-			numbers: async (start, end) =>
-				numbersOf(
-					await bottleneckRoutes.allWindows(),
-					await bottleneckRoutes.merges(),
-					start,
-					end,
-				),
-			trials: machineStorage.document(GOVERNOR_TRIALS, { schema: TrialState }),
-			regressed: (verdict) => healthSignals.regressed(verdict),
-			judged: (verdict) => healthSignals.judged(verdict),
-			timer: new SystemTimer(),
-			now: Date.now,
-			log,
-		}).start();
-		const watch = healthWatch;
-		disposer.defer(async () => watch.dispose());
-	}
-	// While the governor acts, a watchdog that trips the breaker and fires sends it back to observe.
-	if (governor !== null) {
-		const watching = new SystemTimer().setInterval(() => {
-			// A legacy trial window holds `active` to observe: nothing to trip.
-			if (governor.mode !== "active") {
-				return;
-			}
-			void bottleneckRoutes
-				.judged()
-				.then(async ({ watchdogs }) => {
-					await governor.checkWatchdogs(watchdogs);
-				})
-				.catch((error: unknown) =>
-					log.error(`governor: judging watchdogs: ${String(error)}`),
-				);
-		}, Duration.mins(1));
-		disposer.defer(async () => watching.dispose());
-	}
 	void signals
 		.reconcileSignalFunctions()
 		.catch((error: unknown) => log.error(String(error)));
@@ -1193,6 +876,22 @@ export async function dev(
 	const diagrams = new DiagramRoutes(d2);
 
 	disposer.defer(() => workers.disposeAsync());
+	// The nudge reads the machine only while slots are full with a long queue.
+	const slotSampler = new SystemTimer().setInterval(() => {
+		if (!slots.full() || slots.waiting() < NUDGE_WAITING) {
+			return;
+		}
+		void machine
+			.read()
+			.then((reading) => slots.sample(reading))
+			.catch(() => {});
+	}, SLOT_SAMPLE);
+	disposer.defer(async () => {
+		slotSampler.dispose();
+		unlistenSlots();
+		unlistenPlaced();
+		slots.dispose();
+	});
 	const taskPorts = new DevTaskPorts({
 		worker: () => workers.local,
 		owners: () => portOwnersOf(served),
@@ -1328,55 +1027,21 @@ export async function dev(
 						PUT: guarded(billing.setPlan),
 						DELETE: guarded(billing.clearPlan),
 					},
-					"/api/governor/bottlenecks": guarded(bottleneckRoutes.windows),
-					"/api/governor/bottlenecks/now": guarded(bottleneckRoutes.current),
-					"/api/governor/scorecard": guarded(bottleneckRoutes.scorecard),
-					// The host's governor, every project's; absent where nothing samples.
-					"/api/governor": {
-						GET: guarded(governorRoutes?.read ?? noGovernor),
-						PUT: talk(guarded(governorRoutes?.update ?? noGovernor)),
-					},
-					"/api/governor/telemetry": guarded(
-						governorRoutes?.samples ?? noGovernor,
-					),
-					"/api/governor/workloads": guarded(
-						governorRoutes?.workloads ?? noGovernor,
-					),
-					"/api/governor/processes": guarded(
-						governorRoutes?.processes ?? noGovernor,
-					),
-					"/api/governor/decisions": guarded(
-						governorRoutes?.decisions ?? noGovernor,
-					),
-					"/api/governor/events": guarded(governorRoutes?.events ?? noGovernor),
-					"/api/governor/health": {
-						GET: guarded(governorRoutes?.health ?? noGovernor),
-						PUT: talk(guarded(governorRoutes?.updateHealth ?? noGovernor)),
-					},
-					"/api/governor/overrides": {
-						POST: talk(guarded(governorRoutes?.setOverride ?? noGovernor)),
-						DELETE: talk(guarded(governorRoutes?.clearOverride ?? noGovernor)),
-					},
-					"/api/governor/admit": {
-						POST: talk(guarded(governorRoutes?.admit ?? noGovernor)),
-					},
-					"/api/governor/stop": {
-						POST: talk(guarded(governorRoutes?.stop ?? noGovernor)),
-					},
-					"/api/governor/leases": {
-						GET: talk(guarded(leaseRoutes?.read ?? noGovernor)),
-						POST: talk(guarded(leaseRoutes?.request ?? noGovernor)),
-						DELETE: talk(guarded(leaseRoutes?.release ?? noGovernor)),
-					},
-					"/api/governor/leases/runs": {
-						POST: talk(guarded(leaseRoutes?.run ?? noGovernor)),
-					},
 					"/api/machine": guarded(async () =>
 						Response.json({
 							...(await machine.read()),
 							queue: queueListing(workers.placement.scheduler.queue()),
+							slots: slots.snapshot(),
 						}),
 					),
+					// The machine's, as the agents of every project share its slots.
+					"/api/slots": {
+						GET: guarded(slotRoutes.read),
+						PATCH: guarded(slotRoutes.setBase),
+					},
+					"/api/slots/boost": { POST: guarded(slotRoutes.boost) },
+					"/api/slots/revert": { POST: guarded(slotRoutes.revert) },
+					"/api/slots/dismiss": { POST: guarded(slotRoutes.dismiss) },
 					// Through a tunnel only once Access verified who is asking, as a
 					// conversation is: what an agent said goes to the device.
 					// Opening rec starts Chrome on this machine, so only as far as a
@@ -1525,6 +1190,9 @@ export async function dev(
 					"/api/ship/runs/:id/auto-approve": {
 						POST: scoped((project) => project.shipRunAutoApprove),
 					},
+					"/api/ship/runs/:id/recap-seen": {
+						POST: scoped((project) => project.shipRunRecapSeen),
+					},
 					"/api/ship/runs/:id/note": {
 						POST: scoped((project) => project.shipRunNote),
 					},
@@ -1598,6 +1266,15 @@ export async function dev(
 					},
 					"/api/creds/:name/dismiss": {
 						POST: talk(scoped((project) => project.dismissCred)),
+					},
+					"/api/creds/:name/clear": {
+						POST: talk(scoped((project) => project.clearCred)),
+					},
+					"/api/creds/:name/policy": {
+						PATCH: talk(scoped((project) => project.setCredPolicy)),
+					},
+					"/api/creds/:name/history": {
+						GET: talk(scoped((project) => project.credHistory)),
 					},
 					"/api/budgets": scoped((project) => project.listBudgets),
 					"/api/budgets/:role": { PUT: scoped((project) => project.setBudget) },
@@ -1910,14 +1587,6 @@ export interface DevServer extends AsyncResource {
 }
 
 /** Whether binding failed because another process holds the port. */
-/** What a governor route answers on a server that does not sample the host. */
-async function noGovernor(): Promise<Response> {
-	return Response.json(
-		{ reason: "no-governor", message: "this server does not sample the host" },
-		{ status: 404 },
-	);
-}
-
 function isAddressInUse(error: unknown): boolean {
 	return (
 		error instanceof Error &&

@@ -1,7 +1,7 @@
 import { fail } from "../exit";
 
 /** When a schedule runs next after a time, in epoch milliseconds. */
-export interface Schedule {
+interface Schedule {
 	nextAfter(at: number): number;
 }
 

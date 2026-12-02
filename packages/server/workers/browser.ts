@@ -1,4 +1,4 @@
-import type { MachineReading } from "./load";
+import type { MachineReading } from "./machine";
 
 /** CPU and memory shares, and degrees, past which each is yellow, then red. */
 export const SHARE = { warning: 0.8, destructive: 0.9 };

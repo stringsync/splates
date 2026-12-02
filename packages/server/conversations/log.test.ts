@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { FakeFs } from "core/system/testing";
 import { FakeTimer } from "core/time/testing";
 import { FsStorage } from "../storage";
-import { ConversationLog, type Entry } from "./log";
+import { ConversationLog, type Entry } from "./conversation-log";
 
 describe("ConversationLog", () => {
 	it.each([

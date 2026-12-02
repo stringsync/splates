@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { MemoryStorage } from "../storage/testing";
-import { WorkerRecords } from "./records";
+import { WorkerRecords } from "./worker-records";
 
 describe("WorkerRecords", () => {
 	it("keeps local settings across restarts and ignores legacy remote registrations and slots", async () => {

@@ -1,4 +1,5 @@
 import { type AsyncResource, Disposer } from "core/disposable";
+import { SystemWallClock } from "core/time";
 import {
 	AutopickStore,
 	autopicked,
@@ -34,15 +35,16 @@ import {
 	mostUsed,
 	pickSettings,
 	Roster,
-	splatesHome,
 } from "../models";
 import { quotaHandOffReference } from "../plans";
 import type { Journal } from "../records";
 import { FsStorage } from "../storage";
 import type { Project } from "./project-types";
 
+const wallClock = new SystemWallClock();
+
 /** Dependencies for `QuotaHandoffWatch`. */
-export interface QuotaHandoffDeps {
+interface QuotaHandoffDeps {
 	conversations: Conversations;
 	exhausted: ExhaustedPlans;
 	context: (now: Date, images: boolean) => Promise<DecideContext>;
@@ -186,7 +188,7 @@ export class QuotaHandoffWatch implements AsyncResource {
 			return;
 		}
 
-		const now = (this.deps.now ?? (() => new Date()))();
+		const now = (this.deps.now ?? (() => new Date(wallClock.now())))();
 		let allLimits = await this.deps.conversations.limits();
 		let exhausted = quotaExhaustedTurn(conversation.state, allLimits, now);
 
@@ -413,11 +415,6 @@ export class QuotaHandoffWatch implements AsyncResource {
 				),
 			);
 	}
-}
-
-/** Resolves the splates home directory for General's Autopick config and roster. */
-export function generalSplatesHome(ps: Project["ps"]): string {
-	return splatesHome(ps);
 }
 
 function failureKey(conversation: Conversation): string {

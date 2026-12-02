@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import type { Git } from "../git";
 import { bisect, pinByFile } from "./bisect";
-import type { MergeGate } from "./gate";
-import type { Member } from "./line";
+import type { MergeGate } from "./merge-gate";
+import type { Member } from "./merge-line";
 
 describe("bisect and pinByFile", () => {
 	let stack: Member[];

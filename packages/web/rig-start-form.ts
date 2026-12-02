@@ -5,6 +5,7 @@ import type {
 	RunView,
 } from "@splates/server/rigs/browser";
 import type { Resource } from "core/disposable";
+import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
 
 type StartEvents = { changed: undefined };
@@ -141,7 +142,7 @@ export class RigStartForm implements Eventful<StartEvents>, Resource {
 		} catch (error) {
 			this.#set({
 				starting: false,
-				refused: error instanceof Error ? error.message : String(error),
+				refused: messageOf(error),
 			});
 			return null;
 		}

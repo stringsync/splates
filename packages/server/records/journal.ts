@@ -1,5 +1,6 @@
-import { randomUUID } from "node:crypto";
+import { UuidProvider } from "core/id";
 import { NodePs, type Ps } from "core/system";
+import { SystemWallClock } from "core/time";
 import { Exit } from "../exit";
 import type { Log, Storage, Watch } from "../storage";
 import {
@@ -11,11 +12,15 @@ import {
 	renamed,
 } from "./events";
 
+const ids = new UuidProvider();
+
+const wallClock = new SystemWallClock();
+
 /** How long a log file is kept once it fills, so a live conversation can still show the events in it. */
-export const LOG_KEPT_MS = 90 * 24 * 60 * 60 * 1000;
+const LOG_KEPT_MS = 90 * 24 * 60 * 60 * 1000;
 
 /** What a `Journal` runs with beyond its storage; the real process by default. */
-export interface JournalOptions {
+interface JournalOptions {
 	ps?: Ps;
 	/**
 	 * The conversation each event is logged in, for what `splates server`
@@ -165,8 +170,8 @@ export class Journal {
 		facts: object,
 	): Promise<string> {
 		const event = {
-			id: randomUUID(),
-			at: new Date().toISOString(),
+			id: ids.next(),
+			at: new Date(wallClock.now()).toISOString(),
 			action,
 			task,
 			reason,
@@ -184,7 +189,7 @@ export class Journal {
 	/** Moves the full log aside, and drops what was moved aside long ago. */
 	private async rotate(): Promise<void> {
 		await this.log.rotate();
-		const now = Date.now();
+		const now = wallClock.now();
 		for (const segment of await this.log.segments()) {
 			if (now - segment.at > LOG_KEPT_MS) {
 				await this.log.dropSegment(segment).catch(() => {});

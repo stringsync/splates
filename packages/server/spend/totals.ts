@@ -98,7 +98,7 @@ export function projectTotals(entries: readonly SpendEntry[]): ProjectTotal[] {
 	);
 }
 
-export type Period = "day" | "week" | "month";
+type Period = "day" | "week" | "month";
 
 export interface SpendQuery {
 	/** What to total by; unsaid, everything is one row. */
@@ -125,7 +125,7 @@ export interface SpendTotal {
 }
 
 /** The start of the span `at` falls in, as a UTC date. */
-export function periodStart(at: string, per: Period): string {
+function periodStart(at: string, per: Period): string {
 	const date = new Date(at);
 	if (per === "month") {
 		date.setUTCDate(1);

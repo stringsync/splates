@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { type ChainNode, chainRows, chainStats } from "./chain-tree";
+import { type ChainNode, chainRows } from "./chain-tree";
+import { chainStats } from "./testing";
 
 const node = (
 	id: number,

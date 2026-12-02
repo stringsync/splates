@@ -13,8 +13,9 @@ import type { Facts, Repository } from "../records";
 import { add } from "../tasks";
 import { Testing } from "../testing";
 import type { ServerSend } from "../workers";
-import { MergeRoutes, unapprovedWhy, unreviewedWhy } from "./merges";
+import { MergeRoutes } from "./merge-routes";
 import type { Project } from "./project-types";
+import { unapprovedWhy, unreviewedWhy } from "./testing";
 
 setDefaultTimeout(30_000);
 

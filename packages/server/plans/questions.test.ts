@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { Message } from "../conversations";
-import { type Question, questions } from "./plan";
+import type { Question } from "./plans";
+import { questions } from "./testing";
 import { openCards } from "./unanswered";
 
 describe("questions", () => {

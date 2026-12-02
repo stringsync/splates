@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { MAX_WORDS, vocabulary, words } from "./vocabulary";
+import { MAX_WORDS } from "./testing";
+import { vocabulary, words } from "./vocabulary";
 
 describe("vocabulary", () => {
 	it("lists splates and the project once", () => {

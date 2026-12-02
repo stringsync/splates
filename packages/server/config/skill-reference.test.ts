@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeFs } from "core/system";
 import { Git } from "../git";
-import { FakeGitPs } from "../git-testing";
-import { loadConfig } from "./load";
+import { FakeGitPs } from "../testing";
+import { loadConfig } from "./config-files";
 
 describe("the splates skill's config reference", () => {
 	let root: string;

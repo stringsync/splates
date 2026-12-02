@@ -1,6 +1,6 @@
 import type { Resource } from "core/disposable";
 import { Dispatcher, type Eventful } from "core/events";
-import { answered, scoped } from "./api/request";
+import { answered, scoped } from "./api/api-error";
 import { LiveStream } from "./live-stream";
 
 /** A terminal the server keeps for this project, which every page shows. */

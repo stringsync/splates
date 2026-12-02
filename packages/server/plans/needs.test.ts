@@ -1,10 +1,12 @@
 import { describe, expect, it } from "bun:test";
-import { type ConversationState, unused } from "../conversations";
+import type { ConversationState } from "../conversations";
+import { unused } from "../conversations/testing";
 import { todo } from "../fixtures";
-import { waitingOn } from "../server/project";
+import { waitingOn } from "../server/testing";
 import type { Details } from "../tasks";
-import { ASKED_QUIET, need, needs, orphaned } from "./needs";
-import { STUB_STEPS } from "./plan";
+import { need, needs, orphaned } from "./needs";
+import { STUB_STEPS } from "./plans";
+import { ASKED_QUIET } from "./testing";
 
 describe("needs", () => {
 	it("waits on a live ask before anything in the plan", () => {

@@ -7,7 +7,6 @@ import {
 	rewriteInlineMedia,
 } from "../artifacts";
 import type * as Board from "../board";
-import { movedPath } from "../config";
 import { capturedMedia } from "../conversations";
 import type { WorktreeService } from "./worktree-service";
 
@@ -42,11 +41,8 @@ export async function capturePlanMedia({
 		return plan;
 	}
 	const isOwned = (path: string): boolean => {
-		const normalized = movedPath(path);
 		return (
-			service.owns(normalized) ||
-			queue.owns(normalized) ||
-			service.finished.owns(normalized)
+			service.owns(path) || queue.owns(path) || service.finished.owns(path)
 		);
 	};
 
@@ -186,7 +182,7 @@ export async function preReadPlanMedia(
 	}
 	let total = 0;
 	for (const ref of findInlineMedia(plan, worktree)) {
-		if (read.has(ref.resolved) || isOwned(movedPath(ref.resolved))) {
+		if (read.has(ref.resolved) || isOwned(ref.resolved)) {
 			continue;
 		}
 		const valid = await readValidatedMedia(fs, ref.resolved, maxFileBytes);

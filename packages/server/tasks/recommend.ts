@@ -11,7 +11,7 @@ import {
 } from "../board";
 
 /** What a finished task should be followed by, and what should just go. */
-export interface Recommendation {
+interface Recommendation {
 	/** The queued task to pick up next, or null when there is nothing fresh left. */
 	next: Task | null;
 	/** Queued tasks left waiting so long they probably no longer apply. */

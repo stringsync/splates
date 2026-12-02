@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { NoopJournal } from "./noop-journal";
+import { NoopJournal } from "./testing";
 
 const addFacts = {
 	base: "main",

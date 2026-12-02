@@ -81,13 +81,13 @@ export class Everywhere {
 }
 
 /** A conversation, and the main tree of the project it is in. */
-export interface Placed {
+interface Placed {
 	conversation: Conversation;
 	root: string;
 }
 
 /** Where `Everywhere` finds the conversations, and the projects' names. */
-export interface Placing {
+interface Placing {
 	/** Every conversation of every project served so far. */
 	list(): Promise<Placed[]>;
 	/** What the registry names the project at `root` by. */

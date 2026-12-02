@@ -71,8 +71,7 @@ export function useWidgets(section: RefObject<HTMLElement | null>): {
 		(changed) => settings?.events.on("changed", changed) ?? (() => {}),
 		() => settings?.get("conversation.widgets") ?? false,
 	);
-	const [floating, setFloating] = useState(false);
-	const [roomy, setRoomy] = useState(false);
+	const [layout, setLayout] = useState({ roomy: false, floating: false });
 	useLayoutEffect(() => {
 		const element = section.current;
 		if (element === null) {
@@ -82,29 +81,34 @@ export function useWidgets(section: RefObject<HTMLElement | null>): {
 			const rem = Number.parseFloat(
 				getComputedStyle(document.documentElement).fontSize,
 			);
-			setRoomy(element.clientWidth >= ROOMY_REM * (rem || 16));
+			const roomy = element.clientWidth >= ROOMY_REM * (rem || 16);
+			// Floating ones go once there is room to dock them, not to float up
+			// again when it is gone.
+			setLayout((was) =>
+				was.roomy === roomy
+					? was
+					: { roomy, floating: roomy ? false : was.floating },
+			);
 		};
 		measure();
 		const resized = new ResizeObserver(measure);
 		resized.observe(element);
 		return () => resized.disconnect();
 	}, [section]);
-	// Floating ones go once there is room to dock them, not to float up
-	// again when it is gone.
-	useEffect(() => {
-		if (roomy) {
-			setFloating(false);
-		}
-	}, [roomy]);
+	const { roomy, floating } = layout;
 	const toggle = () => {
 		if (roomy) {
 			void settings?.set("conversation.widgets", !docked);
 		} else {
-			setFloating((was) => !was);
+			setLayout((was) => ({ ...was, floating: !was.floating }));
 		}
 	};
 	useShortcut("shortcuts.widgets", toggle);
-	const close = useCallback(() => setFloating(false), []);
+	const close = useCallback(
+		() =>
+			setLayout((was) => (was.floating ? { ...was, floating: false } : was)),
+		[],
+	);
 	return { roomy, open: roomy ? docked : floating, toggle, close };
 }
 

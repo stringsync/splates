@@ -93,7 +93,9 @@ export const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 	useSlashFocusesComposer();
 	useEnterSendsDictation(dictating && !touch, sendDictation);
 	const composer = (
-		<ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col">
+		<ComposerPrimitive.Root className="aui-composer-root relative flex w-full flex-col gap-2">
+			{/* Above the box, so it reads as about the box, not as its text. */}
+			<DictationNotice />
 			<ComposerPrimitive.AttachmentDropzone
 				render={
 					// A tap in the box that misses its controls still lands in the
@@ -119,7 +121,7 @@ export const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 							}
 						}}
 						data-slot="aui_composer-shell"
-						className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text [view-transition-name:composer] flex-wrap items-end [&>.dictation-notice]:basis-full rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]"
+						className="border-foreground/10 focus-within:border-foreground/25 data-[dragging=true]:border-ring flex w-full cursor-text [view-transition-name:composer] flex-wrap items-end rounded-(--composer-radius) border bg-(--composer-bg) p-(--composer-padding) transition-[border-color] data-[dragging=true]:border-dashed data-[dragging=true]:bg-[color-mix(in_oklab,var(--color-accent)_50%,var(--color-background))]"
 					/>
 				}
 			>
@@ -148,7 +150,6 @@ export const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 					</FileNames>
 				</ForgetAttachment>
 				<ComposerAction />
-				<DictationNotice />
 			</ComposerPrimitive.AttachmentDropzone>
 		</ComposerPrimitive.Root>
 	);

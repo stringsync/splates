@@ -2,10 +2,14 @@ import type { Ps } from "core/system";
 import { SystemTimer } from "core/time";
 import { splatesHome } from "../config";
 import { fail } from "../exit";
-import { WorkerDaemon, type WorkerDialer, type WorkerEnded } from "./daemon";
 import { endWithSupervisor } from "./lifecycle";
 import type { WorkerRunOptions } from "./run-options";
-import { UnixWorkerSocket } from "./unix-socket";
+import { UnixWorkerSocket } from "./unix-worker-socket";
+import {
+	WorkerDaemon,
+	type WorkerDialer,
+	type WorkerEnded,
+} from "./worker-daemon";
 
 /** Where the local worker finds the server on this machine. */
 export function workerSocketPath(ps: Ps): string {

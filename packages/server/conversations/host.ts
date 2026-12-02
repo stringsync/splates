@@ -1,5 +1,6 @@
 import type { Events } from "core/events";
 import type { IdProvider } from "core/id";
+import type { Logger } from "core/log";
 import type { Fs, Lock } from "core/system";
 import type { Timer, WallClock } from "core/time";
 import type { Agent, Launch, Launcher, Watch } from "../agents";
@@ -12,7 +13,7 @@ import type {
 import type { Reach } from "../projects";
 import type { Storage } from "../storage";
 import type { Grant, WorkerMachine } from "../workers";
-import type { ConversationLog } from "./log";
+import type { ConversationLog } from "./conversation-log";
 import type {
 	AutopickSet,
 	ConversationState,
@@ -136,6 +137,8 @@ export interface ConversationDeps {
 	ownsMedia?: (path: string) => boolean;
 	/** Whether `task` has an active merge under way (rebase, checks, gate, or landing). */
 	isMerging?: (task: string) => Promise<boolean>;
+	/** Where background worker or watch failures are recorded; none by default. */
+	log?: Logger;
 }
 
 /** A project's way into the machine's queue for places on workers (`Scheduler`). */
@@ -152,6 +155,8 @@ export interface ConversationPlacer {
 	hold(request: PlaceRequest, worker: string): Hold;
 	/** Where the agent of conversation `id` waits; null for one not waiting. */
 	spot(id: string): QueueSpot | null;
+	/** How many agents hold a slot now, and the limit; absent with no limit. */
+	slots?(): { active: number; limit: number };
 	/**
 	 * `changed` as the queue or the places held change; `drain` with a
 	 * worker's id once it starts draining.
@@ -170,6 +175,12 @@ export interface PlaceRequest {
 	task: string | null;
 	agent: string;
 	automatic: boolean;
+	/**
+	 * Waits while the slot limit is reached: a queued or automatic agent's
+	 * first start. The person's own, a reconnect, or one taken up again
+	 * after it freed its slot go past it.
+	 */
+	capped?: boolean;
 }
 
 /** A place on a worker, and how to start an agent there. */

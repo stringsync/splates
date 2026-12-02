@@ -5,7 +5,7 @@ import type { Journal } from "../records";
 import { type TaskEvent, taskEventsOf } from "./events";
 
 /** What `TaskSignals` works with. */
-export interface TaskSignalsDeps {
+interface TaskSignalsDeps {
 	journal: Journal;
 	log: Logger;
 	/** Raises `event` as a signal, so a conversation can wait on it and an automation can trigger on it. */

@@ -1,6 +1,9 @@
 import type { ReserveHold } from "@splates/server/autopick/browser";
+import { Duration, SystemTimer } from "core/time";
 import { type JSX, useEffect, useState } from "react";
 import { readQuotaReserve } from "./api";
+
+const systemTimer = new SystemTimer();
 
 /** How often the page asks again which agent-queued tasks are held. */
 const REFRESH_MS = 30_000;
@@ -20,10 +23,10 @@ export function useQuotaReserve(): Record<number, ReserveHold> {
 				() => {},
 			);
 		load();
-		const timer = setInterval(load, REFRESH_MS);
+		const timer = systemTimer.setInterval(load, Duration.ms(REFRESH_MS));
 		return () => {
 			cancelled = true;
-			clearInterval(timer);
+			timer.dispose();
 		};
 	}, []);
 	return holds;

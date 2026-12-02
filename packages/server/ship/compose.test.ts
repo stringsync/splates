@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { ShipCommands } from "./commands";
-import { ShipComposer } from "./compose";
 import { ComposeError } from "./compose-error";
+import { ShipCommands } from "./ship-commands";
+import { ShipComposer } from "./ship-composer";
 import { FakeShipPs } from "./testing";
 
 describe("ShipComposer", () => {

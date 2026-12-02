@@ -1,4 +1,4 @@
-import { flagActive } from "@splates/server/governor/browser";
+import type { SlotsSnapshot } from "@splates/server/slots";
 import type { WorkerPool } from "@splates/server/workers";
 import { useReactive } from "core/react";
 import { InfoIcon, PauseIcon, PlayIcon } from "lucide-react";
@@ -9,27 +9,14 @@ import {
 	PopoverContent,
 	PopoverTrigger,
 } from "#web/components/ui/popover.tsx";
-import type { GovernorEnvelope } from "./api";
-import { useGovernor } from "./governor-inline";
 import { LOCAL, localWorker, localWorkerOn } from "./local-worker";
 import { PendingSpinner, useShowPending } from "./pending";
 import { Refusal, useRefusal } from "./refusal";
-import type { WorkerPoolView } from "./worker-pool";
+import type { WorkerPoolView } from "./worker-pool-view";
 
-/** What Pause holds back and what it leaves, which the ⓘ beside Pause explains when ungoverned. */
+/** What Pause holds back and what it leaves. */
 export const PAUSE_HOLDS =
-	"Nothing caps how many agents run; merges take turns and agents ask before heavy work when the machine is busy. Pause holds back what splates starts on its own: the queue, automations, hooks and the groomer. Agents you start still start.";
-
-/** Copy for the ⓘ beside Pause, reflecting whether the resource governor is active. */
-export function pauseHoldsCopy(governor: GovernorEnvelope | null): string {
-	if (governor !== null && flagActive(governor, "skipBusyApprovals")) {
-		return "The resource governor paces starts and throttles heavy work automatically; merges take turns. Pause holds back what splates starts on its own: the queue, automations, hooks and the groomer. Agents you start still start.";
-	}
-	if (governor !== null && flagActive(governor, "admission")) {
-		return "The resource governor paces starts; merges take turns and agents ask before heavy work when the machine is busy. Pause holds back what splates starts on its own: the queue, automations, hooks and the groomer. Agents you start still start.";
-	}
-	return PAUSE_HOLDS;
-}
+	"A soft agent slot limit holds back queued and automatic starts when full; merges take turns and agents ask before heavy work when the machine is busy. Pause holds back everything splates starts on its own: the queue, automations, hooks and the groomer. Agents you start still start.";
 
 /**
  * What splates starts on its own, in the Queue page's bar: Pause, or Resume
@@ -39,19 +26,16 @@ export function QueueControls({
 	view,
 	pool,
 	waiting,
-	busy = 0,
+	slots,
 }: {
 	view: WorkerPoolView;
 	pool: WorkerPool;
 	/** How many agents wait to start. */
 	waiting: number;
-	/** How many of those the machine's load holds back. */
-	busy?: number;
+	/** Machine-wide soft agent slot snapshot, when available. */
+	slots?: SlotsSnapshot | undefined;
 }): JSX.Element {
 	const { refusal, refuse } = useRefusal();
-	const governor = useGovernor();
-	const governorHeld =
-		governor !== null && governor.mode === "active" ? governor.held.length : 0;
 	const { writing } = useReactive(
 		view,
 		(each) => ({ writing: each.writing > 0 }),
@@ -111,7 +95,7 @@ export function QueueControls({
 							<InfoIcon />
 						</PopoverTrigger>
 						<PopoverContent align="start" className="w-72 text-sm">
-							{pauseHoldsCopy(governor)}
+							{PAUSE_HOLDS}
 						</PopoverContent>
 					</Popover>
 				</span>
@@ -119,7 +103,7 @@ export function QueueControls({
 					role="status"
 					className="min-w-0 truncate text-muted-foreground text-sm"
 				>
-					{standing({ paused, running, waiting, busy, governorHeld })}
+					{standing({ paused, running, waiting, slots })}
 				</span>
 			</div>
 			<Refusal refusal={refusal} />
@@ -140,27 +124,23 @@ export function standing({
 	paused,
 	running,
 	waiting,
-	busy = 0,
-	governorHeld = 0,
+	slots,
 }: {
 	paused: boolean;
 	/** How many agents run, every one, the person's own included. */
 	running: number;
 	waiting: number;
-	/** How many waiting agents the legacy machine-load check holds back. */
-	busy?: number;
-	/** How many starts the active resource governor is holding back. */
-	governorHeld?: number;
+	slots?: SlotsSnapshot | undefined;
 }): string {
-	const agents = `${running} ${running === 1 ? "agent" : "agents"} running`;
-	const line = waiting === 0 ? agents : `${agents} · ${waiting} waiting`;
+	const totalWaiting = Math.max(waiting, slots?.waiting ?? 0);
+	const agents =
+		slots !== undefined
+			? `${slots.active}/${slots.effectiveLimit} slots`
+			: `${running} ${running === 1 ? "agent" : "agents"} running`;
+	const line =
+		totalWaiting === 0 ? agents : `${agents} · ${totalWaiting} waiting`;
 	if (paused) {
 		return `Paused · ${line} · yours still start`;
 	}
-	if (governorHeld > 0) {
-		return `Governor holding ${governorHeld} back until load drops · ${line} · yours still start`;
-	}
-	return busy > 0
-		? `Machine busy, holding ${busy} back until its load falls · ${line} · yours still start`
-		: line;
+	return line;
 }

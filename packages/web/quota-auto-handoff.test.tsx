@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { SERVER_TOLD } from "@splates/server/conversations";
-import { quotaHandOffReference } from "@splates/server/plans/browser";
+import { quotaHandOffReference } from "@splates/server/plans/testing";
 import {
 	act,
 	cleanup,
@@ -151,7 +151,6 @@ describe("Automatic quota handoff in the web UI", () => {
 		expect(within(branchOut).getByText("Auto handed off")).toBeTruthy();
 		expect(branchOut.textContent).toContain(`Why: ${reason}`);
 
-		// Clicking the branch-out card returns to the destination conversation.
 		await act(async () => {
 			fireEvent.click(
 				within(branchOut).getByRole("button", { name: /fix-bug/ }),
@@ -206,7 +205,6 @@ describe("Automatic quota handoff in the web UI", () => {
 		);
 		await waitFor(() => expect(view.getByText("Wrapping up")).toBeTruthy());
 
-		// Open middle hop c2 from c3's branch-in card.
 		const c3BranchIn = view.getByRole("status", { name: "automatic handoff" });
 		await act(async () => {
 			fireEvent.click(within(c3BranchIn).getByRole("button", { name: /Open/ }));

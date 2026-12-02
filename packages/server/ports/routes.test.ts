@@ -5,17 +5,18 @@ import { join } from "node:path";
 import { MemoryLogger } from "core/log";
 import { NodeFs, NodePs } from "core/system";
 import { Duration } from "core/time";
-import { CONNECTIONS, type Connection } from "../server/shared";
+import type { Connection } from "../server/shared";
+import { CONNECTIONS } from "../server/testing";
 import { ACCESS_HEADER } from "../tunnel";
 import { FakeAccess } from "../tunnel/testing";
 import type { ConnectedWorker } from "../workers";
+import { UnixWorkerListener } from "../workers";
 import {
-	UnixWorkerListener,
 	UnixWorkerSocket,
 	WorkerDaemon,
 	WorkerRegistry,
-} from "../workers";
-import { DevTaskPorts } from "./routes";
+} from "../workers/testing";
+import { DevTaskPorts } from "./dev-task-ports";
 
 describe("DevTaskPorts", () => {
 	let dir: string;

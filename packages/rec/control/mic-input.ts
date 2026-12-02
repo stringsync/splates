@@ -1,20 +1,28 @@
+import { Dispatcher, type Events } from "core/events";
 import { Duration, SystemTimer } from "core/time";
 
-/** An open microphone: its stream to record, and the level it is hearing. */
+export type MicEvents = {
+	/** The mic's peak loudness over the last 50 ms, 0 to 1, as it comes. */
+	level: number;
+	/** A slice of the mic as 24 kHz mono 16-bit PCM, base64, for the live transcript. */
+	pcm: string;
+};
+
+/** An open microphone: its stream to record, and the events it raises. */
 export interface MicInput {
 	stream: MediaStream;
+	events: Events<MicEvents>;
 	dispose(): void;
 }
 
 const timer = new SystemTimer();
 
-/** Opens the mic with this id (else Chrome's default), calling `onLevel` with its peak loudness over the last 50 ms, 0 to 1, as it comes. */
+/** Opens the mic with this id (else Chrome's default), raising `level` as it comes and, when `tapPcm` is set, `pcm`. */
 export async function openMicInput(
 	deviceId: string | undefined,
-	onLevel: (level: number) => void,
-	/** Called with each slice of the mic as 24 kHz mono 16-bit PCM, base64, for the live transcript. */
-	onPcm?: (pcm: string) => void,
+	tapPcm = false,
 ): Promise<MicInput> {
+	const dispatcher = new Dispatcher<MicEvents>();
 	const stream = await navigator.mediaDevices.getUserMedia({
 		audio: {
 			...(deviceId && { deviceId: { exact: deviceId } }),
@@ -34,13 +42,17 @@ export async function openMicInput(
 		for (const sample of samples) {
 			peak = Math.max(peak, Math.abs(sample));
 		}
-		onLevel(peak);
+		dispatcher.dispatch("level", peak);
 	}, Duration.ms(50));
-	const pcm = onPcm ? await tapPcm(stream, onPcm) : undefined;
+	const pcm = tapPcm
+		? await streamPcm(stream, (slice) => dispatcher.dispatch("pcm", slice))
+		: undefined;
 	return {
 		stream,
+		events: dispatcher.events,
 		dispose: () => {
 			pcm?.();
+			dispatcher.dispose();
 			ticking.dispose();
 			for (const track of stream.getTracks()) {
 				track.stop();
@@ -67,9 +79,9 @@ const WORKLET = `registerProcessor("pcm", class extends AudioWorkletProcessor {
 });`;
 
 /** Streams the mic as ~100 ms slices of 24 kHz 16-bit PCM (base64); returns how to stop. */
-async function tapPcm(
+async function streamPcm(
 	stream: MediaStream,
-	onPcm: (pcm: string) => void,
+	emit: (pcm: string) => void,
 ): Promise<() => void> {
 	const context = new AudioContext({ sampleRate: 24000 });
 	const url = URL.createObjectURL(
@@ -100,7 +112,7 @@ async function tapPcm(
 			for (const byte of new Uint8Array(joined.buffer)) {
 				binary += String.fromCharCode(byte);
 			}
-			onPcm(btoa(binary));
+			emit(btoa(binary));
 		}
 	};
 	// Chrome only runs a worklet that reaches the output, so end it in a muted gain.

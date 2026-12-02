@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { PLAN_FILE } from "../plans";
-import { add, checkpoint, remove, WIP_MESSAGE } from "../tasks";
+import { add, checkpoint, remove } from "../tasks";
+import { WIP_MESSAGE } from "../tasks/testing";
 import { Testing } from "../testing";
 import { merge } from "./merge";
 

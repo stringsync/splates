@@ -1,11 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { FakeFs } from "core/system/testing";
-import {
-	kimiTurnUsage,
-	kimiUsage,
-	kimiUsageIn,
-	kimiUsagePath,
-} from "./kimi-usage";
+import { kimiTurnUsage, kimiUsage, kimiUsageIn } from "./kimi-usage";
+import { kimiUsagePath } from "./testing";
 
 describe("Kimi usage", () => {
 	it("finds the session's wire log as Kimi names its working directories", async () => {

@@ -88,7 +88,7 @@ function about(
 	missing?: boolean;
 } {
 	const [, kind = "", argument = ""] =
-		/^\[(?:SPLATES|ARBOR) ([A-Z]+)(?: ([^\]]+))?\]$/.exec(directive) ?? [];
+		/^\[SPLATES ([A-Z]+)(?: ([^\]]+))?\]$/.exec(directive) ?? [];
 	const to = HANDOFF_TO.exec(directive);
 	if (to !== null) {
 		return { kind: "Hand off to", name: to.slice(1).filter(Boolean).join(" ") };
@@ -199,12 +199,11 @@ export function DirectiveChip({
 }
 
 /** A directive about a task, whose chip wears the task clipboard. */
-const ABOUT_TASK =
-	/^\[(?:SPLATES|ARBOR) (?:TASK|TODO|TALK|HANDOFF|REPORT|IDLE) /;
+const ABOUT_TASK = /^\[SPLATES (?:TASK|TODO|TALK|HANDOFF|REPORT|IDLE) /;
 
 /** A directive that steers a task's own conversation, so it wears the clipboard too. */
 const IN_TASK =
-	/^\[(?:SPLATES|ARBOR) (?:MERGE|APPROVE|CHECKPOINT|RESUME|RECONNECT|RETRIED)\]$/;
+	/^\[SPLATES (?:MERGE|APPROVE|CHECKPOINT|RESUME|RECONNECT|RETRIED)\]$/;
 
 /**
  * Whether a directive of `kind` names a task by its number, as
@@ -219,7 +218,7 @@ function numbered(kind: string, argument: string): boolean {
 }
 
 /** The page asking an agent to hand its task off: the agent, and any model. */
-const HANDOFF_TO = /^\[(?:SPLATES|ARBOR) HANDOFF TO (\S+)(?: (\S+))?\]$/;
+const HANDOFF_TO = /^\[SPLATES HANDOFF TO (\S+)(?: (\S+))?\]$/;
 
 /**
  * A todo, lane, or task directive, a task handed off, or the report of a
@@ -227,7 +226,7 @@ const HANDOFF_TO = /^\[(?:SPLATES|ARBOR) HANDOFF TO (\S+)(?: (\S+))?\]$/;
  * shows as a card.
  */
 const CARDED =
-	/^\[(?:SPLATES|ARBOR) (TODO|LANE|TASK|HANDOFF|REPORT|IDLE) (#\d+|\d+|[^\]\s]+)\]$/;
+	/^\[SPLATES (TODO|LANE|TASK|HANDOFF|REPORT|IDLE) (#\d+|\d+|[^\]\s]+)\]$/;
 
 /**
  * The directive that `text` holds and nothing else, when it is one a card

@@ -1,5 +1,8 @@
+import { EXIT, exits } from "@splates/server/exit";
 import {
 	DEFAULT_PORT,
+	REFUSED,
+	SERVING,
 	type SplatesDeps,
 	serveDev,
 } from "@splates/server/server";
@@ -8,11 +11,20 @@ import { z } from "zod";
 
 /**
  * `splates server`, which the root cli mounts after `splates log`: bare, it
- * runs the server here.
+ * runs the server here. A supervised server child exits with `REFUSED` on a
+ * usage refusal so the supervisor tells it apart from an uncaught crash
+ * exiting 1.
  */
 export const splatesServer = cli<SplatesDeps>("server")
 	.description("the splates server: run it on this machine")
-	.fallback("run");
+	.fallback("run")
+	.use(
+		exits<SplatesDeps>((reason, ctx) =>
+			reason === "usage" && ctx.ps.env(SERVING) !== undefined
+				? REFUSED
+				: EXIT[reason],
+		),
+	);
 
 splatesServer
 	.command("run")

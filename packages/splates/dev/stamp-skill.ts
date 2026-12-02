@@ -2,6 +2,7 @@
 // frontmatter `version:` at the release's version, `SHIP_VERSION`, so a
 // project's copy, installed from the release's tag, says which release it is.
 
+import { NodeFs } from "core/system";
 import { stampSkill } from "./stamp";
 
 const version = process.env.SHIP_VERSION;
@@ -9,5 +10,6 @@ if (!version) {
 	throw new Error("SHIP_VERSION is not set: the ship's prepare sets it");
 }
 const path = "skills/splates/SKILL.md";
-await Bun.write(path, stampSkill(await Bun.file(path).text(), version));
+const fs = new NodeFs();
+await fs.write(path, stampSkill(await fs.read(path), version));
 console.log(`${path} stamped ${version}`);

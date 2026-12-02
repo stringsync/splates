@@ -1,3 +1,4 @@
+import { SystemWallClock } from "core/time";
 import type { Conversations } from "../conversations";
 import type { Project } from "../server/shared";
 import { type Classification, classify } from "./classify";
@@ -5,6 +6,8 @@ import { type AutopickDecision, decide, decideWithout } from "./decide";
 import { type JudgeFor, projectJudge } from "./judge";
 import { classificationKey } from "./key";
 import { type AutopickTarget, contextOf, recordOf, wordsOf } from "./start";
+
+const wallClock = new SystemWallClock();
 
 /** What Autopick would do for a task, as Setup's "Try it on a task" shows it. */
 export interface AutopickTrial {
@@ -29,7 +32,7 @@ export async function tryAutopick({
 	target,
 	slug = async () => null,
 	judge = (who) => projectJudge(project, slug, who),
-	now = () => new Date(),
+	now = () => new Date(wallClock.now()),
 }: {
 	project: Project;
 	conversations: Conversations;

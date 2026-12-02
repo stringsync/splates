@@ -1,8 +1,11 @@
+import { SystemWallClock } from "core/time";
 import type { AgentConnection } from "../agents";
 import { fail } from "../exit";
 import type { Pairing } from "./entry";
 import type { ConversationHost } from "./host";
 import { type Setting, switched } from "./state";
+
+const wallClock = new SystemWallClock();
 
 /**
  * Sets the conversation's setting `id` to `value`, one its agent offers, as
@@ -41,7 +44,7 @@ export async function choose(
 			setting: id,
 			aspect,
 			value,
-			at: new Date().toISOString(),
+			at: new Date(wallClock.now()).toISOString(),
 			from,
 			result: { ...from, [aspect]: named },
 		});
@@ -56,7 +59,7 @@ export async function choose(
 				kind: "auto-pick-switch",
 				on: true,
 				keepModel: true as const,
-				at: new Date().toISOString(),
+				at: new Date(wallClock.now()).toISOString(),
 			});
 			host.set({ autoPick: switched(host.state, true, true) });
 		}

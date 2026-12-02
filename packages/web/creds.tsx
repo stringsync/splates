@@ -1,12 +1,14 @@
-import type { CredRequest, Provider } from "@splates/server/creds";
+import type { CredPolicy, CredRequest, Provider } from "@splates/server/creds";
 import { KeyRoundIcon, PlusIcon } from "lucide-react";
 import { type JSX, useCallback, useEffect, useRef, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
-import { Card } from "#web/components/ui/card.tsx";
+import { Card, CardList } from "#web/components/ui/card.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { dismissCred, type KeptCreds, keptCreds, saveCred } from "./api";
+import { ClearedRow } from "./cleared-creds";
 import { RequestBody } from "./cred-how";
 import { Paste } from "./cred-paste";
+import { PolicyPicker, policiesEqual } from "./cred-policy";
 import { ProviderPicker, ScopeChip } from "./cred-scope";
 import { GalleryGrid, IconBadge } from "./gallery-card";
 import { AddCred, KeptRow } from "./kept-creds";
@@ -38,6 +40,7 @@ function RequestRow({
 }): JSX.Element {
 	const [error, setError] = useState<string | null>(null);
 	const [provider, setProvider] = useState<Provider>(request.provider);
+	const [policy, setPolicy] = useState<CredPolicy>(request.policy);
 	const writes = usePendingWrites();
 	return (
 		<Card
@@ -79,10 +82,19 @@ function RequestRow({
 			<div className="[&>div]:px-3.5">
 				<RequestBody request={request} />
 			</div>
-			<div className="px-3.5 pb-3.5">
+			<div className="flex flex-col gap-2 px-3.5 pb-3.5">
+				<PolicyPicker policy={policy} task={request.task} onPick={setPolicy} />
 				<Paste
 					name={request.name}
-					save={(value) => saveCred(request.name, value, undefined, provider)}
+					save={(value) =>
+						saveCred(
+							request.name,
+							value,
+							undefined,
+							provider,
+							policiesEqual(policy, request.policy) ? undefined : policy,
+						)
+					}
 					onSaved={onChanged}
 					besides={
 						<Button
@@ -157,11 +169,12 @@ export function CredsPage({
 			preventScroll: true,
 		});
 	}, [cred, kept]);
-	// A link to a cred nothing has asked for or kept opens the form on its name.
+	// A link to a cred nothing has asked for, kept, or cleared opens the form on its name.
 	const unkept =
 		cred !== null &&
 		kept !== null &&
 		!kept.kept.some((each) => each.name === cred) &&
+		!kept.cleared.some((each) => each.name === cred) &&
 		!open.some((each) => each.name === cred);
 	const system = kept?.labels.system.device.replace(/ as ".*"$/, "") ?? null;
 
@@ -252,6 +265,31 @@ export function CredsPage({
 						</GalleryGrid>
 					))}
 			</PageSection>
+			{kept !== null && kept.cleared.length > 0 && (
+				<PageSection
+					title="Cleared"
+					description={
+						system !== null
+							? `Removed from ${system}. Instructions and live-window history kept for refilling and audits.`
+							: "Removed from store. Instructions and live-window history kept for refilling and audits."
+					}
+					count={kept.cleared.length}
+				>
+					<Card>
+						<CardList>
+							{kept.cleared.map((each) => (
+								<ClearedRow
+									key={`${each.provider}:${each.scope}:${each.name}`}
+									{...each}
+									picked={each.name === cred}
+									project={project}
+									onChanged={read}
+								/>
+							))}
+						</CardList>
+					</Card>
+				</PageSection>
+			)}
 		</section>
 	);
 }

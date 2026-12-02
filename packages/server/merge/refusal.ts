@@ -16,7 +16,7 @@ const SHOWN_CHARS = 40_000;
 const HEAD_LINES = 100;
 
 /** What a failing gate said and ran on, as `refuseTestsFailed` reports it. */
-export interface GateFailed {
+interface GateFailed {
 	task: string;
 	branch: string;
 	base: string;
@@ -149,7 +149,7 @@ const SAID_CHARS = 4000;
  * The end of what git or the gate printed, bounded for the merge event,
  * which the page opens to say why a merge was refused.
  */
-export function said(output: string): string {
+function said(output: string): string {
 	const end = tail(output, SAID_LINES);
 	return end.length > SAID_CHARS ? `…${end.slice(-SAID_CHARS)}` : end;
 }

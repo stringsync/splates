@@ -9,7 +9,6 @@ import {
 	AutopickPage,
 	BillingPage,
 	RecPage,
-	ResourcesPage,
 	RigsPage,
 	SetupPage,
 	ShipsPage,
@@ -117,7 +116,6 @@ export function useAppPages({
 							</>
 						),
 						stats: <StatsPage report={report} />,
-						resources: <ResourcesPage />,
 						ships: (
 							<ShipsPage
 								run={shipRun}

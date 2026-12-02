@@ -1,12 +1,11 @@
 import { describe, expect, it } from "bun:test";
+import { formatInlineArtifactRef, isValidHtml } from ".";
 import {
 	externalHtmlRefs,
-	formatInlineArtifactRef,
 	htmlTitleOf,
 	isHtmlArtifactName,
-	isValidHtml,
 	parseInlineArtifactRef,
-} from ".";
+} from "./testing";
 
 const bytes = (text: string) => new TextEncoder().encode(text);
 

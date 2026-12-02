@@ -688,12 +688,13 @@ describe("ShipsPage", () => {
 		).toBe(false);
 	});
 
-	const serveNewest = (status: string) => {
+	const serveNewest = (status: string, recapSeen?: number) => {
 		globalThis.fetch = (async (url: string) => {
 			const run = {
 				id: "run-9",
 				started: Date.UTC(2026, 10, 16, 12),
 				status,
+				...(recapSeen !== undefined && { recapSeen }),
 				notes: [],
 				targets: [{ name: "net-staging", steps: [] }],
 			};
@@ -707,7 +708,6 @@ describe("ShipsPage", () => {
 	};
 
 	test("opens the recap of a finished ship not yet seen, when none is running", async () => {
-		localStorage.removeItem("splates.ships.recap-seen");
 		serveNewest("done");
 		const opened: string[] = [];
 		render(<ShipsPage onRun={(id) => opened.push(id)} />);
@@ -715,23 +715,19 @@ describe("ShipsPage", () => {
 	});
 
 	test("stays on the index once the recap is seen or the newest ship was stopped", async () => {
-		localStorage.setItem("splates.ships.recap-seen", "run-9");
-		serveNewest("done");
+		serveNewest("done", 1_000);
 		const opened: string[] = [];
 		const view = render(<ShipsPage onRun={(id) => opened.push(id)} />);
 		await view.findByRole("button", { name: "Next" });
 		expect(opened).toEqual([]);
 		cleanup();
-		localStorage.removeItem("splates.ships.recap-seen");
 		serveNewest("stopped");
 		const again = render(<ShipsPage onRun={(id) => opened.push(id)} />);
 		await again.findByRole("button", { name: "Next" });
 		expect(opened).toEqual([]);
-		localStorage.removeItem("splates.ships.recap-seen");
 	});
 
 	test("a failed newest ship stays active: opened, listed with its bar, and Next still works", async () => {
-		localStorage.setItem("splates.ships.recap-seen", "run-9");
 		serveNewest("failed");
 		const opened: string[] = [];
 		const view = render(<ShipsPage onRun={(id) => opened.push(id)} />);
@@ -746,7 +742,6 @@ describe("ShipsPage", () => {
 	});
 
 	test("Approve still starts the ship and opens it while a failed ship is the newest", async () => {
-		localStorage.setItem("splates.ships.recap-seen", "run-9");
 		const failed = {
 			id: "run-9",
 			started: 1,
@@ -781,7 +776,6 @@ describe("ShipsPage", () => {
 		fireEvent.click(await view.findByRole("button", { name: "Approve" }));
 		await waitFor(() => expect(opened).toEqual(["run-9", "run-10"]));
 		expect(started).toContain("POST");
-		localStorage.removeItem("splates.ships.recap-seen");
 	});
 
 	test("opens straight into the active ship without flashing the picker or checking targets, and the Ships breadcrumb returns to the picker", async () => {

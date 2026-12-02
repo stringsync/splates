@@ -279,6 +279,16 @@ export interface Facts {
 	"creds save": None;
 	"creds remove": None;
 	"creds dismiss": None;
+	"creds clear": {
+		name: string;
+		scope: string;
+		reason: string;
+	};
+	"creds policy": {
+		name: string;
+		scope: string;
+		kind: string;
+	};
 	"creds wait": Waiting & {
 		/** The cred waited for, by name. */
 		name: string;
@@ -387,7 +397,7 @@ export interface Facts {
 }
 
 /** One note as the judge found it for a message, and what was attached of it. */
-export interface JudgedNote {
+interface JudgedNote {
 	/** The note, by its path from the project root. */
 	path: string;
 	/** The judge's probability that it bears on what the message asks. */
@@ -401,7 +411,7 @@ export interface JudgedNote {
 }
 
 /** Whether a note the agent read in a turn was applied in it. */
-export interface NoteApplied {
+interface NoteApplied {
 	/** The note, by its path from the project root. */
 	path: string;
 	/** The judge's probability that the turn's actions apply what the note says. */
@@ -435,7 +445,7 @@ type None = Record<never, never>;
  * A wait the page counts down: its start shows a line that runs until `until`,
  * and its end says how the wait went, pointing back at its start with `began`.
  */
-export interface Waiting {
+interface Waiting {
 	/** When it gives up, as an ISO time. */
 	until: string;
 	/** The id of the event it began with, on the one it ends with; null on that first. */
@@ -494,7 +504,7 @@ export interface GatePhases {
 }
 
 /** The facts each action's event records, by action name. */
-export const FACTS = {
+const FACTS = {
 	// `isCurrent` checks an event holds them, so a fact an action gains is
 	// listed here too, or its older events read as stale.
 	add: ["base", "tasks", "goal", "subjects", "agent", "model"],
@@ -547,6 +557,8 @@ export const FACTS = {
 	"creds save": [],
 	"creds remove": [],
 	"creds dismiss": [],
+	"creds clear": ["name", "scope", "reason"],
+	"creds policy": ["name", "scope", "kind"],
 	"creds wait": ["until", "began", "name"],
 	"ship start": ["run", "projects"],
 	"tunnel setup": [],

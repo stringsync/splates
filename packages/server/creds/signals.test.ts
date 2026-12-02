@@ -1,12 +1,17 @@
 import { describe, expect, it } from "bun:test";
 import type { Project, ProjectWatch } from "../server/shared";
-import { CredRoutes } from "./routes";
+import { CredRoutes } from "./cred-routes";
 
 /** Routes over a project whose creds save and dismiss as given. */
 function routes(raised: [string, unknown][]): CredRoutes {
 	const project = {
 		journal: { record: (_: string, __: null, run: () => unknown) => run() },
-		creds: { save: async () => "device", dismiss: async () => {} },
+		creds: {
+			save: async () => "device",
+			dismiss: async () => {},
+			clear: async () => true,
+			deleteEntry: async () => true,
+		},
 	} as unknown as Project;
 	const watch = { tick: () => {} } as unknown as ProjectWatch;
 	return new CredRoutes(project, watch, async (name, payload) => {
@@ -37,6 +42,31 @@ describe("cred signals", () => {
 		);
 		expect(raised).toEqual([
 			["cred.dismissed/API_TOKEN", { name: "API_TOKEN" }],
+		]);
+	});
+
+	it("raises cred.cleared when a cred is cleared or permanently deleted", async () => {
+		const raised: [string, unknown][] = [];
+		await routes(raised).clearCred(
+			new Request("http://x/api/creds/API_TOKEN/clear", {
+				method: "POST",
+				body: JSON.stringify({ scope: "device" }),
+			}),
+		);
+		await routes(raised).removeCred(
+			new Request("http://x/api/creds/API_TOKEN?scope=project", {
+				method: "DELETE",
+			}),
+		);
+		expect(raised).toEqual([
+			[
+				"cred.cleared/API_TOKEN",
+				{ name: "API_TOKEN", scope: "device", reason: "manual" },
+			],
+			[
+				"cred.cleared/API_TOKEN",
+				{ name: "API_TOKEN", scope: "project", reason: "removed" },
+			],
 		]);
 	});
 });

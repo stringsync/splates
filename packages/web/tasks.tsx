@@ -7,6 +7,7 @@ import { useDisposerEffect, useReactive } from "core/react";
 import { Duration } from "core/time";
 import { type JSX, useContext, useRef } from "react";
 import { Dialog } from "#web/components/ui/dialog.tsx";
+import { SlotBoostStrip } from "./agent-slots";
 import { Board as BoardContextOf, NO_BOARD } from "./board";
 import { Badge } from "./components/ui/badge";
 import { reportedAs } from "./conversation-names";
@@ -35,7 +36,7 @@ import { type Filtered, projectOptions, type TaskFilter } from "./task-filter";
 import { TaskFilterBar } from "./task-filter-menu";
 import { BlockedColumn, QueuedColumn } from "./task-queue";
 import { TopBar } from "./top-bar";
-import { WorkerPoolView } from "./worker-pool";
+import { WorkerPoolView } from "./worker-pool-view";
 
 /**
  * The Queue page, a board of all the work: what runs in every project, what
@@ -120,10 +121,14 @@ export function Tasks({
 		<BoardContextOf value={board}>
 			<section
 				aria-label="queue"
-				className="flex min-h-0 min-w-0 flex-1 flex-col"
+				className="flex min-h-0 w-full min-w-0 flex-1 flex-col overflow-x-clip"
 			>
 				<TopBar
-					badge={`${queue.length} queued · ${running} running`}
+					badge={
+						machine?.slots === undefined
+							? `${queue.length} queued · ${running} running`
+							: null
+					}
 					title={
 						<div className="flex min-w-0 items-center gap-3">
 							{/* A phone has Queue in its menu, and no room for the way back. */}
@@ -141,15 +146,13 @@ export function Tasks({
 									view={view}
 									pool={pool}
 									waiting={queue.length}
-									busy={
-										queue.filter((each) => each.reason === "machine busy")
-											.length
-									}
+									slots={machine?.slots}
 								/>
 							)}
 						</div>
 					}
 				/>
+				<SlotBoostStrip slots={machine?.slots ?? null} />
 				<div className="mb-2">
 					<TaskFilterBar
 						filter={filter}
@@ -170,6 +173,7 @@ export function Tasks({
 						shown={shown}
 						staleness={project.taskStalenessMs}
 						queueError={project.queueError ?? null}
+						slots={machine?.slots}
 					/>
 					<QueueColumn
 						title="Running"

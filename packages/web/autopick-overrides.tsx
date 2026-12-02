@@ -3,6 +3,7 @@ import type {
 	ModelProvider,
 	Pairing,
 } from "@splates/server/stats/browser";
+import { messageOf } from "core/error";
 import { ActivityIcon, ArrowRightIcon, SendIcon } from "lucide-react";
 import { type JSX, useEffect, useState } from "react";
 import {
@@ -53,7 +54,7 @@ export function OverrideReview(): JSX.Element | null {
 				setNotice(null);
 			}
 		} catch (error) {
-			setRefused(error instanceof Error ? error.message : String(error));
+			setRefused(messageOf(error));
 		} finally {
 			setSending(false);
 		}

@@ -221,7 +221,7 @@ export class Outcomes {
  * What the rest of the turn a task ended in used, a line of
  * `~/.splates/outcome-usage.jsonl`, naming its outcome by when it ended.
  */
-export interface TurnUsage {
+interface TurnUsage {
 	project: string;
 	task: string;
 	endedAt: string;
@@ -233,7 +233,7 @@ export interface TurnUsage {
  * line of `~/.splates/outcome-merges.jsonl`, naming its outcome by when it
  * ended.
  */
-export interface MergeTimed {
+interface MergeTimed {
 	/** Batch membership recovered from the successful merge event. */
 	batch?: string[];
 	project: string;
@@ -441,7 +441,7 @@ export interface Outcome {
 }
 
 /** One time the person moved a conversation off what Autopick set. */
-export interface PickOverride {
+interface PickOverride {
 	/** What they changed. */
 	aspect: "model" | "effort";
 	/** What they set it to. */
@@ -489,7 +489,7 @@ export interface OutcomeAutopick {
 }
 
 /** What an outcome keeps of a task the holdout started one difficulty easier. */
-export interface OutcomeHoldout {
+interface OutcomeHoldout {
 	holdout: true;
 	/** The assignment's version, so a fresh sample is told from an old one. */
 	version: string;
@@ -568,7 +568,7 @@ export interface OutcomeLift {
 }
 
 /** What made workers cost one task. */
-export interface WorkerSpend {
+interface WorkerSpend {
 	dollars: number;
 	/** Slot-hours its agents held on made workers. */
 	slotHours: number;

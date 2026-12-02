@@ -1,16 +1,16 @@
-import { NodePs, type StartOptions } from "core/system";
-
-export { type FaultDirection, FaultProxy } from "./fault-proxy";
-export { WorkerSocketPair } from "./socket-pair";
-
-/** Real processes unless a test needs a synchronous start failure. */
-export class StartFailingPs extends NodePs {
-	startFailure: Error | null = null;
-
-	override start(argv: string[], opts?: StartOptions) {
-		if (this.startFailure) {
-			throw this.startFailure;
-		}
-		return super.start(argv, opts);
-	}
-}
+export { heldPages, pressureOf, swapOf, vmPages } from "./darwin-memory";
+export { LOG_FILE_BYTES } from "./file-logger";
+export { GONE_AFTER } from "./gone-workers";
+export { platformLabel } from "./list";
+export { handoffWorker } from "./local-id";
+export { cwdPids } from "./local-worker-machine";
+export { ownPids, parseTable } from "./os-sensors";
+export type { PoolWorker, StartRequest } from "./scheduler";
+export { Scheduler } from "./scheduler";
+export { StartFailingPs } from "./start-failing-ps";
+export { UnixWorkerSocket } from "./unix-worker-socket";
+export { jittered, WorkerDaemon } from "./worker-daemon";
+export { ANSWER_WITHIN } from "./worker-process";
+export { WorkerProcessHost } from "./worker-process-host";
+export { WorkerRegistry } from "./worker-registry";
+export { WorkerSocketPair } from "./worker-socket-pair";

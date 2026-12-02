@@ -3,12 +3,12 @@ import { FakeSecretStore } from "core/creds/testing";
 import { MemoryLogger } from "core/log";
 import { FakeFs } from "core/system/testing";
 import { Creds } from "../creds";
-import { slotTunnelSetup } from "../ports";
+import { slotTunnelSetup } from "../ports/testing";
 import { FsStorage } from "../storage";
 import { MemoryStorage } from "../storage/testing";
+import { tunnelSetup } from "./cloudflare-tunnels";
 import { tunnelRemove } from "./remove";
-import { API_TOKEN, SavedTunnel, TUNNEL_TOKEN } from "./saved";
-import { tunnelSetup } from "./setup";
+import { API_TOKEN, SavedTunnel, TUNNEL_TOKEN } from "./saved-tunnel";
 import { FakeCloudflare } from "./testing";
 
 describe("tunnelRemove", () => {

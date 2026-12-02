@@ -11,13 +11,21 @@ import {
 import { EXIT } from "../exit";
 import { NoopLogger } from "../noop-logger";
 import { SUPERVISOR } from "../workers";
-import { ServerInterrupt } from "./interrupt";
+import { ServerInterrupt } from "./server-interrupt";
 
 /** What a server exits with to be started again as it was. */
 export const RESTART = 75;
 
 /** What a server exits with to be started again on the newest splates. */
 export const UPDATE = 76;
+
+/**
+ * What a supervised server exits with on a usage refusal, distinct from
+ * code 1 (which an uncaught error also exits with) so the supervisor stops
+ * on a genuine refusal and still restarts on a crash. Mapped back to
+ * `EXIT.usage` when the supervisor exits.
+ */
+export const REFUSED = 77;
 
 /**
  * Set in the server's environment, so the `splates server` it runs serves rather
@@ -172,7 +180,7 @@ export async function supervise(
 					log.error(
 						`splates server exited (${exitCode}) with a refusal no start can change: not starting it again`,
 					);
-					return exitCode;
+					return exitCode === REFUSED ? EXIT.usage : exitCode;
 				}
 				// One that served a while crashed afresh, not again.
 				const served = clock.now().subtract(began);
@@ -212,7 +220,7 @@ export async function supervise(
 }
 
 /** What `supervise` starts the server with, beyond the process it runs in. */
-export interface SuperviseOptions {
+interface SuperviseOptions {
 	/**
 	 * Builds the page, run before each start of the same splates, as from a
 	 * checkout, whose page `bun install` built last and the commits since may
@@ -254,8 +262,10 @@ const STOPS = [0, 128 + 2, 128 + 15];
 /**
  * What a server refuses with when no start can change the answer: it has
  * said why on the terminal, and starting it again would only say so again.
+ * Usage refusals use `REFUSED` instead of `EXIT.usage` (1) so an uncaught
+ * crash exiting 1 is restarted instead of mistaken for a refusal.
  */
-const FATAL: number[] = [EXIT.usage, EXIT.no_secret_store];
+const FATAL: number[] = [REFUSED, EXIT.no_secret_store];
 
 /** What a Ctrl-C that came while no server ran ends this with. */
 const INTERRUPTED = 128 + 2;

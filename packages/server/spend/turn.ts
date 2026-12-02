@@ -14,7 +14,7 @@ export interface Used {
 }
 
 /** An agent turn's tokens in the shape OpenCode observes them, one per turn. */
-export interface TurnTokens {
+interface TurnTokens {
 	model: string | null;
 	input: number;
 	cachedRead: number;
@@ -27,7 +27,7 @@ export interface TurnTokens {
  * subscription, so their dollars are what the API would have charged;
  * OpenCode bills by use.
  */
-export const KINDS: Record<string, SpendKind> = {
+const KINDS: Record<string, SpendKind> = {
 	claude: "equivalent",
 	codex: "equivalent",
 	kimi: "equivalent",
@@ -36,7 +36,7 @@ export const KINDS: Record<string, SpendKind> = {
 };
 
 /** What one turn cost in dollars, and the kind of money it is; null when unpriceable. */
-export interface TurnSpend {
+interface TurnSpend {
 	dollars: number;
 	kind: SpendKind;
 }

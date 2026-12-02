@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { basename, join } from "node:path";
-import { SERVING } from "@splates/server/server";
+import { REFUSED, SERVING } from "@splates/server/server";
 import { Testing } from "@splates/server/testing";
 import type { SpawnOptions } from "core/system";
 import { FakeTimer } from "core/time/testing";
@@ -67,9 +67,7 @@ describe("splates cli", () => {
 
 		const reading = JSON.parse(String(env.log.entries.at(-1)?.message));
 		expect(typeof reading.busy).toBe("boolean");
-		expect(reading.governed).toBe(false);
 		expect(reading.status).toBe(reading.busy ? "busy" : "not busy");
-		expect(reading.governor).toBeNull();
 		expect(reading.cores).toBeGreaterThan(0);
 		expect(reading.cpu).toBeGreaterThanOrEqual(0);
 
@@ -433,7 +431,7 @@ describe("splates cli", () => {
 		await splates.run(deps, ["server", "--port", "99999"]);
 
 		expect(env.out()).not.toContain("  reply ");
-		expect(env.proc.lastExit()).toBe(1);
+		expect(env.proc.lastExit()).toBe(REFUSED);
 	});
 
 	it("says no tunnel is saved, and requests the token a setup needs", async () => {

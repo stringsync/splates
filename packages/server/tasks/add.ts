@@ -18,7 +18,7 @@ import { pickAgent, type RosterAgent } from "../models";
 import { PLAN_FILE, Plans } from "../plans";
 import { BESIDE_GATE_NICE } from "../server/shared";
 import type { Shell } from "../terminal";
-import { TaskOverlaps } from "./overlaps";
+import { TaskOverlaps } from "./task-overlaps";
 import type { Dispatched, Worktree } from "./worktree";
 import { taskOf, type WorktreeService } from "./worktree-service";
 
@@ -292,7 +292,7 @@ export async function add(
 	);
 }
 
-export interface AddOptions {
+interface AddOptions {
 	/** Branch the task starts from and merges onto. Defaults to the trunk. */
 	base?: string;
 	/**

@@ -30,14 +30,13 @@ import type { ConversationFeed } from "./conversation-feed";
 import { Lanes } from "./conversation-names";
 import { DesktopApp } from "./desktop-app";
 import { DispatchingProvider, Trunk } from "./dispatching";
-import { type DraftFiles, IndexedDraftFiles } from "./draft-files";
 import { Drafts } from "./drafts";
 import { SnapshotExpecting, Talking } from "./expecting";
 import type { Feed } from "./feed";
 import { FinishedReferencesProvider } from "./finished-references";
 import { FreshnessContext, useFeedsFreshness } from "./freshness";
-import { GovernorContext } from "./governor-inline";
 import { ShortcutSettings } from "./hooks/use-shortcut";
+import { type DraftFiles, IndexedDraftFiles } from "./indexed-draft-files";
 import { WatchMerge } from "./merge-card";
 import { MigrationFailed } from "./migration-failed";
 import { NavigationContext, useShownProject } from "./navigation";
@@ -61,6 +60,7 @@ import type { Found } from "./search";
 import { SearchDialog } from "./search-dialog";
 import { searchedIn } from "./searched-in";
 import { CATEGORIES, type Category, type Settings } from "./settings";
+import { OpenSettingsContext } from "./settings-open";
 import { SettingsPage } from "./settings-page";
 import { SetupProvider } from "./setup-state";
 import { SharedTerminals } from "./shared-terminals";
@@ -274,13 +274,17 @@ export function App({
 	const [settingsCategory, setSettingsCategory] = useState<Category>(
 		CATEGORIES[0],
 	);
-	const openResources = useCallback(() => go("resources"), [go]);
+	const openSettings = useCallback((category?: Category) => {
+		if (category !== undefined) {
+			setSettingsCategory(category);
+		}
+		setSetting(true);
+	}, []);
 	const pageMenu = usePageMenu({
 		snapshot,
 		outdated,
 		offline,
-		onSettings: () => setSetting(true),
-		onResources: openResources,
+		onSettings: () => openSettings(),
 		onInvestigateStuck: available ? investigateStuck : undefined,
 	});
 
@@ -393,8 +397,6 @@ export function App({
 			outdated={outdated}
 			offline={offline}
 			machine={pageMenu.machine}
-			governor={pageMenu.governor}
-			onOpenResources={openResources}
 		/>
 	);
 
@@ -468,8 +470,8 @@ export function App({
 																												toggleTerminal(shown.id)
 																								}
 																							/>
-																							<GovernorContext
-																								value={pageMenu.governor}
+																							<OpenSettingsContext
+																								value={openSettings}
 																							>
 																								<TooltipProvider>
 																									<ConversationCheckpoint
@@ -584,7 +586,7 @@ export function App({
 																										<WelcomeLanding go={go} />
 																									</ConversationCheckpoint>
 																								</TooltipProvider>
-																							</GovernorContext>
+																							</OpenSettingsContext>
 																						</ShortcutSettings>
 																					</OpenTerminalPage>
 																				</ShowTerminal>

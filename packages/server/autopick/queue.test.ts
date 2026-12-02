@@ -7,13 +7,12 @@ import { taskAdd, taskUpdate } from "../board";
 import { Conversations } from "../conversations";
 import { eventually } from "../conversations/testing";
 import {
-	type HeldConversation,
 	type HeldConversations,
 	QueueRunner,
-	type QueueStart,
 	queueAdd,
 	queueRemove,
 } from "../queue";
+import type { HeldConversation, QueueStart } from "../queue/testing";
 import { Testing } from "../testing";
 import { QueueAutopick } from "./index";
 import type { Judge } from "./system-one";

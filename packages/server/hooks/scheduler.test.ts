@@ -3,9 +3,9 @@ import { MemoryLogger } from "core/log";
 import { Duration } from "core/time";
 import { FakeTimer, FakeWallClock } from "core/time/testing";
 import { MemoryStorage } from "../storage/testing";
-import { RunStore } from "./runs";
+import type { Automation } from "./hook-store";
+import { RunStore } from "./run-store";
 import { Scheduler } from "./scheduler";
-import type { Automation } from "./store";
 
 describe("Scheduler", () => {
 	let automations: Automation[];

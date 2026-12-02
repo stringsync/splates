@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it } from "bun:test";
+import {
+	type ConversationDelta,
+	ConversationUpdates,
+} from "./conversation-updates";
 import { said } from "./messages";
 import { blank, type ConversationState } from "./state";
-import { type ConversationDelta, ConversationUpdates } from "./updates";
 
 describe("ConversationUpdates", () => {
 	let updates: ConversationUpdates;

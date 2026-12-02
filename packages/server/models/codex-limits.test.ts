@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { FakeTimer } from "core/time/testing";
-import { framed } from "../agents";
-import type { AgentProcess } from "../conversations";
+import { framed } from "../agents/testing";
+import type { AgentProcess } from "../conversations/testing";
 import { codexLimits, isCodex } from "./codex-limits";
 
 const NOW = Date.parse("2026-10-13T10:00:00Z");

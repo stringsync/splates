@@ -3,8 +3,8 @@ import { FakeSecretStore } from "core/creds/testing";
 import { MemoryLogger } from "core/log";
 import { FakeFs, FakePs } from "core/system/testing";
 import { FsStorage } from "../storage";
-import { CloudflaredTunnelProvider } from "./cloudflared";
-import { SavedTunnel, TUNNEL_TOKEN } from "./saved";
+import { CloudflaredTunnelProvider } from "./cloudflared-tunnel-provider";
+import { SavedTunnel, TUNNEL_TOKEN } from "./saved-tunnel";
 import { savedTunnelConfig } from "./tunnel";
 
 const ps = new FakePs();

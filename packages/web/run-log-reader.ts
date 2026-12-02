@@ -1,6 +1,7 @@
 import type { RunLog } from "@splates/server/rigs/browser";
 import type { Resource } from "core/disposable";
 import { Dispatcher, type Eventful } from "core/events";
+import { Duration, SystemTimer } from "core/time";
 
 type LogEvents = { changed: undefined };
 
@@ -30,7 +31,7 @@ export class RunLogReader implements Eventful<LogEvents>, Resource {
 		private readonly id: string,
 	) {}
 
-	#timer: ReturnType<typeof setInterval> | null = null;
+	#timer: Resource | null = null;
 
 	/** Reads the log now and every second, until the watch or the reader is disposed. */
 	watch(every = LOG_EVERY_MS): Resource {
@@ -50,14 +51,17 @@ export class RunLogReader implements Eventful<LogEvents>, Resource {
 				// Gone or out of reach: the last lines stay shown.
 			}
 		};
-		this.#timer = setInterval(() => void look(), every);
+		this.#timer = new SystemTimer().setInterval(
+			() => void look(),
+			Duration.ms(every),
+		);
 		void look();
 		return { dispose: () => this.dispose() };
 	}
 
 	dispose(): void {
 		if (this.#timer !== null) {
-			clearInterval(this.#timer);
+			this.#timer.dispose();
 			this.#timer = null;
 		}
 	}

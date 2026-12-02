@@ -3,12 +3,11 @@ import { MemoryLogger } from "core/log";
 import { NodeFs, NodePs, OpenPortProvider } from "core/system";
 import { Duration } from "core/time";
 import { FORMAT } from "../records";
-import { dev, RUNNING } from "../server";
-import { serving } from "../server/testing";
+import { dev, RUNNING, serving } from "../server/testing";
 import { add } from "../tasks";
 import { Testing } from "../testing";
-import { DevWorkers, WorkerDaemon } from "../workers";
-import { WorkerSocketPair } from "../workers/testing";
+import { DevWorkers } from "../workers";
+import { WorkerDaemon, WorkerSocketPair } from "../workers/testing";
 import { terminal } from "./testing";
 
 describe("dev terminal", () => {

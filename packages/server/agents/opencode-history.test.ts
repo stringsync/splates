@@ -1,5 +1,6 @@
 import { expect, it } from "bun:test";
-import { type ConversationState, unused } from "../conversations";
+import type { ConversationState } from "../conversations";
+import { unused } from "../conversations/testing";
 import { catalogKey } from "../prices/prices";
 import { Spend } from "../spend";
 import { MemoryStorage } from "../storage/testing";

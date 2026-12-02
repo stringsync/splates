@@ -118,4 +118,43 @@ describe("server conflict notices", () => {
 			await conversations.disposeAsync();
 		}
 	}, 20000);
+
+	it("does not prompt a working agent when another open task edits the same file", async () => {
+		await using deps = await Testing.open();
+		await add(deps, "alpha");
+		await add(deps, "beta");
+		const alpha = await deps.service.find("alpha");
+		const beta = await deps.service.find("beta");
+		await deps.commit(alpha.path, "README.md", "alpha\n", "alpha edit");
+		await deps.commit(beta.path, "README.md", "beta\n", "beta edit");
+		const agent = new FakeAgent();
+		agent.steering = "injected";
+		let finish: (() => void) | undefined;
+		agent.turn = () =>
+			new Promise((resolve) => {
+				finish = () => resolve("end_turn");
+			});
+		const conversations = new Conversations(
+			`${deps.dir}/conversations`,
+			[AGENT],
+			{ storage: deps.storage.within("conversations"), launch: agent.launch },
+		);
+		const conversation = await conversations.start("fake", {
+			task: "alpha",
+			cwd: alpha.path,
+		});
+		await conversation.prompt("work");
+		expect(await eventually(async () => finish !== undefined, 5000)).toBe(true);
+		const watch = new ConflictWatch(deps, conversations);
+		try {
+			await watch.start();
+			await watch.sweep();
+			expect(agent.steered).toEqual([]);
+			expect(agent.cancelled).toBe(0);
+		} finally {
+			await watch.disposeAsync();
+			finish?.();
+			await conversations.disposeAsync();
+		}
+	}, 20000);
 });

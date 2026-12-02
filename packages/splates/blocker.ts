@@ -8,8 +8,11 @@ import { pickScope } from "@splates/server/config";
 import { repository } from "@splates/server/records";
 import type { SplatesDeps } from "@splates/server/server";
 import { cli } from "core/cmd";
+import { SystemWallClock } from "core/time";
 import { z } from "zod";
 import { folderOf, here } from "./flags";
+
+const wallClock = new SystemWallClock();
 
 /** `splates blocker`, which the root cli mounts after `splates task`. */
 export const splatesBlocker = cli<SplatesDeps>("blocker").description(
@@ -52,7 +55,11 @@ splatesBlocker
 			...(opts["closes-on"] === ""
 				? {}
 				: {
-						closesOn: closesOnFrom(opts["closes-on"], opts.since, Date.now()),
+						closesOn: closesOnFrom(
+							opts["closes-on"],
+							opts.since,
+							wallClock.now(),
+						),
 					}),
 		});
 	});

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { questions, unanswered } from "@splates/server/plans/browser";
+import { unanswered } from "@splates/server/plans/browser";
+import { questions } from "@splates/server/plans/testing";
 import { message } from "./testing";
 
 const open = questions(`# a task

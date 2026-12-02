@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { changed, type HookChange } from "./edit";
-import type { Automation } from "./store";
+import type { Automation } from "./hook-store";
 
 describe("changed", () => {
 	it("leaves alone what no flag names", () => {

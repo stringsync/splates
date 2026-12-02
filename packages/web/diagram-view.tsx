@@ -4,6 +4,11 @@ import { ApiError } from "./api";
 import { D2_DRAW, type D2Draw } from "./d2-draw";
 import { ITEM, type Shown, useLightbox } from "./lightbox";
 
+type DiagramState =
+	| { status: "loading" }
+	| { status: "drawn"; svg: string }
+	| { status: "error"; error: string };
+
 /**
  * A D2 diagram drawn as SVG in the browser; its source shows as code while it
  * loads, or under a compile-error banner when D2 rejects it.
@@ -16,32 +21,34 @@ export function DiagramView({
 	drawer?: Pick<D2Draw, "draw">;
 }): JSX.Element {
 	const salt = useId().replace(/[^a-zA-Z0-9]/g, "");
-	const [svg, setSvg] = useState<string | null>(null);
-	const [error, setError] = useState<string | null>(null);
+	const [state, setState] = useState<DiagramState>({ status: "loading" });
 	useEffect(() => {
 		let live = true;
-		setSvg(null);
-		setError(null);
+		setState({ status: "loading" });
 		drawer
 			.draw(source, salt)
-			.then((out) => {
+			.then((svg) => {
 				if (live) {
-					setSvg(out);
+					setState({ status: "drawn", svg });
 				}
 			})
 			.catch((reason: unknown) => {
 				if (live && reason instanceof ApiError) {
-					setError(
-						reason.message.trim() !== ""
-							? reason.message.trim()
-							: "Could not render diagram",
-					);
+					setState({
+						status: "error",
+						error:
+							reason.message.trim() !== ""
+								? reason.message.trim()
+								: "Could not render diagram",
+					});
 				}
 			});
 		return () => {
 			live = false;
 		};
 	}, [source, salt, drawer]);
+	const svg = state.status === "drawn" ? state.svg : null;
+	const error = state.status === "error" ? state.error : null;
 	const { open, lightbox } = useLightbox();
 	// The lightbox loads an image from a URL, so the drawn SVG is served from a blob.
 	const url = useMemo(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { MemoryStorage } from "../storage/testing";
-import { checkName, SignalBook } from "./book";
+import { checkName, SignalBook } from "./signal-book";
 import { sinceOf } from "./time";
 
 const HOUR = 3_600_000;

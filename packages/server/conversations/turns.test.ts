@@ -4,7 +4,7 @@ import { CounterIdProvider } from "core/id";
 import { FakeFs } from "core/system/testing";
 import { FakeTimer, FakeWallClock } from "core/time/testing";
 import { FakeAgent, say } from "../agents/testing";
-import { kimiUsagePath } from "../models";
+import { kimiUsagePath } from "../models/testing";
 import { RECONNECT } from "../plans";
 import { type Conversation, Conversations } from "./index";
 import {

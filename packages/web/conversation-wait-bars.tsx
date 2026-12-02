@@ -10,7 +10,6 @@ import { upNext } from "./blocked-fix";
 import { BlockerWaitBarView } from "./blocker-wait-bar";
 import { blockersOf } from "./blockers-card";
 import { Board } from "./board";
-import { GovernorQueuedHold } from "./governor-inline";
 import { placeInLine } from "./merge-place";
 import { useQuotaReserve } from "./quota-reserve";
 import { ThreadBar } from "./thread-bar";
@@ -149,7 +148,6 @@ export function QueuedWaitBar({
 				: `${ahead} tasks ahead`;
 	return (
 		<div className="flex flex-col gap-2">
-			<GovernorQueuedHold todo={todo} />
 			<aside aria-label="Queued">
 				<ThreadBar
 					Icon={RadioIcon}

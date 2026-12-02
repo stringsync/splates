@@ -1,12 +1,12 @@
 import type { TaskRecord } from "@splates/server/board";
 import { createContext, type JSX, useContext, useState } from "react";
-import type { RulesEditor } from "./autopick-rules";
 import { RulesEditorView } from "./autopick-rules-editor";
-import { TrialRun } from "./autopick-trial";
 import { TrialView } from "./autopick-trial-view";
 import { Markdown } from "./markdown";
+import type { RulesEditor } from "./rules-editor";
 import type { BrowserSteps } from "./setup-journey";
 import type { StepBodies } from "./setup-steps";
+import { TrialRun } from "./trial-run";
 
 /** The rules editor the Autopick journey keeps across its pages, for the rules step's body. */
 export const RulesEditorContext = createContext<RulesEditor | null>(null);

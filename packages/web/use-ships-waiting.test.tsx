@@ -1,6 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
 import type { RunState } from "@splates/server/ship";
-import { markRecapSeen } from "./ship-recap-seen";
 import { SHIP_BUS } from "./ship-run-bus";
 import { act, cleanup, render, waitFor } from "./testing-library";
 import {
@@ -14,15 +13,31 @@ const realFetch = globalThis.fetch;
 afterEach(() => {
 	cleanup();
 	globalThis.fetch = realFetch;
-	localStorage.removeItem("splates.ships.recap-seen");
 });
 
-test("successful ship marks its recap until opened", async () => {
+test("successful ship marks its recap until acknowledged on the server", async () => {
 	serve("done");
 	const view = render(<Status />);
 	await waitFor(() => expect(view.getByText("recap ready")).toBeTruthy());
-	act(() => markRecapSeen("latest"));
+	expect(knownActiveShip()?.id).toBe("latest");
+	const acked: RunState = {
+		id: "latest",
+		started: 1,
+		status: "done",
+		recapSeen: 200,
+		notes: [],
+		targets: [],
+	};
+	act(() => SHIP_BUS.dispatch("run", { id: acked.id, state: acked }));
 	await waitFor(() => expect(view.getByText("idle")).toBeTruthy());
+	expect(knownActiveShip()).toBeNull();
+});
+
+test("already-acknowledged successful ship has no recap marker", async () => {
+	serve("done", 200);
+	const view = render(<Status />);
+	await waitFor(() => expect(view.getByText("idle")).toBeTruthy());
+	expect(knownActiveShip()).toBeNull();
 });
 
 test("failed ship has no successful recap marker", async () => {
@@ -77,11 +92,20 @@ function Failed() {
 	return <div>{useShipFailed() ? "failed" : "fine"}</div>;
 }
 
-function serve(status: string) {
+function serve(status: string, recapSeen?: number) {
 	globalThis.fetch = (async (input: RequestInfo | URL) =>
 		Response.json(
 			(input instanceof Request ? input.url : String(input)).includes("waiting")
 				? []
-				: { runs: [{ id: "latest", status }] },
+				: {
+						runs: [
+							{
+								id: "latest",
+								started: 1,
+								status,
+								...(recapSeen !== undefined && { recapSeen }),
+							},
+						],
+					},
 		)) as typeof fetch;
 }

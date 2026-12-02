@@ -4,7 +4,8 @@ import { MemoryLogger } from "core/log";
 import { FakePs } from "core/system/testing";
 import { Duration, type Timer } from "core/time";
 import { FakeClock, FakeTimer } from "core/time/testing";
-import { RESTART, supervise } from "./supervise";
+import { EXIT } from "../exit";
+import { REFUSED, RESTART, supervise } from "./supervise";
 
 describe("supervise, crashed", () => {
 	let ps: FakePs;
@@ -64,16 +65,27 @@ describe("supervise, crashed", () => {
 		expect(pauses).toEqual([2, 4, 8, 16]);
 	});
 
-	it.each([1, 23])(
+	it.each([
+		[REFUSED, EXIT.usage],
+		[EXIT.no_secret_store, EXIT.no_secret_store],
+	])(
 		"does not restart a server refusing with fatal code %s",
-		async (code) => {
+		async (code, returned) => {
 			running([code, 0], [0, 0]);
 
-			expect(await supervise(ps, { timer, clock })).toBe(code);
+			expect(await supervise(ps, { timer, clock })).toBe(returned);
 			expect(ps.getCalls()).toHaveLength(1);
 			expect(pauses).toEqual([]);
 		},
 	);
+
+	it("restarts a server that exits with code 1 from an uncaught error", async () => {
+		running([1, 0], [130, 0]);
+
+		expect(await supervise(ps, { timer, clock })).toBe(130);
+		expect(ps.getCalls()).toHaveLength(2);
+		expect(pauses).toEqual([2]);
+	});
 
 	it("starts a new row of crashes after a server that served a while", async () => {
 		running(

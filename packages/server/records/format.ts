@@ -1,13 +1,16 @@
+import { UuidProvider } from "core/id";
 import type { Logger } from "core/log";
 import type { Fs, Lock } from "core/system";
 import { fail } from "../exit";
 import type { Storage } from "../storage";
 import { AVAILABLE_STAGE } from "./available-stage";
-import type { DatabaseStamp } from "./home";
 import { ONE_TASK_STORE } from "./one-task-store";
+import type { DatabaseStamp } from "./project-home";
 import { TASK_FILES } from "./task-files";
 import { TASK_STAGES } from "./task-stages";
 import { TO_SQLITE } from "./to-sqlite";
+
+const ids = new UuidProvider();
 
 /**
  * One step forward in the format of the records under `.git/splates`: from the
@@ -21,7 +24,7 @@ export interface Migration {
 }
 
 /** Where the last step moves the records: the project's database. */
-export interface Into {
+interface Into {
 	/** Copies the files under `splatesDir` in, stamping the database with the format the records end in. */
 	import(splatesDir: string): Promise<void>;
 	/** The project's database, for a step that changes records already in it. */
@@ -32,7 +35,7 @@ export interface Into {
  * Every step from version 1, in order: the one at index 0 takes records from
  * version 1 to 2. Forward only; splates never writes an older format.
  */
-export const MIGRATIONS: readonly Migration[] = [
+const MIGRATIONS: readonly Migration[] = [
 	ONE_TASK_STORE,
 	TASK_FILES,
 	TASK_STAGES,
@@ -48,7 +51,7 @@ export const MIGRATIONS: readonly Migration[] = [
 export const FORMAT = MIGRATIONS.length + 1;
 
 /** What a `Format` works with. */
-export interface FormatOptions {
+interface FormatOptions {
 	fs: Fs;
 	/** Held while migrating, so two commands never run the same step at once. */
 	lock: Lock;
@@ -238,7 +241,7 @@ export class Format {
 			await this.database.write(format);
 			return;
 		}
-		const tmp = `${this.path}.${crypto.randomUUID()}.tmp`;
+		const tmp = `${this.path}.${ids.next()}.tmp`;
 		await this.fs.write(tmp, `${format}\n`);
 		await this.fs.rename(tmp, this.path);
 	}

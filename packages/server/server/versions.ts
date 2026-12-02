@@ -1,11 +1,13 @@
 import type { Resource } from "core/disposable";
 import type { Logger } from "core/log";
-import type { Duration } from "core/time";
+import { type Duration, SystemTimer } from "core/time";
 import type { Served } from "./project";
 import { type Behind, isNewer, type Release, type Stuck } from "./release";
 
+const timer = new SystemTimer();
+
 /** What `Versions` takes from `dev`'s options. */
-export interface VersionsOptions {
+interface VersionsOptions {
 	/** The version serving. */
 	running: string;
 	/** The latest splates on npm, or null when it cannot say. */
@@ -85,12 +87,12 @@ export class Versions {
 		const { checkEvery, sourceEvery } = this.opts;
 		const checks =
 			this.started === null
-				? setInterval(() => void this.checkNpm(), checkEvery.ms)
-				: setInterval(() => void this.checkSource(), sourceEvery.ms);
+				? timer.setInterval(() => void this.checkNpm(), checkEvery)
+				: timer.setInterval(() => void this.checkSource(), sourceEvery);
 		if (this.started === null) {
 			void this.checkNpm();
 		}
-		return { dispose: () => clearInterval(checks) };
+		return { dispose: () => checks.dispose() };
 	}
 
 	// A check that fails says nothing, and the next one tries again.

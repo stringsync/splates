@@ -1,4 +1,5 @@
 import { aborts } from "core/abort";
+import { messageOf } from "core/error";
 import { Duration } from "core/time";
 import {
 	CONTEXT_CLASSES,
@@ -27,12 +28,12 @@ export interface Classification {
 }
 
 /** A classification, or why there is none, in a short line the page can show. */
-export type Classified =
+type Classified =
 	| { ok: true; classification: Classification }
 	| { ok: false; reason: string };
 
 /** What `classify` reads. */
-export interface ClassifyInput {
+interface ClassifyInput {
 	/** The task's subject line. */
 	subject: string;
 	/** The rest of the task: its body or a conversation's first prompt. */
@@ -118,7 +119,7 @@ export async function classify(input: ClassifyInput): Promise<Classified> {
 			ok: false,
 			reason: signal.aborted
 				? `the judge took over ${timeout.ms / 1000}s`
-				: `the judge failed (${error instanceof Error ? error.message : String(error)})`,
+				: `the judge failed (${messageOf(error)})`,
 		};
 	}
 }
@@ -157,7 +158,7 @@ export function namedPaths(words: string): string[] {
 }
 
 /** Count, media kind and name of each attachment; no file is opened. */
-export function attachmentSummary(files: readonly AttachmentInfo[]): string {
+function attachmentSummary(files: readonly AttachmentInfo[]): string {
 	const groups = new Map<string, string[]>();
 	for (const file of files) {
 		const kind = file.mimeType.startsWith("image/")

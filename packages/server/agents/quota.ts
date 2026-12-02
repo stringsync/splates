@@ -4,7 +4,7 @@ import { limitsForModel, mostUsed, type RosterAgent } from "../models";
 import { table } from "../table";
 
 /** How much of one agent's and model's plan is left, as `splates agents --quota --json` prints it. */
-export interface QuotaLeft {
+interface QuotaLeft {
 	agent: string;
 	/** The model's id; null for an agent that lists none. */
 	model: string | null;

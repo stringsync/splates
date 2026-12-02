@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MemorySecretStore } from "core/creds";
 import { NodeFs } from "core/system";
-import { cannotReach, systemStores } from "./stores";
+import { cannotReach } from "./stores";
+import { systemStores } from "./testing";
 
 describe("systemStores with SPLATES_SECRET_STORE=file", () => {
 	let home: string;

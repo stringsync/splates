@@ -1,6 +1,9 @@
+import { SystemWallClock } from "core/time";
 import type { LaneRecord } from "./lanes";
 import type { TaskRecord } from "./task";
 import type { Tasks } from "./tasks";
+
+const wallClock = new SystemWallClock();
 
 /**
  * A real batch of related tasks, from sound2score, and the three lanes they
@@ -45,7 +48,7 @@ export function sound2score({
 		[206, "Add keyboard shortcuts to the score editor", [], 3],
 		[198, "Detect tempo in swing rhythms", [], 3],
 	];
-	const now = Date.now();
+	const now = wallClock.now();
 	return rows.map(([id, subject, blockedBy, lane], i) => ({
 		id,
 		subject,

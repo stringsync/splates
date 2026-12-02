@@ -2,8 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { CounterIdProvider } from "core/id";
 import { MemoryLogger } from "core/log";
 import { MemoryStorage } from "../storage/testing";
-import { RUNS, type RunCheckouts, ShipEngine } from "./engine";
 import type { RunEvent, RunTarget } from "./run-events";
+import { RUNS, type RunCheckouts, ShipEngine } from "./ship-engine";
 import { FakeStepProcesses } from "./testing";
 
 describe("ShipEngine with run checkouts", () => {

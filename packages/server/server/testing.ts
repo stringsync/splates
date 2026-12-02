@@ -1,9 +1,11 @@
 import { OpenPortProvider } from "core/system";
+import { SystemWallClock } from "core/time";
 import type { FakeAgent } from "../agents/testing";
 import type { Conversation } from "../conversations";
 import type { Snapshot } from "../tasks";
 import type { Testing } from "../testing";
-import { type DevOptions, dev } from "./server";
+import type { DevOptions } from "./options";
+import { dev } from "./server";
 
 export async function readUntil(
 	reader: ReadableStreamDefaultReader<Uint8Array>,
@@ -45,9 +47,9 @@ export async function eventually(
 	check: () => Promise<boolean>,
 	ms: number,
 ): Promise<boolean> {
-	const until = Date.now() + ms;
+	const until = new SystemWallClock().now() + ms;
 	while (!(await check())) {
-		if (Date.now() > until) {
+		if (new SystemWallClock().now() > until) {
 			return false;
 		}
 		await Bun.sleep(50);
@@ -150,3 +152,16 @@ export async function atWork(
 		await Bun.sleep(5);
 	}
 }
+export { autoAllowed, busyCommandOf } from "./busy-run-watch";
+export { conflictWarning, earlyWarning } from "./early-warning";
+export { eventWaitOf } from "./event-wait-watch";
+export { unapprovedWhy, unreviewedWhy } from "./merge-routes";
+export { waitingOn } from "./project";
+export { RUNNING } from "./release";
+export type { DevServer } from "./server";
+export { CONNECTIONS, RESTART } from "./shared";
+export type { ShipFixBoard } from "./ship-fix-follow-up";
+export type { DevFlags } from "./start";
+export { TimedLock } from "./timed-lock";
+export { UPDATING } from "./update";
+export { dev };

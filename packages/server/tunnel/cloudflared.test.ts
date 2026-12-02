@@ -2,7 +2,8 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { NodePs } from "core/system";
 import { FakePs } from "core/system/testing";
-import { CloudflaredTunnelProvider, GUARD } from "./cloudflared";
+import { CloudflaredTunnelProvider } from "./cloudflared-tunnel-provider";
+import { GUARD } from "./testing";
 
 describe("CloudflaredTunnelProvider", () => {
 	let ps: FakePs;

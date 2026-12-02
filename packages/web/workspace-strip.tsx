@@ -85,9 +85,9 @@ export function PhoneWorkspaceStrip({
 	return (
 		<div
 			data-slot="workspace-strip"
-			className="flex min-h-11 w-full min-w-0 items-center gap-2.5 border-b bg-background px-4 py-1"
+			className="flex min-h-11 w-full min-w-0 items-center gap-2.5 overflow-x-hidden border-b bg-background px-4 py-1"
 		>
-			<div className="flex min-w-0 items-center gap-1.5">
+			<div className="flex min-w-0 flex-1 items-center gap-1.5">
 				<StripTitle title={title} />
 			</div>
 			<StripCount badge={badge} />

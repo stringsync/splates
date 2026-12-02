@@ -3,7 +3,7 @@ import type {
 	ElsewhereFollower,
 	ElsewhereOpen,
 	ElsewhereTask,
-} from "./elsewhere";
+} from "./elsewhere-standing";
 
 /** The boards of a machine with no other splates project: it finds none, and names a project by its directory. */
 export class NoopElsewhereBoards implements ElsewhereBoards {

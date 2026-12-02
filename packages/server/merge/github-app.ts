@@ -4,15 +4,15 @@ import type { Creds } from "../creds";
 import { GitHubRefused } from "./github-refused";
 
 /** Where GitHub's REST API answers. */
-export const GITHUB_API = "https://api.github.com";
+const GITHUB_API = "https://api.github.com";
 
 /** The cred keeping the GitHub App's id, which its JWTs are issued as. */
-export const APP_ID = "SPLATES_GITHUB_APP_ID";
+const APP_ID = "SPLATES_GITHUB_APP_ID";
 /** The cred keeping the GitHub App's private key, in PEM, which signs its JWTs. */
-export const APP_KEY = "SPLATES_GITHUB_APP_KEY";
+const APP_KEY = "SPLATES_GITHUB_APP_KEY";
 
 /** A repository on github.com, as a remote's URL names it. */
-export interface GitHubRepo {
+interface GitHubRepo {
 	owner: string;
 	name: string;
 }
@@ -24,7 +24,7 @@ export interface InstallationToken {
 }
 
 /** What a `GitHubApp` works through; the real ones by default. */
-export interface GitHubAppOptions {
+interface GitHubAppOptions {
 	fetch?: typeof fetch;
 	/** The time, in ms, its JWTs are issued at. */
 	now?: () => number;
@@ -284,7 +284,7 @@ function pem(key: string): string {
 }
 
 /** The App as GitHub knows it: what it is called and what it may do. */
-export interface AppAbout {
+interface AppAbout {
 	/** Its name in URLs, as in `https://github.com/apps/<slug>`. */
 	slug: string;
 	/** Each permission it was given, as `contents: "write"`. */
@@ -294,7 +294,7 @@ export interface AppAbout {
 }
 
 /** A ruleset as `rulesets` lists it. */
-export interface RulesetListing {
+interface RulesetListing {
 	id: number;
 	name?: string;
 	target: string;

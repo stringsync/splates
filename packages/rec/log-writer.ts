@@ -1,6 +1,6 @@
 import type { Fs } from "core/system";
-import type { Scrubber } from "./scrub";
-import { type LogEntries, NO_ENTRIES } from "./sinks";
+import { type LogEntries, NO_ENTRIES } from "./other-pages";
+import type { Scrubber } from "./scrubber";
 
 export interface LogWriterOptions {
 	/** Hears each line as it is written. */

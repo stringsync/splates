@@ -14,7 +14,8 @@ import type {
 	Said,
 	Session,
 } from "@splates/server/conversations";
-import { saidIn, wordsOf } from "@splates/server/conversations/browser";
+import { wordsOf } from "@splates/server/conversations/browser";
+import { saidIn } from "@splates/server/conversations/testing";
 import type { PortLink } from "@splates/server/ports";
 import type { EverywhereProject } from "@splates/server/projects";
 import type { ChainView } from "@splates/server/queue/browser";
@@ -26,7 +27,7 @@ import type { Held } from "@splates/server/terminal";
 import type { WorkerPool } from "@splates/server/workers";
 import { aborts } from "core/abort";
 import type { Resource } from "core/disposable";
-import { Duration } from "core/time";
+import { Duration, SystemWallClock } from "core/time";
 import { FakeTimer, FakeWallClock } from "core/time/testing";
 import { createElement } from "react";
 import type { Budgets, KeptCreds, MachineStatus } from "./api";
@@ -36,10 +37,10 @@ import type { AutopickScores } from "./autopick-api";
 import type { AgentChoice } from "./conversation-feed";
 import type { Dictation } from "./dictation";
 import { DictationContext } from "./dictation-context";
-import { agentList, nameIn, openRow } from "./drivers";
+import { agentList, nameIn, openRow } from "./drivers-testing";
 import { EverywhereContext } from "./everywhere-context";
 import { EverywhereFeed } from "./everywhere-feed";
-import { RepliedIds } from "./fake-conversation-ids";
+import { FakeConversationIds } from "./fake-conversation-ids";
 import { FakeDraftFiles } from "./fake-draft-files";
 import { FakePageCopies } from "./fake-page-copies";
 import { FakeShell } from "./fake-shell";
@@ -60,7 +61,7 @@ import {
 import { forgetAutopickImprovements } from "./use-autopick-improvements";
 import { forgetSignals } from "./use-signals";
 
-export * from "./drivers";
+export * from "./drivers-testing";
 export type { Stream } from "./fake-stream";
 export * from "./fixtures";
 
@@ -113,9 +114,10 @@ export class Testing implements Resource {
 	// the posts, and none of these tests need a repo, a worktree or the CLI.
 	// `dev.test.ts` covers the half that does.
 
-	/** What `/api/creds` says the stores keep. */
+	/** What `/api/creds` says the stores keep and cleared. */
 	kept: KeptCreds = {
 		kept: [],
+		cleared: [],
 		providers: ["system"],
 		labels: {
 			system: {
@@ -124,6 +126,9 @@ export class Testing implements Resource {
 			},
 		},
 	};
+	/** What `/api/creds/:name/history` returns per cred name. */
+	credHistories: Record<string, import("@splates/server/creds").CredWindow[]> =
+		{};
 	/** What `/api/budgets` says of the project's vet budgets. */
 	budgets: Budgets = { declared: false, roles: [] };
 	/** What `/api/billing` says of the currency and each provider's pull. */
@@ -243,7 +248,7 @@ export class Testing implements Resource {
 	/** What threads wait by, so a test decides when a moment has passed. */
 	readonly timer = new FakeTimer();
 	/** The date threads read, frozen where the test began. */
-	readonly wall = new FakeWallClock(Date.now());
+	readonly wall = new FakeWallClock(new SystemWallClock().now());
 	/** What the composers' mic records with; none unless a test gives one. */
 	dictation: Dictation | null = null;
 	/** Where drafts' files are kept across the page's reloads in a test. */
@@ -374,6 +379,18 @@ export class Testing implements Resource {
 			}
 			if (route === "/api/creds") {
 				return Response.json(this.kept);
+			}
+			if (route?.startsWith("/api/creds/") && route.endsWith("/history")) {
+				const name = decodeURIComponent(route.split("/")[3] ?? "");
+				const url = new URL(path, "http://localhost");
+				const scope = url.searchParams.get("scope");
+				const provider = url.searchParams.get("provider");
+				const windows = (this.credHistories[name] ?? []).filter(
+					(win) =>
+						(scope === null || win.scope === scope) &&
+						(provider === null || win.provider === provider),
+				);
+				return Response.json({ name, windows });
 			}
 			if (route === "/api/billing") {
 				return Response.json(this.billingView);
@@ -715,7 +732,7 @@ export class Testing implements Resource {
 							wall: this.wall,
 							draftFiles: this.draftFiles,
 							copies: this.copies,
-							conversationIds: new RepliedIds(this),
+							conversationIds: new FakeConversationIds(this),
 						}),
 					),
 				),

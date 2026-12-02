@@ -1,3 +1,4 @@
+import { NodeFs } from "core/system";
 import chunkNames from "../web-build/chunk-names.txt" with { type: "text" };
 import icon192 from "../web-build/icon-192.txt" with { type: "text" };
 import icon512 from "../web-build/icon-512.txt" with { type: "text" };
@@ -8,6 +9,8 @@ import shell from "../web-build/shell.txt" with { type: "text" };
 import styles from "../web-build/styles.txt" with { type: "text" };
 import workerMap from "../web-build/worker.map.txt" with { type: "text" };
 import worker from "../web-build/worker.txt" with { type: "text" };
+
+const fs = new NodeFs();
 
 /** The files the browser asks for, as the server hands them over. */
 export interface Assets {
@@ -51,11 +54,11 @@ export const assets: Assets = {
 		// read only on demand.
 		code: once(async () => {
 			const { chunkFiles } = await import("./chunk-files");
-			return Bun.file(chunkFiles.code).json();
+			return JSON.parse(await fs.read(Bun.fileURLToPath(chunkFiles.code)));
 		}),
 		maps: once(async () => {
 			const { chunkFiles } = await import("./chunk-files");
-			return Bun.file(chunkFiles.maps).json();
+			return JSON.parse(await fs.read(Bun.fileURLToPath(chunkFiles.maps)));
 		}),
 	},
 	styles,

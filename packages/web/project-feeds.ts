@@ -5,8 +5,8 @@ import type { Duration, Timer, WallClock } from "core/time";
 import { ConversationFeed } from "./conversation-feed";
 import type { EverywhereFeed } from "./everywhere-feed";
 import { Feed } from "./feed";
+import { IndexedPageCopies, type PageCopies } from "./indexed-page-copies";
 import { KeptPage } from "./kept-page";
-import { IndexedPageCopies, type PageCopies } from "./page-copies";
 
 /** A project's feeds. */
 export interface Feeds {

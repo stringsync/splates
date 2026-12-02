@@ -3,7 +3,8 @@ import { join } from "node:path";
 import { merge } from "../merge";
 import { PLAN_FILE } from "../plans";
 import type { Facts } from "../records";
-import { add, claim, remove, retry } from "../tasks";
+import { add, claim, remove } from "../tasks";
+import { retry } from "../tasks/testing";
 import { Testing } from "../testing";
 import type { Outcome } from "./index";
 

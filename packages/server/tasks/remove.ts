@@ -1,6 +1,7 @@
 import { color, type Logger } from "core/log";
 import type { DeferralAsk, Task, Tasks } from "../board";
 import { deferralProblem } from "../board";
+import type { Creds, ReapedCred } from "../creds";
 import { fail } from "../exit";
 import { pushedLine, type TaskBranches } from "../merge";
 import { goalLine } from "../plans";
@@ -8,7 +9,7 @@ import { freedLine, type Slots } from "../ports";
 import type { RemoveReason } from "./worktree";
 import type { WorktreeService } from "./worktree-service";
 
-export interface RemoveOptions {
+interface RemoveOptions {
 	/** Discard the tree even when another agent holds its lease. */
 	force?: boolean;
 	/** The `splates server` conversation working on it, when removed from the page. */
@@ -45,16 +46,21 @@ export async function remove(
 		tasks: queue,
 		slots,
 		branches,
+		creds,
 	}: {
 		service: WorktreeService;
 		log: Logger;
 		tasks: Tasks;
 		slots: Slots;
 		branches: TaskBranches;
+		creds?: Creds;
 	},
 	task: string,
 	{ force = false, conversation, reason, deferral = {} }: RemoveOptions = {},
-): Promise<{ released: { id: number; subject: string }[] }> {
+): Promise<{
+	released: { id: number; subject: string }[];
+	reapedCreds: ReapedCred[];
+}> {
 	const ask: DeferralAsk = {
 		why: deferral.why ?? "",
 		blockedBy: deferral.blockedBy ?? [],
@@ -154,6 +160,8 @@ export async function remove(
 	}
 
 	const deleted = pushedLine(await branches.delete(task), "deleted");
+	const reapedCreds =
+		creds === undefined ? [] : await creds.reapTask(task, "task_removed");
 
 	const lines = [
 		`${color.green("removed")} ${task}`,
@@ -187,5 +195,6 @@ export async function remove(
 	log.info(lines.join("\n"));
 	return {
 		released: released.map(({ id, subject }) => ({ id, subject })),
+		reapedCreds,
 	};
 }

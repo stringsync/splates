@@ -1,7 +1,10 @@
+import { SystemWallClock } from "core/time";
 import { fail } from "../exit";
 import type { PlacedAcquireOptions } from "../server/shared";
 import type { FailedTest, GateFailure, MergeFailure, Worktree } from "../tasks";
 import { repeatsFailure } from "./charge";
+
+const wallClock = new SystemWallClock();
 
 /** Guards merge mutations and records refusals on the task that owns them. */
 export class MergeState {
@@ -60,7 +63,7 @@ export class MergeState {
 			mergeFailuresBy: { ...by, [reason]: (by[reason] ?? 0) + 1 },
 			gateFailures: [
 				...(worktree.state?.gateFailures ?? []),
-				{ reason, at: new Date().toISOString(), ...named },
+				{ reason, at: new Date(wallClock.now()).toISOString(), ...named },
 			],
 		});
 	}
@@ -78,7 +81,7 @@ export class MergeState {
 			status: "working",
 			gateFailures: [
 				...(worktree.state?.gateFailures ?? []),
-				{ reason, at: new Date().toISOString(), ...named },
+				{ reason, at: new Date(wallClock.now()).toISOString(), ...named },
 			],
 		});
 	}

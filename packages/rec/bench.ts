@@ -1,4 +1,4 @@
-import type { Manifest } from "./session";
+import type { Manifest } from "./session-folder";
 
 /** One stream's packets in the recording file, as ffprobe lists them. */
 export interface StreamPackets {

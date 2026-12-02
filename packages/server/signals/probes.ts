@@ -2,8 +2,8 @@ import type { Resource } from "core/disposable";
 import type { Logger } from "core/log";
 import { Duration, type Timer } from "core/time";
 import { fail } from "../exit";
-import type { SignalBook } from "./book";
 import { isOn } from "./idle";
+import type { SignalBook } from "./signal-book";
 import {
 	LONGEST_WAIT_MS,
 	PROBE_FLOOR_MS,
@@ -424,7 +424,7 @@ export interface ProbeAsk {
 }
 
 /** What a probe's runner works with. */
-export interface ProbeDeps {
+interface ProbeDeps {
 	book: SignalBook;
 	/** Runs `script` with `sh -c` in `cwd`, killed after `timeoutMs`. */
 	shell(

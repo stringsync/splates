@@ -2,13 +2,8 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeFs } from "core/system/testing";
 import { Duration } from "core/time";
 import { FakeWallClock } from "core/time/testing";
-import {
-	GateTrail,
-	gateCores,
-	gateDeadline,
-	lingering,
-	sizingFromHeadroom,
-} from "./cores";
+import { GateTrail, gateDeadline } from "./gate-trail";
+import { gateCores, lingering } from "./testing";
 
 const MINUTE = 60_000;
 
@@ -98,19 +93,5 @@ describe("gate cores", () => {
 		load = 10;
 
 		expect(await trail().size()).toBe(8);
-	});
-
-	it("sizes workers and deadline from governor performance-core headroom", () => {
-		const idle = sizingFromHeadroom({ cores: 12, headroom: 12 });
-		expect(idle).toEqual({ workers: 10, cores: 12, load: 0 });
-		expect(gateDeadline(3 * MINUTE, idle)).toBe(3 * MINUTE);
-
-		const busy = sizingFromHeadroom({ cores: 12, headroom: 7.4 });
-		expect(busy).toEqual({ workers: 7, cores: 12, load: 4.6 });
-		expect(gateDeadline(3 * MINUTE, busy)).toBe(3 * MINUTE);
-
-		const tight = sizingFromHeadroom({ cores: 12, headroom: 3 });
-		expect(tight).toEqual({ workers: 6, cores: 12, load: 9 });
-		expect(gateDeadline(3 * MINUTE, tight)).toBe(3.75 * MINUTE);
 	});
 });

@@ -10,12 +10,7 @@ export interface SignalRaise {
 }
 
 /** How a wait stands: it ends once, as raised, timed out or stopped. */
-export type SignalState =
-	| "waiting"
-	| "raised"
-	| "timed out"
-	| "stopped"
-	| "removed";
+type SignalState = "waiting" | "raised" | "timed out" | "stopped" | "removed";
 
 /**
  * A conversation's subscription to a signal, shown as one card that follows

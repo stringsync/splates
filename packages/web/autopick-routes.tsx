@@ -25,13 +25,13 @@ import {
 import { cn } from "#web/lib/utils.ts";
 import { useWide } from "./app-nav";
 import { KindIcon, LINEUP_LOOKS, LineupDot, pickNames } from "./autopick-looks";
+import { Refusal, useRefusal } from "./refusal";
 import {
 	type Cell,
 	cellKey,
 	cellKeyLabel,
 	type RulesEditor,
-} from "./autopick-rules";
-import { Refusal, useRefusal } from "./refusal";
+} from "./rules-editor";
 
 /** Route grid with an attached assignment bar, shared by desktop and phone. */
 export function RoutesTab({

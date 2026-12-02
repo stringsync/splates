@@ -10,7 +10,7 @@ const FRESH = Duration.days(1);
 const PATIENCE = Duration.secs(5);
 
 /** Dollars per million tokens of each kind, at one context size and above. */
-export interface Rate {
+interface Rate {
 	input: number;
 	output: number;
 	cacheRead: number;
@@ -43,7 +43,7 @@ export interface TurnTokens {
 	context: number | null;
 }
 
-export interface PricesOptions {
+interface PricesOptions {
 	/** How the catalog is fetched; a test's stands in for the network. */
 	fetcher?: typeof fetch;
 	clock?: WallClock;

@@ -7,7 +7,7 @@ import type { ScorecardRow } from "./scorecard";
 export const IMPROVEMENTS_SPAN = 30 * 24 * 60 * 60 * 1000;
 
 /** A lineup the holdout shows is stronger than some of its cells need. */
-export interface OverpoweredLineup {
+interface OverpoweredLineup {
 	lineup: string;
 	/** The scorecard rows of its cells whose held-out tasks did as well. */
 	cells: ScorecardRow[];

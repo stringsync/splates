@@ -7,7 +7,7 @@ import { replicated } from "./replicated";
 import { Replicator } from "./replicator";
 
 /** The project's records, as a restore needs them; a `ProjectHome` is one. */
-export interface RestoreTarget {
+interface RestoreTarget {
 	dir(): Promise<string>;
 	exists(): Promise<boolean>;
 	open(): Promise<Storage>;
@@ -20,7 +20,7 @@ export interface RestoreTarget {
 }
 
 /** What a restore brought. */
-export interface Restored {
+interface Restored {
 	/** How many values and logs it wrote. */
 	values: number;
 	logs: number;

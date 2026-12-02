@@ -1,4 +1,4 @@
-import type { IdProvider } from "core/id";
+import { type IdProvider, UuidProvider } from "core/id";
 
 /** The fake server, for what a write answers with. */
 export interface Replying {
@@ -10,8 +10,11 @@ export interface Replying {
  * as a test sets the server's answer before a start, since the server keeps
  * the id the page picks; a random one when it holds none.
  */
-export class RepliedIds implements IdProvider {
-	constructor(private readonly server: Replying) {}
+export class FakeConversationIds implements IdProvider {
+	constructor(
+		private readonly server: Replying,
+		private readonly fallback: IdProvider = new UuidProvider(),
+	) {}
 
 	next(): string {
 		const { reply } = this.server;
@@ -20,6 +23,6 @@ export class RepliedIds implements IdProvider {
 			"id" in reply &&
 			typeof reply.id === "string"
 			? reply.id
-			: crypto.randomUUID();
+			: this.fallback.next();
 	}
 }

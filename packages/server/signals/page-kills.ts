@@ -1,14 +1,14 @@
-import { raiseIn, type SignalHome } from "./routes";
+import { raiseIn, type SignalHome } from "./signal-routes";
 
 /** The signal an agent can read the week's kills from: raised on every kill a page reports. */
-export const PAGE_KILLED = "splates.page-killed";
+const PAGE_KILLED = "splates.page-killed";
 /** The signal an agent waits on to investigate kills: raised once they have repeated. */
-export const PAGE_KILLS_REPEATED = "splates.page-kills-repeated";
+const PAGE_KILLS_REPEATED = "splates.page-kills-repeated";
 /** How many kills in a week make a batch: the signal is raised on every multiple of it. */
-export const REPEATED_AFTER = 3;
+const REPEATED_AFTER = 3;
 
 /** What a page reports when it reloaded after the system killed it. */
-export interface PageKill {
+interface PageKill {
 	/** The conversation open when the page last ran, or null for none. */
 	conversation: string | null;
 	/** How many messages that conversation held. */

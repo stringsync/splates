@@ -4,9 +4,9 @@ import { DEFAULT_AGENTS } from "../models";
 import type { Classification } from "./classify";
 import { decide } from "./decide";
 import { DEFAULT_RULES } from "./defaults";
-import { assigned, HOLDOUT_VERSION, holdBack } from "./holdout";
+import { holdBack } from "./holdout";
 import type { AutopickRules } from "./rules";
-import { withCell } from "./testing";
+import { assigned, HOLDOUT_VERSION, withCell } from "./testing";
 
 describe("holdout", () => {
 	it("takes about its share of tasks, the same ones every time", () => {

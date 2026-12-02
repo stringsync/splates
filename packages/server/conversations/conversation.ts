@@ -1,5 +1,6 @@
 import type * as acp from "@agentclientprotocol/sdk";
 import type { Resource } from "core/disposable";
+import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
 import { Duration } from "core/time";
 import type { Agent, AgentProcess, ProcessHandle } from "../agents";
@@ -22,10 +23,14 @@ import type { SignalProbe, SignalRaise, SignalWait } from "../signals/types";
 import type { Grant } from "../workers";
 import { answerWords } from "./answered";
 import { put } from "./archive";
-import { ConversationBackground } from "./background";
 import { choose } from "./choice";
-import { ConversationEvals } from "./evals";
-import { ConversationFiles } from "./files";
+import { ConversationBackground } from "./conversation-background";
+import { ConversationEvals } from "./conversation-evals";
+import { ConversationFiles } from "./conversation-files";
+import { ConversationLog, type Entry, type Live } from "./conversation-log";
+import { ConversationMedia } from "./conversation-media";
+import { ConversationSignals, type SignalAsk } from "./conversation-signals";
+import { ConversationTurns, type PromptOptions } from "./conversation-turns";
 import type {
 	ConversationDeps,
 	ConversationEvents,
@@ -34,20 +39,18 @@ import type {
 	Placement,
 } from "./host";
 import { LeftRunning } from "./left-running";
-import { ConversationLog, type Entry, type Live } from "./log";
-import { ConversationMedia } from "./media";
 import { sent } from "./messages";
 import { NoopHold } from "./noop-hold";
 import { refuseStalePlanDecision } from "./plan-decision";
 import { isQuotaError } from "./quota-exhausted";
 import { AWAY, VISIT_KEPT } from "./reminder";
-import { ConversationSignals, type SignalAsk } from "./signals";
 import {
 	type Answer,
 	type Ask,
 	type Attached,
 	type AutoHandoffFrom,
 	type AutopickSet,
+	applySlot,
 	awaited,
 	blank,
 	type ConversationState,
@@ -61,10 +64,11 @@ import {
 	type ReminderCard,
 	runOn,
 	SERVER_TOLD,
+	type SlotEvent,
+	type SlotFreeReason,
 	switched,
 	type Upload,
 } from "./state";
-import { ConversationTurns, type PromptOptions } from "./turns";
 
 /**
  * How many times in a row a conversation reconnects by itself before it
@@ -137,6 +141,13 @@ export class Conversation
 	private grant: Grant | null = null;
 	/** Takes its agent out of the queue for a place; null while it waits in none. */
 	private placing: AbortController | null = null;
+	/**
+	 * Why its slot is to be freed once its agent stops, as a merge or a Done
+	 * card says; null to tell from how it stops.
+	 */
+	private freeing: SlotFreeReason | "shutdown" | null = null;
+	/** The person spoke to it while stopped, so its next slot re-engages it. */
+	private reengaging = false;
 	/**
 	 * Lets a held one go, to open its agent, or not, once stopped; null
 	 * while it is not held.
@@ -261,6 +272,10 @@ export class Conversation
 			conversation.reconnect();
 		}
 		conversation.unsaid = replayed.unsaid === true && taken === null;
+		// Its agent went with the last run, which kept no word of its slot.
+		if (!reattaching && state.slots?.at(-1)?.kind === "slot-acquired") {
+			conversation.slot({ kind: "slot-freed", reason: "stopped" });
+		}
 		if (taken !== null && agent !== null) {
 			conversation.grant = taken.hold;
 			void conversation.evals.follow().catch(() => {});
@@ -339,7 +354,9 @@ export class Conversation
 		}
 		conversation.request(settings);
 		if (opening.heldForTask === undefined) {
-			conversation.opening = conversation.wake(opening.agent, opening.cwd);
+			conversation.opening = conversation.wake(opening.agent, opening.cwd, {
+				first: true,
+			});
 		} else {
 			conversation.hold();
 		}
@@ -537,6 +554,12 @@ export class Conversation
 		from?: Device,
 		opts: PromptOptions = {},
 	): Promise<void> {
+		if (
+			opts.told === undefined &&
+			(this.state.status === "stopped" || this.state.status === "failed")
+		) {
+			this.reengaging = true;
+		}
 		// Only the person's own message (typed or sent by the page) decides a
 		// plan, so only theirs is checked against the latest one.
 		if (opts.person === true && opts.told === undefined) {
@@ -835,6 +858,10 @@ export class Conversation
 			waitForTurn ||
 			this.state.status !== "idle" ||
 			awaited(this.state).length > 0;
+		// Its slot goes as it stops for leaving its task, saying how it left.
+		if (leftTask && (stopNow || waitForTurn)) {
+			this.freeing = merged ? "merged" : blocked ? "blocked" : "removed";
+		}
 		this.leftWorktreeDir = waitForTurn ? oldDir : null;
 		this.landedForArchive = archiveForMerge && waitToArchive;
 		this.deferredForArchive = archiveForBlock && waitToArchive;
@@ -939,7 +966,7 @@ export class Conversation
 			try {
 				// In the dir it was released into, its task's worktree.
 				if ((await promise) && this.dir !== null) {
-					await this.wake(agent, this.dir);
+					await this.wake(agent, this.dir, { first: true });
 				}
 			} finally {
 				this.opening = null;
@@ -997,6 +1024,8 @@ export class Conversation
 	 * was said to a still-starting one is kept for the next run to say.
 	 */
 	async shutDown(): Promise<void> {
+		// Its agent may carry on on its worker, taken back with its slot.
+		this.freeing = "shutdown";
 		await this.halt(this.state.status === "starting" && this.latch === null);
 	}
 
@@ -1049,7 +1078,10 @@ export class Conversation
 		// Said before the person can say anything once it has stopped.
 		this.carry = busy ? null : carry;
 		// Freed already, with the worker.
-		this.grant = null;
+		if (this.grant !== null) {
+			this.grant = null;
+			this.slot({ kind: "slot-freed", reason: "disconnected" });
+		}
 		await this.close(null);
 		this.reconnecting?.dispose();
 		this.reconnecting = null;
@@ -1227,6 +1259,7 @@ export class Conversation
 	 * Its artifacts keep only what their panel shows.
 	 */
 	async archive(withConversation?: string): Promise<void> {
+		this.freeing ??= "archived";
 		await this.stop();
 		// What it left running in its task's worktree, reparented away from it.
 		if (this.state.task !== null && this.dir !== null) {
@@ -1411,8 +1444,7 @@ export class Conversation
 		{ unsaid = false, idle = false }: { unsaid?: boolean; idle?: boolean } = {},
 	): Promise<void> {
 		this.placing?.abort();
-		this.grant?.dispose();
-		this.grant = null;
+		this.freeSlot(idle ? "idle" : error !== null ? "disconnected" : "stopped");
 		this.letGo(false);
 		this.sweeping?.dispose();
 		this.sweeping = null;
@@ -1547,6 +1579,7 @@ export class Conversation
 	set(next: Partial<ConversationState>): void {
 		// Kept, so a log whose process died mid-turn reads back as cut short.
 		const wasStatus = this.state.status;
+		const leaving = this.leftWorktreeDir !== null;
 		const running = next.status === "running";
 		if (
 			next.status !== undefined &&
@@ -1609,6 +1642,9 @@ export class Conversation
 				this.setArchiveAfterMerge(false);
 			}
 		}
+		if (wasStatus === "running" && next.status === "idle" && !leaving) {
+			this.endOnOutcome(hasQueued);
+		}
 		// An agent that asks on a worker already draining lets its place go too,
 		// and one whose turn ends on a worker being replaced moves off it.
 		if (next.ask != null && this.grant?.drains() === true) {
@@ -1619,6 +1655,67 @@ export class Conversation
 		) {
 			void this.moveOff();
 		}
+	}
+
+	/**
+	 * Stops an agent whose turn ended cleanly on a Done or Blocked card, with
+	 * nothing more to say or wait on, freeing its slot now rather than after
+	 * `IDLE_STOP`; the next prompt resumes the same session.
+	 */
+	private endOnOutcome(hasQueued: boolean): void {
+		if (
+			this.grant === null ||
+			hasQueued ||
+			this.state.error !== null ||
+			this.state.ask != null ||
+			this.state.checkpoint !== null ||
+			this.deferredForArchive ||
+			this.landedForArchive ||
+			awaited(this.state).length > 0 ||
+			this.hasRunningMergeCommand()
+		) {
+			return;
+		}
+		const outcome = outcomeOf(this.state);
+		if (outcome === null) {
+			return;
+		}
+		this.freeing ??= outcome;
+		void this.stop();
+	}
+
+	/**
+	 * Lets go of its slot, if it holds one, keeping why: what a merge or a
+	 * card said, else `otherwise`.
+	 */
+	private freeSlot(otherwise: SlotFreeReason): void {
+		const reason = this.freeing ?? otherwise;
+		this.freeing = null;
+		const grant = this.grant;
+		if (grant === null) {
+			return;
+		}
+		this.grant = null;
+		grant.dispose();
+		if (reason !== "shutdown") {
+			this.slot({ kind: "slot-freed", reason });
+		}
+	}
+
+	/** Keeps a slot event in its log and state, with the slots as they stand. */
+	private slot(
+		event:
+			| { kind: "slot-acquired"; reengaged: boolean }
+			| { kind: "slot-freed"; reason: SlotFreeReason },
+	): void {
+		const slots = this.deps.placer?.slots?.();
+		if (slots === undefined) {
+			return;
+		}
+		const full = { ...event, ...slots, at: this.now() } as SlotEvent;
+		this.log.write({ kind: "slot", event: full });
+		applySlot(this.state, full);
+		this.changed();
 	}
 
 	changed(): void {
@@ -1728,25 +1825,35 @@ export class Conversation
 			this.opening = null;
 			return;
 		}
-		await this.wake(agent, cwd);
+		await this.wake(agent, cwd, { first: true });
 	}
 
 	/**
 	 * Opens the agent in `cwd` once it has a place, clearing `opening` once it
 	 * has, failed to, or was stopped while it waited for one.
 	 */
-	private async wake(agent: Agent, cwd: string): Promise<void> {
+	private async wake(
+		agent: Agent,
+		cwd: string,
+		{ first = false }: { first?: boolean } = {},
+	): Promise<void> {
 		try {
 			if (this.state.scratch === true) {
 				await this.deps.machine.scratch(agent.id, cwd);
 			}
-			const placement = await this.place();
+			const placement = await this.place(first);
 			if (placement === null) {
 				return;
 			}
 			// Followed beside the launch, never holding it up.
 			void this.evals.follow().catch(() => {});
 			await this.connection.open(agent, cwd, placement?.launch);
+		} catch (error) {
+			const message = messageOf(error);
+			this.deps.log?.error(
+				`conversation ${this.id} failed to start: ${message}`,
+			);
+			await this.close(message);
 		} finally {
 			this.opening = null;
 		}
@@ -1759,13 +1866,12 @@ export class Conversation
 	 * one also waits while starts are paused; the person's own wait only
 	 * while no worker they can run on is up.
 	 */
-	private async place(): Promise<Placement | undefined | null> {
+	private async place(first: boolean): Promise<Placement | undefined | null> {
 		const { placer } = this.deps;
 		if (placer === undefined) {
 			return undefined;
 		}
-		this.grant?.dispose();
-		this.grant = null;
+		this.freeSlot("stopped");
 		const { id, task, agent } = this.state;
 		const placing = new AbortController();
 		this.placing = placing;
@@ -1774,11 +1880,19 @@ export class Conversation
 			this.queued(placer.spot(id)),
 		);
 		try {
+			const automatic = spawned(this.state);
+			// Only a first start splates made waits on the slot limit; the
+			// person's own, a reconnect and one taken up again go past it.
+			const capped = first && automatic && this.state.slots === undefined;
 			const placement = await placer.take(
-				{ id, task, agent, automatic: spawned(this.state) },
+				{ id, task, agent, automatic, ...(capped ? { capped } : {}) },
 				placing.signal,
 			);
 			this.grant = placement;
+			const reengaged =
+				this.reengaging && this.state.slots?.at(-1)?.kind === "slot-freed";
+			this.reengaging = false;
+			this.slot({ kind: "slot-acquired", reengaged });
 			placement.lost.addEventListener(
 				"abort",
 				() => {
@@ -1812,8 +1926,7 @@ export class Conversation
 				spot !== null &&
 				was.position === spot.position &&
 				was.of === spot.of &&
-				was.reason === spot.reason &&
-				JSON.stringify(was.capacity) === JSON.stringify(spot.capacity))
+				was.reason === spot.reason)
 		) {
 			return;
 		}
@@ -1826,6 +1939,27 @@ const MERGE_COMMAND =
 
 function isMergeCommand(command: string | null): boolean {
 	return command !== null && MERGE_COMMAND.test(command);
+}
+
+const DONE_CARD = /^#{2,3}\s+✅\s+Done\b/m;
+const BLOCKED_CARD = /^#{2,3}\s+⏸\uFE0F?\s+Blocked\b/m;
+
+/** The outcome card its agent's last words end on: Done or Blocked; null for neither. */
+function outcomeOf(state: ConversationState): "done" | "blocked" | null {
+	const last = state.messages.at(-1);
+	if (last?.role !== "agent") {
+		return null;
+	}
+	const text = last.parts
+		.map((part) => (part.type === "text" ? part.text : ""))
+		.join("");
+	if (DONE_CARD.test(text)) {
+		return "done";
+	}
+	if (BLOCKED_CARD.test(text)) {
+		return "blocked";
+	}
+	return null;
 }
 
 /**

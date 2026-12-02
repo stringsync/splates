@@ -3,7 +3,8 @@ import { color, MemoryLogger } from "core/log";
 import { FakeFs, FakePs } from "core/system/testing";
 import { encodeTask } from "../board";
 import { RUNNING } from "./release";
-import { UPDATING, update } from "./update";
+import { UPDATING } from "./testing";
+import { update } from "./update";
 
 describe("update", () => {
 	let fs: FakeFs;

@@ -4,6 +4,7 @@ import type {
 	ArtifactGone,
 	ArtifactVersion,
 } from "@splates/server/artifacts";
+import { messageOf } from "core/error";
 import { ChevronRightIcon, FilesIcon } from "lucide-react";
 import { type JSX, type ReactNode, useState } from "react";
 import { cn } from "#web/lib/utils.ts";
@@ -206,7 +207,7 @@ function DeleteControl({
 				deleteArtifactVersion(conversation, name, version.version).then(
 					() => setStep("deleted"),
 					(error: unknown) => {
-						setWhy(error instanceof Error ? error.message : String(error));
+						setWhy(messageOf(error));
 						setStep("refused");
 					},
 				);

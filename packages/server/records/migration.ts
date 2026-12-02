@@ -1,10 +1,12 @@
 import { dirname } from "node:path";
 import { color, type Logger } from "core/log";
 import type { Fs, Lock, Ps } from "core/system";
-import { Duration } from "core/time";
+import { Duration, SystemWallClock } from "core/time";
 import { z } from "zod";
 import { fail } from "../exit";
 import type { Format } from "./format";
+
+const wallClock = new SystemWallClock();
 
 /**
  * Moves one repository's records to this splates's format so a failure leaves
@@ -175,7 +177,7 @@ export class Migration {
 				LAST_READ[from] === undefined || LAST_READ[from] === this.release
 					? null
 					: LAST_READ[from],
-			at: new Date().toISOString(),
+			at: new Date(wallClock.now()).toISOString(),
 		};
 		await this.fs.mkdir(dirname(this.failurePath), { recursive: true });
 		await this.fs.write(
@@ -216,7 +218,7 @@ export const MIGRATION_LIMIT = Duration.mins(5);
  * person goes back to while a migration from it fails. A format with none
  * was never published.
  */
-export const LAST_READ: Readonly<Record<number, string>> = { 1: "0.0.47" };
+const LAST_READ: Readonly<Record<number, string>> = { 1: "0.0.47" };
 
 /** Why a repository's records stayed where they were, as kept beside them. */
 export const MigrationFailure = z.object({

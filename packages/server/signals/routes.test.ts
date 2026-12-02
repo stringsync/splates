@@ -1,9 +1,9 @@
 import { describe, expect, it } from "bun:test";
 import type { Conversation } from "../conversations";
 import { MemoryStorage } from "../storage/testing";
-import { SignalBook } from "./book";
 import type { SignalFunctions } from "./call";
-import { SignalRoutes } from "./routes";
+import { SignalBook } from "./signal-book";
+import { SignalRoutes } from "./signal-routes";
 import type { SignalRaise, SignalWait } from "./types";
 
 describe("SignalRoutes", () => {

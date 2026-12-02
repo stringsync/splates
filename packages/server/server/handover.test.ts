@@ -10,13 +10,8 @@ import { eventually } from "../conversations/testing";
 import type { Storage } from "../storage";
 import { FsStorage } from "../storage";
 import { Testing } from "../testing";
-import {
-	CoordinatorState,
-	DevWorkers,
-	LOCAL_WORKER,
-	UnixWorkerSocket,
-	WorkerDaemon,
-} from "../workers";
+import { CoordinatorState, DevWorkers, LOCAL_WORKER } from "../workers";
+import { UnixWorkerSocket, WorkerDaemon } from "../workers/testing";
 import { type DevServer, dev } from "./server";
 import { RESTART } from "./supervise";
 import { atWork, json } from "./testing";

@@ -181,8 +181,8 @@ function CopyNameButton({ name }: { name: string }) {
 		if (!copied) {
 			return;
 		}
-		const id = setTimeout(() => setCopied(false), 1500);
-		return () => clearTimeout(id);
+		const pending = timer.setTimeout(() => setCopied(false), Duration.ms(1500));
+		return () => pending.dispose();
 	}, [copied]);
 	return (
 		<Tooltip>

@@ -3,8 +3,8 @@ import { CounterIdProvider } from "core/id";
 import { FakeFs } from "core/system/testing";
 import { FakeTimer, FakeWallClock } from "core/time/testing";
 import { FakeAgent, heard, printed, say } from "../agents/testing";
-import { type Conversation, Conversations, launch } from "./index";
-import { until } from "./testing";
+import { type Conversation, Conversations } from "./index";
+import { launch, until } from "./testing";
 
 /** What each session is opened with, so Claude asks the splates way. */
 const ASK_IN_SPLATES = {

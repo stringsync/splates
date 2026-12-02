@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { DictationMessage } from "core/dictate";
 import { FakeTranscriber } from "core/dictate/testing";
 import { OpenPortProvider } from "core/system";
-import { dev } from "../server";
+import { dev } from "../server/testing";
 import { Testing } from "../testing";
 import { type TranscriberFor, transcriberFor } from "./transcriber";
 

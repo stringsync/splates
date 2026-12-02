@@ -5,6 +5,7 @@ import type {
 	RecTimelineEntry,
 } from "@splates/server/rec/browser";
 import { REC_STORE_POLICY } from "@splates/server/rec/browser";
+import { useReactive, useResource } from "core/react";
 import {
 	CopyIcon,
 	FolderOpenIcon,
@@ -35,12 +36,12 @@ import {
 	deleteRecSession,
 	openRecFolder,
 	recFileUrl,
-	recSession,
 	recVideoUrl,
 	renameRecSession,
 } from "./api";
 import { PageSection } from "./page-section";
 import { bytesText, clock } from "./rec-format";
+import { RecSessionController } from "./rec-session-controller";
 import { FailedLogs, Logs } from "./rec-session-logs";
 
 /** One saved session: its recording with moments marked, and what rec read from it. */
@@ -55,18 +56,23 @@ export function RecSession({
 	/** Called once the session is deleted or renamed away. */
 	gone: (renamedTo?: string) => void;
 }): JSX.Element {
-	const [session, setSession] = useState<RecSessionDetail | null>(null);
-	const [failed, setFailed] = useState(false);
-	const [problem, setProblem] = useState<string | null>(null);
+	const controller = useResource(() => new RecSessionController(name), [name]);
+	const { session, failed, problem } = useReactive(
+		controller,
+		(each) => ({
+			session: each.session,
+			failed: each.failed,
+			problem: each.problem,
+		}),
+		["changed"],
+	);
 	const video = useRef<HTMLVideoElement>(null);
 	const [renaming, setRenaming] = useState<string | null>(null);
 	const [deleting, setDeleting] = useState(false);
 	useEffect(() => {
-		setSession(null);
-		setFailed(false);
-		recSession(name).then(setSession, () => setFailed(true));
-	}, [name]);
-	if (session === null) {
+		controller.load();
+	}, [controller]);
+	if (session === undefined) {
 		return failed ? (
 			<p className="text-muted-foreground text-sm">
 				No session named {name}. It may have been deleted.
@@ -83,11 +89,7 @@ export function RecSession({
 	};
 	const seek = (moment: RecMoment) =>
 		seekSeconds((moment.start - session.startedAt) / 1000);
-	const attempt = (work: () => Promise<void>) =>
-		work().then(
-			() => setProblem(null),
-			(error: unknown) => setProblem((error as Error).message),
-		);
+	const attempt = (work: () => Promise<void>) => controller.attempt(work);
 	return (
 		<PageSection label={name} className="gap-4">
 			<div className="flex flex-wrap items-center gap-2">
@@ -134,7 +136,7 @@ export function RecSession({
 					<Trash2Icon /> Delete
 				</Button>
 			</div>
-			{problem !== null && (
+			{problem !== undefined && (
 				<p role="alert" className="text-destructive text-sm">
 					{problem}
 				</p>

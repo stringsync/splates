@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { RUNNING } from "../server/shared";
-import { DevWorkers } from "./routes";
+import { DevWorkers } from "./dev-workers";
 
 describe("DevWorkers", () => {
 	let workers: DevWorkers;

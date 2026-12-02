@@ -1,4 +1,4 @@
-import type { Terminal } from "./process-ctx";
+import type { Terminal } from "./step-ctxs";
 
 /** The process's own terminal: prints to stdout, reads stdin, one question at a time. */
 export class StdTerminal implements Terminal {

@@ -9,6 +9,7 @@ export {
 	boardShow,
 	boardUpdate,
 } from "./board";
+export { BoardRoutes } from "./board-routes";
 export type { BoardRecord } from "./boards";
 export { DEFAULT_BOARD, DEFAULT_BOARD_NAME } from "./boards";
 export type {
@@ -20,6 +21,7 @@ export type {
 	TaskBlockerStatus,
 } from "./deferral";
 export { cleared, deferralBlockers, deferralProblem } from "./deferral";
+export { ElsewhereLinks } from "./elsewhere-links";
 export type {
 	ElsewhereBlocker,
 	ElsewhereBlockerNow,
@@ -28,15 +30,14 @@ export type {
 	ElsewhereOnBoard,
 	ElsewhereOpen,
 	ElsewhereTask,
-} from "./elsewhere";
+} from "./elsewhere-standing";
 export {
 	ElsewhereStanding,
 	elsewhereLine,
 	elsewhereName,
 	holding,
 	sameBlocker,
-} from "./elsewhere";
-export { ElsewhereLinks } from "./elsewhere-links";
+} from "./elsewhere-standing";
 export {
 	laneAdd,
 	laneList,
@@ -61,7 +62,6 @@ export {
 	named,
 } from "./lanes";
 export { lanesFromTags } from "./lanes-from-tags";
-export { BoardRoutes } from "./routes";
 export {
 	closesOnFrom,
 	SignalTasks,
@@ -69,8 +69,6 @@ export {
 	sinceNeedsSignal,
 } from "./signal-tasks";
 export { similarTasks, similarWarning } from "./similar-warning";
-export type { Started, StoredTask } from "./store";
-export { queuedOf, startedOf, TaskStore } from "./store";
 export type {
 	ChainRoot,
 	ClosesOn,
@@ -95,4 +93,6 @@ export { decodeTask, encodeTask, TASK_FILE } from "./task-file";
 export { recordUpdate } from "./task-journal";
 export { boardOfLane } from "./task-lanes";
 export { taskList, taskShow } from "./task-list";
+export type { Started, StoredTask } from "./task-store";
+export { queuedOf, startedOf, TaskStore } from "./task-store";
 export { Tasks } from "./tasks";

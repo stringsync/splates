@@ -1,6 +1,10 @@
 "use client";
 
+import type { Resource } from "core/disposable";
+import { Duration, SystemTimer } from "core/time";
 import { useEffect, useRef, useState } from "react";
+
+const systemTimer = new SystemTimer();
 
 export type UseCopyToClipboardOptions = {
 	copiedDuration?: number;
@@ -10,9 +14,7 @@ export const useCopyToClipboard = ({
 	copiedDuration = 3000,
 }: UseCopyToClipboardOptions = {}) => {
 	const [isCopied, setIsCopied] = useState<boolean>(false);
-	const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(
-		undefined,
-	);
+	const copiedTimerRef = useRef<Resource | undefined>(undefined);
 	const scopeGenerationRef = useRef(0);
 
 	useEffect(
@@ -22,7 +24,7 @@ export const useCopyToClipboard = ({
 				return;
 			}
 
-			clearTimeout(copiedTimerRef.current);
+			copiedTimerRef.current.dispose();
 			copiedTimerRef.current = undefined;
 			setIsCopied(false);
 		},
@@ -42,13 +44,13 @@ export const useCopyToClipboard = ({
 				}
 
 				if (copiedTimerRef.current !== undefined) {
-					clearTimeout(copiedTimerRef.current);
+					copiedTimerRef.current.dispose();
 				}
 				setIsCopied(true);
-				copiedTimerRef.current = setTimeout(() => {
+				copiedTimerRef.current = systemTimer.setTimeout(() => {
 					copiedTimerRef.current = undefined;
 					setIsCopied(false);
-				}, copiedDuration);
+				}, Duration.ms(copiedDuration));
 			},
 			() => {},
 		);

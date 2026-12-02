@@ -8,8 +8,9 @@ import type { Served } from "../server/shared";
 import type { Waiting } from "../ship";
 import { FsStorage } from "../storage";
 import { Testing } from "../testing";
-import type { Pushed } from "./push";
-import { forgetDevices, Pushes } from "./push";
+import type { Pushed } from "./pushes";
+import { Pushes } from "./pushes";
+import { forgetDevices } from "./testing";
 
 describe("Pushes", () => {
 	let deps: Testing;

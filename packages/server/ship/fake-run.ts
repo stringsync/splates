@@ -1,5 +1,5 @@
 import type { ProcessHandle } from "../agents/process";
-import type { RunLine, RunningStep, StepRequest } from "./step-processes";
+import type { RunLine, RunningStep, StepRequest } from "./shell-step-processes";
 
 /** A step's `run` a test plays: `say` writes a line, `exit` ends it. */
 export class FakeRun implements RunningStep {

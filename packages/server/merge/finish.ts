@@ -1,6 +1,7 @@
 import { color, type Logger } from "core/log";
 import type { Tasks } from "../board";
 import type { Config } from "../config";
+import type { Creds, ReapedCred } from "../creds";
 import { fail } from "../exit";
 import type { Git } from "../git";
 import { freedLine, type Slots } from "../ports";
@@ -8,13 +9,13 @@ import type { Facts } from "../records";
 import type { DiffSize, Worktree, WorktreeService } from "../tasks";
 import { recommend, recommendation } from "../tasks";
 import type { Shell } from "../terminal";
-import { pushedLine, type TaskBranches } from "./branches";
+import type { Landed } from "./coordinator-landing";
+import type { MergeTiming } from "./merge-timing";
+import { pushedLine, type TaskBranches } from "./task-branches";
 import type { TimedTest } from "./test-report";
-import type { MergeTiming } from "./timing";
-import type { Landed } from "./trunk";
 
 /** What a merge landed, as `finishLanding` ends it with. */
-export interface Landing {
+interface Landing {
 	/** The task's checkout, about to go. */
 	current: Worktree;
 	/** The commit the task landed as, short. */
@@ -52,6 +53,8 @@ export async function finishLanding(
 		slots,
 		branches,
 		timing,
+		creds,
+		onCredsCleared,
 	}: {
 		service: WorktreeService;
 		git: Git;
@@ -62,6 +65,8 @@ export async function finishLanding(
 		slots: Slots;
 		branches: TaskBranches;
 		timing: MergeTiming;
+		creds?: Creds;
+		onCredsCleared?: (reaped: ReapedCred[]) => Promise<void> | void;
 	},
 	landing: Landing,
 	facts: Partial<Facts["merge"]>,
@@ -107,6 +112,12 @@ export async function finishLanding(
 		await each.remove(head);
 	}
 	await tasks.endLanes(ran.map((lane) => lane.id));
+	if (creds !== undefined) {
+		const reaped = await creds.reapTask(task, "task_merged");
+		if (reaped.length > 0) {
+			await onCredsCleared?.(reaped);
+		}
+	}
 	// Only a worktree's hook ran for this landing, so the main tree holds a lock
 	// its node_modules is behind, and whatever runs there next fails on it.
 	const here =

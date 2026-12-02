@@ -13,7 +13,6 @@ export const CATEGORIES = [
 	"Agents",
 	"Updates",
 	"Shortcuts",
-	"Canned replies",
 ] as const;
 
 export type Category = (typeof CATEGORIES)[number];

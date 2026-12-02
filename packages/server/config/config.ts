@@ -89,17 +89,9 @@ export interface Config {
 	 */
 	on: Partial<Record<TaskEventName, string>>;
 	/**
-	 * How many times the machine's cores the one-minute load average may reach
-	 * before the queue starts no more agents; they wait, and the Queue page
-	 * says so, until it falls. Agents the person starts by hand are never held.
-	 * Null never holds.
-	 */
-	queueLoad: number | null;
-	/**
 	 * Whether the server answers a run-command card for the agent once the
 	 * machine is no longer busy, when the card says its only reason for asking
-	 * was that the machine was busy (`Reason: busy`). Stands down while active
-	 * governance has `skipBusyApprovals` enabled. A card with any other
+	 * was that the machine was busy (`Reason: busy`). A card with any other
 	 * reason (`risk`, `cost`), or none, always waits for the person.
 	 */
 	autoAllowBusyRuns: boolean;
@@ -123,6 +115,21 @@ export interface Config {
 	 * oldest to finish goes first.
 	 */
 	finishedCapacity: number;
+	/**
+	 * How long finished task plans stay in the hot project database before
+	 * archiving to plain files beside it (`splates show` still reads archived plans).
+	 */
+	finishedRetentionMs: number;
+	/**
+	 * How long finished screenshots and recordings stay on local disk beside
+	 * the project database before being pruned.
+	 */
+	finishedMediaRetentionMs: number;
+	/**
+	 * Maximum total bytes of finished screenshots and recordings kept on local
+	 * disk beside the project database; oldest tasks are pruned first.
+	 */
+	finishedMediaCapacity: number;
 	/**
 	 * Maximum events per log file. Increase this to keep more events together
 	 * before the log rotates.

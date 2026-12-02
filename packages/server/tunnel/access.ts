@@ -1,3 +1,4 @@
+import { messageOf } from "core/error";
 import { SystemWallClock, type WallClock } from "core/time";
 import { z } from "zod";
 import { fail } from "../exit";
@@ -9,7 +10,7 @@ export interface Identity {
 }
 
 /** A request's token, verified or refused with why. */
-export type Verified =
+type Verified =
 	| { identity: Identity; refused?: undefined }
 	| { identity?: undefined; refused: string };
 
@@ -59,7 +60,7 @@ export class Access {
 			return { identity: await this.check(token) };
 		} catch (error) {
 			return {
-				refused: `the Cloudflare Access token failed: ${error instanceof Error ? error.message : String(error)}`,
+				refused: `the Cloudflare Access token failed: ${messageOf(error)}`,
 			};
 		}
 	}
@@ -200,7 +201,7 @@ export function accessConfig(team: string, aud: string): AccessConfig | null {
 }
 
 /** What an `Access` reaches the world through, swapped in tests. */
-export interface AccessOptions {
+interface AccessOptions {
 	fetch?: typeof fetch;
 	clock?: WallClock;
 }

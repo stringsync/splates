@@ -10,9 +10,7 @@ import type { Conversations, ConversationsHeard } from "../conversations";
 import type { SecretStores } from "../creds";
 import type { DiagramRenderer } from "../diagrams";
 import type { TranscriberFor } from "../dictate";
-import type { AdmissionGate, ProjectSight, Root } from "../governor";
 import type { ClockShelf } from "../hooks";
-import type { GateHeadroomSource } from "../merge";
 import type { Needing } from "../plans";
 import type { PortOwners, RigProxyTargets, Slot } from "../ports";
 import type { Everywhere, Projects } from "../projects";
@@ -21,6 +19,7 @@ import type { ReplicaStatus } from "../replica";
 import type { RigSlots } from "../rigs";
 import type { Waiting } from "../ship";
 import type { SignalFunction, SignalRaise } from "../signals";
+import type { AgentSlots } from "../slots";
 import type { Snapshot } from "../tasks";
 import type { Machine } from "../workers";
 import type { Assets } from "./assets";
@@ -87,21 +86,6 @@ export interface DevContext {
 	conversationsFor(project: Project): Conversations | null;
 	/** The machine every project reads, one for the whole server; absent, each reads its own. */
 	readonly machine?: Machine;
-	/**
-	 * The governor's admission gate, which queued tasks ask before they
-	 * start while it governs; absent where no governor runs.
-	 */
-	readonly admission?: AdmissionGate;
-	/**
-	 * Reads governor performance-core headroom for merge check sizing while
-	 * admission governs; absent where no governor runs.
-	 */
-	readonly gateHeadroom?: GateHeadroomSource;
-	/**
-	 * Whether active governance currently has `skipBusyApprovals` enabled
-	 * (mode `active`, flag on, unlocked); absent where no governor runs.
-	 */
-	readonly skipBusyApprovals?: () => boolean;
 	/** Shared D2 renderer for validating `SPLATES.md` diagrams during merge preflight. */
 	readonly diagrams?: DiagramRenderer;
 	/** Every served project's conversations, where a caller of one may be. */
@@ -134,8 +118,12 @@ export interface DevContext {
 	clockShelf?(): ClockShelf;
 	/** Whether everything splates starts on its own waits, the person's own agents alone starting. */
 	paused(): boolean;
-	/** Why an exclusive benchmark holds every queued start now, or null; absent, none ever does. */
-	benchmarkHold?(): string | null;
+	/**
+	 * The machine's soft limit on agents running at once, which each
+	 * project's queue waits on and reports to; absent, as in a test of one
+	 * project, none.
+	 */
+	slots?: AgentSlots;
 	/** What `project`'s dictations transcribe with. */
 	readonly transcriberFor: TranscriberFor;
 }
@@ -154,8 +142,6 @@ export interface Served extends AsyncResource {
 	detachWork: () => Promise<boolean>;
 	/** Reads the repo again soon, telling its pages if anything moved. */
 	refresh: () => void;
-	/** The workload roots of its running agents and rigs, for the host telemetry; absent declares none. */
-	roots?: () => Promise<Root[]>;
 	/** The signal functions its `splates.config.ts` declares. */
 	signalFunctions: () => Record<string, SignalFunction>;
 	/** Fires its automations set on signal `name`; how many fired. */
@@ -184,8 +170,6 @@ export interface Served extends AsyncResource {
 	current: () => Promise<Snapshot>;
 	/** How many of its agents wait on the person. */
 	waiting: () => Promise<number>;
-	/** What the governor's bottleneck sampler reads of it, each second; absent where nothing is sampled. */
-	governorSight?: () => Promise<ProjectSight>;
 	/** What each of its agents needs, and the lanes that name an orchestrator. */
 	needing: () => Promise<{ rows: Needing[]; lanes: LaneRecord[] }>;
 	/** Every prompt its ship runs have open, waiting on the person. */
@@ -298,6 +282,7 @@ export interface Served extends AsyncResource {
 	sendToAgent: (subject: string, text: string) => Promise<number>;
 	shipRunSupervise: Handler;
 	shipRunAutoApprove: Handler;
+	shipRunRecapSeen: Handler;
 	/** Sends a failed step round again for the started task fixing it. */
 	shipRunFixRetry: Handler;
 	/** Adds an agent's note to a ship run. */
@@ -305,6 +290,9 @@ export interface Served extends AsyncResource {
 	listCreds: Handler;
 	saveCred: Handler;
 	removeCred: Handler;
+	clearCred: Handler;
+	setCredPolicy: Handler;
+	credHistory: Handler;
 	dismissCred: Handler;
 	/** Where its replica stands now, or as last recorded; null when none has run. */
 	replica: () => Promise<ReplicaStatus | null>;

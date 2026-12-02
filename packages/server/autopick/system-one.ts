@@ -91,7 +91,7 @@ export async function askSystemOne(
 }
 
 /** How `askSystemOne` sends its request. */
-export interface AskOptions extends JudgeOptions {
+interface AskOptions extends JudgeOptions {
 	/** Sends the request; the global `fetch` when not given. */
 	fetch?: typeof fetch;
 }

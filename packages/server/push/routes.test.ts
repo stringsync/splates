@@ -1,8 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { FakePusher } from "core/push/testing";
 import { OpenPortProvider } from "core/system";
-import { dev } from "../server";
-import { json } from "../server/testing";
+import { dev, json } from "../server/testing";
 import { Testing } from "../testing";
 
 describe("dev's push routes", () => {

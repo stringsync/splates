@@ -4,7 +4,7 @@ import { FakeAgent } from "@splates/server/agents/testing";
 import { taskAdd } from "@splates/server/board";
 import { Conversations } from "@splates/server/conversations";
 import { HookStore } from "@splates/server/hooks";
-import { dev } from "@splates/server/server";
+import { dev } from "@splates/server/server/testing";
 import { Testing } from "@splates/server/testing";
 import { OpenPortProvider } from "core/system";
 import { Duration, SystemTimer, timeouts } from "core/time";
@@ -20,7 +20,6 @@ describe("signal fire from a shell hook", () => {
 		env.ps.cd(env.root);
 		env.proc.env.SPLATES_DEV = "http://localhost:4310";
 		delete env.proc.env.SPLATES_CONVERSATION;
-		delete env.proc.env.ARBOR_CONVERSATION;
 		delete env.proc.env.SPLATES_RIG;
 		delete env.proc.env.SPLATES_HOOK;
 		posted = [];

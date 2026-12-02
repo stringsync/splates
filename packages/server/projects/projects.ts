@@ -1,5 +1,7 @@
+import { UuidProvider } from "core/id";
 import type { Logger } from "core/log";
 import type { Fs, Lock, Ps } from "core/system";
+import { SystemWallClock } from "core/time";
 import { fail } from "../exit";
 import { type Document, FsStorage, type Storage } from "../storage";
 
@@ -11,7 +13,7 @@ import { type Document, FsStorage, type Storage } from "../storage";
 const FORMAT = 2;
 
 /** A repository splates has run in, as the registry keeps it. */
-export interface ProjectRecord {
+interface ProjectRecord {
 	/** The main tree's root, never a task's worktree. */
 	root: string;
 	/** When splates first ran there, as an ISO timestamp. */
@@ -43,7 +45,7 @@ interface StoredRegistry {
 }
 
 /** What `Projects` works with. */
-export interface ProjectsOptions {
+interface ProjectsOptions {
 	/** Tells whether a project's repository is still there. */
 	fs: Fs;
 	/** Held while the file is rewritten, so two commands never drop each other's. */
@@ -85,7 +87,7 @@ export class Projects {
 	constructor(
 		/** `projects.json` of the machine's storage, or a test's own. */
 		private readonly document: Document<StoredRegistry>,
-		{ fs, lock, now = () => new Date() }: ProjectsOptions,
+		{ fs, lock, now = () => new Date(wallClock.now()) }: ProjectsOptions,
 	) {
 		this.fs = fs;
 		this.lock = lock;
@@ -129,7 +131,7 @@ export class Projects {
 				id = have;
 				return null;
 			}
-			id = crypto.randomUUID();
+			id = ids.next();
 			return { ...file, ids: { ...file.ids, [root]: id } };
 		});
 		return id;
@@ -343,7 +345,7 @@ export const REACHES = ["read", "queue", "tasks"] as const;
 export type Reach = (typeof REACHES)[number];
 
 /** What a project lets another do that it has granted nothing. */
-export const DEFAULT_REACH: Reach = "queue";
+const DEFAULT_REACH: Reach = "queue";
 
 /** Whether `granted` covers what `needed` asks for. */
 export function reaches(granted: Reach, needed: Reach): boolean {
@@ -397,3 +399,6 @@ interface RegistryFile {
 	/** The id each checkout's records are kept under, by its root. */
 	ids: Record<string, string>;
 }
+
+const ids = new UuidProvider();
+const wallClock = new SystemWallClock();

@@ -1,5 +1,5 @@
-import type { Jev } from "./jev";
-import type { Signal, SignalKind } from "./signals";
+import type { Jev } from "core/jev";
+import type { Signal, SignalKind } from "./signal-detector";
 import type { Transcript } from "./timeline";
 
 /** How much each signal says something is wrong, 0 to 1. */

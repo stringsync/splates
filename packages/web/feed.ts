@@ -1,5 +1,6 @@
 import type { Snapshot } from "@splates/server/tasks";
 import type { Resource } from "core/disposable";
+import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
 import { Duration, SystemTimer, type Timer } from "core/time";
 import { scoped } from "./api";
@@ -335,7 +336,7 @@ export class Feed implements Eventful<FeedEvents>, SnapshotExpecter, Resource {
 			// The last good snapshot stays, for the page to say it is stale.
 			this.set({
 				fresh: false,
-				failure: error instanceof Error ? error.message : String(error),
+				failure: messageOf(error),
 			});
 			this.lost();
 		}

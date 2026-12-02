@@ -1,11 +1,12 @@
 import type { AsyncResource } from "core/disposable";
+import { messageOf } from "core/error";
 import type { Logger } from "core/log";
 import type { Ps } from "core/system";
 import { fail } from "../exit";
 import { type AccessConfig, accessConfig } from "./access";
-import { CloudflaredTunnelProvider } from "./cloudflared";
+import { CloudflaredTunnelProvider } from "./cloudflared-tunnel-provider";
 import type { TunnelProvider } from "./provider";
-import type { SavedTunnel } from "./saved";
+import type { SavedTunnel } from "./saved-tunnel";
 
 /** The tunnel `splates server` runs to reach the page from elsewhere. */
 export interface TunnelConfig {
@@ -105,9 +106,7 @@ export async function savedTunnelConfig(
 			},
 		};
 	} catch (error) {
-		log.error(
-			`the saved tunnel is not served: ${error instanceof Error ? error.message : String(error)}`,
-		);
+		log.error(`the saved tunnel is not served: ${messageOf(error)}`);
 		return null;
 	}
 }
@@ -127,9 +126,7 @@ export async function startTunnel(
 		await tunnel.provider.ready();
 		return tunnel.provider.run({ host: tunnel.host, url, log });
 	} catch (error) {
-		log.error(
-			`${tunnel.host} is not served: ${error instanceof Error ? error.message : String(error)}`,
-		);
+		log.error(`${tunnel.host} is not served: ${messageOf(error)}`);
 		return null;
 	}
 }

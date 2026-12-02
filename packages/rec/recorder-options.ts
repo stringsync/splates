@@ -1,6 +1,6 @@
 import type { CommandLogSpec } from "./command-logs";
 import type { Routes } from "./run";
-import type { Scrubber } from "./scrub";
+import type { Scrubber } from "./scrubber";
 
 /** What the control window is opened with. */
 export interface OpenOptions {

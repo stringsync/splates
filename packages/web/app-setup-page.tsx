@@ -1,7 +1,7 @@
 import type { SetupProgress } from "@splates/server/setup";
 import { type JSX, useState } from "react";
+import { HeldJourneys } from "./held-journeys";
 import type { SetupOpen } from "./page-address";
-import { HeldJourneys } from "./setup-held";
 import { SetupPage } from "./setup-page";
 import { SetupContext } from "./setup-state";
 

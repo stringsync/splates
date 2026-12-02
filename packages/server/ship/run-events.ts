@@ -173,6 +173,8 @@ export const RUN_EVENT = z.discriminatedUnion("type", [
 		target: z.string(),
 		task: z.number(),
 	}),
+	/** The user saw or dismissed the finished run's recap. */
+	z.object({ type: z.literal("recap-seen"), ...AT }),
 	/** The fix the step was sent for merged, or was removed without merging. */
 	z.object({
 		type: z.literal("fixed"),

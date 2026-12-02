@@ -1,7 +1,7 @@
 import type { Fs, Ps } from "core/system";
 import { parseMomentsFile } from "./moments-files";
-import type { Manifest } from "./session";
-import { MOMENTS_JSONL } from "./signals";
+import type { Manifest } from "./session-folder";
+import { MOMENTS_JSONL } from "./signal-detector";
 
 export const DEFAULT_PADDING = 5;
 export const MAX_SHOTS = 12;

@@ -1,5 +1,6 @@
 import type { TaskRecord } from "@splates/server/board";
 import type { ChainBudgetReading } from "@splates/server/queue/browser";
+import { Duration, SystemTimer } from "core/time";
 import { BotIcon } from "lucide-react";
 import { type JSX, useEffect, useState } from "react";
 import { readChainSpends } from "./api";
@@ -29,10 +30,10 @@ export function useChainSpends(): Record<string, ChainBudgetReading> {
 				() => {},
 			);
 		load();
-		const timer = setInterval(load, REFRESH_MS);
+		const timer = systemTimer.setInterval(load, Duration.ms(REFRESH_MS));
 		return () => {
 			cancelled = true;
-			clearInterval(timer);
+			timer.dispose();
 		};
 	}, []);
 	return spends;
@@ -76,3 +77,5 @@ export function AgentQueuedMark({
 		</span>
 	);
 }
+
+const systemTimer = new SystemTimer();

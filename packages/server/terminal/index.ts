@@ -4,4 +4,4 @@ export { Pty } from "./pty";
 export { RemotePty } from "./remote-pty";
 export type { KeptShell } from "./shell";
 export { Shell } from "./spawn";
-export { Terminals } from "./terminal";
+export { Terminals } from "./terminals";

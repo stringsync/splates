@@ -9,10 +9,10 @@ import {
 import { planDecision } from "./decision";
 import type { ConversationState, Message } from "./state";
 
-export { type PlanAction, planDecision } from "./decision";
+export { planDecision } from "./decision";
 
 /** Why a conversation holds its merge for review: Approve & review, a One-way plan, or an Invasive plan. */
-export type ReviewHold = "review" | "one-way" | "invasive";
+type ReviewHold = "review" | "one-way" | "invasive";
 
 /** Refuses the person's decision on a plan that is no longer the latest. A
  * card includes its title and timestamp so a reply from another tab cannot
@@ -81,7 +81,7 @@ export function planPending(
 }
 
 /** Whether `message` posts a Plan card. */
-export function postsPlan(message: Message): boolean {
+function postsPlan(message: Message): boolean {
 	return latestPlan(message) !== null;
 }
 

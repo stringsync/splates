@@ -1,3 +1,4 @@
+import { SystemWallClock } from "core/time";
 import type { Spend } from "../spend";
 import {
 	askSystemOne,
@@ -7,6 +8,8 @@ import {
 	type Judgment,
 } from "./system-one";
 
+const wallClock = new SystemWallClock();
+
 /** Jev's model, as TypeSafe names it. */
 const MODEL = "jev-latest";
 
@@ -15,7 +18,7 @@ const MODEL = "jev-latest";
  * (https://docs.typesafe.ai/models.md). models.dev does not list TypeSafe,
  * so the price lives here rather than in `prices`.
  */
-export const JEV_INPUT_PRICE = 0.042;
+const JEV_INPUT_PRICE = 0.042;
 
 /** Whose work a judgment was for, as the ledger names them. */
 export interface Attribution {
@@ -63,7 +66,7 @@ export class Jev implements Judge {
 			// A ledger that cannot be written never costs the judgment.
 			await this.opts.spend
 				.record({
-					at: (this.opts.now?.() ?? new Date()).toISOString(),
+					at: (this.opts.now?.() ?? new Date(wallClock.now())).toISOString(),
 					provider: "typesafe",
 					service:
 						this.opts.attribution?.purpose === undefined

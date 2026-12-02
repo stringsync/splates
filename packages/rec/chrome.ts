@@ -2,7 +2,7 @@ import { aborts } from "core/abort";
 import type { Resource } from "core/disposable";
 import type { Child, Fs, Ps } from "core/system";
 import { Duration, sleep } from "core/time";
-import { CdpSocket } from "./cdp";
+import { CdpSocket } from "./cdp-socket";
 
 export interface ChromeOptions {
 	/** The folder of the profile to run on: rec's own, not the everyday one. */

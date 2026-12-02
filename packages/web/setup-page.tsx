@@ -15,7 +15,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { RulesEditor } from "./autopick-rules";
 import {
 	agentFor,
 	autoModelChosen,
@@ -33,6 +32,7 @@ import { Markdown } from "./markdown";
 import type { Move, SetupOpen } from "./page-address";
 import { Spinner } from "./pending";
 import { RouteTrail } from "./route-trail";
+import { RulesEditor } from "./rules-editor";
 import {
 	autopickBrowserSteps,
 	RulesEditorContext,

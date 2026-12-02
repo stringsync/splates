@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeFs } from "core/system/testing";
-import { PersonalWords, parseWords } from "./personal";
+import { PersonalWords, parseWords } from "./personal-words";
 
 const PATH = "/home/.splates/dictation.json";
 

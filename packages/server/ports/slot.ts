@@ -1,3 +1,4 @@
+import { messageOf } from "core/error";
 import { color, type Logger } from "core/log";
 import { splatesHome } from "../config";
 import { SYSTEM_STORES } from "../creds";
@@ -11,7 +12,7 @@ import { slotTunnelSetup } from "./slot-tunnel";
 import { MACHINE_HOME, SLOT, type Slot, Slots } from "./slots";
 
 /** How `splates server --slot` starts its server: with what added. */
-export interface SlotStart {
+interface SlotStart {
 	slot: Slot;
 	/** The public host it answers on, as in fox.example.com. */
 	host: string;
@@ -81,7 +82,7 @@ export async function devSlot(
 	try {
 		slot = await slots.claim(tree);
 	} catch (error) {
-		fail("slots_full", error instanceof Error ? error.message : String(error));
+		fail("slots_full", messageOf(error));
 	}
 	const home = slots.home(slot);
 	await stopLeftover(slots, slot, log);
@@ -113,7 +114,7 @@ export async function devSlot(
 			});
 		} catch (error) {
 			log.error(
-				`could not verify slot ${slot.word} DNS route: ${error instanceof Error ? error.message : String(error)}`,
+				`could not verify slot ${slot.word} DNS route: ${messageOf(error)}`,
 			);
 		}
 	}
@@ -193,7 +194,7 @@ export async function stopLeftover(
 }
 
 /** Optional coordination hooks for {@link devSlot}. */
-export interface DevSlotOptions {
+interface DevSlotOptions {
 	/** Animal words currently held elsewhere (such as tunnel-exposed rigs). */
 	reserved?: () => Promise<ReadonlySet<string>>;
 }

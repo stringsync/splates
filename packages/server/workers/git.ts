@@ -1,7 +1,7 @@
 import { Git, type GitFiles } from "../git";
 import type { Author } from "../git-identity";
 import { NoopAuthor } from "../noop-author";
-import type { WorkerMachine } from "./machine";
+import type { WorkerMachine } from "./local-worker-machine";
 
 /**
  * Git on the worker a checkout is on, rooted at `root`: what `Watch` runs

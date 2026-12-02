@@ -3,7 +3,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
 import { MemoryLogger } from "core/log";
 import { NodeFs } from "core/system";
-import { ConfigFiles } from "./load";
+import { ConfigFiles } from "./config-files";
 import { typeConfig } from "./type-config";
 
 describe("typeConfig", () => {

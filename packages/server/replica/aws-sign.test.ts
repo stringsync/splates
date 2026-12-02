@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { AwsSigner } from "./aws-sign";
+import { AwsSigner } from "./aws-signer";
 
 describe("AwsSigner", () => {
 	it("signs as AWS's documented example does", () => {

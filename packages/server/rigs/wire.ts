@@ -17,7 +17,7 @@ const BASE = {
 };
 
 /** One typed option a rig starts with, each with its default. */
-export const OPTION = z.discriminatedUnion("type", [
+const OPTION = z.discriminatedUnion("type", [
 	z.object({ ...BASE, type: z.literal("boolean"), default: z.boolean() }),
 	z.object({ ...BASE, type: z.literal("string"), default: z.string() }),
 	z.object({ ...BASE, type: z.literal("number"), default: z.number() }),
@@ -38,18 +38,17 @@ export type RigOption = z.infer<typeof OPTION>;
  * When a running rig counts as up: `http` answering 2xx or 3xx to a GET on
  * its main port (or the one `port` names), or `command` exiting 0 in its tree.
  */
-export const HEALTH = z.union([
+const HEALTH = z.union([
 	z.object({ http: z.string().startsWith("/"), port: NAME.optional() }),
 	z.object({ command: z.string().min(1) }),
 ]);
-export type RigHealth = z.infer<typeof HEALTH>;
 
 /**
  * How splates exposes a rig: `tunnel` through splates's ports host on a
  * persistent animal slot, `none` for local only, or `self` when the rig
  * prints its own public URL on stdout (`splates:url ...`).
  */
-export const EXPOSURE = z.enum(["tunnel", "none", "self"]);
+const EXPOSURE = z.enum(["tunnel", "none", "self"]);
 export type RigExposure = z.infer<typeof EXPOSURE>;
 
 /** A dev server a rig command declares. */

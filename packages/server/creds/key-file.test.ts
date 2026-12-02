@@ -3,7 +3,7 @@ import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodeFs } from "core/system";
-import { KeyFileStore } from "./key-file";
+import { KeyFileStore } from "./key-file-store";
 
 describe("KeyFileStore", () => {
 	let dir: string;

@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeSecretStore } from "core/creds/testing";
 import { FakeFs } from "core/system/testing";
-import { DEFAULT_RULES } from "../autopick";
+import { DEFAULT_RULES } from "../autopick/testing";
 import { AUTOPICK_AREA } from "./area-autopick";
 import { Setup, type SetupMachine, type StepStatus } from "./setup";
 

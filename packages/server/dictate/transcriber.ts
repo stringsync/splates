@@ -1,9 +1,10 @@
 import { basename } from "node:path";
 import type { Transcriber } from "core/dictate";
 import { OpenAiTranscriber } from "core/dictate/server";
+import { messageOf } from "core/error";
 import { splatesHome } from "../config";
 import type { Project } from "../server/shared";
-import { PersonalWords, personalWordsPath } from "./personal";
+import { PersonalWords, personalWordsPath } from "./personal-words";
 import { vocabulary, words } from "./vocabulary";
 
 /** The cred a dictation transcribes with. */
@@ -58,7 +59,7 @@ export const transcriberFor: TranscriberFor = async (project, tick) => {
 		.words()
 		.catch((error: unknown) => {
 			// A broken list costs the take its spellings, not the take.
-			project.log.error(error instanceof Error ? error.message : String(error));
+			project.log.error(messageOf(error));
 			return [];
 		});
 	const listed = words(basename(root), project.config.dictationWords, personal);

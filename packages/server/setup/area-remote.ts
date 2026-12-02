@@ -1,4 +1,5 @@
 import { Credentials } from "core/creds";
+import { messageOf } from "core/error";
 import { MemoryLogger } from "core/log";
 import { z } from "zod";
 import { FsStorage } from "../storage";
@@ -354,7 +355,7 @@ async function guarded(
 
 /** An error as one line for the page, without the command line's flags. */
 function plain(error: unknown): string {
-	const message = error instanceof Error ? error.message : String(error);
+	const message = messageOf(error);
 	if (message.includes("no Zero Trust organization yet")) {
 		return "The account has no Zero Trust organization yet: give a team name below, for <team>.cloudflareaccess.com, to make one.";
 	}

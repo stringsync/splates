@@ -12,7 +12,7 @@ import type { JudgeFor } from "./judge";
 import type { Autopicked } from "./record";
 
 /** What Autopick decided for a task's words, and what the judge said of them. */
-export interface Judged {
+interface Judged {
 	decision: AutopickDecision;
 	/** What the judge said of the words, now or before; null when it said nothing. */
 	classification: Classification | null;

@@ -1,3 +1,4 @@
+import { messageOf } from "core/error";
 import type { Logger } from "core/log";
 import type { Fs, Ps } from "core/system";
 import { z } from "zod";
@@ -6,7 +7,7 @@ import { LOCAL_WORKER } from "./local-id";
 import { serverOf } from "./server-of";
 
 /** How a `splates worker` command reaches the running `splates server`. */
-export interface ServerCallOptions {
+interface ServerCallOptions {
 	/** The `splates server` to ask; empty for the one this agent runs under. */
 	dev: string;
 	log: Logger;
@@ -47,7 +48,7 @@ export async function callServer(
 	} catch (error) {
 		fail(
 			"not_found",
-			`splates server at ${url} could not be reached: ${error instanceof Error ? error.message : String(error)}`,
+			`splates server at ${url} could not be reached: ${messageOf(error)}`,
 		);
 	}
 	if (!response.ok) {

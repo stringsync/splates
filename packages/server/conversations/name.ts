@@ -68,13 +68,13 @@ export function namedForTask(conversation: ConversationState): boolean {
 }
 
 /** What each `[SPLATES LANE ...]` the person's first words start with names. */
-export function lanesOf(conversation: ConversationState): string[] {
+function lanesOf(conversation: ConversationState): string[] {
 	const first = conversation.messages
 		.find((message) => message.role === "user")
 		?.parts.find((part) => part.type === "text");
 	return first?.type === "text"
 		? leadingDirectives(first.text).directives.flatMap((directive) => {
-				const lane = /^\[(?:SPLATES|ARBOR) LANE (\S+)\]$/.exec(directive)?.[1];
+				const lane = /^\[SPLATES LANE (\S+)\]$/.exec(directive)?.[1];
 				return lane === undefined ? [] : [lane];
 			})
 		: [];

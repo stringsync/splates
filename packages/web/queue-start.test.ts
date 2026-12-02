@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { queuePrompt } from "@splates/server/queue";
+import { queuePrompt } from "@splates/server/queue/testing";
 import { queueStartOf } from "./queue-start";
 
 test("reads back the start of a task a queued lane started", () => {

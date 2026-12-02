@@ -31,7 +31,7 @@ describe("a merged task's outcome", () => {
 			(each) => each.task === "alpha",
 		)?.outcome;
 		expect(outcome).toContain("![after](");
-		expect(outcome).toContain("finished/");
+		expect(outcome).toContain(`${deps.service.finished.dir}/`);
 		expect(outcome).not.toContain(worktree.path);
 	});
 });

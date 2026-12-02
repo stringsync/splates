@@ -2,10 +2,11 @@ import { describe, expect, it } from "bun:test";
 import { CounterIdProvider } from "core/id";
 import { MemoryLogger } from "core/log";
 import { MemoryStorage } from "../storage/testing";
-import { RUNS, ShipEngine } from "./engine";
 import { RunError } from "./run-error";
 import type { RunEvent, RunTarget } from "./run-events";
-import type { RunState, StepStatus } from "./run-state";
+import type { RunState } from "./run-state";
+import { RUNS, ShipEngine } from "./ship-engine";
+import type { StepStatus } from "./testing";
 import { FakeStepProcesses } from "./testing";
 
 describe("ShipEngine", () => {
@@ -457,6 +458,46 @@ describe("ShipEngine", () => {
 		]);
 		await Bun.sleep(5);
 		expect(second.processes.asked).toEqual([]);
+	});
+
+	it("acknowledges a finished or stopped run's recap once and keeps it across restart", async () => {
+		const { storage, processes, engine } = setup();
+		const watched: RunState[] = [];
+		engine.listen((_, state) => watched.push(state));
+		const solo: RunTarget = {
+			name: "solo",
+			command: "bin/solo ship",
+			dependencies: [],
+			steps: [{ id: "go", does: "Go" }],
+		};
+		await engine.start([solo]);
+		const go = await processes.started("solo/go");
+		expect(engine.ackRecap("0")).rejects.toBeInstanceOf(RunError);
+		go.exit(1);
+		await until(async () => (await engine.get("0"))?.status === "failed");
+		expect(engine.ackRecap("0")).rejects.toBeInstanceOf(RunError);
+
+		await engine.retry("0", "solo", "go");
+		await until(() => processes.runs.length === 2);
+		processes.runs.at(-1)?.exit(0);
+		await until(async () => (await engine.get("0"))?.status === "done");
+		const acked = await engine.ackRecap("0");
+		expect(acked.recapSeen).toBe(1000);
+		expect(watched.at(-1)?.recapSeen).toBe(1000);
+		const again = await engine.ackRecap("0");
+		expect(again.recapSeen).toBe(1000);
+		await engine.flushed();
+		expect(
+			(await events(storage, "0")).filter((each) => each.type === "recap-seen"),
+		).toHaveLength(1);
+
+		const reloaded = setup(storage);
+		expect((await reloaded.engine.get("0"))?.recapSeen).toBe(1000);
+
+		await engine.start([solo]);
+		await processes.started("solo/go");
+		await engine.stop("1");
+		expect((await engine.ackRecap("1")).recapSeen).toBe(1000);
 	});
 });
 

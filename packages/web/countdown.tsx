@@ -1,8 +1,12 @@
-import type { Duration } from "core/time";
+import { Duration, SystemTimer, SystemWallClock } from "core/time";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { WAITS } from "./api";
+
+const systemTimer = new SystemTimer();
+
+const wallClock = new SystemWallClock();
 
 /**
  * How long a wait has left, for display beside its loading or refreshing state.
@@ -71,7 +75,7 @@ export function StillWaiting({
 	className?: string;
 }): JSX.Element | null {
 	const waitsMs = (within ?? WAITS.answer).ms;
-	const [givesUpAt] = useState(() => Date.now() + waitsMs);
+	const [givesUpAt] = useState(() => wallClock.now() + waitsMs);
 	return (
 		<Countdown
 			givesUpAt={givesUpAt}
@@ -93,14 +97,17 @@ function left(ms: number): string {
 
 /** `Date.now()`, read again every quarter second while `ticking`. */
 function useTicking(ticking: boolean): number {
-	const [now, setNow] = useState(() => Date.now());
+	const [now, setNow] = useState(() => wallClock.now());
 	useEffect(() => {
 		if (!ticking) {
 			return;
 		}
-		setNow(Date.now());
-		const ticks = setInterval(() => setNow(Date.now()), 250);
-		return () => clearInterval(ticks);
+		setNow(wallClock.now());
+		const ticks = systemTimer.setInterval(
+			() => setNow(wallClock.now()),
+			Duration.ms(250),
+		);
+		return () => ticks.dispose();
 	}, [ticking]);
 	return now;
 }
@@ -162,7 +169,7 @@ export function TakingLong({
 	/** What it says once the wait ran past `within`, with any way out of it. */
 	gaveUp: ReactNode;
 }): JSX.Element | null {
-	const [givesUpAt] = useState(() => Date.now() + within.ms);
+	const [givesUpAt] = useState(() => wallClock.now() + within.ms);
 	const now = useTicking(true);
 	if (now < givesUpAt) {
 		return (

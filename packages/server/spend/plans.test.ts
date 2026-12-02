@@ -5,15 +5,17 @@ import { cloudflare } from "./adapters";
 import {
 	BillingRoutes,
 	type BillingView,
+	readPlans,
+	Spend,
+	type SpendReport,
+} from "./index";
+import {
 	mergePlans,
 	planViews,
 	pullBilling,
-	readPlans,
 	renewals,
-	Spend,
-	type SpendReport,
 	spendReport,
-} from "./index";
+} from "./testing";
 
 const jwt = (claims: object) =>
 	`x.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.y`;

@@ -1,5 +1,8 @@
 import { dirname } from "node:path";
+import { UuidProvider } from "core/id";
 import type { Fs } from "core/system";
+
+const idProvider = new UuidProvider();
 
 /**
  * Writes `data` to `path` through a file beside it renamed into place, so a
@@ -11,7 +14,7 @@ export async function replace(
 	data: string | Uint8Array,
 ): Promise<void> {
 	await fs.mkdir(dirname(path));
-	const tmp = `${path}.${crypto.randomUUID()}.tmp`;
+	const tmp = `${path}.${idProvider.next()}.tmp`;
 	try {
 		await (typeof data === "string"
 			? fs.write(tmp, data)

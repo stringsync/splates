@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { SOUND2SCORE_LANES, sound2score } from "./example";
 import { cycle, lane, lanes, mentioned, misordered, settle } from "./lanes";
 import type { TaskRecord } from "./task";
+import { SOUND2SCORE_LANES, sound2score } from "./testing";
 
 describe("lanes", () => {
 	it("is ready past a removed blocker, not on one still open in another project", () => {

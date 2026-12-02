@@ -3,14 +3,18 @@ import type {
 	RecSessionSummary,
 	RecSessions,
 } from "@splates/server/rec/browser";
+import { useReactive, useResource } from "core/react";
+import { SystemWallClock } from "core/time";
 import { SearchIcon, VideoIcon } from "lucide-react";
-import { type JSX, useEffect, useState } from "react";
+import { type JSX, useEffect } from "react";
 import { Input } from "#web/components/ui/input.tsx";
 import { LoadingState } from "#web/pending.tsx";
-import { recSessions, searchRecSessions } from "./api";
 import { GalleryCard, GalleryGrid } from "./gallery-card";
 import { PageSection } from "./page-section";
 import { bytesText, clock } from "./rec-format";
+import { RecHistoryController } from "./rec-history-controller";
+
+const wallClock = new SystemWallClock();
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 
@@ -19,34 +23,26 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
  * narrows them by name or by what was said, and each card opens its session.
  */
 export function RecHistory(): JSX.Element {
-	const [store, setStore] = useState<RecSessions | null>(null);
-	const [failed, setFailed] = useState(false);
-	const [query, setQuery] = useState("");
-	const [matches, setMatches] = useState<Set<string> | null>(null);
-	useEffect(() => {
-		recSessions().then(setStore, () => setFailed(true));
-	}, []);
-	useEffect(() => {
-		if (query.trim() === "") {
-			setMatches(null);
-			return;
-		}
-		let live = true;
-		const timer = setTimeout(() => {
-			searchRecSessions(query).then(
-				(found) => live && setMatches(new Set(found.map((each) => each.name))),
-				() => live && setMatches(new Set()),
-			);
-		}, 200);
-		return () => {
-			live = false;
-			clearTimeout(timer);
-		};
-	}, [query]);
-	const shown = (store?.sessions ?? []).filter(
-		(each) => matches === null || matches.has(each.name),
+	const controller = useResource(() => new RecHistoryController(), []);
+	const { store, failed, query, matches } = useReactive(
+		controller,
+		(each) => ({
+			store: each.store,
+			failed: each.failed,
+			query: each.query,
+			matches: each.matches,
+		}),
+		["changed"],
 	);
-	const recent = shown.filter((each) => Date.now() - each.startedAt < WEEK);
+	useEffect(() => {
+		controller.load();
+	}, [controller]);
+	const shown = (store?.sessions ?? []).filter(
+		(each) => matches === undefined || matches.has(each.name),
+	);
+	const recent = shown.filter(
+		(each) => wallClock.now() - each.startedAt < WEEK,
+	);
 	const earlier = shown.filter((each) => !recent.includes(each));
 	return (
 		<PageSection label="history" className="gap-4">
@@ -60,10 +56,10 @@ export function RecHistory(): JSX.Element {
 					placeholder="Search names and what was said"
 					className="pl-8"
 					value={query}
-					onChange={(event) => setQuery(event.target.value)}
+					onChange={(event) => controller.setQuery(event.target.value)}
 				/>
 			</div>
-			{store === null ? (
+			{store === undefined ? (
 				failed ? (
 					<p className="text-muted-foreground text-sm">
 						Rec's sessions could not be read. Is rec installed?
@@ -83,7 +79,7 @@ export function RecHistory(): JSX.Element {
 					<Group title="Earlier" sessions={earlier} />
 				</>
 			)}
-			{store !== null && <Usage store={store} />}
+			{store !== undefined && <Usage store={store} />}
 		</PageSection>
 	);
 }

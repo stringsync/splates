@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { ConversationState, Message } from "@splates/server/conversations";
-import { questions } from "@splates/server/plans/browser";
+import { questions } from "@splates/server/plans/testing";
 import type { Event } from "@splates/server/records";
 import {
 	act,

@@ -2,6 +2,8 @@ import type { TaskRecord } from "@splates/server/board";
 import { elsewhereName } from "@splates/server/board/browser";
 import { taskNumberReference } from "@splates/server/plans/browser";
 import { holdsBack } from "@splates/server/queue/browser";
+import { messageOf } from "core/error";
+import { Duration, SystemTimer, SystemWallClock } from "core/time";
 import { CircleAlertIcon, MessageSquareIcon } from "lucide-react";
 import {
 	type HTMLAttributes,
@@ -18,6 +20,10 @@ import { Dispatching } from "./dispatching";
 import { LaneChip } from "./lane-chip";
 import { Refusal } from "./refusal";
 import { QueueToggle, shownStage } from "./todo-queue";
+
+const systemTimer = new SystemTimer();
+
+const wallClock = new SystemWallClock();
 
 export interface CardProps {
 	todo: TaskRecord;
@@ -61,7 +67,7 @@ export function Card({
 	const shown = shownStage(todo, board.todos, board.tasks);
 	const stale =
 		todo.takenBy === null &&
-		Date.now() - Date.parse(todo.createdAt) > staleness;
+		wallClock.now() - Date.parse(todo.createdAt) > staleness;
 	// Downstream blocked cards wait on another blocked card's fix, so they
 	// present quietly as Queued rather than repeating Blocked.
 	const fix = held ? blockedFix(todo, board.todos) : null;
@@ -298,8 +304,11 @@ export function useCopy(): {
 		if (copied.state === "idle") {
 			return;
 		}
-		const back = setTimeout(() => setCopied({ state: "idle" }), COPIED_MS);
-		return () => clearTimeout(back);
+		const back = systemTimer.setTimeout(
+			() => setCopied({ state: "idle" }),
+			Duration.ms(COPIED_MS),
+		);
+		return () => back.dispose();
 	}, [copied]);
 	const copy = (text: string, then?: () => void) =>
 		void navigator.clipboard.writeText(text).then(
@@ -310,7 +319,7 @@ export function useCopy(): {
 			(error: unknown) =>
 				setCopied({
 					state: "failed",
-					error: error instanceof Error ? error.message : String(error),
+					error: messageOf(error),
 				}),
 		);
 	return { copied, copy };

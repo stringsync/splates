@@ -4,7 +4,7 @@ import { FakeFs } from "core/system/testing";
 import { FakeTimer, FakeWallClock } from "core/time/testing";
 import { launcherOf } from "../agents";
 import { FakeAgent } from "../agents/testing";
-import { type PoolWorker, Scheduler } from "../workers";
+import { type PoolWorker, Scheduler } from "../workers/testing";
 import type { ConversationPlacer } from "./host";
 import { Conversations } from "./index";
 import { once, until } from "./testing";

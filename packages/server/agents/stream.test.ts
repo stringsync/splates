@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import type * as acp from "@agentclientprotocol/sdk";
-import { AgentStream } from "./stream";
+import { AgentStream } from "./agent-stream";
 import { HandFedProcess } from "./testing";
 
 /** One macrotask later, as the stream waits between messages. */

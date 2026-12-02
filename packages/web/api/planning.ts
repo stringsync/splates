@@ -1,6 +1,6 @@
 import type { BoardRecord, ElsewhereOpen } from "@splates/server/board/browser";
 import type { AgentPick } from "@splates/server/models";
-import { ApiError, answered, scoped, send, sendJson } from "./request";
+import { ApiError, answered, scoped, send, sendJson } from "./api-error";
 
 /** A todo's files: new ones to add, and the stored ones to keep. */
 export interface FilesForm {

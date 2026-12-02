@@ -12,7 +12,6 @@ import { useNameOf } from "./conversation-names";
 import { Dispatching } from "./dispatching";
 import { useEverywhere } from "./everywhere-context";
 import type { InProject } from "./everywhere-feed";
-import { GovernorHoldBadge } from "./governor-inline";
 import { NavigationContext } from "./navigation";
 import { usePendingWrites } from "./pending";
 import { QueueRow, QueueSection } from "./queue-rows";
@@ -187,9 +186,8 @@ export function Waiting({
 									entry.task ??
 									(conversation ? nameOf(conversation) : "A conversation")
 								}
-								marks={<GovernorHoldBadge reason={entry.reason} />}
 								by={
-									entry.reason === "paused" || entry.reason === "machine busy"
+									entry.reason === "paused"
 										? entry.reason
 										: startedBy(conversation)
 								}

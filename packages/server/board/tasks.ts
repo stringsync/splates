@@ -1,5 +1,6 @@
 import { relative, resolve, sep } from "node:path";
 import { type IdProvider, UuidProvider } from "core/id";
+import { SystemWallClock } from "core/time";
 import { Attachments } from "../artifacts";
 import { fail } from "../exit";
 import { BACKLOG_LANE } from "./backlog";
@@ -9,7 +10,6 @@ import { distinct } from "./elsewhere-links";
 import type { DropLaneOptions, LaneUpdateOptions } from "./lane";
 import { cycle, type LaneRecord, misordered, settle } from "./lanes";
 import { slot } from "./slot";
-import { startedOf, type TaskStore } from "./store";
 import {
 	assigned,
 	checkSlug,
@@ -22,6 +22,9 @@ import {
 } from "./task";
 import { parseTaskFile, TASK_FILE } from "./task-file";
 import { type LaneQueueOptions, TaskLanes } from "./task-lanes";
+import { startedOf, type TaskStore } from "./task-store";
+
+const wallClock = new SystemWallClock();
 
 /**
  * A project's board: add, find, link, place and remove its tasks and
@@ -109,7 +112,7 @@ export class Tasks {
 				...(slug === undefined ? {} : { slug }),
 				position: 0,
 				from,
-				createdAt: new Date().toISOString(),
+				createdAt: new Date(wallClock.now()).toISOString(),
 				takenBy: null,
 				files: await this.attachments(id).store(files),
 				blockedBy: [...new Set(blockedBy)].sort((left, right) => left - right),
@@ -406,7 +409,10 @@ export class Tasks {
 			for (const state of await this.stored()) {
 				if (state.blockedBy.includes(id)) {
 					const blocker = { id, subject: gone?.subject ?? "" };
-					const removed = { ...blocker, at: new Date().toISOString() };
+					const removed = {
+						...blocker,
+						at: new Date(wallClock.now()).toISOString(),
+					};
 					const freed = {
 						...state,
 						blockedBy: state.blockedBy.filter((before) => before !== id),
@@ -418,7 +424,7 @@ export class Tasks {
 										typeof landed === "string"
 											? {
 													...blocker,
-													at: new Date().toISOString(),
+													at: new Date(wallClock.now()).toISOString(),
 													commit: landed,
 												}
 											: { ...blocker, at: landed.at, fired: landed },
@@ -442,7 +448,10 @@ export class Tasks {
 	 * kept, the older going for good.
 	 */
 	async discard(state: TaskRecord): Promise<void> {
-		const kept: RemovedTask = { state, removedAt: new Date().toISOString() };
+		const kept: RemovedTask = {
+			state,
+			removedAt: new Date(wallClock.now()).toISOString(),
+		};
 		await this.store.removed.write(
 			removedName(state.id),
 			`${JSON.stringify(kept, null, "\t")}\n`,
@@ -653,7 +662,7 @@ export class Tasks {
 }
 
 /** How many removed tasks `Tasks.discard` keeps for `restore`. */
-export const REMOVED_KEPT = 50;
+const REMOVED_KEPT = 50;
 
 /** The name `discard` keeps removed task `id` under. */
 function removedName(id: number): string {
@@ -667,7 +676,7 @@ interface RemovedTask {
 }
 
 /** What `Tasks` is made with. */
-export interface TasksOptions {
+interface TasksOptions {
 	/** What names stored files apart; random ids by default. */
 	ids?: IdProvider;
 }

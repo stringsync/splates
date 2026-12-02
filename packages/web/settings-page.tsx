@@ -6,7 +6,6 @@ import {
 	HomeIcon,
 	KeyboardIcon,
 	type LucideIcon,
-	MessageSquareIcon,
 	PlayIcon,
 	RefreshCwIcon,
 	SearchIcon,
@@ -19,7 +18,6 @@ import { Input } from "#web/components/ui/input.tsx";
 import { useTouch } from "#web/hooks/use-touch.ts";
 import { cn } from "#web/lib/utils.ts";
 import { AgentSettings, matchesAgentSettings } from "./agent-settings";
-import { CannedEditor, matchesCanned } from "./canned-editor";
 import {
 	CATEGORIES,
 	type Category,
@@ -43,7 +41,7 @@ const CATEGORY_GROUPS: readonly {
 	{
 		label: "Workspace",
 		showLabel: true,
-		categories: ["Agents", "Updates", "Shortcuts", "Canned replies"],
+		categories: ["Agents", "Updates", "Shortcuts"],
 	},
 ];
 
@@ -55,7 +53,6 @@ const CATEGORY_ICON: Record<Category, LucideIcon> = {
 	Agents: SparklesIcon,
 	Updates: RefreshCwIcon,
 	Shortcuts: KeyboardIcon,
-	"Canned replies": MessageSquareIcon,
 };
 
 /**
@@ -98,9 +95,7 @@ export function SettingsPage({
 		keys: found.filter((key) => definitionOf(key).category === category),
 	})).filter(
 		({ category, keys }) =>
-			keys.length > 0 ||
-			matchesCanned(category, query) ||
-			matchesAgentSettings(category, query),
+			keys.length > 0 || matchesAgentSettings(category, query),
 	);
 	const shownMap = new Map(shown.map((entry) => [entry.category, entry]));
 	const searching = query !== "";
@@ -456,9 +451,7 @@ function CategoryContent({
 			<h1 className="font-semibold text-[22px] leading-[1.2] tracking-[-0.02em]">
 				{category}
 			</h1>
-			{category === "Canned replies" ? (
-				<CannedEditor />
-			) : category === "Agents" ? (
+			{category === "Agents" ? (
 				<AgentSettings project={project} />
 			) : (
 				<div className="flex flex-col gap-6">

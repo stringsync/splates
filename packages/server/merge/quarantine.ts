@@ -1,11 +1,14 @@
+import { SystemWallClock } from "core/time";
 import type { Event, Journal } from "../records";
 import type { FailedTest } from "../tasks";
 
+const wallClock = new SystemWallClock();
+
 /** How far back a flake still counts toward quarantining its test. */
-export const QUARANTINE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+const QUARANTINE_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** How many merges a test flakes in, within the window, before it is quarantined. */
-export const QUARANTINE_AFTER = 2;
+const QUARANTINE_AFTER = 2;
 
 /** The most log entries read back for it. */
 const SCAN = 5000;
@@ -69,7 +72,7 @@ export function quarantinedOf(
 /** `quarantinedOf` the journal's recent entries. */
 export async function quarantinedTests(
 	journal: Journal,
-	now: number = Date.now(),
+	now: number = wallClock.now(),
 ): Promise<QuarantinedTest[]> {
 	const entries = await journal.tail(SCAN).catch(() => []);
 	return quarantinedOf(entries, now);

@@ -8,6 +8,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { SlotPill } from "./agent-slots";
 import { useCheckpoint } from "./checkpoint";
 import { NEW } from "./conversation-address";
 import type { ConversationFeed } from "./conversation-feed";
@@ -118,6 +119,7 @@ export function PhoneApp({
 		onInvestigateStuck: pageMenu.onInvestigateStuck,
 		project: name,
 		refreshing: restartBusy,
+		status: !offline ? <SlotPill machine={pageMenu.machine} /> : undefined,
 	};
 	const banner = (offline || unreachable) && <OfflineBanner reason={reason} />;
 	return (

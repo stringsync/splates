@@ -7,7 +7,7 @@ import { MergeLine } from "../merge";
 import type { Slot } from "../ports";
 import type { Behind, Release, Stuck } from "../server/shared";
 import { capturePlanMedia } from "./plan-media";
-import { type Details, TaskDetails } from "./show";
+import { type Details, TaskDetails } from "./task-details";
 import type { WorktreeService } from "./worktree-service";
 
 /**

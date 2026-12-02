@@ -1,3 +1,4 @@
+import { messageOf } from "core/error";
 import type { Logger } from "core/log";
 import type { Creds } from "../creds";
 import { Exit, fail } from "../exit";
@@ -80,7 +81,7 @@ export async function slotTunnelSetup({
 		fail(
 			"cloudflare",
 			[
-				`setting up slot ${slot.word} stopped: ${error instanceof Error ? error.message : String(error)}`,
+				`setting up slot ${slot.word} stopped: ${messageOf(error)}`,
 				...(refused
 					? [
 							"When the token lacks a permission, `splates creds request SPLATES_CLOUDFLARE_API_TOKEN --device --replace` asks for a new one.",

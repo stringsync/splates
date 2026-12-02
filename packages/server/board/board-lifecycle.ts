@@ -3,7 +3,7 @@ import { type BoardRecord, DEFAULT_BOARD } from "./boards";
 import type { Tasks } from "./tasks";
 
 /** What deleting a board may do about the tasks in its lanes. */
-export interface DeleteBoardOptions {
+interface DeleteBoardOptions {
 	/** The person's permission to lose the lanes that hold tasks. */
 	force?: boolean;
 	/** Removes one such lane, as the caller keeps its tasks to restore. */

@@ -4,6 +4,7 @@ import type {
 	StepAnswers,
 	StepProgress,
 } from "@splates/server/setup";
+import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
 import { saveCred } from "./api";
 import { nextSetupStep, setup } from "./setup-api";
@@ -98,7 +99,7 @@ export class SetupJourney implements Eventful<SetupJourneyEvents> {
 		} catch (error) {
 			// What the step shows may have moved, as the keys a check found.
 			await this.reread();
-			this.failed(error instanceof Error ? error.message : String(error));
+			this.failed(messageOf(error));
 		}
 	}
 

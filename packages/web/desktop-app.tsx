@@ -35,7 +35,6 @@ const DESKTOP_PAGES: Record<Page, string> = {
 	// A board too, as tall and as wide.
 	tasks: "flex min-h-0 flex-col px-4 pt-3.5",
 	stats: STANDARD_PAGE,
-	resources: STANDARD_PAGE,
 	ships: STANDARD_PAGE,
 	rigs: STANDARD_PAGE,
 	rec: STANDARD_PAGE,
@@ -135,8 +134,6 @@ export function DesktopApp({
 				outdated={outdated}
 				offline={offline}
 				machine={menu.machine}
-				governor={menu.governor}
-				onOpenResources={() => go("resources")}
 			/>
 		),
 		menu: menu.items,

@@ -1,12 +1,15 @@
 import { basename } from "node:path";
 import type { Resource } from "core/disposable";
-import { Debouncer, Duration, SystemTimer } from "core/time";
+import { Debouncer, Duration, SystemTimer, SystemWallClock } from "core/time";
 import { ElsewhereStanding } from "../board";
-import { LEGACY_PLAN_FILE } from "../config";
 import { PLAN_FILE } from "../plans";
 import { fingerprint, type Snapshot, snapshot, TaskDetails } from "../tasks";
-import { type EventSink, eventStream, type StreamWatcher } from "./http";
+import { type EventSink, eventStream, type StreamWatcher } from "./host-gate";
 import type { DevContext, Project } from "./project";
+
+const timer = new SystemTimer();
+
+const wallClock = new SystemWallClock();
 
 /** How long changes to a repo's files settle before it is read again. */
 export const SETTLE = Duration.ms(50);
@@ -33,7 +36,7 @@ export class ProjectWatch implements StreamWatcher {
 	private disposed = false;
 	private watches: Resource[] = [];
 	private readonly trees = new Map<string, Tree>();
-	private poll: ReturnType<typeof setInterval> | null = null;
+	private poll: Resource | null = null;
 	/** Reads the queue runner's latest sweep error, if any. */
 	private queueError: () => string | null = () => null;
 	/**
@@ -76,7 +79,7 @@ export class ProjectWatch implements StreamWatcher {
 			return this.live(await this.fresh());
 		}
 		// A lease goes stale with time alone, which no watcher sees.
-		if (Date.now() - kept.at > MAX_AGE.ms) {
+		if (wallClock.now() - kept.at > MAX_AGE.ms) {
 			this.revalidate();
 		}
 		return this.live(kept.snapshot);
@@ -235,7 +238,7 @@ export class ProjectWatch implements StreamWatcher {
 			return this.reading.snapshot;
 		}
 		const moves = this.moves;
-		const at = Date.now();
+		const at = wallClock.now();
 		const snapshot = this.read()
 			.then((read) => {
 				if (this.kept === null || moves >= this.kept.moves) {
@@ -359,7 +362,7 @@ export class ProjectWatch implements StreamWatcher {
 	// asking git anew: a worktree's files are watched only while one listens.
 	private arm(): void {
 		if (!this.watching) {
-			this.poll = setInterval(this.changed, POLL_MS);
+			this.poll = timer.setInterval(this.changed, Duration.ms(POLL_MS));
 			this.changed();
 			return;
 		}
@@ -372,7 +375,7 @@ export class ProjectWatch implements StreamWatcher {
 		this.settle.cancel();
 		this.edits.cancel();
 		if (this.poll !== null) {
-			clearInterval(this.poll);
+			this.poll.dispose();
 			this.poll = null;
 		}
 		this.follow(this.kept?.snapshot.tasks.map((task) => task.worktree) ?? []);
@@ -404,7 +407,7 @@ export class ProjectWatch implements StreamWatcher {
 				const watch = this.project.fs.watch(
 					path,
 					(file) => {
-						if ([PLAN_FILE, LEGACY_PLAN_FILE].includes(basename(file))) {
+						if ([PLAN_FILE].includes(basename(file))) {
 							this.changed();
 						} else if (!file.includes("/node_modules/")) {
 							this.edited(path);

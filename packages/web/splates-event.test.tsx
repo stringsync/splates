@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "bun:test";
-import { blank } from "@splates/server/conversations/browser";
+import { blank } from "@splates/server/conversations/testing";
 import { Board, NO_BOARD } from "./board";
 import { Held } from "./handed-out";
 import { SplatesEvent, type SplatesEventView } from "./splates-event";

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { MemoryStorage } from "../storage/testing";
-import { RigSlots } from "./slots";
+import { RigSlots } from "./rig-slots";
 
 const CAT = { word: "cat", emoji: "😸" };
 const BEE = { word: "bee", emoji: "🐝" };

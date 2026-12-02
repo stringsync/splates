@@ -3,8 +3,8 @@ import { CounterIdProvider } from "core/id";
 import { FakeFs } from "core/system/testing";
 import { FakeTimer, FakeWallClock } from "core/time/testing";
 import { FakeAgent } from "../agents/testing";
-import { ARCHIVED_KEPT, Conversations } from "./index";
-import { until } from "./testing";
+import { Conversations } from "./index";
+import { ARCHIVED_KEPT, until } from "./testing";
 
 const AGENT = { id: "fake", name: "Fake", argv: ["fake-acp"] };
 

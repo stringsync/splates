@@ -1,5 +1,6 @@
 import { basename, dirname, resolve } from "node:path";
 import { Scanner } from "@tailwindcss/oxide";
+import { NodeFs } from "core/system";
 import { compile } from "tailwindcss";
 
 /**
@@ -18,6 +19,7 @@ import { compile } from "tailwindcss";
  * start, and the server's tests, when the output is missing.
  */
 
+const fs = new NodeFs();
 const here = import.meta.dirname;
 const out = `${here}/../server/web-build`;
 
@@ -98,12 +100,12 @@ async function stylesheet(id: string): Promise<string> {
 	const file = parts.slice(length).join("/");
 	for (let dir = here; ; dir = dirname(dir)) {
 		const root = `${dir}/node_modules/${name}`;
-		const manifest = Bun.file(`${root}/package.json`);
-		if (await manifest.exists()) {
+		const manifest = `${root}/package.json`;
+		if (await fs.exists(manifest)) {
 			if (file !== "") {
 				return resolve(root, file);
 			}
-			const { exports, style } = await manifest.json();
+			const { exports, style } = JSON.parse(await fs.read(manifest));
 			const entry = exports?.["."]?.style ?? style ?? "index.css";
 			return resolve(root, entry);
 		}
@@ -135,7 +137,7 @@ async function fonts(): Promise<string> {
 		const path = await stylesheet(
 			`${pkg}/files/${file}-latin-wght-normal.woff2`,
 		);
-		const data = (await Bun.file(path).bytes()).toBase64();
+		const data = (await fs.readBytes(path)).toBase64();
 		css += `@font-face{font-family:"${family}";font-style:normal;font-display:swap;font-weight:100 900;src:url(data:font/woff2;base64,${data}) format("woff2-variations");unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}\n`;
 	}
 	return css;
@@ -144,7 +146,7 @@ async function fonts(): Promise<string> {
 /** The stylesheet, with only the utilities the page actually uses in it. */
 async function styles(): Promise<string> {
 	const base = here;
-	const compiler = await compile(await Bun.file(`${base}/styles.css`).text(), {
+	const compiler = await compile(await fs.read(`${base}/styles.css`), {
 		base,
 		loadStylesheet: async (id: string, from: string) => {
 			// A stylesheet is asked for by bare package name (`@import "tailwindcss"`),
@@ -156,7 +158,7 @@ async function styles(): Promise<string> {
 			return {
 				path,
 				base: dirname(path),
-				content: await Bun.file(path).text(),
+				content: await fs.read(path),
 			};
 		},
 	});
@@ -169,17 +171,15 @@ async function styles(): Promise<string> {
 // and the extensions they were authored under mean something else to a
 // compiler. `.js` would have tsc typecheck a bundle that already compiled, and
 // Bun's own types read `.html` and `.css` imports as something other than text.
-await Bun.write(
-	`${out}/shell.txt`,
-	await Bun.file(`${here}/index.html`).text(),
-);
+await fs.mkdir(out);
+await fs.write(`${out}/shell.txt`, await fs.read(`${here}/index.html`));
 for (const [name, entry, splitting] of [
 	["main", "boot.ts", true],
 	["worker", "worker.ts", false],
 ] as const) {
 	const { code, map, chunks } = await script(entry, splitting);
-	await Bun.write(`${out}/${name}.txt`, code);
-	await Bun.write(`${out}/${name}.map.txt`, map);
+	await fs.write(`${out}/${name}.txt`, code);
+	await fs.write(`${out}/${name}.map.txt`, map);
 	if (splitting) {
 		// The page's chunks as text, since the server imports its assets as text
 		// and a release bundles what is imported. Their code and their maps are
@@ -192,29 +192,29 @@ for (const [name, entry, splitting] of [
 					Object.entries(chunks).map(([name, chunk]) => [name, pick(chunk)]),
 				),
 			);
-		await Bun.write(
+		await fs.write(
 			`${out}/chunk-names.txt`,
 			JSON.stringify(Object.keys(chunks)),
 		);
-		await Bun.write(
+		await fs.write(
 			`${out}/chunks.txt`,
 			named(({ code }) => code),
 		);
-		await Bun.write(
+		await fs.write(
 			`${out}/chunk-maps.txt`,
 			named(({ map }) => map),
 		);
 	}
 }
-await Bun.write(`${out}/styles.txt`, (await fonts()) + (await styles()));
-await Bun.write(
+await fs.write(`${out}/styles.txt`, (await fonts()) + (await styles()));
+await fs.write(
 	`${out}/manifest.txt`,
-	await Bun.file(`${here}/manifest.webmanifest`).text(),
+	await fs.read(`${here}/manifest.webmanifest`),
 );
 // The icons as base64, so they travel as text like the rest. The PNGs are
 // committed rather than drawn here, since `icons/render.swift` draws them
 // with macOS's own emoji, which only a Mac has.
 for (const size of ICON_SIZES) {
-	const png = await Bun.file(`${here}/icons/icon-${size}.png`).bytes();
-	await Bun.write(`${out}/icon-${size}.txt`, png.toBase64());
+	const png = await fs.readBytes(`${here}/icons/icon-${size}.png`);
+	await fs.write(`${out}/icon-${size}.txt`, png.toBase64());
 }

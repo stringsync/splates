@@ -12,8 +12,8 @@ import type { Facts } from "../records";
 import { add } from "../tasks";
 import { Shell } from "../terminal";
 import type { Testing } from "../testing";
-import { ObservedLock, openConcurrency } from "./concurrency-fixture";
 import { merge } from "./merge";
+import { FakeObservedLock, openConcurrency } from "./testing";
 
 setDefaultTimeout(30_000);
 
@@ -53,7 +53,7 @@ describe("merge concurrency", () => {
 			return 1;
 		});
 		betaRelease.resolve();
-		const waiting = new ObservedLock(deps.premerge);
+		const waiting = new FakeObservedLock(deps.premerge);
 
 		const first = merge({ ...deps, shell: new Shell({ ps: alphaPs }) }, alpha);
 		first.catch(() => {});

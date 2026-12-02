@@ -2,7 +2,7 @@ import type { Logger } from "core/log";
 import type { Git } from "../git";
 import type { Facts } from "../records";
 import type { WorktreeService } from "../tasks";
-import type { MergeGate } from "./gate";
+import type { MergeGate } from "./merge-gate";
 import type { MergeState } from "./merge-state";
 import { refuseTestsFailed } from "./refusal";
 

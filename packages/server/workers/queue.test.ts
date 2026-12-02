@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { NodePs } from "core/system";
+import { DevWorkers } from "./dev-workers";
 import { listQueue, moveQueued } from "./queue";
-import { DevWorkers } from "./routes";
 
 describe("splates worker queue", () => {
 	let workers: DevWorkers;

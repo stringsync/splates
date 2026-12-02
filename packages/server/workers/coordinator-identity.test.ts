@@ -1,7 +1,11 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { MemorySecretStore } from "core/creds";
 import { Duration, sleep } from "core/time";
-import { CoordinatorIdentity, challengeNonce, proofHolds } from "./identity";
+import {
+	CoordinatorIdentity,
+	challengeNonce,
+	proofHolds,
+} from "./coordinator-identity";
 
 setDefaultTimeout(10_000);
 

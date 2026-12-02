@@ -10,7 +10,7 @@ import type {
 import { FakeFs } from "core/system/testing";
 import type { Config } from "../config";
 import { Git } from "../git";
-import { FakeGitPs } from "../git-testing";
+import { FakeGitPs } from "../testing";
 import { WorktreeService } from "./worktree-service";
 
 describe("WorktreeService", () => {
@@ -35,13 +35,15 @@ describe("WorktreeService", () => {
 			ships: [],
 			rigs: [],
 			on: {},
-			queueLoad: null,
 			autoAllowBusyRuns: false,
 			leaseStalenessMs: 90_000,
 			mergeRetryCount: 2,
 			mergeConflictCount: 3,
 			removedCapacity: 50,
 			finishedCapacity: 500,
+			finishedRetentionMs: 30 * 24 * 60 * 60 * 1000,
+			finishedMediaRetentionMs: 14 * 24 * 60 * 60 * 1000,
+			finishedMediaCapacity: 500 * 1024 * 1024,
 			logCapacity: 200,
 			taskStalenessMs: 30 * 24 * 60 * 60 * 1000,
 			attachmentCapacity: 100 * 1024 * 1024,

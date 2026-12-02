@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
-import { Scopes, shipSettings } from "./scopes";
+import { Scopes } from "./scopes";
+import { shipSettings } from "./testing";
 
 describe("Scopes and shipSettings", () => {
 	const scopes = new Scopes(

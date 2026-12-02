@@ -7,6 +7,7 @@ import type { ConversationState, Setting } from "@splates/server/conversations";
 import { modelOption } from "@splates/server/models/browser";
 import { orphaned } from "@splates/server/plans/browser";
 import type { Details } from "@splates/server/tasks";
+import { Duration, sleep } from "core/time";
 import {
 	type JSX,
 	type ReactNode,
@@ -565,7 +566,7 @@ async function slide(change: () => void): Promise<void> {
 			flushSync(change);
 			// assistant-ui's runtime takes up a change a task later, as with
 			// `isRunning`: wait it out, so the transition ends where the page does.
-			await new Promise((resolve) => setTimeout(resolve));
+			await sleep(Duration.ms(0));
 		})
 		.finished.catch(() => {});
 }

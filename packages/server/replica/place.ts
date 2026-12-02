@@ -1,9 +1,9 @@
 import { isAbsolute, resolve } from "node:path";
 import type { Fs } from "core/system";
 import type { Creds } from "../creds";
-import { DirReplica } from "./dir";
+import { DirReplica } from "./dir-replica";
 import type { Replica } from "./replica";
-import { type S3Place, S3Replica } from "./s3";
+import { type S3Place, S3Replica } from "./s3-replica";
 
 /**
  * Where a project's `splates.config.ts` sends its replica, by provider: a

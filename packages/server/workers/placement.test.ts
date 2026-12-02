@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { FakeWallClock } from "core/time/testing";
-import { AgentPlacement } from "./placement";
-import { WorkerRegistry } from "./registry";
+import { AgentPlacement } from "./agent-placement";
+import { WorkerRegistry } from "./worker-registry";
 
 describe("AgentPlacement", () => {
 	let registry: WorkerRegistry;

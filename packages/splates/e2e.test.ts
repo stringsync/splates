@@ -5,14 +5,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { FakeAgent } from "@splates/server/agents/testing";
 import { Conversations } from "@splates/server/conversations";
-import { dev } from "@splates/server/server";
+import { dev } from "@splates/server/server/testing";
 import { Testing } from "@splates/server/testing";
+import { LOCAL_WORKER, workerSocketPath } from "@splates/server/workers";
 import {
-	LOCAL_WORKER,
 	UnixWorkerSocket,
 	WorkerDaemon,
-	workerSocketPath,
-} from "@splates/server/workers";
+} from "@splates/server/workers/testing";
 import { ensure } from "core/assert";
 import { color } from "core/log";
 import { OpenPortProvider } from "core/system";
@@ -534,7 +533,6 @@ const signalWorld = async (
 			}));
 		} else {
 			delete process.env.SPLATES_CONVERSATION;
-			delete process.env.ARBOR_CONVERSATION;
 			process.env.SPLATES_HOME = ${JSON.stringify(env.splatesHome)};
 			process.exit(Bun.spawnSync(${JSON.stringify(argv)}, { stdout: "inherit", stderr: "inherit" }).exitCode);
 		}`,

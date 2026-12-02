@@ -116,12 +116,18 @@ describe("App's creds", () => {
 					scope: "project",
 					provider: "system",
 					savedBy: null,
+					policy: { kind: "keep" },
+					aliveSince: null,
+					historyCount: 0,
 				},
 				{
 					name: "TUNNEL_TOKEN",
 					scope: "device",
 					provider: "system",
 					savedBy: "splates tunnel setup",
+					policy: { kind: "keep" },
+					aliveSince: null,
+					historyCount: 0,
 				},
 			],
 		};
@@ -187,6 +193,9 @@ describe("App's creds", () => {
 					scope: "project",
 					provider: "system",
 					savedBy: null,
+					policy: { kind: "keep" },
+					aliveSince: null,
+					historyCount: 0,
 				},
 			],
 		};
@@ -219,5 +228,266 @@ describe("App's creds", () => {
 			view.getByLabelText("Value of STRIPE_KEY"),
 			"sk-added-secret",
 		);
+	});
+
+	it("lets a requested cred choose an expiry policy including Until task ends", async () => {
+		const view = await openCreds([REQUEST]);
+
+		const request = await waitFor(() =>
+			view.getByRole("listitem", { name: "requested CLOUDFLARE_TOKEN" }),
+		);
+		await act(async () =>
+			fireEvent.click(
+				within(request).getByRole("button", { name: "Until task ends" }),
+			),
+		);
+		fireEvent.change(
+			within(request).getByLabelText("Value of CLOUDFLARE_TOKEN"),
+			{ target: { value: "cf-ephemeral" } },
+		);
+		await act(async () =>
+			fireEvent.click(within(request).getByRole("button", { name: "Save" })),
+		);
+
+		expect(testing.posted("/api/creds/CLOUDFLARE_TOKEN")).toEqual([
+			{
+				method: "PUT",
+				body: {
+					value: "cf-ephemeral",
+					provider: "system",
+					policy: { kind: "task", task: "alpha" },
+				},
+			},
+		]);
+	});
+
+	it("shows ephemeral Kept strip, clears value, updates policy, and expands live-window history", async () => {
+		const expiresAt = new Date(
+			Date.now() + 23 * 3_600_000 + 30 * 60_000,
+		).toISOString();
+		testing.kept = {
+			...testing.kept,
+			kept: [
+				{
+					name: "STRIPE_TEST_SECRET_KEY",
+					scope: "project",
+					provider: "system",
+					savedBy: null,
+					policy: { kind: "ttl", ttlMs: 86_400_000, expiresAt },
+					aliveSince: "2026-12-01T12:10:00.000Z",
+					historyCount: 1,
+				},
+			],
+		};
+		testing.credHistories.STRIPE_TEST_SECRET_KEY = [
+			{
+				name: "STRIPE_TEST_SECRET_KEY",
+				scope: "project",
+				provider: "system",
+				savedAt: "2026-12-01T12:10:00.000Z",
+				clearedAt: null,
+				policy: { kind: "ttl", ttlMs: 86_400_000, expiresAt },
+				task: null,
+				savedBy: null,
+				clearReason: null,
+			},
+		];
+		const view = await openCreds([]);
+
+		const row = await waitFor(() =>
+			view.getByRole("listitem", { name: "STRIPE_TEST_SECRET_KEY" }),
+		);
+		expect(row.textContent).toContain("alive since");
+		expect(row.textContent).toContain("Clears in 23h · 24h TTL");
+
+		await act(async () =>
+			fireEvent.click(within(row).getByRole("button", { name: "History" })),
+		);
+		const trail = await waitFor(() =>
+			within(row).getByLabelText("Live windows for STRIPE_TEST_SECRET_KEY"),
+		);
+		expect(trail.textContent).toContain("1 total");
+		expect(trail.textContent).toContain("24h TTL · active");
+
+		await act(async () =>
+			fireEvent.click(within(row).getByRole("button", { name: "Expiry" })),
+		);
+		await act(async () =>
+			fireEvent.click(within(row).getByRole("button", { name: "1h" })),
+		);
+		await act(async () =>
+			fireEvent.click(within(row).getByRole("button", { name: "Save expiry" })),
+		);
+		expect(testing.posted("/api/creds/STRIPE_TEST_SECRET_KEY/policy")).toEqual([
+			{
+				method: "PATCH",
+				body: {
+					scope: "project",
+					provider: "system",
+					policy: { kind: "ttl", ttlMs: 3_600_000, expiresAt: null },
+				},
+			},
+		]);
+
+		await act(async () =>
+			fireEvent.click(within(row).getByRole("button", { name: "Clear value" })),
+		);
+		expect(testing.posted("/api/creds/STRIPE_TEST_SECRET_KEY/clear")).toEqual([
+			{
+				method: "POST",
+				body: { scope: "project", provider: "system" },
+			},
+		]);
+	});
+
+	it("renders Cleared list with recipe, history, inline Fill, and confirmed Delete", async () => {
+		testing.kept = {
+			...testing.kept,
+			cleared: [
+				{
+					name: "STRIPE_LIVE_SECRET_KEY",
+					scope: "device",
+					provider: "system",
+					savedBy: null,
+					policy: { kind: "task", task: "prod-stripe-setup" },
+					lastWindow: {
+						name: "STRIPE_LIVE_SECRET_KEY",
+						scope: "device",
+						provider: "system",
+						savedAt: "2026-11-20T15:57:00.000Z",
+						clearedAt: "2026-11-20T16:42:00.000Z",
+						policy: { kind: "task", task: "prod-stripe-setup" },
+						task: "prod-stripe-setup",
+						savedBy: null,
+						clearReason: "task_merged",
+					},
+					historyCount: 2,
+					recipe: {
+						purpose: "Set up live Stripe prices.",
+						instructions: "Copy from Stripe Dashboard → API keys.",
+						task: "prod-stripe-setup",
+					},
+				},
+				{
+					name: "HAND_ADDED_KEY",
+					scope: "project",
+					provider: "system",
+					savedBy: null,
+					policy: { kind: "keep" },
+					lastWindow: {
+						name: "HAND_ADDED_KEY",
+						scope: "project",
+						provider: "system",
+						savedAt: "2026-12-01T12:57:00.000Z",
+						clearedAt: "2026-12-01T13:12:00.000Z",
+						policy: { kind: "keep" },
+						task: null,
+						savedBy: null,
+						clearReason: "manual",
+					},
+					historyCount: 1,
+					recipe: null,
+				},
+			],
+		};
+		testing.credHistories.STRIPE_LIVE_SECRET_KEY = [
+			{
+				name: "STRIPE_LIVE_SECRET_KEY",
+				scope: "device",
+				provider: "system",
+				savedAt: "2026-11-20T15:57:00.000Z",
+				clearedAt: "2026-11-20T16:42:00.000Z",
+				policy: { kind: "task", task: "prod-stripe-setup" },
+				task: "prod-stripe-setup",
+				savedBy: null,
+				clearReason: "task_merged",
+			},
+			{
+				name: "STRIPE_LIVE_SECRET_KEY",
+				scope: "device",
+				provider: "system",
+				savedAt: "2026-11-12T09:14:00.000Z",
+				clearedAt: "2026-11-12T10:14:00.000Z",
+				policy: { kind: "ttl", ttlMs: 3_600_000, expiresAt: null },
+				task: null,
+				savedBy: null,
+				clearReason: "ttl",
+			},
+		];
+		const view = await openCreds([]);
+
+		const withRecipe = await waitFor(() =>
+			view.getByRole("listitem", { name: "cleared STRIPE_LIVE_SECRET_KEY" }),
+		);
+		expect(withRecipe.textContent).toContain("last alive");
+		expect(withRecipe.textContent).toContain("45m · task merged");
+		expect(
+			within(withRecipe).getByRole("button", { name: "How" }),
+		).toBeTruthy();
+
+		const noRecipe = view.getByRole("listitem", {
+			name: "cleared HAND_ADDED_KEY",
+		});
+		expect(within(noRecipe).queryByRole("button", { name: "How" })).toBeNull();
+		expect(noRecipe.textContent).toContain("15m · cleared manually");
+
+		await act(async () =>
+			fireEvent.click(
+				within(withRecipe).getByRole("button", { name: "History" }),
+			),
+		);
+		const trail = await waitFor(() =>
+			within(withRecipe).getByLabelText(
+				"Live windows for STRIPE_LIVE_SECRET_KEY",
+			),
+		);
+		expect(trail.textContent).toContain("2 total");
+		expect(trail.textContent).toContain(
+			"for prod-stripe-setup · cleared on task merge",
+		);
+		expect(trail.textContent).toContain("1h TTL · expired automatically");
+
+		await act(async () =>
+			fireEvent.click(within(withRecipe).getByRole("button", { name: "Fill" })),
+		);
+		expect(withRecipe.textContent).toContain(
+			"Copy from Stripe Dashboard → API keys.",
+		);
+		await act(async () =>
+			fireEvent.click(within(withRecipe).getByRole("button", { name: "24h" })),
+		);
+		fireEvent.change(
+			within(withRecipe).getByLabelText("Value of STRIPE_LIVE_SECRET_KEY"),
+			{ target: { value: "sk_live_refilled" } },
+		);
+		await act(async () =>
+			fireEvent.click(within(withRecipe).getByRole("button", { name: "Save" })),
+		);
+		expect(testing.posted("/api/creds/STRIPE_LIVE_SECRET_KEY")).toEqual([
+			{
+				method: "PUT",
+				body: {
+					value: "sk_live_refilled",
+					scope: "device",
+					provider: "system",
+					policy: { kind: "ttl", ttlMs: 86_400_000, expiresAt: null },
+				},
+			},
+		]);
+
+		await act(async () =>
+			fireEvent.click(within(noRecipe).getByRole("button", { name: "Delete" })),
+		);
+		expect(
+			testing.posted("/api/creds/HAND_ADDED_KEY?scope=project&provider=system"),
+		).toHaveLength(0);
+		await act(async () =>
+			fireEvent.click(
+				within(noRecipe).getByRole("button", { name: "Delete HAND_ADDED_KEY" }),
+			),
+		);
+		expect(
+			testing.posted("/api/creds/HAND_ADDED_KEY?scope=project&provider=system"),
+		).toEqual([{ method: "DELETE", body: {} }]);
 	});
 });

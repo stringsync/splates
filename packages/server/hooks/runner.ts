@@ -1,9 +1,9 @@
 import type { Logger } from "core/log";
 import type { TaskStage } from "../board";
 import type { TaskEvent } from "./events";
+import type { Automation, Hook, TaskFilter } from "./hook-store";
 import { BY_HAND } from "./now";
-import type { AutomationRun, RunStore } from "./runs";
-import type { Automation, Hook, TaskFilter } from "./store";
+import type { AutomationRun, RunStore } from "./run-store";
 
 /**
  * What set an automation off: a task event, or its schedule coming due, or
@@ -15,7 +15,7 @@ export type Fired =
 	| { signal: string; by: string; payload: unknown };
 
 /** What a hook does, by kind. */
-export interface HookActions {
+interface HookActions {
 	/** Runs shell `command` for automation `id`. */
 	run(command: string, fired: Fired, id: string, name?: string): Promise<void>;
 	/** Starts an agent for automation `id` as `hook` says. */

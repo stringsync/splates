@@ -10,10 +10,10 @@ import { cn } from "#web/lib/utils.ts";
 import { useWide } from "./app-nav";
 import { LineupPicks } from "./autopick-lineup-picks";
 import { LINEUP_LOOKS, pickNames } from "./autopick-looks";
-import type { RulesEditor } from "./autopick-rules";
 import { GalleryCardAction, GalleryGrid, IconBadge } from "./gallery-card";
 import { PageSection } from "./page-section";
 import { Refusal, useRefusal } from "./refusal";
+import type { RulesEditor } from "./rules-editor";
 
 /**
  * Edit Autopick lineups, each a calm gallery card; Apply saves one lineup and

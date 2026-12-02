@@ -7,7 +7,7 @@ import type { ConversationsOptions } from "./options";
 import { spent } from "./spent";
 
 /** What looks back at a turn once it ends, each null for nothing. */
-export interface LookingBack {
+interface LookingBack {
 	adherence: Adherence | null;
 	outcomes: Outcomes | null;
 	spend: NonNullable<ConversationsOptions["spend"]> | null;
@@ -17,7 +17,7 @@ export interface LookingBack {
 }
 
 /** A turn as it began, as far as this server saw it begin. */
-export interface Began {
+interface Began {
 	/** When; null when it began before this server. */
 	at: string | null;
 	/** What it had used by then, for the ledger; null when unseen. */

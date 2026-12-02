@@ -6,8 +6,7 @@ import { FakeTimer, FakeWallClock } from "core/time/testing";
 import { backgroundStarted, FakeAgent } from "../agents/testing";
 import { LocalWorkerMachine } from "../workers";
 import { type ConversationState, Conversations } from "./index";
-import { CHECK_EVERY, named } from "./left-running";
-import { eventually, until } from "./testing";
+import { CHECK_EVERY, eventually, named, until } from "./testing";
 
 const AGENT = { id: "fake", name: "Fake", argv: ["fake-acp"] };
 const PID = 500;

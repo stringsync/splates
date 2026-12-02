@@ -6,6 +6,7 @@ import {
 	chainRows,
 	tokensShort,
 } from "@splates/server/queue/browser";
+import { Duration, SystemTimer } from "core/time";
 import { ChevronRightIcon } from "lucide-react";
 import {
 	createContext,
@@ -32,6 +33,8 @@ import {
 import { queuedAddress } from "./conversation-address";
 import { useNow } from "./hooks/use-now";
 
+const systemTimer = new SystemTimer();
+
 /** How often a conversation in a chain asks the server for the chain again. */
 const REFRESH_MS = 15_000;
 
@@ -56,8 +59,11 @@ export function useChain(conversation: string | null): ChainView | null {
 			return;
 		}
 		void load();
-		const timer = setInterval(() => void load(), REFRESH_MS);
-		return () => clearInterval(timer);
+		const timer = systemTimer.setInterval(
+			() => void load(),
+			Duration.ms(REFRESH_MS),
+		);
+		return () => timer.dispose();
 	}, [conversation, load]);
 	return chain;
 }

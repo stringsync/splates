@@ -1,6 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { FakePs } from "core/system/testing";
-import { commandLine, ShellStepProcesses } from "./step-processes";
+import { ShellStepProcesses } from "./shell-step-processes";
+import { commandLine } from "./testing";
 
 describe("ShellStepProcesses", () => {
 	it("passes the step the flags its target planned with", () => {

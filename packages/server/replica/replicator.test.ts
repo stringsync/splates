@@ -230,6 +230,62 @@ describe("Replicator", () => {
 		expect(replicator.status()).toMatchObject({ error: null });
 		expect(due(timer)).toEqual([]);
 	});
+
+	it("skips unchanged records on restart without reading them or writing the manifest", async () => {
+		const storage = new MemoryStorage();
+		const replica = new FakeReplica();
+		await storage.collection("tasks").write("1.md", "first");
+		await storage.collection("tasks").write("2.md", "second");
+		const first = replicating(storage, replica).replicator;
+		await first.start();
+		first.dispose();
+		replica.calls.length = 0;
+
+		const copiedKeys: string[] = [];
+		const tracked = new Proxy(storage, {
+			get(target, prop, receiver) {
+				if (prop === "copy") {
+					return (key: string, from?: number) => {
+						copiedKeys.push(key);
+						return target.copy(key, from);
+					};
+				}
+				const value = Reflect.get(target, prop, receiver);
+				return typeof value === "function" ? value.bind(target) : value;
+			},
+		});
+
+		const second = replicating(tracked, replica).replicator;
+		await second.start();
+		second.dispose();
+
+		expect(copiedKeys).toEqual([]);
+		expect(replica.calls.filter((call) => !call.startsWith("list"))).toEqual(
+			[],
+		);
+	});
+
+	it("bails out of a failing batch early and preserves backoff across new writes", async () => {
+		const { storage, replica, timer, replicator } = replicating();
+		await replicator.start();
+		for (let i = 0; i < 30; i++) {
+			await storage.collection("tasks").write(`${i}.md`, `body-${i}`);
+		}
+		replica.calls.length = 0;
+		replica.failing = new Error("503 ServiceUnavailable");
+
+		await replicator.flush();
+
+		// Bails out once the initial concurrent wave fails instead of firing all 30.
+		expect(replica.calls.length).toBeLessThanOrEqual(8);
+		expect(replicator.status().pending).toBe(30);
+		expect(due(timer).map((delay) => delay.ms)).toEqual([6_000]);
+
+		// New writes while backing off queue up without replacing or shortening backoff.
+		await storage.collection("tasks").write("extra.md", "more");
+		expect(replicator.status().pending).toBe(31);
+		expect(due(timer).map((delay) => delay.ms)).toEqual([6_000]);
+	});
 });
 
 function replicating(

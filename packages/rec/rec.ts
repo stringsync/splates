@@ -1,11 +1,13 @@
 import { aborts } from "core/abort";
 import { cli, type Deps } from "core/cmd";
+import { messageOf } from "core/error";
+import { JevClient } from "core/jev";
 import type { Fs } from "core/system";
 import { Duration, type WallClock } from "core/time";
 import { z } from "zod";
 import { BENCH_PAGE, summarize, summarizeCpu } from "./bench";
-import { BenchDriver, benchVideo, probe } from "./bench-drive";
-import { CdpSocket } from "./cdp";
+import { BenchDriver, benchVideo, probe } from "./bench-driver";
+import { CdpSocket } from "./cdp-socket";
 import { Chrome, parseActivePort } from "./chrome";
 import {
 	type CommandLogSpec,
@@ -13,17 +15,16 @@ import {
 	runCommandLog,
 } from "./command-logs";
 import { listContainers } from "./docker";
-import { Jev, optionalJevKey } from "./jev";
-import { RecClient, serverFile } from "./mark";
 import { writeMoments } from "./moments-files";
-import { RecorderServer, type Routes } from "./recorder";
+import type { SessionDirs } from "./other-pages";
+import { RecClient, serverFile } from "./rec-client";
+import { RecorderServer, type Routes } from "./recorder-server";
 import { DEFAULT_MAX_FPS } from "./screencast";
-import { Scrubber } from "./scrub";
-import type { Manifest } from "./session";
-import { SessionNames, sessionName, suggestName } from "./session-name";
+import { Scrubber } from "./scrubber";
+import type { Manifest } from "./session-folder";
+import { SessionLibrary } from "./session-library";
+import { SessionNames, sessionName, suggestName } from "./session-names";
 import { SESSION_STORE_POLICY, SessionStore } from "./session-store";
-import { SessionLibrary } from "./sessions";
-import type { SessionDirs } from "./sinks";
 import { BUNDLED_SKILL, installSkill } from "./skills";
 import { parseVideoTime, sliceSession } from "./slice";
 import { KEY_NAME, recCredentials, requireKey, transcribe } from "./transcribe";
@@ -527,11 +528,22 @@ async function markProcessed(
 	} else {
 		manifest.processing = {
 			status: "failed",
-			reason: error instanceof Error ? error.message : String(error),
+			reason: messageOf(error),
 			retry: `rec transcribe ${JSON.stringify(dir)}`,
 		};
 	}
 	await deps.fs.write(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+}
+
+const JEV_KEY_NAME = "TYPESAFE_API_KEY";
+
+/** The device's, project's or environment's TypeSafe key, or nothing when there is none. */
+async function optionalJevKey(): Promise<string | undefined> {
+	try {
+		return await (await recCredentials()).require(JEV_KEY_NAME);
+	} catch {
+		return undefined;
+	}
 }
 
 /** Judges and ranks a session's moments into `moments.md`, with Jev when a TypeSafe key is set. */
@@ -544,7 +556,7 @@ async function rankSession(
 	const result = await writeMoments({
 		fs: deps.fs,
 		dir,
-		jev: key ? new Jev(key) : undefined,
+		jev: key ? new JevClient(key) : undefined,
 		about,
 	});
 	deps.log.info(

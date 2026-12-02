@@ -1,5 +1,6 @@
 import { makeAssistantDataUI } from "@assistant-ui/react";
 import type { EvalRun } from "@splates/server/conversations";
+import { useDisposerEffect, useReactive, useResource } from "core/react";
 import {
 	ArrowDownIcon,
 	CircleIcon,
@@ -13,7 +14,6 @@ import {
 	type JSX,
 	type ReactNode,
 	useContext,
-	useEffect,
 	useRef,
 	useState,
 } from "react";
@@ -31,6 +31,7 @@ import {
 import { useNow } from "./hooks/use-now";
 import { cn } from "./lib/utils";
 import { Spinner, useShowPending } from "./pending";
+import { TranscriptFollower } from "./transcript-follower";
 
 /**
  * The evals a conversation's agent ran, so `EvalRunUI` can draw each in the
@@ -193,58 +194,26 @@ function FollowingTranscript({
 }): JSX.Element {
 	const scrollRef = useRef<HTMLDivElement>(null);
 	const contentRef = useRef<HTMLDivElement>(null);
-	const pinnedRef = useRef(true);
-	// The step count when following stopped, or null while following.
-	const [leftAt, setLeftAt] = useState<number | null>(null);
-	const [atTop, setAtTop] = useState(true);
-	const stepsRef = useRef(steps);
-	stepsRef.current = steps;
+	const follower = useResource(() => new TranscriptFollower(), []);
+	follower.setSteps(steps);
+	const { leftAt, atTop } = useReactive(
+		follower,
+		(each) => ({ leftAt: each.leftAt, atTop: each.atTop }),
+		["changed"],
+	);
 
-	useEffect(() => {
-		const scroller = scrollRef.current;
-		const content = contentRef.current;
-		if (scroller === null || content === null) {
-			return;
-		}
-		let lastTop = scroller.scrollTop;
-		let lastHeight = scroller.scrollHeight;
-		const atBottom = () =>
-			scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight <= 2;
-		const pin = () => {
-			if (pinnedRef.current) {
-				scroller.scrollTop = scroller.scrollHeight;
+	useDisposerEffect(
+		(disposer) => {
+			const scroller = scrollRef.current;
+			const content = contentRef.current;
+			if (scroller !== null && content !== null) {
+				disposer.use(follower.attach(scroller, content));
 			}
-		};
-		// A pin's own scroll event can land after new steps grew the height and
-		// read as "not at bottom"; only an upward move at an unchanged height is
-		// the user scrolling away.
-		const onScroll = () => {
-			if (atBottom()) {
-				pinnedRef.current = true;
-				setLeftAt(null);
-			} else if (
-				scroller.scrollTop < lastTop &&
-				scroller.scrollHeight === lastHeight &&
-				pinnedRef.current
-			) {
-				pinnedRef.current = false;
-				setLeftAt(stepsRef.current);
-			}
-			setAtTop(scroller.scrollTop <= 0);
-			lastTop = scroller.scrollTop;
-			lastHeight = scroller.scrollHeight;
-		};
-		pin();
-		scroller.addEventListener("scroll", onScroll, { passive: true });
-		const observer = new ResizeObserver(pin);
-		observer.observe(content);
-		return () => {
-			scroller.removeEventListener("scroll", onScroll);
-			observer.disconnect();
-		};
-	}, []);
+		},
+		[follower],
+	);
 
-	const unseen = leftAt === null ? 0 : Math.max(0, steps - leftAt);
+	const unseen = leftAt === undefined ? 0 : Math.max(0, steps - leftAt);
 	return (
 		<div className="relative min-w-0">
 			<div
@@ -258,18 +227,10 @@ function FollowingTranscript({
 			>
 				<div ref={contentRef}>{children}</div>
 			</div>
-			{leftAt !== null && (
+			{leftAt !== undefined && (
 				<button
 					type="button"
-					onClick={() => {
-						const scroller = scrollRef.current;
-						pinnedRef.current = true;
-						setLeftAt(null);
-						scroller?.scrollTo({
-							top: scroller.scrollHeight,
-							behavior: "smooth",
-						});
-					}}
+					onClick={() => follower.jumpToLatest()}
 					className="-translate-x-1/2 absolute bottom-3 left-1/2 z-10 inline-flex items-center gap-1.5 rounded-full bg-foreground px-3 py-1.5 font-medium text-[12.5px] text-background shadow-lg"
 				>
 					<ArrowDownIcon aria-hidden className="size-[13px] shrink-0" />

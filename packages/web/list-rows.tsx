@@ -1,4 +1,5 @@
 import type { Needing } from "@splates/server/plans/browser";
+import { Duration, SystemTimer } from "core/time";
 import {
 	PencilIcon,
 	SquareTerminalIcon,
@@ -11,6 +12,8 @@ import { cn } from "#web/lib/utils.ts";
 import { useNameOf } from "./conversation-names";
 import { keyOfRow, lastTaskOfRow } from "./conversation-rows";
 import type { Nested } from "./parts";
+
+const systemTimer = new SystemTimer();
 
 /**
  * The sidebar's rows as a list, each part's under the row of the task it was
@@ -194,8 +197,11 @@ export function RenameBox({
 	const box = useRef<HTMLInputElement>(null);
 	useEffect(() => {
 		// After the button that asked for it keeps focus from the click.
-		const later = setTimeout(() => box.current?.select());
-		return () => clearTimeout(later);
+		const later = systemTimer.setTimeout(
+			() => box.current?.select(),
+			Duration.ms(0),
+		);
+		return () => later.dispose();
 	}, []);
 	return (
 		<input

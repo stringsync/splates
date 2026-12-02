@@ -1,5 +1,5 @@
 import type { FailedTest } from "../tasks";
-import type { GateRun, MergeGate } from "./gate";
+import type { GateRun, MergeGate } from "./merge-gate";
 import { failingCases, timedTests } from "./test-report";
 
 /**
@@ -14,7 +14,7 @@ export type FailureAttribution =
 	| "environment"
 	| "inconclusive";
 
-export interface AttributedFailure {
+interface AttributedFailure {
 	kind: FailureAttribution;
 	failed: FailedTest[];
 	why: string;

@@ -2,8 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { Duration } from "core/time";
 import { FakeClock, FakeTimer, FakeWallClock } from "core/time/testing";
-import { GONE_AFTER, GoneWorkers } from "./gone";
+import { GoneWorkers } from "./gone-workers";
 import { type PoolWorker, Scheduler } from "./scheduler";
+import { GONE_AFTER } from "./testing";
 
 describe("GoneWorkers", () => {
 	let timer: FakeTimer;

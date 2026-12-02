@@ -6,11 +6,13 @@ import {
 	GitBranchIcon,
 	GitMergeConflictIcon,
 	KeyRoundIcon,
+	LayersIcon,
 	ListTodoIcon,
 	type LucideIcon,
 	MessageSquareIcon,
 	PencilIcon,
 	RadioIcon,
+	RotateCcwIcon,
 	TerminalIcon,
 	XIcon,
 	ZapIcon,
@@ -28,6 +30,7 @@ import { useNow } from "./hooks/use-now";
 import { OpenerContext } from "./openers";
 import { credAddress } from "./page-address";
 import { PendingSpinner, useShowPending } from "./pending";
+import { useOpenSettings } from "./settings-open";
 import { Stamp, useStamps } from "./stamp";
 import { LaneIcon, TaskIcon } from "./task-icon";
 
@@ -131,7 +134,9 @@ export type Named =
 	| { kind: "signal"; name: string; label?: string }
 	| { kind: "automation"; name: string; scheduled?: boolean }
 	/** A shell command, as a run-command card asked to run it. */
-	| { kind: "command"; command: string };
+	| { kind: "command"; command: string }
+	/** An agent slot acquisition count, opening Settings → Agents. */
+	| { kind: "slot"; active: number; limit: number; reengaged: boolean };
 
 /**
  * What an event says, read in order: a verb and the thing it names, each
@@ -325,6 +330,7 @@ export function NamedChip({
 	const board = useContext(Board);
 	const openArtifact = useOpenArtifact();
 	const opener = use(OpenerContext);
+	const openSettings = useOpenSettings();
 	switch (named.kind) {
 		case "task": {
 			const { task, goal = "", note } = named;
@@ -492,6 +498,25 @@ export function NamedChip({
 					{named.name}
 				</Chip>
 			);
+		case "slot": {
+			const over = named.active > named.limit;
+			return (
+				<Chip
+					Icon={named.reengaged ? RotateCcwIcon : LayersIcon}
+					title={`Agent slots: ${named.active}/${named.limit}${over ? " (over limit)" : ""}. Open Settings → Agents`}
+					open={openSettings ? () => openSettings("Agents") : undefined}
+					className={cn(
+						"tabular-nums",
+						over &&
+							"border-amber-500/35 bg-amber-500/10 text-amber-700 hover:bg-amber-500/15 dark:text-amber-400",
+					)}
+				>
+					{over
+						? `${named.active}/${named.limit} · over limit`
+						: `${named.active}/${named.limit}`}
+				</Chip>
+			);
+		}
 	}
 }
 

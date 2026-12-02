@@ -1,5 +1,6 @@
-import type { RecStatus } from "./mark";
-import type { Manifest } from "./session";
+import { messageOf } from "core/error";
+import type { RecStatus } from "./rec-client";
+import type { Manifest } from "./session-folder";
 
 /** Remembers how the last recording ended, for `rec status` to report. */
 export class LastOutcome {
@@ -20,7 +21,7 @@ export class LastOutcome {
 		} catch (error) {
 			this.outcome = {
 				status: "failed",
-				reason: error instanceof Error ? error.message : String(error),
+				reason: messageOf(error),
 			};
 			throw error;
 		}

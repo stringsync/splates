@@ -1,5 +1,6 @@
 import { relative, resolve, sep } from "node:path";
 import { type Fs, NodeFs, NodePs, type Ps } from "core/system";
+import { SystemWallClock } from "core/time";
 import { Attachments, ownsConversationAttached } from "../artifacts";
 import { TaskStore } from "../board";
 import type { Config } from "../config";
@@ -29,6 +30,8 @@ import {
 } from "./worktree";
 import { WorktreeCheckouts } from "./worktree-checkouts";
 
+const wallClock = new SystemWallClock();
+
 const BRANCH_PREFIX = "task/";
 
 /** The task `branch` is the branch of, or null for any other branch. */
@@ -38,7 +41,7 @@ export function taskOf(branch: string | null): string | null {
 		: null;
 }
 
-export interface AddOptions {
+interface AddOptions {
 	/** Branch the new worktree starts from. Defaults to the trunk. */
 	base?: string;
 }
@@ -86,6 +89,13 @@ export class WorktreeService {
 			this.storage,
 			this.fs,
 			config.finishedCapacity,
+			{
+				mediaDir: `${splatesDir}/finished-media`,
+				archiveDir: `${splatesDir}/archive/finished`,
+				planRetentionMs: config.finishedRetentionMs,
+				mediaRetentionMs: config.finishedMediaRetentionMs,
+				mediaCapacity: config.finishedMediaCapacity,
+			},
 		);
 	}
 
@@ -328,7 +338,7 @@ export class WorktreeService {
 					base: worktree.base,
 					commit: opts.commit ?? null,
 					startedAt: worktree.state.createdAt,
-					endedAt: new Date().toISOString(),
+					endedAt: new Date(wallClock.now()).toISOString(),
 					conversation:
 						opts.conversation ?? worktree.state.dispatch?.conversation ?? null,
 					took: record.took,
@@ -417,7 +427,7 @@ export class WorktreeService {
 			return;
 		}
 		const escalations = state.escalations ?? [];
-		const endedAt = new Date().toISOString();
+		const endedAt = new Date(wallClock.now()).toISOString();
 		const asked = picks(ending.plan);
 		const reviews = escalations.filter((each) => each.review).length;
 		const legacy = escalations.length > 0;
@@ -552,7 +562,7 @@ export class WorktreeService {
 	 */
 	private async rememberRemoved(
 		task: string,
-		at = new Date().toISOString(),
+		at = new Date(wallClock.now()).toISOString(),
 	): Promise<void> {
 		const { removedCapacity } = this.config;
 		await this.removed.write(task, `${at}\n`);
@@ -583,7 +593,7 @@ interface Ending {
 }
 
 /** What a `WorktreeService` works through; the real ones by default. */
-export interface WorktreeServiceOptions {
+interface WorktreeServiceOptions {
 	fs?: Fs;
 	/** The project's storage, unless `store` brings it; the files under `splatesDir`, on `fs`, by default. */
 	storage?: Storage;

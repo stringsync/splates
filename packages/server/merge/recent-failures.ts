@@ -1,7 +1,10 @@
+import { SystemWallClock } from "core/time";
 import type { Event, Journal } from "../records";
 
+const wallClock = new SystemWallClock();
+
 /** How far back a failed gate still says which files to run first. */
-export const RECENT_FAILURE_MS = 3 * 60 * 60 * 1000;
+const RECENT_FAILURE_MS = 3 * 60 * 60 * 1000;
 
 /** The most log entries read back for it. */
 const SCAN = 500;
@@ -13,7 +16,7 @@ const SCAN = 500;
  */
 export async function recentFailedFiles(
 	journal: Journal,
-	now: number = Date.now(),
+	now: number = wallClock.now(),
 ): Promise<string[]> {
 	const entries = await journal.tail(SCAN).catch(() => []);
 	return recentFailedFilesOf(entries, now);

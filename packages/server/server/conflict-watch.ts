@@ -1,13 +1,7 @@
 import { type AsyncResource, Disposer } from "core/disposable";
 import { Debouncer, Duration, SystemTimer } from "core/time";
 import { type ConversationList, SERVER_TOLD } from "../conversations";
-import {
-	ConflictChecks,
-	landingNotice,
-	landingsOverlapping,
-	overlapWarnings,
-	TaskOverlaps,
-} from "../tasks";
+import { ConflictChecks, landingNotice, landingsOverlapping } from "../tasks";
 import { conflictWarning, earlyWarning } from "./early-warning";
 import type { Project } from "./project";
 
@@ -17,7 +11,6 @@ export class ConflictWatch implements AsyncResource {
 	private readonly settled = new Debouncer(this.timer, Duration.ms(500));
 	private readonly checks: ConflictChecks;
 	private readonly disposer = new Disposer();
-	private readonly overlaps = new Set<string>();
 	private readonly told = new Map<string, string>();
 	private running = Promise.resolve();
 	private disposed = false;
@@ -65,9 +58,6 @@ export class ConflictWatch implements AsyncResource {
 					return;
 				}
 				const tasks = await this.project.service.list();
-				const peers = tasks.some((each) => !this.overlaps.has(each.task))
-					? await new TaskOverlaps(this.project.service).files()
-					: [];
 				for (const worktree of tasks) {
 					if (worktree.status !== "working") {
 						continue;
@@ -103,17 +93,6 @@ export class ConflictWatch implements AsyncResource {
 							landingNotice(landing, worktree.base),
 						);
 					}
-					if (!this.overlaps.has(worktree.task)) {
-						const files =
-							peers.find((each) => each.task === worktree.task)?.files ?? [];
-						if (files.length > 0) {
-							this.overlaps.add(worktree.task);
-							const warnings = overlapWarnings(peers, worktree.task, "", files);
-							if (warnings.length > 0) {
-								await this.tell(worktree.task, "overlap", warnings.join("\n"));
-							}
-						}
-					}
 				}
 			})
 			.catch((error: unknown) => this.project.log.error(String(error)));
@@ -122,7 +101,7 @@ export class ConflictWatch implements AsyncResource {
 
 	private async tell(
 		task: string,
-		kind: "conflict" | "overlap" | `landed:${string}`,
+		kind: "conflict" | `landed:${string}`,
 		words: string,
 	): Promise<void> {
 		for (const conversation of await this.conversations.list()) {

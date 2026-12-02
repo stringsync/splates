@@ -6,7 +6,7 @@ import type { Document, Storage } from "../storage";
 const FORMAT = 1;
 
 /** What `--ports-host` takes to forget the saved base host. */
-export const NO_PORTS_HOST = "none";
+const NO_PORTS_HOST = "none";
 
 const Saved = z.object({ format: z.number(), base: z.string() });
 

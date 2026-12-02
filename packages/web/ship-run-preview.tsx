@@ -1,8 +1,13 @@
 import type { RunEvent, RunState } from "@splates/server/ship";
+import { Duration, SystemTimer, SystemWallClock } from "core/time";
 import type { JSX } from "react";
-import type { ShipRunServer } from "./ship-run";
-import { ShipRunScreen } from "./ship-run-view";
+import { ShipRunScreen } from "./ship-run-screen";
+import type { ShipRunServer } from "./ship-run-view";
 import type { SpawnedWork } from "./ship-spawned-work";
+
+const systemTimer = new SystemTimer();
+
+const wallClock = new SystemWallClock();
 
 /** The address that opens the preview in place of the app. */
 export const SHIP_RUN_PREVIEW = "#ship-run-preview";
@@ -18,19 +23,19 @@ const step = (id: string, dependencies: string[] = []) => ({
 
 const RUN: RunState = {
 	id: "preview",
-	started: Date.now() - 14 * 60_000,
+	started: wallClock.now() - 14 * 60_000,
 	status: "running",
 	supervise: { budget: 3, spent: 1 },
 	notes: [
 		{
-			at: Date.now() - 9 * 60_000,
+			at: wallClock.now() - 9 * 60_000,
 			task: "vexml-slur-curves",
 			target: "@stringsync/vexml",
 			step: "publish",
 			text: "3 tests fail in slur.test.ts: expected 2 curves, got 1. The cross-staff slur reads mdom's old curve count.",
 		},
 		{
-			at: Date.now() - 6 * 60_000,
+			at: wallClock.now() - 6 * 60_000,
 			task: "vexml-slur-curves",
 			target: "@stringsync/vexml",
 			step: "publish",
@@ -38,7 +43,7 @@ const RUN: RunState = {
 			link: "#2851",
 		},
 		{
-			at: Date.now() - 2 * 60_000,
+			at: wallClock.now() - 2 * 60_000,
 			task: "net-deploy-check",
 			text: "The staging deploy reads the new image tag; nothing to change on the run.",
 			link: "https://github.com/stringsync/mono/actions/runs/1842",
@@ -102,7 +107,7 @@ export const SPAWNED: SpawnedWork[] = [
 		status: "queued",
 	},
 ];
-const now = Date.now();
+const now = wallClock.now();
 const EVENTS: RunEvent[] = [
 	{ type: "checking", at: now - 50_000, target, step: "build" },
 	{ type: "running", at: now - 50_000, target, step: "build", pid: 7 },
@@ -125,8 +130,9 @@ const SERVER: ShipRunServer = {
 	sendTarget: async () => ({ state: RUN, task: 0 }),
 	supervise: async () => RUN,
 	autoApprove: async () => RUN,
+	ackRecap: async () => ({ ...RUN, recapSeen: wallClock.now() }),
 	connect: (_, handlers) => {
-		const timer = setTimeout(() => {
+		const timer = systemTimer.setTimeout(() => {
 			handlers.named?.state?.({
 				data: JSON.stringify(RUN),
 			} as MessageEvent<string>);
@@ -135,8 +141,8 @@ const SERVER: ShipRunServer = {
 					data: JSON.stringify(event),
 				} as MessageEvent<string>);
 			}
-		}, 0);
-		return { dispose: () => clearTimeout(timer) };
+		}, Duration.zero());
+		return timer;
 	},
 };
 

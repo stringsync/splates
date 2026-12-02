@@ -1,6 +1,8 @@
 import type { Logger } from "core/log";
 import type { Fs, Lock, Ps } from "core/system";
-import { Duration, sleep } from "core/time";
+import { Duration, SystemWallClock, sleep } from "core/time";
+
+const wallClock = new SystemWallClock();
 
 /** Who holds a lock, as `FileLock` writes it. */
 interface Holder {
@@ -41,11 +43,12 @@ export class LeaseLock implements Lock {
 			} catch {
 				const holder = await this.holder();
 				if (holder === null) {
-					unreadableSince ??= Date.now();
+					unreadableSince ??= wallClock.now();
 				}
 				const stale =
 					holder === null
-						? Date.now() - (unreadableSince ?? Date.now()) > stalenessMs
+						? wallClock.now() - (unreadableSince ?? wallClock.now()) >
+							stalenessMs
 						: this.isStale(holder);
 				if (stale) {
 					unreadableSince = null;
@@ -94,7 +97,7 @@ export class LeaseLock implements Lock {
 			JSON.stringify({
 				pid: ps.pid,
 				hostname: ps.hostname,
-				at: new Date().toISOString(),
+				at: new Date(wallClock.now()).toISOString(),
 			} satisfies Holder),
 		);
 	}

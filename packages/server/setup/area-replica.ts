@@ -1,4 +1,4 @@
-import { Duration, timeAgo } from "core/time";
+import { Duration, SystemWallClock, timeAgo } from "core/time";
 import {
 	REPLICA_ACCESS_KEY,
 	REPLICA_SECRET_KEY,
@@ -7,6 +7,8 @@ import {
 } from "../replica";
 import { REPLICA_KEY_FIELDS } from "./replica-key-fields";
 import type { SetupArea, SetupMachine, SetupProject, SetupStep } from "./setup";
+
+const wallClock = new SystemWallClock();
 
 /** The copy of a project's records `splates server` keeps in a bucket or a folder. */
 export const REPLICA_AREA: SetupArea = replicaArea();
@@ -98,7 +100,7 @@ function replicaArea(): SetupArea {
 			return standing(
 				whereIs(place),
 				(await project.replica?.()) ?? null,
-				Date.now(),
+				wallClock.now(),
 			);
 		},
 		warning: async (machine) => {

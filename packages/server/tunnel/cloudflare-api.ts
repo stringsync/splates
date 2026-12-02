@@ -18,7 +18,7 @@ const Envelope = z.object({
 const PER_PAGE = 50;
 
 /** What `CloudflareApi` can be given in place of the global `fetch`. */
-export interface CloudflareApiOptions {
+interface CloudflareApiOptions {
 	fetch?: typeof fetch;
 }
 

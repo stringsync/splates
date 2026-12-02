@@ -2,12 +2,8 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeSecretStore } from "core/creds/testing";
 import { FakeFs, FakePs } from "core/system/testing";
 import { FsStorage } from "../storage";
-import {
-	API_TOKEN,
-	SavedPortsHost,
-	SavedTunnel,
-	TUNNEL_TOKEN,
-} from "../tunnel";
+import { API_TOKEN, SavedPortsHost, SavedTunnel } from "../tunnel";
+import { TUNNEL_TOKEN } from "../tunnel/testing";
 import { REMOTE_ACCESS_AREA } from "./area-remote";
 import { Setup, type SetupMachine } from "./setup";
 

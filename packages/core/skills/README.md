@@ -19,4 +19,5 @@ network. When the release's tag is not on the remote yet (a release that died
 between publishing and tagging), `add` warns and installs from the
 repository's default branch instead; the copy then carries whatever `version:`
 that branch has, so a later `add` at the same release installs from the tag.
-`versionOf(md)` reads the `version:` from a skill's frontmatter.
+`versionOf(md)` reads the `version:` from a skill's frontmatter, and
+`stampSkill(md, version)` rewrites that line to a new version.

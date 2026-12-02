@@ -1,11 +1,11 @@
 import type { AutopickRules, Lineup } from "@splates/server/autopick";
 import type {
 	LineupOverrides,
-	PeriodId,
 	ScorecardRow,
 } from "@splates/server/stats/browser";
+import { useReactive, useResource } from "core/react";
 import { ChevronRightIcon } from "lucide-react";
-import { type CSSProperties, type JSX, useEffect, useState } from "react";
+import { type CSSProperties, type JSX, useEffect } from "react";
 import { Badge } from "#web/components/ui/badge.tsx";
 import { Card } from "#web/components/ui/card.tsx";
 import {
@@ -23,17 +23,16 @@ import {
 } from "#web/components/ui/select.tsx";
 import { Separator } from "#web/components/ui/separator.tsx";
 import { cn } from "#web/lib/utils.ts";
-import { type AutopickScores, autopickScores } from "./autopick-api";
+import type { AutopickScores } from "./autopick-api";
 import { LineupDot } from "./autopick-looks";
 import { OverrideMoves, OverrideReview } from "./autopick-overrides";
-import { cellKeyLabel, pickedCell } from "./autopick-rules";
+import { AutopickScorecardController } from "./autopick-scorecard-controller";
 import { ScorecardEvidence } from "./autopick-scorecard-evidence";
 import { ReadFailed, ReadingNow } from "./countdown";
 import { ModelProviderMark } from "./model-provider-mark";
 import { PageSection } from "./page-section";
+import { cellKeyLabel, pickedCell } from "./rules-editor";
 import { PERIODS } from "./stats-report";
-
-type ScoreRead = { scores: AutopickScores } | { error: string };
 
 /** Finished Autopick outcomes, using the same period across the machine's projects. */
 export function AutopickScorecard({
@@ -43,32 +42,16 @@ export function AutopickScorecard({
 	rules: AutopickRules;
 	onCell: (cell: string) => void;
 }): JSX.Element {
-	const [request, setRequest] = useState<{ period: PeriodId }>({
-		period: "7d",
-	});
-	const { period } = request;
-	const [read, setRead] = useState<ScoreRead | null>(null);
+	const controller = useResource(() => new AutopickScorecardController(), []);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the saved rules affect suggestions on the server.
 	useEffect(() => {
-		let live = true;
-		autopickScores(request.period).then(
-			(scores) => {
-				if (live) {
-					setRead({ scores });
-				}
-			},
-			(error: unknown) => {
-				if (live) {
-					setRead({
-						error: error instanceof Error ? error.message : String(error),
-					});
-				}
-			},
-		);
-		return () => {
-			live = false;
-		};
-	}, [request, rules]);
+		controller.refresh();
+	}, [controller, rules]);
+	const { period, read } = useReactive(
+		controller,
+		(each) => ({ period: each.period, read: each.read }),
+		["changed"],
+	);
 
 	return (
 		<PageSection
@@ -78,9 +61,8 @@ export function AutopickScorecard({
 					value={period}
 					items={PERIODS.map(({ id, label }) => ({ value: id, label }))}
 					onValueChange={(next) => {
-						if (next !== null && next !== period) {
-							setRead(null);
-							setRequest({ period: next });
+						if (next !== null) {
+							controller.setPeriod(next);
 						}
 					}}
 				>
@@ -100,16 +82,10 @@ export function AutopickScorecard({
 			}
 		>
 			<OverrideReview />
-			{read === null ? (
+			{read === undefined ? (
 				<ReadingNow label="Reading Autopick scorecard…" />
 			) : "error" in read ? (
-				<ReadFailed
-					error={read.error}
-					onRetry={() => {
-						setRead(null);
-						setRequest({ period });
-					}}
-				/>
+				<ReadFailed error={read.error} onRetry={() => controller.reload()} />
 			) : read.scores.rows.length === 0 &&
 				read.scores.overrides.length === 0 ? (
 				<p className="text-muted-foreground text-sm">

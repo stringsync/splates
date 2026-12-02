@@ -10,7 +10,7 @@ import {
 	stagesNamed,
 	type TaskFilter,
 	type Trigger,
-} from "./store";
+} from "./hook-store";
 
 /**
  * What `splates hook edit` changes of an automation, each "" to leave it as

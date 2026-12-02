@@ -1,6 +1,9 @@
 import type { ElsewhereBlocker, TaskRecord } from "@splates/server/board";
 import type { AgentPick } from "@splates/server/models";
 import type { Snapshot } from "@splates/server/tasks";
+import { SystemWallClock } from "core/time";
+
+const wallClock = new SystemWallClock();
 
 /**
  * What each board write will make of the snapshot, so `Feed.expect` knows
@@ -224,7 +227,11 @@ export function todoRemoved(id: number) {
 								blockedBy: todo.blockedBy.filter((before) => before !== id),
 								blockersLost: [
 									...(todo.blockersLost ?? []),
-									{ id, subject: gone.subject, at: new Date().toISOString() },
+									{
+										id,
+										subject: gone.subject,
+										at: new Date(wallClock.now()).toISOString(),
+									},
 								],
 							},
 				),
@@ -293,7 +300,7 @@ export function todoAdded(adding: Adding, known: ReadonlySet<number>) {
 			text: adding.text,
 			position: adding.position ?? snapshot.todos.length + 1,
 			from: null,
-			createdAt: new Date().toISOString(),
+			createdAt: new Date(wallClock.now()).toISOString(),
 			takenBy: null,
 			files: [],
 			blockedBy: [],

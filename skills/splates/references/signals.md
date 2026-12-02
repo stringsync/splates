@@ -35,10 +35,7 @@ agent reply with one directive on its own line:
   task answers that the wait stopped.
 - `[SPLATES WAIT machine idle <duration>]` waits for a continuous period below
   the existing machine Busy thresholds. Use this only as a fallback when
-  `splates machine` reports `busy` (governor disabled or `skipBusyApprovals`
-  off); when `splates machine` reports `governed`, run commands directly
-  instead of waiting for an idle machine (never use `[SPLATES WAIT machine idle
-  ...]` or signals to wait out host load while governed). Durations are
+  `splates machine` reports `busy`. Durations are
   positive whole numbers followed by `ms`, `s`, `m` or `h`, for example `2m`.
 
 The server replies with `[SPLATES WAIT COMPLETE]` and what happened, resuming

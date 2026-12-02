@@ -1,6 +1,6 @@
 import type { Resource } from "core/disposable";
 import { Duration, type Timer } from "core/time";
-import type { PageCopies } from "./page-copies";
+import type { PageCopies } from "./indexed-page-copies";
 
 /**
  * How long a copy waits to be kept after it last changes, so a burst of

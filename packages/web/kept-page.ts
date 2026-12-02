@@ -1,7 +1,7 @@
 import type { Snapshot } from "@splates/server/tasks";
 import { SystemTimer, type Timer } from "core/time";
 import type { Listing } from "./conversation-feed";
-import { IndexedPageCopies, type PageCopies } from "./page-copies";
+import { IndexedPageCopies, type PageCopies } from "./indexed-page-copies";
 import { PageCopy } from "./page-copy";
 
 /**

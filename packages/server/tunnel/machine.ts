@@ -1,7 +1,7 @@
 import type { SecretStore } from "core/creds";
 import type { Fs } from "core/system";
 import { FsStorage, type Storage } from "../storage";
-import { SavedTunnel, type TunnelRecord } from "./saved";
+import { SavedTunnel, type TunnelRecord } from "./saved-tunnel";
 
 /**
  * What names a directory `splates server deploy` puts this machine's

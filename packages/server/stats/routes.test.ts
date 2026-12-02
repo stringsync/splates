@@ -2,7 +2,7 @@ import { expect, it } from "bun:test";
 import { FakeFs, FakePs } from "core/system/testing";
 import { splatesHome } from "../models";
 import { FsStorage } from "../storage";
-import { DevOutcomes } from "./routes";
+import { DevOutcomes } from "./dev-outcomes";
 
 it("dismisses only the history shown, even after a restart or a stale dismissal", async () => {
 	const deps = { fs: new FakeFs(), ps: new FakePs() };

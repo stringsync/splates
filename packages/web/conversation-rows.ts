@@ -9,10 +9,13 @@ import {
 	waitsOnYou,
 } from "@splates/server/plans/browser";
 import type { Details } from "@splates/server/tasks";
+import { SystemWallClock } from "core/time";
 import { arriveAt } from "./arrivals";
 import { NEW, openedBy } from "./conversation-address";
 import { reportedAs, reportsDone, waitsOn } from "./conversation-names";
 import { isPartOf, type Nested, nest } from "./parts";
+
+const wallClock = new SystemWallClock();
 
 export { waitsOnYou };
 
@@ -301,7 +304,7 @@ export function needOf(
 		conversation.task === null
 			? null
 			: (tasks.find((each) => each.task === conversation.task) ?? null);
-	return need(task, conversation, Date.now(), todos);
+	return need(task, conversation, wallClock.now(), todos);
 }
 
 /** Nests conversation rows under their explicit parent, task host, or caller. */

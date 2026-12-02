@@ -3,11 +3,11 @@ import { type FakeChild, FakeFs, FakePs } from "core/system/testing";
 import { FakeClock, FakeTimer } from "core/time/testing";
 import type { AgentFrame } from "../agents";
 import { eventually } from "../conversations/testing";
-import { WorkerDaemon } from "./daemon";
-import { ANSWER_WITHIN, type WorkerProcess } from "./process";
-import { WorkerSession } from "./session";
-import { WorkerSocketPair } from "./testing";
-import { ConnectedWorker } from "./worker";
+import { ConnectedWorker } from "./connected-worker";
+import { ANSWER_WITHIN, WorkerSocketPair } from "./testing";
+import { WorkerDaemon } from "./worker-daemon";
+import type { WorkerProcess } from "./worker-process";
+import { WorkerSession } from "./worker-session";
 
 // The daemon's default `orphanBound`.
 const ORPHAN_BOUND_SECS = 600;

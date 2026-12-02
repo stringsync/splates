@@ -1,12 +1,14 @@
 import { color, type Logger } from "core/log";
 import type { Fs } from "core/system";
-import { Duration, sleep } from "core/time";
+import { Duration, SystemWallClock, sleep } from "core/time";
 import type { Tasks } from "../board";
 import { fail } from "../exit";
 import { need } from "../plans";
-import { TaskDetails } from "./show";
+import { TaskDetails } from "./task-details";
 import type { Worktree, WorktreeStatus } from "./worktree";
 import type { WorktreeService } from "./worktree-service";
+
+const wallClock = new SystemWallClock();
 
 /** How long `wait` gives a task before handing the wait back to its caller. */
 export const DEFAULT_TIMEOUT = Duration.mins(15);
@@ -19,10 +21,10 @@ const RUNNING: WorktreeStatus[] = ["working", "merging"];
 
 /** When a wait begun now gives up after `timeout`, as an ISO time. */
 export function untilAfter(timeout: Duration): string {
-	return new Date(Date.now() + timeout.ms).toISOString();
+	return new Date(wallClock.now() + timeout.ms).toISOString();
 }
 
-export interface WaitOptions {
+interface WaitOptions {
 	/** How long to wait before giving up. */
 	timeout?: Duration;
 	/** How long between reads of the record; the default suits a human's patience. */
@@ -43,7 +45,7 @@ export async function wait(
 	task: string,
 	{ timeout = DEFAULT_TIMEOUT, poll = POLL, now = Date.now }: WaitOptions = {},
 ): Promise<void> {
-	const deadline = Date.now() + timeout.ms;
+	const deadline = wallClock.now() + timeout.ms;
 	for (;;) {
 		const worktree = await service.find(task);
 		// `removed` is a task that landed or was discarded, and is what waiting
@@ -65,7 +67,7 @@ export async function wait(
 			log.info(report(worktree, asked));
 			return;
 		}
-		const left = deadline - Date.now();
+		const left = deadline - wallClock.now();
 		if (left <= 0) {
 			fail(
 				"timeout",
@@ -81,7 +83,7 @@ export async function wait(
  * The first open question `worktree`'s agent went quiet on, so it waits on a
  * person to answer it; null while it works, or asks nothing.
  */
-export async function asking(
+async function asking(
 	worktree: Worktree,
 	fs: Fs | undefined,
 	now: number,
@@ -131,7 +133,7 @@ export async function taskWait(
 	// Refuses a task there is no such thing as, which is a typo: one already
 	// gone is a wait that is over before it began, and says so.
 	await queue.find(id);
-	const deadline = Date.now() + timeout.ms;
+	const deadline = wallClock.now() + timeout.ms;
 	for (;;) {
 		const queued = (await queue.all()).find((each) => each.id === id);
 		if (queued === undefined) {
@@ -157,7 +159,7 @@ export async function taskWait(
 			);
 			return;
 		}
-		const left = deadline - Date.now();
+		const left = deadline - wallClock.now();
 		if (left <= 0) {
 			fail(
 				"timeout",

@@ -7,8 +7,7 @@ import { FakeTimer, FakeWallClock } from "core/time/testing";
 import { Conversations } from "../conversations";
 import { eventually, until } from "../conversations/testing";
 import { LocalWorkerMachine } from "../workers";
-import { exitCodeIn, taskIn, transcriptPath } from "./antigravity-background";
-import { FakeAgent } from "./testing";
+import { exitCodeIn, FakeAgent, taskIn, transcriptPath } from "./testing";
 
 describe("Antigravity's backgrounded commands", () => {
 	let fs: FakeFs;

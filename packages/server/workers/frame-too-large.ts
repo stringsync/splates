@@ -1,4 +1,4 @@
-import { WorkerProtocol } from "./protocol";
+import { WorkerProtocol } from "./worker-protocol";
 
 /** A frame the far end could never take, refused at send rather than replayed for ever. */
 export class FrameTooLarge extends Error {

@@ -1,4 +1,4 @@
-import { ApiError, answered, scoped, send, sendJson } from "./request";
+import { ApiError, answered, scoped, send, sendJson } from "./api-error";
 
 /** Where the project's vet budgets stand, as `vet budgets` reports. */
 export async function budgets(): Promise<Budgets> {

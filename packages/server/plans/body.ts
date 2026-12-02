@@ -82,7 +82,7 @@ export function planTags(body: string): PlanTag[] {
 }
 
 /** Whether a plan's body carries the named tag under `**Tags:**`, stripping any `until …` suffix. */
-export function planHasTag(body: string, name: string): boolean {
+function planHasTag(body: string, name: string): boolean {
 	const parsed = planFields(body);
 	if (parsed === null) {
 		return false;

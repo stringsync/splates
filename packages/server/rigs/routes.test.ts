@@ -3,9 +3,9 @@ import { join } from "node:path";
 import { NodePs } from "core/system";
 import { launch, launcherOf } from "../agents/process";
 import { MemoryStorage } from "../storage/testing";
-import { RigCommands } from "./commands";
-import { type RigPresets, RigRoutes, type RigsPage } from "./routes";
-import { type KeptRun, RigRuns } from "./runs";
+import { RigCommands } from "./rig-commands";
+import { type RigPresets, RigRoutes, type RigsPage } from "./rig-routes";
+import { type KeptRun, RigRuns } from "./rig-runs";
 
 const fixture = `bun ${join(import.meta.dir, "fixtures/rig.ts")}`;
 

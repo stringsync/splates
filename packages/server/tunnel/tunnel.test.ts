@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { FakePs } from "core/system/testing";
 import { Exit } from "../exit";
-import { CloudflaredTunnelProvider } from "./cloudflared";
+import { CloudflaredTunnelProvider } from "./cloudflared-tunnel-provider";
 import { FakeTunnelProvider } from "./testing";
 import { tunnelConfig } from "./tunnel";
 

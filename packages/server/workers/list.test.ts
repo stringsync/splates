@@ -6,11 +6,12 @@ import { MemoryLogger } from "core/log";
 import { NodeFs, NodePs } from "core/system";
 import { FakePs } from "core/system/testing";
 import { Duration } from "core/time";
-import { CONNECTIONS, type Connection } from "../server/shared";
-import { WorkerDaemon } from "./daemon";
+import type { Connection } from "../server/shared";
+import { CONNECTIONS } from "../server/testing";
+import { DevWorkers } from "./dev-workers";
 import { listWorkers } from "./list";
-import { DevWorkers } from "./routes";
-import { UnixWorkerSocket } from "./unix-socket";
+import { UnixWorkerSocket } from "./unix-worker-socket";
+import { WorkerDaemon } from "./worker-daemon";
 
 describe("splates worker list", () => {
 	let dir: string;

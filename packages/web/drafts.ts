@@ -1,5 +1,5 @@
 import { Dispatcher, type Eventful } from "core/events";
-import type { DraftFiles } from "./draft-files";
+import type { DraftFiles } from "./indexed-draft-files";
 import { NoopDraftFiles } from "./noop-draft-files";
 import { NoopStorage } from "./noop-storage";
 

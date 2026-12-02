@@ -64,7 +64,7 @@ export async function kimiLimits(deps: {
 }
 
 /** A Kimi membership's next renewal at its monthly list price. */
-export interface KimiSubscription {
+interface KimiSubscription {
 	service: string;
 	since: string;
 	amount: number;

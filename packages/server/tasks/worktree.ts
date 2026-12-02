@@ -1,10 +1,13 @@
+import { SystemWallClock } from "core/time";
 import type { Autopicked } from "../autopick";
 import type { Git, GitResult } from "../git";
 import type { TimedTest } from "../merge";
-import { type ComingConflict, ConflictChecks } from "./conflicts";
+import { type ComingConflict, ConflictChecks } from "./conflict-checks";
 import { type FileDiff, parseDiff } from "./diff";
 import type { FinishedTask } from "./finished";
 import type { WorktreeService } from "./worktree-service";
+
+const wallClock = new SystemWallClock();
 
 /**
  * One task, whether or not it is still there. Commands ask the service for
@@ -195,7 +198,7 @@ export class Worktree {
 	 * rebuilds one from a worktree found on disk.
 	 */
 	async save(changes: Partial<TaskState> = {}): Promise<Worktree> {
-		const now = new Date().toISOString();
+		const now = new Date(wallClock.now()).toISOString();
 		const state: TaskState = {
 			task: this.task,
 			branch: this.branch,
@@ -224,7 +227,7 @@ export class Worktree {
 			lease: {
 				pid: ps.pid,
 				hostname: ps.hostname,
-				heartbeatAt: new Date().toISOString(),
+				heartbeatAt: new Date(wallClock.now()).toISOString(),
 				...(conversation === undefined ? {} : { conversation }),
 			},
 		});
@@ -401,7 +404,7 @@ export const REMOVE_REASONS = [
 export type RemoveReason = (typeof REMOVE_REASONS)[number];
 
 /** The status a task's own record carries. */
-export type RecordStatus = "working" | "merging";
+type RecordStatus = "working" | "merging";
 
 /** Where a merge stands before it lands, as `TaskState.gate` keeps it. */
 export type Gate = "queued" | "running";
@@ -460,7 +463,7 @@ export interface MergeProgress {
 }
 
 /** What a task's record stores about who is driving it. */
-export interface LeaseState {
+interface LeaseState {
 	pid: number;
 	hostname: string;
 	heartbeatAt: string;
@@ -475,7 +478,7 @@ export interface LeaseState {
  * A hand-over to a person from before `splates escalate` was retired, which
  * old records still carry for the Stats page.
  */
-export interface Escalation {
+interface Escalation {
 	reason: string;
 	at: string;
 	/**
@@ -642,7 +645,7 @@ export type WorktreeStatus =
 	| "unknown"; // a record that would not parse
 
 /** What the service found on disk. */
-export interface WorktreeSnapshot {
+interface WorktreeSnapshot {
 	task: string;
 	branch: string;
 	path: string;

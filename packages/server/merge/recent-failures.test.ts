@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import type { Event } from "../records";
-import { recentFailedFilesOf } from "./recent-failures";
+import { recentFailedFilesOf } from "./testing";
 
 const NOW = Date.parse("2026-10-23T16:00:00Z");
 

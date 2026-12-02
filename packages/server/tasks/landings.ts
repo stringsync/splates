@@ -1,7 +1,7 @@
 import type { Worktree } from "./worktree";
 
 /** A task that landed on an open task's base, changing files that task also changed. */
-export interface Landing {
+interface Landing {
 	task: string;
 	commit: string;
 	files: string[];

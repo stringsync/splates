@@ -1,5 +1,4 @@
 export {
-	formatInlineArtifactRef,
 	isHtmlArtifactName,
 	parseInlineArtifactRef,
 	viewerOf,

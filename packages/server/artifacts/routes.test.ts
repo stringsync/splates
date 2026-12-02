@@ -2,10 +2,9 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { OpenPortProvider } from "core/system";
 import { FakeAgent } from "../agents/testing";
 import { Conversations } from "../conversations";
-import { dev } from "../server";
-import { json } from "../server/testing";
+import { dev, json } from "../server/testing";
 import { Testing } from "../testing";
-import { DIAGRAM_REQUEST } from ".";
+import { DIAGRAM_REQUEST } from "./testing";
 
 const AGENT = { id: "fake", name: "Fake", argv: ["fake-acp"] };
 

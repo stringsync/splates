@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { FakeFs, FakePs } from "core/system/testing";
-import { platformLabel } from "./list";
-import { cwdPids, hostOf, LocalWorkerMachine } from "./machine";
+import { hostOf, LocalWorkerMachine } from "./local-worker-machine";
+import { cwdPids, platformLabel } from "./testing";
 
 describe("machine", () => {
 	it("shows a worker under WSL as linux (wsl2)", () => {

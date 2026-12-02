@@ -1,3 +1,4 @@
+import { SystemWallClock } from "core/time";
 import type { StoredTask } from "../board";
 import type {
 	AutopickSet,
@@ -12,6 +13,7 @@ import { Prices } from "../prices";
 import type { Journal, Lifted } from "../records";
 import type { Project } from "../server/shared";
 import { FsStorage } from "../storage";
+import { AutopickStore } from "./autopick-store";
 import { DEPTHS, KINDS, type TaskClass } from "./classes";
 import type { AttachmentInfo } from "./classify";
 import {
@@ -24,7 +26,8 @@ import { JUDGE_CREDS, type JudgeFor, projectJudge } from "./judge";
 import { autopicked, cachedFor, decideFor } from "./judged";
 import { classificationKey } from "./key";
 import type { Autopicked } from "./record";
-import { AutopickStore } from "./store";
+
+const wallClock = new SystemWallClock();
 
 /** The cred Autopick asks for when no judge's is kept: Jev's, the one key. */
 const JUDGE_KEY = JUDGE_CREDS.jev[0];
@@ -47,7 +50,7 @@ export type AutopickWords =
 	| { words: string; attachments?: readonly AttachmentInfo[] };
 
 /** How `startAutopick` starts the conversation, in the tree it runs in. */
-export type AutopickStart = (
+type AutopickStart = (
 	agent: string,
 	opts: {
 		model?: string;
@@ -68,7 +71,7 @@ export async function startAutopick({
 	start,
 	slug = async () => null,
 	judge = (who) => projectJudge(project, slug, who),
-	now = () => new Date(),
+	now = () => new Date(wallClock.now()),
 }: {
 	project: Project;
 	conversations: Conversations;

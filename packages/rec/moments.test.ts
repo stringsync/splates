@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { type Answer, Jev, type Question } from "./jev";
+import {
+	type Jev,
+	type JevAnswer,
+	JevClient,
+	type JevQuestion,
+} from "core/jev";
+import { FakeJev } from "core/jev/testing";
+import { Duration } from "core/time";
 import { buildMoments, codeScore, rankAbout, speechScore } from "./moments";
 import { renderMoments } from "./moments-files";
-import type { Signal } from "./signals";
+import type { Signal } from "./signal-detector";
 import type { Transcript } from "./timeline";
 
 describe("moments", () => {
@@ -35,10 +42,10 @@ describe("moments", () => {
 		expect(narration).toBeLessThan(0.05);
 	});
 
-	const answers = (state: State, questions: Record<string, Question>) => {
+	const answers = (state: State, questions: Record<string, JevQuestion>) => {
 		const said: string = state.utterance;
 		const bug = said.includes("broken");
-		const out: Record<string, Answer> = {
+		const out: Record<string, JevAnswer> = {
 			problem: noul(bug ? 0.95 : 0.02),
 			screen: noul(0.9),
 			remark: {
@@ -158,9 +165,7 @@ describe("moments", () => {
 	});
 
 	test("a Jev failure falls back to code signals and says so", async () => {
-		const jev = new Jev("key", {
-			fetch: async () => new Response("no", { status: 500 }),
-		});
+		const jev = new FakeJev(new Error("jev-latest answered 500: no"));
 		const result = await buildMoments({
 			transcript: transcript([[1, 3, "this is broken"]]),
 			signals: [
@@ -193,17 +198,20 @@ describe("moments", () => {
 
 	test("retries when overloaded, then answers", async () => {
 		let tries = 0;
-		const jev = new Jev("key", {
-			fetch: async () => {
+		const jev = new JevClient("key", {
+			backoff: Duration.ms(1),
+			fetch: (async () => {
 				tries++;
 				return tries < 2
 					? new Response("slow down", { status: 429 })
 					: Response.json({ answers: { a: { type: "noul", noul: 0.5 } } });
-			},
+			}) as unknown as typeof globalThis.fetch,
 		});
-		expect(
-			(await jev.ask("x", { a: { type: "noul", instructions: "q" } })).a,
-		).toEqual(noul(0.5));
+		const reply = await jev.ask({
+			state: "x",
+			questions: { a: { type: "noul", instructions: "q" } },
+		});
+		expect(reply.answers.a).toEqual(noul(0.5));
 		expect(tries).toBe(2);
 	});
 });
@@ -241,23 +249,20 @@ interface State {
 function fakeJev(
 	answer: (
 		state: State,
-		questions: Record<string, Question>,
-	) => Record<string, Answer>,
+		questions: Record<string, JevQuestion>,
+	) => Record<string, JevAnswer>,
 ): { jev: Jev; calls: number[] } {
 	const calls: number[] = [];
-	const jev = new Jev("key", {
-		fetch: async (_url, init) => {
-			const body = JSON.parse(init.body as string);
-			calls.push(Object.keys(body.questions).length);
-			return Response.json({
-				answers: answer(body.state, body.questions),
-			});
-		},
+	const jev = new FakeJev((request) => {
+		calls.push(Object.keys(request.questions).length);
+		return {
+			answers: answer(request.state as State, request.questions),
+		};
 	});
 	return { jev, calls };
 }
 
-const noul = (value: number): Answer => ({ type: "noul", noul: value });
+const noul = (value: number): JevAnswer => ({ type: "noul", noul: value });
 
 test("a ranked moment links a nearby structural capture without replacing its screenshot", async () => {
 	const result = await buildMoments({

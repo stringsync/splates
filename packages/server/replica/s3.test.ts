@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "bun:test";
-import { S3Replica } from "./index";
-import { FakeS3 } from "./testing";
+import { Duration } from "core/time";
+import { FakeS3, S3Replica } from "./testing";
 
 describe("S3Replica", () => {
 	const keys = { accessKeyId: "AK", secretAccessKey: "S" };
@@ -34,5 +34,25 @@ describe("S3Replica", () => {
 		await replica.put("values/a", new Uint8Array([1]));
 
 		expect([...s3.objects.keys()]).toEqual(["splates/values/a"]);
+	});
+
+	it("aborts a hanging request after the configured timeout", async () => {
+		const hanging = ((_input: string | URL, init?: RequestInit) =>
+			new Promise<Response>((_resolve, reject) => {
+				init?.signal?.addEventListener("abort", () =>
+					reject(new DOMException("aborted", "AbortError")),
+				);
+			})) as unknown as typeof globalThis.fetch;
+		const replica = new S3Replica({
+			endpoint: "https://store.example",
+			bucket: "records",
+			credentials: async () => keys,
+			fetch: hanging,
+			timeout: Duration.ms(30),
+		});
+
+		expect(replica.put("values/a", new Uint8Array([1]))).rejects.toThrow(
+			"s3://records: PUT /records/values/a timed out after 30ms",
+		);
 	});
 });

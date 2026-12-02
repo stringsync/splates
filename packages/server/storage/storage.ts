@@ -53,6 +53,12 @@ export interface Storage {
 	 */
 	keys(key: string): Promise<string[]>;
 	/**
+	 * Keys under `key` changed (written or removed) since `since`, the `cursor`
+	 * from an earlier call, along with the current `cursor`. Returns `keys: null`
+	 * when `since` is null or cannot be compared against this storage's history.
+	 */
+	changedSince?(key: string, since: string | null): Promise<ChangedKeys>;
+	/**
 	 * What `key` holds itself, as a copy kept elsewhere needs it: a value's
 	 * bytes, or a log's whole lines after the first `from`, with how many it
 	 * has. Null when it holds nothing.
@@ -60,8 +66,21 @@ export interface Storage {
 	copy(key: string, from?: number): Promise<Kept | null>;
 	/** Removes everything under `key`, nested keys included; nothing there is no error. */
 	remove(key: string): Promise<void>;
+	/**
+	 * Reclaims free database pages in chunks after bulk removals; returns true
+	 * when pages were reclaimed. Optional for backends that do not pool pages.
+	 */
+	compact?(signal?: AbortSignal): Promise<boolean>;
 	/** The storage under `key`, which its own keys are relative to. */
 	within(key: string): Storage;
+}
+
+/** What `Storage.changedSince` reports: keys written or removed after a prior cursor. */
+export interface ChangedKeys {
+	/** The position this snapshot reflects; pass back on the next call. */
+	cursor: string;
+	/** Keys changed since `since`, or null when a full scan is needed. */
+	keys: string[] | null;
 }
 
 /** What `Storage.copy` reads at a key. */

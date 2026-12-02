@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { CounterIdProvider } from "core/id";
+import { MemoryLogger } from "core/log";
 import { FakeFs } from "core/system/testing";
 import { FakeClock, FakeTimer, FakeWallClock } from "core/time/testing";
+import { Watch } from "../agents";
 import { FakeAgent, FakeAgentPs, say } from "../agents/testing";
-import { ConnectedWorker, WorkerProcessHost, WorkerSession } from "../workers";
-import { WorkerSocketPair } from "../workers/testing";
+import { ConnectedWorker, WorkerSession, workerGit } from "../workers";
+import { WorkerProcessHost, WorkerSocketPair } from "../workers/testing";
 import { Conversations } from "./index";
 import { until } from "./testing";
 
@@ -12,6 +14,8 @@ const AGENT = { id: "fake", name: "Fake", argv: ["fake-acp"] };
 
 describe("A conversation on a worker", () => {
 	let agent: FakeAgent;
+	let timer: FakeTimer;
+	let log: MemoryLogger;
 	let worker: WorkerSession;
 	let coordinator: WorkerSession;
 	let conversations: Conversations;
@@ -19,7 +23,8 @@ describe("A conversation on a worker", () => {
 	beforeEach(async () => {
 		const fs = new FakeFs();
 		await fs.mkdir("/repo-splates/login");
-		const timer = new FakeTimer();
+		timer = new FakeTimer();
+		log = new MemoryLogger();
 		const clock = new FakeClock();
 		agent = new FakeAgent();
 		agent.turn = async (client, sessionId) => {
@@ -56,6 +61,8 @@ describe("A conversation on a worker", () => {
 				ids: new CounterIdProvider(),
 				launch: remote.launch,
 				machine: remote,
+				watch: new Watch(workerGit("/repo", remote)),
+				log,
 			},
 		);
 	});
@@ -102,5 +109,94 @@ describe("A conversation on a worker", () => {
 		await conversation.stop();
 
 		expect(agent.killed).toBe(1);
+	});
+
+	it("keeps serving when a watched git call to the worker never answers", async () => {
+		const unhandled: unknown[] = [];
+		const onUnhandled = (reason: unknown) => unhandled.push(reason);
+		process.on("unhandledRejection", onUnhandled);
+		try {
+			agent.turn = async (client, sessionId) => {
+				await client.sessionUpdate({
+					sessionId,
+					update: {
+						sessionUpdate: "tool_call",
+						toolCallId: "cmd-1",
+						title: "run tests",
+						kind: "execute",
+						status: "in_progress",
+						rawInput: { command: "bun test" },
+					},
+				});
+				// Let the server receive the tool_call and start its git watch calls,
+				// then expire the 5-minute git bound while the command is still running.
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				timer.fireTimeouts();
+				await new Promise((resolve) => setTimeout(resolve, 10));
+				await client.sessionUpdate({
+					sessionId,
+					update: {
+						sessionUpdate: "tool_call_update",
+						toolCallId: "cmd-1",
+						status: "completed",
+					},
+				});
+				await client.sessionUpdate({ sessionId, update: say("Done.") });
+				return "end_turn";
+			};
+
+			const conversation = await conversations.start("fake", {
+				task: "login",
+				cwd: "/repo-splates/login",
+			});
+			await conversation.prompt("run it");
+			await until(conversation, "idle");
+			await new Promise((resolve) => setTimeout(resolve, 10));
+
+			expect(unhandled).toEqual([]);
+			const watchErrors = log.entries.filter((entry) =>
+				String(entry.message).includes("could not watch command cmd-1"),
+			);
+			expect(watchErrors).toHaveLength(1);
+			expect(String(watchErrors[0]?.message)).toContain(
+				"did not answer the git call",
+			);
+			expect(conversation.state.messages).toMatchObject([
+				{ role: "user", parts: [{ type: "text", text: "run it" }] },
+				{
+					role: "agent",
+					parts: [
+						{ type: "tool", id: "cmd-1", status: "completed" },
+						{ type: "text", text: "Done." },
+					],
+				},
+			]);
+		} finally {
+			process.off("unhandledRejection", onUnhandled);
+		}
+	});
+
+	it("fails only the conversation when a worker scratch call never answers", async () => {
+		const unhandled: unknown[] = [];
+		const onUnhandled = (reason: unknown) => unhandled.push(reason);
+		process.on("unhandledRejection", onUnhandled);
+		try {
+			const conversation = await conversations.start("fake", {
+				task: "login",
+				cwd: "/repo-splates/login",
+				scratch: true,
+			});
+			timer.fireTimeouts();
+			await until(conversation, "failed");
+			await new Promise((resolve) => setTimeout(resolve, 10));
+
+			expect(unhandled).toEqual([]);
+			expect(conversation.state.status).toBe("failed");
+			expect(conversation.state.error).toContain(
+				"did not answer the scratch call",
+			);
+		} finally {
+			process.off("unhandledRejection", onUnhandled);
+		}
 	});
 });

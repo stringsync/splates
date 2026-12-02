@@ -1,7 +1,7 @@
 import type { Git } from "../git";
 import type { FailedTest } from "../tasks";
-import type { MergeGate } from "./gate";
-import type { Member } from "./line";
+import type { MergeGate } from "./merge-gate";
+import type { Member } from "./merge-line";
 import { failingCases } from "./test-report";
 
 /**

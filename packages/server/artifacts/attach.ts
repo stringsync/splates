@@ -10,7 +10,7 @@ import { type Attachments, readFiles } from "./attachments";
 /** The folder name, which no task slug can be, for files attached with no task. */
 const NO_TASK = "_no-task";
 
-export interface AttachOptions {
+interface AttachOptions {
 	/** Task whose files these are. Defaults to the one `cwd` is a worktree for. */
 	task?: string;
 	/** Files it holds to drop first, by path or by the name they were stored under. */

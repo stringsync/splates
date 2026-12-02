@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { ConversationState } from "@splates/server/conversations";
-import {
-	type Needing,
-	need,
-	needOfExternal,
-} from "@splates/server/plans/browser";
+import { type Needing, need } from "@splates/server/plans/browser";
+import { needOfExternal } from "@splates/server/plans/testing";
 import type { Details } from "@splates/server/tasks";
 import { Notifier } from "./notifier";
 import { Settings } from "./settings";

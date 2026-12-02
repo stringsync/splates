@@ -1,14 +1,16 @@
-import type { UnusedQuotaPlan, UnusedQuotaReport } from "@splates/server/spend";
+import type { UnusedQuotaPlan } from "@splates/server/spend";
+import { useReactive, useResource } from "core/react";
 import { ChevronRightIcon } from "lucide-react";
 import { type JSX, useEffect, useState } from "react";
 import { Card } from "#web/components/ui/card.tsx";
 import { cn } from "#web/lib/utils.ts";
-import { unusedQuota } from "./api";
 import { colorOf, nameOf, shortDay, useMoney } from "./billing-sums";
 import { Meter } from "./meter";
 import { PageSection } from "./page-section";
-
-type Lookback = 28 | 90;
+import {
+	type Lookback,
+	UnusedQuotaController,
+} from "./unused-quota-controller";
 
 const LOOKBACKS: { days: Lookback; label: string }[] = [
 	{ days: 28, label: "Last 4 weeks" },
@@ -33,40 +35,27 @@ export function UnusedQuota({
 	/** Changes when currency or saved plans change so the card reloads. */
 	refreshKey: string;
 }): JSX.Element | null {
-	const [days, setDays] = useState<Lookback>(28);
-	const [report, setReport] = useState<UnusedQuotaReport | null>(null);
-	const [error, setError] = useState<string | null>(null);
+	const controller = useResource(() => new UnusedQuotaController(), []);
+	const { days, report, error } = useReactive(
+		controller,
+		(each) => ({ days: each.days, report: each.report, error: each.error }),
+		["changed"],
+	);
 	const dollars = useMoney();
 
+	// biome-ignore lint/correctness/useExhaustiveDependencies: refreshKey reloads when currency or saved plans change.
 	useEffect(() => {
-		void refreshKey;
-		let active = true;
-		unusedQuota(days).then(
-			(next) => {
-				if (active) {
-					setReport(next);
-					setError(null);
-				}
-			},
-			(caught: Error) => {
-				if (active) {
-					setError(caught.message);
-				}
-			},
-		);
-		return () => {
-			active = false;
-		};
-	}, [days, refreshKey]);
+		controller.load();
+	}, [controller, refreshKey]);
 
-	if (error !== null) {
+	if (error !== undefined) {
 		return (
 			<p role="alert" className="text-destructive text-sm">
 				Could not read unused quota: {error}
 			</p>
 		);
 	}
-	if (report === null || report.plans.length === 0) {
+	if (report === undefined || report.plans.length === 0) {
 		return null;
 	}
 
@@ -93,7 +82,7 @@ export function UnusedQuota({
 							key={each.days}
 							type="button"
 							aria-pressed={days === each.days}
-							onClick={() => setDays(each.days)}
+							onClick={() => controller.setDays(each.days)}
 							className={cn(
 								"rounded-md px-2.5 py-1 text-xs",
 								days === each.days

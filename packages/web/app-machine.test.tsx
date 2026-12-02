@@ -1,7 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import type { GovernorEnvelope, MachineStatus } from "./api";
+import type { MachineStatus } from "./api";
 import { details } from "./fixtures";
-import { publishGovernor } from "./machine";
 import {
 	act,
 	cleanup,
@@ -176,28 +175,6 @@ describe("App's machine stats", () => {
 			await waitFor(() => view.getByText(/Load 12\.4 on 16 cores/)),
 		).toBeTruthy();
 		expect(view.getByLabelText("CPU").textContent).toContain("94%");
-	});
-
-	it("keeps the account menu CPU in lockstep with published governor readings", async () => {
-		testing.machine = reading({ cpu: 0.23 });
-		const view = await testing.open();
-		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "More" })),
-		);
-
-		const stats = await waitFor(() =>
-			view.getByRole("region", { name: "This Mac" }),
-		);
-		expect(within(stats).getByLabelText("CPU").textContent).toContain("23%");
-
-		await act(async () => {
-			publishGovernor({
-				cpu: { smoothed: 0.82, band: "hot", overFor: 0 },
-				settings: { mode: "observe", target: 0.85 },
-				breaker: { tripped: false },
-			} as unknown as GovernorEnvelope);
-		});
-		expect(within(stats).getByLabelText("CPU").textContent).toContain("82%");
 	});
 });
 

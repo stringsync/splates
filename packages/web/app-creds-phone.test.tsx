@@ -66,6 +66,9 @@ describe("App's creds on a phone", () => {
 					scope: "device",
 					provider: "system",
 					savedBy: null,
+					policy: { kind: "keep" },
+					aliveSince: null,
+					historyCount: 0,
 				},
 			],
 		};
@@ -105,6 +108,9 @@ describe("App's creds on a phone", () => {
 					scope: "project",
 					provider: "system",
 					savedBy: null,
+					policy: { kind: "keep" },
+					aliveSince: null,
+					historyCount: 0,
 				},
 			],
 		};
@@ -128,5 +134,129 @@ describe("App's creds on a phone", () => {
 		);
 
 		expect(within(row).queryByLabelText("Value of DATABASE_URL")).toBeNull();
+	});
+
+	it("keeps the ephemeral countdown and Clear value strip visible on a phone", async () => {
+		const expiresAt = new Date(
+			Date.now() + 23 * 3_600_000 + 30 * 60_000,
+		).toISOString();
+		testing.kept = {
+			...testing.kept,
+			kept: [
+				{
+					name: "STRIPE_TEST_SECRET_KEY",
+					scope: "project",
+					provider: "system",
+					savedBy: null,
+					policy: { kind: "ttl", ttlMs: 86_400_000, expiresAt },
+					aliveSince: "2026-12-01T12:10:00.000Z",
+					historyCount: 1,
+				},
+			],
+		};
+		const view = await openCreds([]);
+
+		const row = await waitFor(() =>
+			view.getByRole("listitem", { name: "STRIPE_TEST_SECRET_KEY" }),
+		);
+		expect(row.textContent).toContain("Clears in 23h · 24h TTL");
+		await act(async () =>
+			fireEvent.click(within(row).getByRole("button", { name: "Clear value" })),
+		);
+
+		expect(testing.posted("/api/creds/STRIPE_TEST_SECRET_KEY/clear")).toEqual([
+			{ method: "POST", body: { scope: "project", provider: "system" } },
+		]);
+	});
+
+	it("puts Cleared row actions in the overflow menu on a phone", async () => {
+		testing.kept = {
+			...testing.kept,
+			cleared: [
+				{
+					name: "STRIPE_LIVE_SECRET_KEY",
+					scope: "device",
+					provider: "system",
+					savedBy: null,
+					policy: { kind: "task", task: "prod-stripe-setup" },
+					lastWindow: {
+						name: "STRIPE_LIVE_SECRET_KEY",
+						scope: "device",
+						provider: "system",
+						savedAt: "2026-11-20T15:57:00.000Z",
+						clearedAt: "2026-11-20T16:42:00.000Z",
+						policy: { kind: "task", task: "prod-stripe-setup" },
+						task: "prod-stripe-setup",
+						savedBy: null,
+						clearReason: "task_merged",
+					},
+					historyCount: 1,
+					recipe: {
+						purpose: "Set up live Stripe prices.",
+						instructions: "Copy from Stripe Dashboard.",
+						task: "prod-stripe-setup",
+					},
+				},
+			],
+		};
+		testing.credHistories.STRIPE_LIVE_SECRET_KEY = [
+			{
+				name: "STRIPE_LIVE_SECRET_KEY",
+				scope: "device",
+				provider: "system",
+				savedAt: "2026-11-20T15:57:00.000Z",
+				clearedAt: "2026-11-20T16:42:00.000Z",
+				policy: { kind: "task", task: "prod-stripe-setup" },
+				task: "prod-stripe-setup",
+				savedBy: null,
+				clearReason: "task_merged",
+			},
+		];
+		const view = await openCreds([]);
+
+		const row = await waitFor(() =>
+			view.getByRole("listitem", { name: "cleared STRIPE_LIVE_SECRET_KEY" }),
+		);
+		expect(within(row).queryByRole("button", { name: "Fill" })).toBeNull();
+		await act(async () =>
+			fireEvent.click(
+				within(row).getByRole("button", {
+					name: "Actions on STRIPE_LIVE_SECRET_KEY",
+				}),
+			),
+		);
+		const history = await waitFor(() =>
+			view.getByRole("menuitem", { name: "History" }),
+		);
+		await act(async () => fireEvent.click(history));
+		const trail = await waitFor(() =>
+			within(row).getByLabelText("Live windows for STRIPE_LIVE_SECRET_KEY"),
+		);
+		expect(trail.textContent).toContain("1 total");
+
+		await act(async () =>
+			fireEvent.click(
+				within(row).getByRole("button", {
+					name: "Actions on STRIPE_LIVE_SECRET_KEY",
+				}),
+			),
+		);
+		const del = await waitFor(() =>
+			view.getByRole("menuitem", { name: "Delete" }),
+		);
+		await act(async () => fireEvent.click(del));
+		expect(testing.posts).toHaveLength(0);
+		await act(async () =>
+			fireEvent.click(
+				within(row).getByRole("button", {
+					name: "Delete STRIPE_LIVE_SECRET_KEY",
+				}),
+			),
+		);
+		expect(
+			testing.posted(
+				"/api/creds/STRIPE_LIVE_SECRET_KEY?scope=device&provider=system",
+			),
+		).toEqual([{ method: "DELETE", body: {} }]);
 	});
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import type { Outcome } from "@splates/server/stats/browser";
+import type { Outcome } from "@splates/server/stats/testing";
 import { mergedFacts } from "./merged-facts";
 
 describe("mergedFacts", () => {

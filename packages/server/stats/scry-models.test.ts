@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ScryModelsReader } from "./scry-models";
+import { ScryModelsReader } from "./scry-models-reader";
 
 test("names scry's defaults when no config sets a model", async () => {
 	const dir = mkdtempSync(join(tmpdir(), "scry-models-"));

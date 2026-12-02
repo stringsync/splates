@@ -2,6 +2,7 @@ import { Spinner } from "#web/pending.tsx";
 
 ("use client");
 
+import { messageOf } from "core/error";
 import { CheckIcon } from "lucide-react";
 import { type ComponentProps, useState } from "react";
 import { cn } from "#web/lib/utils.ts";
@@ -142,11 +143,7 @@ export function OptionList({
 				setConfirmed(ids);
 			} catch (commitError) {
 				setPending(null);
-				setError(
-					commitError instanceof Error
-						? commitError.message
-						: String(commitError),
-				);
+				setError(messageOf(commitError));
 			}
 		})();
 	};

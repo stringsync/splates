@@ -1,6 +1,6 @@
 import type { Git } from "../git";
-import type { MergeGate } from "./gate";
-import type { Member } from "./line";
+import type { MergeGate } from "./merge-gate";
+import type { Member } from "./merge-line";
 
 /** Whom a failing batch is pinned on, and how. */
 export interface Culprit {

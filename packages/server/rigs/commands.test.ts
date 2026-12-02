@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { NodePs } from "core/system";
-import { RigCommands } from "./commands";
+import { RigCommands } from "./rig-commands";
 
 const fixture = `bun ${join(import.meta.dir, "fixtures/rig.ts")}`;
 

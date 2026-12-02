@@ -4,14 +4,13 @@ import { FakeTimer } from "core/time/testing";
 import type { Limit } from "../conversations";
 import { MemoryStorage } from "../storage/testing";
 import { callOf, STANDARD_SIGNAL_FUNCTIONS } from "./call";
+import { lastUserMessagesOf, QuotaSignals } from "./quota-signals";
 import {
-	lastUserMessagesOf,
 	overarching,
 	type QuotaFired,
-	QuotaSignals,
 	quotaRaises,
 	windowLengthMs,
-} from "./quota";
+} from "./testing";
 
 const NOW = Date.parse("2026-11-25T12:00:00.000Z");
 const hours = (count: number) =>

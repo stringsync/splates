@@ -73,7 +73,6 @@ describe("App on a touch device", () => {
 			"Notifications",
 			"Agents",
 			"Updates",
-			"Canned replies",
 		]);
 	});
 

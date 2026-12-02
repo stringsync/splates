@@ -18,12 +18,12 @@ const DEFAULT_WAIT = Duration.secs(10);
 const SLACK = Duration.secs(1);
 
 /** What holds the ACP session, whose id names Antigravity's brain folder. */
-export interface SessionHolder {
+interface SessionHolder {
 	readonly sessionId: string | null;
 }
 
 /** A task Antigravity backgrounded a command into: its own id, and its log. */
-export interface AntigravityTask {
+interface AntigravityTask {
 	id: string;
 	log: string | null;
 }

@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from "bun:test";
+import type { RunState } from "@splates/server/ship";
 import { ShipIcon } from "lucide-react";
 import { NavMenuItem } from "./nav-menu-item";
 import { NavCountBadge, NavIcon } from "./nav-status";
 import { Drawer } from "./phone-drawer";
-import { markRecapSeen } from "./ship-recap-seen";
+import { SHIP_BUS } from "./ship-run-bus";
 import { act, cleanup, render, waitFor, within } from "./testing-library";
 
 describe("NavIcon and NavCountBadge", () => {
@@ -111,7 +112,6 @@ describe("mobile Drawer status parity", () => {
 	afterEach(() => {
 		cleanup();
 		globalThis.fetch = realFetch;
-		localStorage.removeItem("splates.ships.recap-seen");
 	});
 
 	const openDrawer = (waiting = 0) =>
@@ -176,7 +176,15 @@ describe("mobile Drawer status parity", () => {
 				}),
 			).toBeTruthy(),
 		);
-		act(() => markRecapSeen("latest"));
+		const acked: RunState = {
+			id: "latest",
+			started: 1,
+			status: "done",
+			recapSeen: 100,
+			notes: [],
+			targets: [],
+		};
+		act(() => SHIP_BUS.dispatch("run", { id: acked.id, state: acked }));
 		await waitFor(() =>
 			expect(
 				within(ships).queryByRole("status", {

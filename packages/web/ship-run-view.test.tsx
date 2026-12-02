@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { Prompt, RunEvent, RunState } from "@splates/server/ship";
+import type { RunEvent, RunState } from "@splates/server/ship";
+import type { Prompt } from "@splates/server/ship/testing";
+import type {
+	BackgroundObserver,
+	BackgroundObserverEventMap,
+} from "core/browser";
+import { Dispatcher } from "core/events";
 import type { ReactNode } from "react";
 import type { StreamHandlers } from "./live-stream";
-import type { ShipRunServer } from "./ship-run";
 import { SHIP_BUS } from "./ship-run-bus";
-import { ShipRunScreen } from "./ship-run-view";
+import { ShipRunScreen } from "./ship-run-screen";
+import type { ShipRunServer } from "./ship-run-view";
 import {
 	ShipStepPane,
 	type ShipStepRef,
@@ -823,6 +829,72 @@ describe("ShipRunScreen", () => {
 		expect(view.getByRole("button", { name: "Done" })).toBeTruthy();
 	});
 
+	test("acknowledges a finished recap once when viewed in a visible tab, and waits while backgrounded", async () => {
+		const fake = fakeServer();
+		const bg = fakeBackground(true);
+		const done = run();
+		done.status = "done";
+		done.targets = done.targets.map((target) => ({
+			...target,
+			steps: target.steps.map((each) => ({
+				...each,
+				status: "done" as const,
+				started: 2_000,
+				ended: 12_000,
+			})),
+		}));
+
+		const view = render(
+			<ShipRunScreen id="run-1" server={fake.server} background={bg} />,
+		);
+		await fake.open(done);
+		await Bun.sleep(10);
+		expect(fake.acked).toEqual([]);
+
+		act(() => bg.set(false));
+		await waitFor(() => expect(fake.acked).toEqual(["run-1"]));
+		view.unmount();
+
+		// Already acknowledged run does not re-ack when opened again.
+		const again = fakeServer();
+		render(
+			<ShipRunScreen
+				id="run-1"
+				server={again.server}
+				background={fakeBackground(false)}
+			/>,
+		);
+		await again.open({ ...done, recapSeen: 5_000 });
+		await Bun.sleep(10);
+		expect(again.acked).toEqual([]);
+	});
+
+	test("acknowledges a backgrounded recap before navigating back when Done is pressed", async () => {
+		const fake = fakeServer();
+		fake.hold();
+		const done = run();
+		done.status = "done";
+		try {
+			location.hash = "#ships/run-1";
+			const view = render(
+				<ShipRunScreen
+					id="run-1"
+					server={fake.server}
+					background={fakeBackground(true)}
+				/>,
+			);
+			await fake.open(done);
+			expect(fake.acked).toEqual([]);
+			fireEvent.click(view.getByRole("button", { name: "Done" }));
+			expect(fake.acked).toEqual(["run-1"]);
+			expect(location.hash).toBe("#ships/run-1");
+			await fake.release();
+			await waitFor(() => expect(location.hash).toBe("#ships"));
+		} finally {
+			location.hash = "";
+		}
+	});
+
 	test("a run the server does not have says so", async () => {
 		const fake = fakeServer(null);
 		const view = render(<ShipRunScreen id="gone" server={fake.server} />);
@@ -843,6 +915,7 @@ describe("ShipRunScreen", () => {
 			stopTarget: async () => found,
 			supervise: async () => found,
 			autoApprove: async () => found,
+			ackRecap: async () => ({ ...found, recapSeen: 5_000 }),
 		};
 		const view = render(<ShipRunScreen id="run-1" server={server} />);
 		await waitFor(() => expect(view.getByText(/0 of 3 done/)).toBeTruthy());
@@ -911,7 +984,9 @@ function fakeServer(found: RunState | null = null) {
 	const retried: string[] = [];
 	const sent: string[] = [];
 	const supervised: number[] = [];
+	const acked: string[] = [];
 	const answered: [string, string, unknown][] = [];
+	let latest: RunState = found ?? run();
 	const control = {
 		refuse: null as string | null,
 		held: null as Promise<void> | null,
@@ -939,6 +1014,15 @@ function fakeServer(found: RunState | null = null) {
 			return run();
 		},
 		autoApprove: async () => run(),
+		ackRecap: async (id) => {
+			acked.push(id);
+			await control.held;
+			if (control.refuse !== null) {
+				throw new Error(control.refuse);
+			}
+			latest = { ...latest, recapSeen: 5_000 };
+			return latest;
+		},
 		send: async (_, target, step) => {
 			sent.push(`${target} ${step}`);
 			return { state: run(), task: 42 };
@@ -964,6 +1048,7 @@ function fakeServer(found: RunState | null = null) {
 		retried,
 		sent,
 		supervised,
+		acked,
 		answered,
 		set refuse(why: string) {
 			control.refuse = why;
@@ -980,12 +1065,14 @@ function fakeServer(found: RunState | null = null) {
 			}),
 		streams,
 		/** The stream opening with `state`, as the server's does. */
-		open: (state: RunState) =>
-			act(() =>
+		open: (state: RunState) => {
+			latest = state;
+			return act(() =>
 				stream().named?.state?.({
 					data: JSON.stringify(state),
 				} as MessageEvent<string>),
-			),
+			);
+		},
 		send: (...events: RunEvent[]) =>
 			act(() => {
 				for (const event of events) {
@@ -999,3 +1086,18 @@ function fakeServer(found: RunState | null = null) {
 }
 
 const at = { target: "@stringsync/mdom" };
+
+function fakeBackground(initial: boolean): BackgroundObserver & {
+	set(backgrounded: boolean): void;
+} {
+	const dispatcher = new Dispatcher<BackgroundObserverEventMap>();
+	let backgrounded = initial;
+	return {
+		events: dispatcher.events,
+		isBackgrounded: () => backgrounded,
+		set(next: boolean) {
+			backgrounded = next;
+			dispatcher.dispatch("change");
+		},
+	};
+}

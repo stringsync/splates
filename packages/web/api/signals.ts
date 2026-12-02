@@ -1,6 +1,6 @@
 import type { SignalOverview } from "@splates/server/signals";
 import { Duration } from "core/time";
-import { ApiError, answered, scoped, send, sendJson } from "./request";
+import { ApiError, answered, scoped, send, sendJson } from "./api-error";
 
 /** Every signal on the server, across projects, and how many live subscribers they have. */
 export interface Signals {

@@ -1,9 +1,11 @@
+import { messageOf } from "core/error";
 import { color, type Logger } from "core/log";
 import type { Fs, Lock } from "core/system";
-import { type Clock, Duration, SystemClock } from "core/time";
+import { type Clock, Duration, SystemClock, SystemWallClock } from "core/time";
 import type { Tasks } from "../board";
 import { openBlockers } from "../board/blocker-gate";
 import type { Config } from "../config";
+import type { Creds, ReapedCred } from "../creds";
 import type { DiagramRenderer } from "../diagrams";
 import { fail } from "../exit";
 import type { Git } from "../git";
@@ -14,27 +16,29 @@ import type { LivePhase, MergeStep, Worktree, WorktreeService } from "../tasks";
 import type { Shell } from "../terminal";
 import { LOCAL_WORKER } from "../workers";
 import { attributeFailure } from "./attribution";
-import { type TaskBranches, trackingRef } from "./branches";
+import { BaseRebase } from "./base-rebase";
 import { clearGate } from "./clear-gate";
-import { type GateHeadroomSource, GateTrail } from "./cores";
+import type { TrunkLanding } from "./coordinator-landing";
 import { finishLanding } from "./finish";
 import { conflictsOnBase, type Followed, follow, waitAlone } from "./follow";
-import { type Checkout, MergeGate } from "./gate";
+import { GateTrail } from "./gate-trail";
 import { landTested } from "./landing";
-import { type Member, MergeLine } from "./line";
+import { type Checkout, MergeGate } from "./merge-gate";
+import { type Member, MergeLine } from "./merge-line";
 import { MergeState } from "./merge-state";
+import { MergeSteps } from "./merge-steps";
+import { MergeTiming } from "./merge-timing";
 import { refuseFailedChecks } from "./pre-lock";
 import { refuseUnready } from "./preflight";
 import { allQuarantined, quarantinedTests } from "./quarantine";
 import { queueFailedTests } from "./queue-failures";
-import { BaseRebase } from "./rebase";
 import { recentFailedFiles } from "./recent-failures";
 import { refuseTestsFailed, shown } from "./refusal";
 import { splitBatch } from "./split";
-import { MergeSteps } from "./steps";
+import { type TaskBranches, trackingRef } from "./task-branches";
 import { failedTests, failingCases, timedTests } from "./test-report";
-import { MergeTiming } from "./timing";
-import type { TrunkLanding } from "./trunk";
+
+const wallClock = new SystemWallClock();
 
 /**
  * Lands the current worktree's branch on its base branch, trunk unless the
@@ -65,7 +69,6 @@ export async function merge(
 		premerge,
 		gateTimeoutMs,
 		phasesEveryMs,
-		headroom,
 		branches,
 		trunk,
 		line = MergeLine.of(git.root, log),
@@ -75,6 +78,8 @@ export async function merge(
 		unapproved,
 		unreviewed,
 		diagrams,
+		creds,
+		onCredsCleared,
 	}: {
 		service: WorktreeService;
 		git: Git;
@@ -92,8 +97,6 @@ export async function merge(
 		gateTimeoutMs?: number;
 		/** How often the gate's premerge phases are read onto the record; `PHASES_EVERY_MS` by default. */
 		phasesEveryMs?: number;
-		/** Reads governor performance-core headroom while admission governs; absent uses `loadavg`. */
-		headroom?: GateHeadroomSource | null;
 		branches: TaskBranches;
 		trunk: TrunkLanding;
 		/** Where this merge forms or joins a batch with the others waiting. */
@@ -109,6 +112,9 @@ export async function merge(
 		unreviewed?: (task: string) => Promise<string | null>;
 		/** Shared D2 renderer for checking `SPLATES.md` diagrams; absent creates one only when needed. */
 		diagrams?: DiagramRenderer;
+		/** Reaps task-scoped ephemeral creds once the task merges. */
+		creds?: Creds;
+		onCredsCleared?: (reaped: ReapedCred[]) => Promise<void> | void;
 	},
 	cwd: string,
 	// Filled in as it learns each, so a refusal keeps what it learned before it
@@ -172,7 +178,7 @@ export async function merge(
 		timing,
 		premerge,
 		GateTrail.ofMachine(fs, service.ps),
-		{ timeoutMs: gateTimeoutMs, phasesEveryMs, headroom },
+		{ timeoutMs: gateTimeoutMs, phasesEveryMs },
 	);
 	// Working until landing holds the lock: waiting and testing must not
 	// leave a dead merge's `merging` status showing another landing. The
@@ -182,7 +188,7 @@ export async function merge(
 	timing.stepping(steps);
 	worktree = await worktree.take({
 		status: "working",
-		mergeSince: new Date().toISOString(),
+		mergeSince: new Date(wallClock.now()).toISOString(),
 		mergeSteps: steps.enter("rebase"),
 		...(runner.command ? { gate: "queued" as const } : {}),
 	});
@@ -349,7 +355,19 @@ export async function merge(
 				await enter("finish");
 				const holder = result.landed ? null : await git.worktreeFor(base);
 				await finishLanding(
-					{ service, git, config, log, shell, tasks, slots, branches, timing },
+					{
+						service,
+						git,
+						config,
+						log,
+						shell,
+						tasks,
+						slots,
+						branches,
+						timing,
+						creds,
+						onCredsCleared,
+					},
 					{
 						current: worktree,
 						head: await git.out(
@@ -445,7 +463,7 @@ export async function merge(
 					checkout = await runner.checkout(worktree.path, tip, "splates-batch");
 				} catch (error) {
 					log.error(
-						`could not check the batch's tip out, gating alone: ${error instanceof Error ? error.message : String(error)}`,
+						`could not check the batch's tip out, gating alone: ${messageOf(error)}`,
 					);
 					await line.dissolve(members);
 					alone = true;
@@ -458,7 +476,7 @@ export async function merge(
 						await checkout?.[Symbol.asyncDispose]();
 					} catch (error) {
 						log.error(
-							`could not remove the batch checkout ${checkout?.path}: ${error instanceof Error ? error.message : String(error)}`,
+							`could not remove the batch checkout ${checkout?.path}: ${messageOf(error)}`,
 						);
 					}
 				},
@@ -637,7 +655,19 @@ export async function merge(
 			}
 			await enter("finish");
 			await finishLanding(
-				{ service, git, config, log, shell, tasks, slots, branches, timing },
+				{
+					service,
+					git,
+					config,
+					log,
+					shell,
+					tasks,
+					slots,
+					branches,
+					timing,
+					creds,
+					onCredsCleared,
+				},
 				{ ...result, testTimes },
 				facts,
 			);

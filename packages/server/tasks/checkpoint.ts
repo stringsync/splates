@@ -9,7 +9,7 @@ import type { WorktreeService } from "./worktree-service";
 export const WIP_MESSAGE = "WIP: checkpoint";
 
 /** What a checkpoint did. */
-export interface Checkpointed {
+interface Checkpointed {
 	task: string;
 	/** Whether it committed work that was uncommitted. */
 	committed: boolean;
@@ -87,7 +87,7 @@ export async function checkpoint(
  * the tree's own git, so a clone on a worker is saved there. Throws when
  * the commit fails.
  */
-export async function save(
+async function save(
 	tree: Pick<Worktree, "task" | "branch" | "path" | "git">,
 	branches: TaskBranches,
 ): Promise<{ committed: boolean; pushed: Pushed }> {

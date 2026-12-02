@@ -93,9 +93,13 @@ export const AssistantMessage: FC = () => {
 		return typeof at === "string" ? at : null;
 	});
 	const at = stamps.shown ? stamped : null;
+	const isSlotOnly = useAuiState(
+		(s) => s.message.metadata.custom.slot === true,
+	);
 	const isLatestAssistant = useAuiState((s) => {
 		for (let i = s.thread.messages.length - 1; i >= 0; i--) {
-			if (s.thread.messages[i]?.role === "assistant") {
+			const entry = s.thread.messages[i];
+			if (entry?.role === "assistant" && entry.metadata.custom.slot !== true) {
 				return i === s.message.index;
 			}
 		}
@@ -149,6 +153,18 @@ export const AssistantMessage: FC = () => {
 	const showIndicator =
 		liveRunning && !hasWorkingRow && !lastIsReasoning && !streaming && !sending;
 	const showFooterBuddy = buddy !== null && !hasWorkingRow && !showIndicator;
+
+	if (isSlotOnly) {
+		return (
+			<MessagePrimitive.Root
+				data-slot="aui_slot-event-root"
+				data-message-id={id}
+				className="px-2"
+			>
+				<MessagePrimitive.Parts />
+			</MessagePrimitive.Root>
+		);
+	}
 
 	return (
 		<MessagePrimitive.Root

@@ -1,47 +1,5 @@
 import { dlopen, FFIType, ptr } from "bun:ffi";
 
-/**
- * The machine's memory as macOS counts it, or null when the kernel will not
- * say: what is held and available, the compressor, swap and the pressure
- * level, none of it needing root.
- */
-export function darwinMemory(total: number) {
-	opened ??= open();
-	const stats = new Uint32Array(WORDS);
-	const count = new Uint32Array([WORDS]);
-	const failed = opened.host_statistics64(
-		opened.mach_host_self(),
-		HOST_VM_INFO64,
-		ptr(stats),
-		ptr(count),
-	);
-	if (failed !== 0) {
-		return null;
-	}
-	const page = opened.getpagesize();
-	const pages = vmPages(stats);
-	const level = new Int32Array(1);
-	const swap = new BigUint64Array(4);
-	return {
-		total,
-		held: Math.min(pages.held * page, total),
-		available: Math.min(pages.available * page, total),
-		compressed: pages.compressor * page,
-		purgeable: pages.purgeable * page,
-		swap: sysctl("vm.swapusage", swap) ? swapOf(swap) : null,
-		counters: {
-			swapins: pages.swapins,
-			swapouts: pages.swapouts,
-			compressions: pages.compressions,
-			decompressions: pages.decompressions,
-			pageouts: pages.pageouts,
-		},
-		pressure: sysctl("kern.memorystatus_vm_pressure_level", level)
-			? pressureOf(level[0] ?? 0)
-			: null,
-	};
-}
-
 /** `HOST_VM_INFO64`, and the size of `vm_statistics64` in 32-bit words. */
 const HOST_VM_INFO64 = 4;
 const WORDS = 40;
@@ -130,21 +88,6 @@ export function pressureOf(
 /** An `xsw_usage` from `vm.swapusage`: total, then free, then used, in bytes. */
 export function swapOf(usage: BigUint64Array): { used: number; total: number } {
 	return { total: Number(usage[0] ?? 0n), used: Number(usage[2] ?? 0n) };
-}
-
-/** Reads sysctl `name` into `into`; whether it could. */
-function sysctl(name: string, into: Int32Array | BigUint64Array): boolean {
-	opened ??= open();
-	const size = new BigUint64Array([BigInt(into.byteLength)]);
-	return (
-		opened.sysctlbyname(
-			ptr(Buffer.from(`${name}\0`)),
-			ptr(into),
-			ptr(size),
-			null,
-			0n,
-		) === 0
-	);
 }
 
 let opened: ReturnType<typeof open> | null = null;

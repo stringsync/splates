@@ -3,7 +3,8 @@ import { FakeFs } from "core/system/testing";
 import type { ConversationState } from "../conversations";
 import { conversation, message, tool } from "../fixtures";
 import { FsStorage } from "../storage";
-import { Adherence, condense } from "./adherence";
+import { Adherence } from "./adherence";
+import { condense } from "./testing";
 
 const AT = "2026-10-14T10:00:00.000Z";
 

@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { Duration } from "core/time";
 import { FakeClock, FakeTimer } from "core/time/testing";
-import { WorkerSession } from "./session";
 import { WorkerSocketPair } from "./testing";
+import { WorkerSession } from "./worker-session";
 
 describe("WorkerSession heartbeat", () => {
 	let clock: FakeClock;

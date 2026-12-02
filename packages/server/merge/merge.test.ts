@@ -3,8 +3,8 @@ import { join } from "node:path";
 import type { Facts } from "../records";
 import { add } from "../tasks";
 import { Testing } from "../testing";
-import { few } from "./few";
 import { merge } from "./merge";
+import { few } from "./testing";
 
 // Every test here drives real git in a repo of its own, dozens of processes
 // each: fast alone, but starved past bun's 5s default when the whole suite

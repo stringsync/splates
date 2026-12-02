@@ -3,13 +3,11 @@ import { MemoryLogger } from "core/log";
 import { NodeFs, NodePs, OpenPortProvider } from "core/system";
 import { Duration } from "core/time";
 import { eventually } from "../conversations/testing";
-import { type DevServer, dev } from "../server";
-import { RESTART } from "../server/shared";
-import { json } from "../server/testing";
+import { type DevServer, dev, json, RESTART } from "../server/testing";
 import { FsStorage } from "../storage";
 import { Testing } from "../testing";
-import { CoordinatorState, DevWorkers, WorkerDaemon } from "../workers";
-import { WorkerSocketPair } from "../workers/testing";
+import { CoordinatorState, DevWorkers } from "../workers";
+import { WorkerDaemon, WorkerSocketPair } from "../workers/testing";
 import { terminal } from "./testing";
 
 describe("dev terminal kept by its key", () => {

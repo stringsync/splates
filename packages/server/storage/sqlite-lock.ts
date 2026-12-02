@@ -1,8 +1,10 @@
 import type { Logger } from "core/log";
 import type { Lock, Ps } from "core/system";
-import { Duration, sleep } from "core/time";
+import { Duration, SystemWallClock, sleep } from "core/time";
 import { NoopLogger } from "../noop-logger";
 import type { SqliteDb } from "./sqlite-db";
+
+const wallClock = new SystemWallClock();
 
 /** Who holds a lock, as its row records. */
 interface Holder {
@@ -35,7 +37,7 @@ export class SqliteLock implements Lock {
 				.query(
 					"INSERT OR IGNORE INTO locks (key, pid, hostname, at) VALUES (?, ?, ?, ?)",
 				)
-				.run(this.key, ps.pid, ps.hostname, Date.now());
+				.run(this.key, ps.pid, ps.hostname, wallClock.now());
 			if (changes > 0) {
 				if (waited) {
 					log.error(`acquired ${this.key} after waiting`);

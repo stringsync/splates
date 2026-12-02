@@ -9,6 +9,7 @@ import type {
 	Supervise,
 	Unshipped,
 } from "@splates/server/ship";
+import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
 import { firstChoice, type Picks, picksOf } from "./ship-pick-list";
 
@@ -308,10 +309,6 @@ function reviewed(picks: readonly Pick[], plan: Composed): Pick[] {
 		const version = versions.get(pick.name);
 		return version === undefined ? pick : { name: pick.name, version };
 	});
-}
-
-function messageOf(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
 }
 
 export type ShipFlowEvents = { changed: undefined };

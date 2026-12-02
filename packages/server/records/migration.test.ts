@@ -4,7 +4,8 @@ import { Duration } from "core/time";
 import { fail } from "../exit";
 import { Testing } from "../testing";
 import { Format, type Migration as Step } from "./format";
-import { Migration, type MigrationOptions } from "./migration";
+import { Migration } from "./migration";
+import type { MigrationOptions } from "./testing";
 
 describe("Migration", () => {
 	let deps: Testing;

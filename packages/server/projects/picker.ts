@@ -72,7 +72,7 @@ export class Picker {
  * Claude Code, and the lock `skills` keeps. The page offers to commit each
  * until it is committed.
  */
-export const INIT_WRITES = [
+const INIT_WRITES = [
 	".agents/skills/splates",
 	".claude/skills/splates",
 	"skills-lock.json",
@@ -98,7 +98,7 @@ export interface Added {
  * forward, the skill, and its place in the registry, focused. Commits
  * nothing, but says what init wrote, for the page to ask before it commits.
  */
-export async function initProject(
+async function initProject(
 	machine: Deps & { fs: Fs; secrets?: SecretStores },
 	path: string,
 ): Promise<Added> {
@@ -156,7 +156,7 @@ export async function initProject(
  * Commits `paths` in the main tree at `root` as setting up splates, on
  * whatever it has checked out, leaving every other change as it was.
  */
-export async function commitInit(
+async function commitInit(
 	{ ps }: Deps,
 	root: string,
 	paths: string[],

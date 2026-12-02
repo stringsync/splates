@@ -1,4 +1,5 @@
 import type { AreaProgress, StepProgress } from "@splates/server/setup";
+import { Duration, SystemTimer } from "core/time";
 import { type JSX, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Button } from "../components/ui/button";
@@ -16,6 +17,8 @@ import {
 } from "../setup-form";
 import { SetupIndex } from "../setup-index";
 import { UndoDialog } from "../setup-undo";
+
+const systemTimer = new SystemTimer();
 
 /** An area with `done` of `steps` steps done, for the index. */
 function area(id: string, title: string, done: number, steps: number) {
@@ -180,7 +183,10 @@ function Form({
 			next={next}
 			onNext={() => {
 				setNext({ kind: "working" });
-				setTimeout(() => setNext({ kind: "ready" }), 1000);
+				systemTimer.setTimeout(
+					() => setNext({ kind: "ready" }),
+					Duration.secs(1),
+				);
 			}}
 			onAgent={agent}
 			undo="Codex"

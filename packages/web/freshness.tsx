@@ -1,5 +1,5 @@
 import { useReactive } from "core/react";
-import { Duration } from "core/time";
+import { Duration, SystemTimer } from "core/time";
 import { WifiOffIcon } from "lucide-react";
 import {
 	createContext,
@@ -24,6 +24,8 @@ import type { ConversationFeed } from "./conversation-feed";
 import type { Feed } from "./feed";
 import { LoadingState, Spinner } from "./pending";
 import { SIGN_IN } from "./sign-in";
+
+const systemTimer = new SystemTimer();
 
 /** Whether the page is catching up with the server, without blocking input. */
 export interface Freshness {
@@ -96,8 +98,11 @@ export function useFeedsFreshness(
 		if (!stale) {
 			return;
 		}
-		const waiting = setTimeout(() => setWaited(true), feed.offlineAfter.ms);
-		return () => clearTimeout(waiting);
+		const waiting = systemTimer.setTimeout(
+			() => setWaited(true),
+			feed.offlineAfter,
+		);
+		return () => waiting.dispose();
 	}, [stale, feed]);
 	const retry = useCallback(() => {
 		if (disconnected) {
@@ -229,8 +234,8 @@ export function OfflineBanner({
 		if (!retrying) {
 			return;
 		}
-		const shown = setTimeout(() => setRetrying(false), RETRYING.ms);
-		return () => clearTimeout(shown);
+		const shown = systemTimer.setTimeout(() => setRetrying(false), RETRYING);
+		return () => shown.dispose();
 	}, [retrying]);
 	return (
 		<div

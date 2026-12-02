@@ -1,12 +1,12 @@
 import { describe, expect, it } from "bun:test";
 import { Testing } from "../testing";
 import { deferralBlockers } from "./deferral";
+import { ElsewhereLinks } from "./elsewhere-links";
 import {
 	type ElsewhereBoards,
 	ElsewhereStanding,
 	type ElsewhereTask,
-} from "./elsewhere";
-import { ElsewhereLinks } from "./elsewhere-links";
+} from "./elsewhere-standing";
 
 const WIZ = "/repos/wren";
 

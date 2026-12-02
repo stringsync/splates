@@ -164,19 +164,19 @@ describe("TopBar", () => {
 						titleSlot,
 						untitled: true,
 						project: "mono",
-						area: { page: "resources" },
+						area: { page: "stats" },
 					}}
 				>
-					<TopBar title="Resources" />
+					<TopBar title="Stats" />
 				</TopBarFrame>,
 			);
 
-			expect(slot.textContent).not.toContain("Resources");
+			expect(slot.textContent).not.toContain("Stats");
 			expect(titleSlot.childElementCount).toBe(0);
 			expect(
 				bar.container.querySelector('[data-slot="page-header"]'),
 			).toBeTruthy();
-			expect(bar.getByRole("heading", { name: "Resources" })).toBeTruthy();
+			expect(bar.getByRole("heading", { name: "Stats" })).toBeTruthy();
 		} finally {
 			slot.remove();
 			titleSlot.remove();

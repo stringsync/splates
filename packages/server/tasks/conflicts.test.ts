@@ -1,10 +1,10 @@
 import { describe, expect, it } from "bun:test";
 import { Testing } from "../testing";
 import { add } from "./add";
-import { ConflictChecks } from "./conflicts";
+import { ConflictChecks } from "./conflict-checks";
 import { list } from "./list";
-import { TaskOverlaps } from "./overlaps";
-import { show } from "./show";
+import { show } from "./task-details";
+import { TaskOverlaps } from "./task-overlaps";
 
 describe("early conflict checks", () => {
 	it("predicts conflicts, keeps dirty files and leases untouched, and clears resolved warnings", async () => {

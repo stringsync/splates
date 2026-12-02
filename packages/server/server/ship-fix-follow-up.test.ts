@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { FakeAgent, say } from "../agents/testing";
 import { Conversations } from "../conversations";
 import { Testing } from "../testing";
-import { type ShipFixBoard, ShipFixFollowUp } from "./ship-fix-follow-up";
+import { ShipFixFollowUp } from "./ship-fix-follow-up";
+import type { ShipFixBoard } from "./testing";
 
 const AGENT = { id: "fake", name: "Fake", argv: ["fake-acp"] };
 

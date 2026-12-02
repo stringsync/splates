@@ -7,6 +7,9 @@
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { NodeFs } from "core/system";
+
+const fs = new NodeFs();
 
 const dist = resolve("packages/splates/dist");
 
@@ -21,7 +24,7 @@ const REC_FILES = [
 
 const missing: string[] = [];
 for (const path of REC_FILES) {
-	if (!(await Bun.file(join(dist, path)).exists())) {
+	if (!(await fs.exists(join(dist, path)))) {
 		missing.push(path);
 	}
 }
@@ -36,7 +39,7 @@ try {
 	if (!tarball) {
 		throw new Error("npm pack made no tarball");
 	}
-	await Bun.write(join(dir, "package.json"), '{"private":true}');
+	await fs.write(join(dir, "package.json"), '{"private":true}');
 	await run(["bun", "add", `./${tarball}`], dir);
 	for (const bin of ["splates", "rec"]) {
 		await run([join(dir, "node_modules/.bin", bin), "--help"], dir);

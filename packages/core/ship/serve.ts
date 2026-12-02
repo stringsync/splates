@@ -1,13 +1,15 @@
 import { Readable } from "node:stream";
 import { cli, type Deps } from "core/cmd";
+import { messageOf } from "core/error";
 import { NodePs } from "core/system";
 import { z } from "zod";
 import type { Quiet } from "./answering-sh";
 import type { Ctx } from "./ctx";
-import { type RunLine, StepCtxs, type Terminal } from "./process-ctx";
-import { type AnswerInput, noPrompts, PromptChannel } from "./prompts";
+import { PromptChannel } from "./prompt-channel";
+import { type AnswerInput, noPrompts } from "./prompts";
 import { StdTerminal } from "./std-terminal";
 import type { Step } from "./step";
+import { type RunLine, StepCtxs, type Terminal } from "./step-ctxs";
 import { type Bump, steps, type Target, type Upstream, view } from "./target";
 import { shipInTerminal } from "./terminal";
 
@@ -133,8 +135,7 @@ export async function serve(
 								JSON.stringify({
 									type: "error",
 									target: each.name,
-									message:
-										error instanceof Error ? error.message : String(error),
+									message: messageOf(error),
 								}),
 							);
 							return undefined;
@@ -201,7 +202,7 @@ export async function serve(
 			} catch (error) {
 				stream.send({
 					type: "error",
-					message: error instanceof Error ? error.message : String(error),
+					message: messageOf(error),
 				});
 				ps.exit(1);
 			} finally {

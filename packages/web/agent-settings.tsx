@@ -3,15 +3,19 @@ import {
 	AGENT_QUEUE_CAP_PRESETS,
 	AGENT_QUEUE_RESERVE_PRESETS,
 	type AgentQueueLevel,
-	type AgentQueueSettings,
-	DEFAULT_AGENT_QUEUE_SETTINGS,
 } from "@splates/server/queue/browser";
-import { CloudIcon } from "lucide-react";
+import type { SlotsSnapshot } from "@splates/server/slots";
+import { useReactive, useResource } from "core/react";
+import { CloudIcon, MonitorIcon } from "lucide-react";
 import { type JSX, useEffect, useState } from "react";
+import { Button } from "#web/components/ui/button.tsx";
 import { Card } from "#web/components/ui/card.tsx";
 import { Input } from "#web/components/ui/input.tsx";
 import { cn } from "#web/lib/utils.ts";
-import { readAgentSettings, saveAgentSettings } from "./api";
+import { AgentSettingsController } from "./agent-settings-controller";
+import { SlotStepper, useSlots } from "./agent-slots";
+import { revertSlots, setBaseSlots } from "./api";
+import { notifySlots } from "./machine";
 import { Refusal, useRefusal } from "./refusal";
 import type { Category } from "./settings";
 
@@ -41,6 +45,7 @@ const LEVELS: readonly {
 
 const SEARCH_TEXT = [
 	"agents",
+	"agent slot limit base slot limit slots this mac all projects boost revert re-engaging",
 	"agents may queue tasks themselves",
 	"without asking you first within the limits below",
 	"never safe tasks only any task queue card",
@@ -70,55 +75,21 @@ export function AgentSettings({
 }: {
 	project?: string;
 }): JSX.Element {
-	const [value, setValue] = useState<AgentQueueSettings>(
-		DEFAULT_AGENT_QUEUE_SETTINGS,
-	);
-	const [loaded, setLoaded] = useState(false);
-	const [customOpen, setCustomOpen] = useState(false);
-	const [customText, setCustomText] = useState(
-		String(DEFAULT_AGENT_QUEUE_SETTINGS.perConversationCap),
-	);
-	const { refusal, refuse } = useRefusal();
-
+	const controller = useResource(() => new AgentSettingsController(), []);
 	useEffect(() => {
-		let cancelled = false;
-		void readAgentSettings()
-			.then((next) => {
-				if (cancelled) {
-					return;
-				}
-				setValue(next);
-				setCustomText(String(next.perConversationCap));
-				setCustomOpen(
-					!(AGENT_QUEUE_CAP_PRESETS as readonly number[]).includes(
-						next.perConversationCap,
-					),
-				);
-				setLoaded(true);
-			})
-			.catch((error: unknown) => {
-				if (!cancelled) {
-					refuse("Could not load agent settings", error);
-					setLoaded(true);
-				}
-			});
-		return () => {
-			cancelled = true;
-		};
-	}, [refuse]);
-
-	const update = async (patch: Partial<AgentQueueSettings>) => {
-		const previous = value;
-		setValue((current) => ({ ...current, ...patch }));
-		try {
-			const saved = await saveAgentSettings(patch);
-			setValue(saved);
-			setCustomText(String(saved.perConversationCap));
-		} catch (error) {
-			setValue(previous);
-			refuse("Not saved", error);
-		}
-	};
+		void controller.load();
+	}, [controller]);
+	const { value, loaded, customOpen, customText, refusal } = useReactive(
+		controller,
+		(each) => ({
+			value: each.value,
+			loaded: each.loaded,
+			customOpen: each.customOpen,
+			customText: each.customText,
+			refusal: each.refusal,
+		}),
+		["changed"],
+	);
 
 	const isPreset = (AGENT_QUEUE_CAP_PRESETS as readonly number[]).includes(
 		value.perConversationCap,
@@ -127,6 +98,8 @@ export function AgentSettings({
 
 	return (
 		<div className="flex flex-col">
+			<MachineSlotSection />
+
 			<p className="mb-4 flex items-center gap-1.5 text-muted-foreground text-xs">
 				<CloudIcon className="size-3.5 shrink-0" aria-hidden="true" />
 				<span>
@@ -163,7 +136,9 @@ export function AgentSettings({
 									name="agent-queue-level"
 									value={option.value}
 									checked={checked}
-									onChange={() => void update({ level: option.value })}
+									onChange={() =>
+										void controller.update({ level: option.value })
+									}
 									className="sr-only"
 								/>
 								<span
@@ -222,10 +197,7 @@ export function AgentSettings({
 												name="agent-queue-cap"
 												value={String(preset)}
 												checked={checked}
-												onChange={() => {
-													setCustomOpen(false);
-													void update({ perConversationCap: preset });
-												}}
+												onChange={() => controller.selectPreset(preset)}
 												className="sr-only"
 											/>
 											{preset}
@@ -243,10 +215,7 @@ export function AgentSettings({
 										name="agent-queue-cap"
 										value="custom"
 										checked={showCustom}
-										onChange={() => {
-											setCustomOpen(true);
-											setCustomText(String(value.perConversationCap));
-										}}
+										onChange={() => controller.openCustom()}
 										className="sr-only"
 									/>
 									Custom
@@ -268,17 +237,10 @@ export function AgentSettings({
 												? true
 												: undefined
 										}
-										onChange={(event) => {
-											const raw = event.target.value;
-											setCustomText(raw);
-											const next = Number(raw);
-											if (raw !== "" && Number.isInteger(next) && next >= 1) {
-												void update({ perConversationCap: next });
-											}
-										}}
-										onBlur={() =>
-											setCustomText(String(value.perConversationCap))
+										onChange={(event) =>
+											controller.setCustomText(event.target.value)
 										}
+										onBlur={() => controller.resetCustomText()}
 										className="w-20 text-right tabular-nums"
 									/>
 									tasks
@@ -316,7 +278,9 @@ export function AgentSettings({
 											name="agent-queue-reserve"
 											value={String(preset)}
 											checked={checked}
-											onChange={() => void update({ quotaReserve: preset })}
+											onChange={() =>
+												void controller.update({ quotaReserve: preset })
+											}
 											className="sr-only"
 										/>
 										{Math.round(preset * 100)}%
@@ -354,7 +318,9 @@ export function AgentSettings({
 											name="agent-queue-budget"
 											value={String(preset)}
 											checked={checked}
-											onChange={() => void update({ chainBudget: preset })}
+											onChange={() =>
+												void controller.update({ chainBudget: preset })
+											}
 											className="sr-only"
 										/>
 										{preset / 1_000_000}M
@@ -366,5 +332,116 @@ export function AgentSettings({
 				</div>
 			</Card>
 		</div>
+	);
+}
+
+/**
+ * Machine-wide `This Mac · all projects` slot limit section at the top of
+ * Settings → Agents, visually separated from the per-project settings below.
+ */
+function MachineSlotSection(): JSX.Element | null {
+	const slots = useSlots();
+	const [busy, setBusy] = useState(false);
+	const { refusal, attempt } = useRefusal();
+	if (slots === null) {
+		return null;
+	}
+	const boosted = slots.boost > 0;
+	const over = slots.active > slots.effectiveLimit;
+
+	const run = async (title: string, action: () => Promise<SlotsSnapshot>) => {
+		setBusy(true);
+		try {
+			await attempt(
+				action().then((next) => {
+					notifySlots(next);
+				}),
+				title,
+			);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	return (
+		<section aria-label="Agent slot limit" className="mb-7 flex flex-col">
+			<div className="mb-2.5 flex items-center justify-between gap-2 text-xs">
+				<span className="flex items-center gap-1.5 text-muted-foreground">
+					<MonitorIcon className="size-3.5 shrink-0" aria-hidden="true" />
+					<span>This Mac · all projects</span>
+				</span>
+				<span
+					className={cn(
+						"tabular-nums",
+						over
+							? "font-medium text-amber-600 dark:text-amber-400"
+							: boosted
+								? "font-medium text-blue-600 dark:text-blue-400"
+								: "text-muted-foreground",
+					)}
+				>
+					{slots.active} / {slots.effectiveLimit}
+					<span className="max-sm:hidden"> slots</span> active
+					<span className="max-sm:hidden"> now</span>
+				</span>
+			</div>
+
+			<Refusal refusal={refusal} className="mb-2.5" />
+
+			<Card className="overflow-hidden rounded-2xl">
+				<div className="flex items-start justify-between gap-4 px-4 py-3.5 sm:items-center sm:px-5 sm:py-4">
+					<div className="min-w-0 flex-1">
+						<div className="font-medium text-sm">
+							{boosted ? "Base slot limit" : "Agent slot limit"}
+						</div>
+						<p className="mt-0.5 text-muted-foreground text-xs leading-relaxed">
+							{boosted
+								? "Default 8 · saved across all projects."
+								: "Soft cap on active conversations across every project before queued tasks wait. Re-engaging an older thread can temporarily go over."}
+						</p>
+					</div>
+					<SlotStepper
+						value={slots.baseLimit}
+						busy={busy}
+						onChange={(next) =>
+							void run("Could not update slot limit", () => setBaseSlots(next))
+						}
+					/>
+				</div>
+
+				{boosted && (
+					<div
+						data-slot="settings-slot-boost-footer"
+						className="flex flex-wrap items-center justify-between gap-2 border-t bg-blue-500/8 px-4 py-3 sm:px-5"
+					>
+						<p className="flex items-center gap-2 text-xs">
+							<span
+								aria-hidden
+								className="size-1.5 shrink-0 rounded-full bg-blue-500"
+							/>
+							<span>
+								<strong className="font-medium text-blue-700 dark:text-blue-300">
+									Boosted to {slots.effectiveLimit}
+								</strong>{" "}
+								<span className="text-muted-foreground">
+									· reverts when queue drains
+								</span>
+							</span>
+						</p>
+						<Button
+							size="xs"
+							variant="outline"
+							disabled={busy}
+							onClick={() =>
+								void run("Could not revert boost", () => revertSlots())
+							}
+							className="bg-background"
+						>
+							Revert to {slots.baseLimit}
+						</Button>
+					</div>
+				)}
+			</Card>
+		</section>
 	);
 }

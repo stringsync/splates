@@ -1,4 +1,5 @@
 import type { Resource } from "core/disposable";
+import { messageOf } from "core/error";
 import { DictationFailure } from "./dictation-failure";
 import type { DictationMessage } from "./dictation-message";
 import type { Transcriber, Transcription } from "./transcriber";
@@ -84,6 +85,6 @@ function failed(error: unknown): DictationMessage {
 	}
 	return {
 		type: "failed",
-		message: error instanceof Error ? error.message : String(error),
+		message: messageOf(error),
 	};
 }

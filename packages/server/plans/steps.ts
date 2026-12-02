@@ -1,4 +1,4 @@
-import { dedent } from "./plan";
+import { dedent } from "./plans";
 
 /**
  * Instructions the agent gives the person to follow by hand, titled

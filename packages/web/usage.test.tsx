@@ -1,6 +1,6 @@
 import "./testing-dom";
 import { afterEach, describe, expect, it } from "bun:test";
-import { blank } from "@splates/server/conversations/browser";
+import { blank } from "@splates/server/conversations/testing";
 import { cleanup, fireEvent, render, waitFor } from "./testing";
 import { ContextMeter, OpenCodeReport } from "./usage";
 

@@ -1,4 +1,5 @@
 import { basename } from "node:path";
+import { messageOf } from "core/error";
 import type { Logger } from "core/log";
 import type { Fs, Ps } from "core/system";
 import { Duration, SystemWallClock, timeAgo, type WallClock } from "core/time";
@@ -43,7 +44,7 @@ const Listings = z.object({
 });
 
 /** What `splates worker queue` is run with. */
-export interface QueueOptions {
+interface QueueOptions {
 	/** The `splates server` to ask; empty for the one this agent runs under. */
 	dev: string;
 	json: boolean;
@@ -121,7 +122,7 @@ async function ask(
 	} catch (error) {
 		fail(
 			"not_found",
-			`splates server at ${url} could not be reached: ${error instanceof Error ? error.message : String(error)}`,
+			`splates server at ${url} could not be reached: ${messageOf(error)}`,
 		);
 	}
 	if (response.status === 404 && init.method === "PUT") {

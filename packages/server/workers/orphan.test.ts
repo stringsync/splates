@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { Duration } from "core/time";
 import { FakeClock, FakeTimer } from "core/time/testing";
-import { OrphanBound } from "./orphan";
+import { OrphanBound } from "./orphan-bound";
 
 describe("OrphanBound", () => {
 	function bound() {

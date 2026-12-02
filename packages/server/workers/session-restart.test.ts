@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { FakeClock, FakeTimer } from "core/time/testing";
-import type { WorkerChannel } from "./channel";
-import { WorkerSession } from "./session";
 import { WorkerSocketPair } from "./testing";
+import type { WorkerChannel } from "./worker-channel";
+import { WorkerSession } from "./worker-session";
 
 const bytes = (value: string) => new TextEncoder().encode(value);
 

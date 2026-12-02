@@ -85,7 +85,6 @@ describe("App's settings and notifications", () => {
 			"Agents",
 			"Updates",
 			"Shortcuts",
-			"Canned replies",
 		]);
 		expect(within(panel).getByRole("group", { name: "Theme" })).toBeTruthy();
 

@@ -176,7 +176,7 @@ export async function unusedQuotaReport(
 }
 
 /** One completed reset cycle of a subscription's primary quota window. */
-export interface UnusedQuotaReset {
+interface UnusedQuotaReset {
 	/** When the window reset, as an ISO timestamp. */
 	resets: string;
 	/** Highest share used in this cycle, 0 to 1. */
@@ -230,7 +230,7 @@ export interface UnusedQuotaReport {
 	plans: UnusedQuotaPlan[];
 }
 
-export interface UnusedQuotaInput {
+interface UnusedQuotaInput {
 	days: number;
 	now: string;
 	plans: readonly Plan[];

@@ -2,7 +2,7 @@ import { fail } from "../exit";
 import type { Config, ProjectConfig } from "./config";
 
 /** What a changed path belongs to. */
-export type PathScope =
+type PathScope =
 	| { kind: "project"; slug: string }
 	/** A path no project owns and none is charged for, such as `bun.lock`. */
 	| { kind: "shared" }
@@ -108,7 +108,7 @@ export class Scopes {
 }
 
 /** What `pickScope` reads: the config, the repo's name, the named project and the folder. */
-export interface PickScopeOptions {
+interface PickScopeOptions {
 	config: Pick<Config, "projects" | "shared">;
 	repoName: string;
 	named: string | undefined;
@@ -130,7 +130,7 @@ function pathsOf(project: string[] | ProjectConfig): string[] {
 }
 
 /** The ship settings a project resolves to. */
-export interface ShipSettings {
+interface ShipSettings {
 	ship: string | null;
 	afterBump: string | null;
 }

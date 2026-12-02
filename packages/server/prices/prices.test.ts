@@ -2,15 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { Duration } from "core/time";
 import { FakeWallClock } from "core/time/testing";
 import { MemoryStorage } from "../storage/testing";
-import {
-	CATALOG,
-	catalogKey,
-	catalogOf,
-	inputKey,
-	type Price,
-	Prices,
-	priced,
-} from "./index";
+import { catalogKey, inputKey, Prices, priced } from "./index";
+import { CATALOG, catalogOf, type Price } from "./testing";
 
 describe("prices", () => {
 	it("reads each model's list price and context tiers off models.dev", () => {

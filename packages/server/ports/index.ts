@@ -1,13 +1,16 @@
-export { portsLs } from "./list";
-export type { PortLink, RigProxyRoute, RigProxyTargets } from "./routes";
+export type {
+	PortLink,
+	RigProxyRoute,
+	RigProxyTargets,
+} from "./dev-task-ports";
 export {
 	claimedFirst,
 	DevTaskPorts,
 	portOwnersOf,
 	rigProxyTargetsOf,
-} from "./routes";
+} from "./dev-task-ports";
+export { portsLs } from "./list";
 export { devSlot } from "./slot";
-export { slotTunnelSetup } from "./slot-tunnel";
 export type { Held, Slot } from "./slots";
 export {
 	freedLine,

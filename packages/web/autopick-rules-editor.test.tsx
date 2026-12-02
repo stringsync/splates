@@ -6,8 +6,8 @@ import type {
 } from "@splates/server/autopick";
 import { DEFAULT_RULES } from "@splates/server/autopick/browser";
 import { routedTo } from "@splates/server/autopick/testing";
-import { RulesEditor, type RulesStore } from "./autopick-rules";
 import { RulesEditorView } from "./autopick-rules-editor";
+import { RulesEditor, type RulesStore } from "./rules-editor";
 import { act, cleanup, fireEvent, render, within } from "./testing";
 
 afterEach(cleanup);

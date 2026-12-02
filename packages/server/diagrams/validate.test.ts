@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import type { DiagramRenderer } from "./routes";
-import { d2Blocks, formatD2Error, validateD2Blocks } from "./validate";
+import type { DiagramRenderer } from "./diagram-routes";
+import { d2Blocks } from "./testing";
+import { formatD2Error, validateD2Blocks } from "./validate";
 
 describe("formatD2Error", () => {
 	test("turns @terrastruct/d2 JSON error arrays into readable line messages", () => {

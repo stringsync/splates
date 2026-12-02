@@ -1,14 +1,14 @@
 import type { Logger } from "core/log";
 import type { Fs, Ps } from "core/system";
 import type { WallClock } from "core/time";
+import type { BrowserLogs } from "./browser-logs";
 import type { CommandLogSpec } from "./command-logs";
 import type { ExtraLogs } from "./extra-logs";
 import type { LiveSignals } from "./live-signals";
 import type { LiveSpeech } from "./live-speech";
-import type { BrowserLogs } from "./logs";
-import type { PointerEvents } from "./pointer";
+import type { PointerEvents } from "./pointer-events";
 import type { RecorderStats, ToServer } from "./protocol";
-import type { Manifest, SessionFolder } from "./session";
+import type { Manifest, SessionFolder } from "./session-folder";
 
 export interface RecorderDeps {
 	fs: Fs;

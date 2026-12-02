@@ -1,7 +1,10 @@
 import type { AsyncResource } from "core/disposable";
+import { messageOf } from "core/error";
+import type { Logger } from "core/log";
 import type { ProcessEntry } from "core/system";
 import { z } from "zod";
 import type { ProcessHandle } from "../agents";
+import { NoopLogger } from "../noop-logger";
 import type { Connection } from "../server/shared";
 import { json } from "../server/shared";
 import type { RemotePtyOptions } from "../workers";
@@ -28,7 +31,7 @@ const TerminalMessage = z.discriminatedUnion("type", [
 ]);
 
 /** The shells a terminal opens, as a worker runs them. */
-export type TerminalShell = RemotePty;
+type TerminalShell = RemotePty;
 
 /** What a terminal needs of the worker it runs on. */
 export interface ShellHost {
@@ -76,6 +79,7 @@ export class Shell implements AsyncResource {
 		private readonly worker: ShellHost,
 		/** Hears that the shell is gone: exited, closed, or let go. */
 		private readonly gone: (shell: Shell) => void,
+		private readonly log: Logger = new NoopLogger(),
 	) {
 		pty.events.on("data", (bytes) => {
 			for (const socket of this.sockets) {
@@ -179,13 +183,22 @@ export class Shell implements AsyncResource {
 	/** Tells the page what the shell runs in front, or null at its prompt. */
 	private async front(socket: Bun.ServerWebSocket<Connection>): Promise<void> {
 		const { pid } = this.pty;
-		const [held] = heldBy(await this.worker.processes(), {
-			shells: pid === null ? [] : [pid],
-			agents: [],
-		});
-		socket.send(
-			JSON.stringify({ type: "front", command: held?.command ?? null }),
-		);
+		let command: string | null = null;
+		try {
+			const [held] = heldBy(await this.worker.processes(), {
+				shells: pid === null ? [] : [pid],
+				agents: [],
+			});
+			command = held?.command ?? null;
+		} catch (error) {
+			this.log.error(
+				`could not read foreground process for terminal: ${messageOf(error)}`,
+			);
+		}
+		if (!this.sockets.has(socket)) {
+			return;
+		}
+		socket.send(JSON.stringify({ type: "front", command }));
 	}
 
 	/** Lets go of the shell for the next run to take back, without ending it. */

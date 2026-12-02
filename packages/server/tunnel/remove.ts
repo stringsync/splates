@@ -1,3 +1,4 @@
+import { messageOf } from "core/error";
 import { color, type Logger } from "core/log";
 import type { Fs } from "core/system";
 import { z } from "zod";
@@ -6,21 +7,21 @@ import { Exit, fail } from "../exit";
 import type { CloudflareApi } from "./cloudflare-api";
 import { CloudflareError } from "./cloudflare-error";
 import {
-	API_TOKEN,
-	type SavedTunnel,
-	TUNNEL_TOKEN,
-	type TunnelRecord,
-} from "./saved";
-import {
 	App,
 	CloudflareTunnels,
 	Policy,
 	SLOTS_APP,
 	workersPolicy,
-} from "./setup";
+} from "./cloudflare-tunnels";
+import {
+	API_TOKEN,
+	type SavedTunnel,
+	TUNNEL_TOKEN,
+	type TunnelRecord,
+} from "./saved-tunnel";
 
 /** What `splates tunnel remove` is asked to remove, and what it runs with. */
-export interface RemoveOptions {
+interface RemoveOptions {
 	/** The tunnel `splates tunnel setup` saved for this machine. */
 	saved: SavedTunnel;
 	/** Each slot home's tunnel, in the pool's order, whether or not it has one. */
@@ -86,7 +87,7 @@ export async function tunnelRemove(opts: RemoveOptions): Promise<void> {
 		fail(
 			"cloudflare",
 			[
-				`removing the tunnel stopped: ${error instanceof Error ? error.message : String(error)}`,
+				`removing the tunnel stopped: ${messageOf(error)}`,
 				"Run it again to finish what is left.",
 				...(refused
 					? [
@@ -168,20 +169,6 @@ async function forget(
 	}
 	await saved.forget();
 	log.info(`forgot ${saved.key}`);
-}
-
-/**
- * Frees `record.host` for another tunnel: deletes the record routing it to
- * `record`'s tunnel and the Access applications in front of it with their
- * policies, leaving the tunnel itself, which nothing then reaches.
- */
-export async function releaseHost(
-	cloudflare: CloudflareTunnels,
-	record: TunnelRecord,
-	log: Logger,
-): Promise<void> {
-	await removeRoute(cloudflare, record, log);
-	await removeAccess(cloudflare, record.host, log, { slots: false });
 }
 
 /**

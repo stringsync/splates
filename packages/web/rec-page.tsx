@@ -1,9 +1,8 @@
-import type { RecSessions, RecState } from "@splates/server/rec/browser";
+import { useDisposerEffect, useReactive, useResource } from "core/react";
 import { ChevronRightIcon, Circle, DicesIcon, HistoryIcon } from "lucide-react";
 import {
 	Fragment,
 	type JSX,
-	useCallback,
 	useContext,
 	useEffect,
 	useId,
@@ -19,19 +18,18 @@ import {
 } from "#web/components/ui/collapsible.tsx";
 import { Input } from "#web/components/ui/input.tsx";
 import { Switch } from "#web/components/ui/switch.tsx";
-import { closeRec, openRec, recName, recSessions, recState } from "./api";
 import type { ConversationFeed } from "./conversation-feed";
 import { Dispatching } from "./dispatching";
 import { GalleryCard } from "./gallery-card";
 import { PageSection } from "./page-section";
 import { RecCloudLogs } from "./rec-cloud-logs";
-import { bytesText } from "./rec-format";
 import { groupSources } from "./rec-groups";
 import { RecHistory } from "./rec-history";
 import { RecKeys } from "./rec-keys";
 import { Live } from "./rec-live";
-import { type LastOutcome, SavedRow } from "./rec-saved-row";
+import { SavedRow } from "./rec-saved-row";
 import { RecSession } from "./rec-session";
+import { RecStartController } from "./rec-start-controller";
 import { RouteTrail } from "./route-trail";
 import { TopBar } from "./top-bar";
 
@@ -123,147 +121,43 @@ function recPrompt(name: string): string {
 /** What `#rec/history` opens: every saved session. */
 const HISTORY = "history";
 
-/** How often the page asks rec whether it runs. */
-const POLL_MS = 2000;
-
-interface Followed {
-	kind: "docker" | "file";
-	name: string;
-	on: boolean;
-}
-
 /** What `#rec` shows: a name and what else to follow. */
 function RecStart(): JSX.Element {
 	const nameId = useId();
-	const [state, setState] = useState<RecState | null>(null);
-	const [name, setName] = useState("");
-	const [chosen, setChosen] = useState<Record<string, boolean>>({});
-	const [files, setFiles] = useState<string[]>([]);
-	const [adding, setAdding] = useState<string | null>(null);
-	const [opening, setOpening] = useState(false);
-	const [problem, setProblem] = useState<string | null>(null);
-	const [outcome, setOutcome] = useState<LastOutcome | null>(null);
-	const [summary, setSummary] = useState<string | null>(null);
-	useEffect(() => {
-		recSessions().then(
-			(store) => setSummary(sessionsSummary(store)),
-			() => {},
-		);
-	}, []);
-
-	useEffect(() => {
-		let live = true;
-		let was: string | null = null;
-		const read = () =>
-			recState().then(
-				(next) => {
-					if (!live) {
-						return;
-					}
-					setState(next);
-					// Rec forgets its outcome when it exits, so keep the last one seen.
-					if (next.status.lastOutcome !== undefined) {
-						setOutcome(next.status.lastOutcome);
-					}
-					const ranAs = was;
-					was = next.status.running ? (next.status.name ?? null) : null;
-					// Rec can exit between two polls, taking its outcome with it: when a run
-					// vanished unreported, its saved session in History tells how it ended.
-					if (ranAs !== null && was === null) {
-						void recSessions().then(
-							(store) => {
-								if (
-									live &&
-									store.sessions.some((each) => each.name === ranAs)
-								) {
-									setOutcome((current) =>
-										current?.status === "saved" && current.name === ranAs
-											? current
-											: { status: "saved", name: ranAs },
-									);
-									setSummary(sessionsSummary(store));
-								}
-							},
-							() => {},
-						);
-					}
-				},
-				() => {},
-			);
-		void read();
-		const every = setInterval(read, POLL_MS);
-		return () => {
-			live = false;
-			clearInterval(every);
-		};
-	}, []);
+	const controller = useResource(() => new RecStartController(), []);
+	useDisposerEffect(
+		(disposer) => disposer.use(controller.start()),
+		[controller],
+	);
+	const {
+		state,
+		name,
+		chosen,
+		adding,
+		opening,
+		problem,
+		outcome,
+		summary,
+		followed,
+	} = useReactive(
+		controller,
+		(each) => ({
+			state: each.state,
+			name: each.name,
+			chosen: each.chosen,
+			adding: each.adding,
+			opening: each.opening,
+			problem: each.problem,
+			outcome: each.outcome,
+			summary: each.summary,
+			followed: each.followedSources(),
+		}),
+		["changed"],
+	);
 
 	const available = state?.available === true;
-	const suggest = useCallback(() => {
-		recName().then(setName, () => {});
-	}, []);
-	useEffect(() => {
-		if (available && name === "") {
-			suggest();
-		}
-	}, [available, name, suggest]);
-	// A finished recording used its name, so the next one starts on a fresh suggestion.
-	const savedName = outcome?.status === "saved" ? outcome.name : null;
-	useEffect(() => {
-		if (savedName !== null) {
-			suggest();
-		}
-	}, [savedName, suggest]);
-
-	const followed: Followed[] = [
-		...(state?.sources ?? []).map((each) => ({
-			...each,
-			on: chosen[`docker:${each.name}`] ?? false,
-		})),
-		...files.map((path) => ({
-			kind: "file" as const,
-			name: path,
-			on: chosen[`file:${path}`] ?? true,
-		})),
-	];
 	const groups = groupSources(state?.sources ?? [], state?.project);
 	const running = state?.status.running === true;
-
-	const reset = async () => {
-		setOpening(false);
-		setProblem(null);
-		try {
-			await closeRec();
-		} catch (error) {
-			setProblem((error as Error).message);
-		}
-		setState(await recState().catch(() => null));
-	};
-
-	const open = async () => {
-		setOpening(true);
-		setProblem(null);
-		try {
-			const on = (kind: Followed["kind"]) =>
-				followed
-					.filter((each) => each.kind === kind && each.on)
-					.map((each) => each.name);
-			await openRec({
-				name,
-				url: "about:blank",
-				docker: on("docker"),
-				tails: on("file"),
-				logs: (state?.logs ?? [])
-					.filter((each) => chosen[`logs:${each.name}`] ?? false)
-					.map((each) => each.name),
-			});
-			setState(await recState());
-		} catch (error) {
-			setProblem((error as Error).message);
-		} finally {
-			setOpening(false);
-		}
-	};
 
 	return (
 		<section aria-label="rec" className="flex min-w-0 flex-col gap-6">
@@ -273,7 +167,7 @@ function RecStart(): JSX.Element {
 					href="#rec/history"
 					icon={<HistoryIcon />}
 					title="History"
-					description={summary}
+					description={summary ?? null}
 					trailing={
 						<ChevronRightIcon
 							aria-hidden
@@ -281,7 +175,7 @@ function RecStart(): JSX.Element {
 						/>
 					}
 				/>
-				{state !== null && !available && (
+				{state !== undefined && !available && (
 					<p role="alert" className="rounded-xl border p-4 text-sm">
 						Rec is not on this server's PATH. It comes with splates: install{" "}
 						<code>@stringsync/splates</code> globally (<code>bun add -g</code>)
@@ -299,12 +193,12 @@ function RecStart(): JSX.Element {
 						opens there, so Rec only works in front of it.
 					</p>
 				)}
-				{outcome !== null && <SavedRow outcome={outcome} />}
-				{running && state !== null ? (
+				{outcome !== undefined && <SavedRow outcome={outcome} />}
+				{running && state !== undefined ? (
 					<Live
 						status={state.status}
 						host={state.host}
-						onClosed={() => recState().then(setState, () => {})}
+						onClosed={() => controller.refreshState()}
 					/>
 				) : (
 					<PageSection title="New session">
@@ -318,7 +212,9 @@ function RecStart(): JSX.Element {
 										<Input
 											id={nameId}
 											value={name}
-											onChange={(event) => setName(event.target.value)}
+											onChange={(event) =>
+												controller.setName(event.target.value)
+											}
 											className="flex-1 font-mono"
 										/>
 										<Button
@@ -327,7 +223,7 @@ function RecStart(): JSX.Element {
 											size="icon"
 											aria-label="Suggest another name"
 											disabled={!available}
-											onClick={suggest}
+											onClick={() => controller.suggest()}
 										>
 											<DicesIcon />
 										</Button>
@@ -362,15 +258,10 @@ function RecStart(): JSX.Element {
 																on > 0 && !all ? "opacity-60" : undefined
 															}
 															onCheckedChange={() =>
-																setChosen({
-																	...chosen,
-																	...Object.fromEntries(
-																		group.sources.map((each) => [
-																			`docker:${each.name}`,
-																			!all,
-																		]),
-																	),
-																})
+																controller.toggleGroup(
+																	group.sources.map((each) => each.name),
+																	!all,
+																)
 															}
 														/>
 													</li>
@@ -387,10 +278,10 @@ function RecStart(): JSX.Element {
 																aria-label={`Follow ${each.name}`}
 																checked={chosen[`docker:${each.name}`] ?? false}
 																onCheckedChange={(next) =>
-																	setChosen({
-																		...chosen,
-																		[`docker:${each.name}`]: next,
-																	})
+																	controller.setSource(
+																		`docker:${each.name}`,
+																		next,
+																	)
 																}
 															/>
 														</li>
@@ -413,10 +304,7 @@ function RecStart(): JSX.Element {
 														aria-label={`Follow ${each.name}`}
 														checked={each.on}
 														onCheckedChange={(next) =>
-															setChosen({
-																...chosen,
-																[`file:${each.name}`]: next,
-															})
+															controller.setSource(`file:${each.name}`, next)
 														}
 													/>
 												</li>
@@ -427,8 +315,8 @@ function RecStart(): JSX.Element {
 									logs={state?.logs ?? []}
 									error={state?.logsError}
 									chosen={chosen}
-									choose={(name, on) =>
-										setChosen({ ...chosen, [`logs:${name}`]: on })
+									choose={(sourceName, on) =>
+										controller.setSource(`logs:${sourceName}`, on)
 									}
 								/>
 								{state?.sourcesError !== undefined && (
@@ -436,11 +324,11 @@ function RecStart(): JSX.Element {
 										Docker containers are not listed: {state.sourcesError}
 									</span>
 								)}
-								{adding === null ? (
+								{adding === undefined ? (
 									<button
 										type="button"
 										className="w-fit text-muted-foreground text-xs hover:text-foreground"
-										onClick={() => setAdding("")}
+										onClick={() => controller.startAddingFile()}
 									>
 										+ Follow a log file
 									</button>
@@ -449,18 +337,16 @@ function RecStart(): JSX.Element {
 										className="flex gap-2"
 										onSubmit={(event) => {
 											event.preventDefault();
-											const path = adding.trim();
-											if (path !== "" && !files.includes(path)) {
-												setFiles([...files, path]);
-											}
-											setAdding(null);
+											controller.commitFile();
 										}}
 									>
 										<Input
 											autoFocus
 											value={adding}
 											placeholder="/path/to/dev.log"
-											onChange={(event) => setAdding(event.target.value)}
+											onChange={(event) =>
+												controller.setAddingFile(event.target.value)
+											}
 											className="font-mono"
 										/>
 										<Button type="submit" variant="secondary" size="sm">
@@ -482,20 +368,25 @@ function RecStart(): JSX.Element {
 								<span className="flex min-w-0 flex-1 flex-col gap-0.5 text-muted-foreground text-xs">
 									<span>
 										Nothing records until you press Start in Chrome's side panel
-										{state === null ? "." : ` on ${state.host}.`}
+										{state === undefined ? "." : ` on ${state.host}.`}
 									</span>
-									{problem !== null && (
+									{problem !== undefined && (
 										<span className="text-destructive">{problem}</span>
 									)}
 								</span>
-								<Button type="button" variant="ghost" size="sm" onClick={reset}>
+								<Button
+									type="button"
+									variant="ghost"
+									size="sm"
+									onClick={() => void controller.reset()}
+								>
 									Reset
 								</Button>
 								<Button
 									className="rounded-md bg-destructive px-4 text-white hover:bg-destructive/90 dark:bg-destructive dark:hover:bg-destructive/90"
 									variant="destructive"
 									disabled={!available || opening || name.trim() === ""}
-									onClick={open}
+									onClick={() => void controller.open()}
 								>
 									<Circle className="size-3 fill-current" />
 									Rec
@@ -508,12 +399,4 @@ function RecStart(): JSX.Element {
 			</div>
 		</section>
 	);
-}
-
-/** What the History row says of the saved sessions, such as "12 sessions · 1.2 GB". */
-function sessionsSummary(store: RecSessions): string | null {
-	const count = store.sessions.length;
-	return count === 0
-		? null
-		: `${count} ${count === 1 ? "session" : "sessions"} · ${bytesText(store.totalSize)}`;
 }

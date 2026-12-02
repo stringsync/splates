@@ -3,8 +3,8 @@ import { type IdProvider, UuidProvider } from "core/id";
 import type { Config } from "../config";
 import { fail } from "../exit";
 import type { Collection, Storage } from "../storage";
+import type { ArtifactRoom } from "./artifact-room";
 import { htmlTitleOf } from "./html";
-import type { ArtifactRoom } from "./room";
 import { viewerOf } from "./viewers";
 
 /**
@@ -278,7 +278,7 @@ export type ArtifactChange =
 	  };
 
 /** A file to keep as an artifact, as the agent hands it over. */
-export interface ArtifactFile {
+interface ArtifactFile {
 	name: string;
 	mimeType: string;
 	bytes: Uint8Array;

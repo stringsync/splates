@@ -1,10 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { AGY_ARGV } from "./antigravity";
-import {
-	antigravityLimits,
-	antigravityLimitsIn,
-	isAntigravity,
-} from "./antigravity-limits";
+import { antigravityLimits, isAntigravity } from "./antigravity-limits";
+import { antigravityLimitsIn } from "./testing";
 
 const AT = "2026-11-21T22:00:00.000Z";
 const payload = (buckets: unknown[]) => ({

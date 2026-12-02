@@ -1,5 +1,5 @@
 import { Duration, sleep } from "core/time";
-import type { Cdp } from "./cdp";
+import type { Cdp } from "./cdp-socket";
 
 /** Clicks rec's open page so the extension may open the side panel, then sends the tab on to the working url. */
 export async function openSidePanel(

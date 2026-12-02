@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { ConversationState } from "@splates/server/conversations";
 import { Duration } from "core/time";
-import { workTimelines } from "./drivers";
+import { workTimelines } from "./drivers-testing";
 import {
 	act,
 	cleanup,

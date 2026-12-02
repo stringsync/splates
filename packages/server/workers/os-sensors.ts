@@ -3,8 +3,8 @@ import type { Fs, Ps } from "core/system";
 import { darwinFootprint } from "./darwin-footprint";
 import { darwinAvailable } from "./darwin-memory";
 import { darwinTemperature } from "./darwin-temperature";
-import type { MachineSensors, ProcessUse } from "./load";
-import { descendants } from "./process-host";
+import type { MachineSensors, ProcessUse } from "./machine";
+import { descendants } from "./worker-process-host";
 
 /** The machine this process runs on, for a `Machine` to read. */
 export class OsSensors implements MachineSensors {

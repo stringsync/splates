@@ -3,10 +3,10 @@ import { join } from "node:path";
 import { MemoryLogger } from "core/log";
 import { NodeFs } from "core/system";
 import { Testing } from "../testing";
-import { WorkerRegistry } from "./registry";
-import { WorkerSession } from "./session";
-import { UnixWorkerListener } from "./unix-listener";
-import { UnixWorkerSocket } from "./unix-socket";
+import { UnixWorkerListener } from "./unix-worker-listener";
+import { UnixWorkerSocket } from "./unix-worker-socket";
+import { WorkerRegistry } from "./worker-registry";
+import { WorkerSession } from "./worker-session";
 
 describe("UnixWorkerListener startup", () => {
 	let deps: Testing;

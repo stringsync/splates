@@ -1,10 +1,20 @@
 import { Database } from "bun:sqlite";
 import { Disposer, type Resource } from "core/disposable";
 import { Dispatcher } from "core/events";
-import { Duration, SystemTimer, type Timer } from "core/time";
-import type { StorageChanges, Watch, WatchOptions } from "./storage";
+import { UuidProvider } from "core/id";
+import { Duration, SystemTimer, SystemWallClock, type Timer } from "core/time";
+import type {
+	ChangedKeys,
+	StorageChanges,
+	Watch,
+	WatchOptions,
+} from "./storage";
 
-export interface SqliteDbOptions {
+const wallClock = new SystemWallClock();
+
+const idProvider = new UuidProvider();
+
+interface SqliteDbOptions {
 	timer?: Timer;
 	/** How often a watch looks for what another process wrote. */
 	pollMs?: number;
@@ -13,7 +23,7 @@ export interface SqliteDbOptions {
 }
 
 /** What `SqliteDb.write` runs inside a transaction: the keys it changed, for the watches. */
-export type Write = () => string[];
+type Write = () => string[];
 
 /**
  * The database a `SqliteStorage` and every view `within` it share. Run each
@@ -26,7 +36,7 @@ export class SqliteDb implements Resource {
 	// table once the database's version moves.
 	readonly db: Database;
 	/** Which process's writes these are, so the poll skips what was told here already. */
-	readonly token = crypto.randomUUID();
+	readonly token = idProvider.next();
 	private readonly watches = new Set<Watching>();
 	private readonly timer: Timer;
 	private readonly pollMs: number;
@@ -37,6 +47,7 @@ export class SqliteDb implements Resource {
 	/** The last change seq a poll took in. */
 	private seen = 0;
 	private lastPruned = 0;
+	private closed = false;
 
 	constructor(
 		readonly path: string,
@@ -64,12 +75,16 @@ export class SqliteDb implements Resource {
 			.transaction(() => {
 				const keys = write();
 				if (keys.length > 0) {
-					const at = Date.now();
+					const at = wallClock.now();
 					const note = this.db.query(
 						"INSERT INTO changes (key, by, at) VALUES (?, ?, ?)",
 					);
+					const stamp = this.db.query(
+						"INSERT OR REPLACE INTO key_stamps (key, seq) VALUES (?, last_insert_rowid())",
+					);
 					for (const key of keys) {
 						note.run(key, this.token, at);
+						stamp.run(key);
 					}
 					this.prune(at);
 				}
@@ -106,7 +121,93 @@ export class SqliteDb implements Resource {
 		return watching;
 	}
 
+	/**
+	 * Keys under `at` written or removed after `since`, relative to `root`,
+	 * along with the database's current monotonic sequence cursor.
+	 */
+	changedSince(root: string, at: string, since: string | null): ChangedKeys {
+		const current =
+			this.db
+				.query<{ seq: number }, []>(
+					"SELECT coalesce(max(seq), 0) AS seq FROM key_stamps",
+				)
+				.get()?.seq ?? 0;
+		const cursor = String(current);
+		if (since === null || !/^\d+$/.test(since)) {
+			return { cursor, keys: null };
+		}
+		const after = Number(since);
+		if (after > current) {
+			return { cursor, keys: null };
+		}
+		if (after === current) {
+			return { cursor, keys: [] };
+		}
+		const rows = this.db
+			.query<{ key: string }, [number, number]>(
+				"SELECT key FROM key_stamps WHERE seq > ? AND seq <= ? ORDER BY key",
+			)
+			.all(after, current);
+		const prefix = at === "" ? "" : `${at}/`;
+		const slice = root === "" ? 0 : root.length + 1;
+		const keys: string[] = [];
+		for (const { key } of rows) {
+			if (at === "" || key === at || key.startsWith(prefix)) {
+				keys.push(key.slice(slice));
+			}
+		}
+		return { cursor, keys };
+	}
+
+	/**
+	 * Reclaims free pages in chunks, yielding between chunks so large bulk
+	 * deletions shrink the file on disk without stalling the event loop.
+	 * Returns true when any pages were reclaimed.
+	 */
+	async compact(signal?: AbortSignal): Promise<boolean> {
+		if (this.closed || signal?.aborted) {
+			return false;
+		}
+		if (this.pragma("auto_vacuum") === NONE) {
+			this.reclaim();
+			return true;
+		}
+		if (this.pragma("freelist_count") <= FREE_KEPT) {
+			return false;
+		}
+		let reclaimed = false;
+		while (
+			!this.closed &&
+			!signal?.aborted &&
+			this.pragma("freelist_count") > 0
+		) {
+			const before = this.pragma("freelist_count");
+			this.db.exec(`PRAGMA incremental_vacuum(${COMPACT_CHUNK})`);
+			const after = this.pragma("freelist_count");
+			if (after >= before) {
+				break;
+			}
+			reclaimed = true;
+			await new Promise<void>((resolve) => setImmediate(resolve));
+			if (!this.closed && !signal?.aborted) {
+				// Checkpoint each chunk so the WAL never piles up into one multi-second flush.
+				try {
+					this.db.exec("PRAGMA wal_checkpoint(PASSIVE)");
+				} catch {}
+				await new Promise<void>((resolve) => setImmediate(resolve));
+			}
+		}
+		if (reclaimed && !this.closed) {
+			// Truncate the now-mostly-checkpointed WAL so disk space is returned immediately.
+			try {
+				this.db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+			} catch {}
+		}
+		return reclaimed;
+	}
+
 	dispose(): void {
+		this.closed = true;
 		this.poll?.dispose();
 		this.poll = null;
 		this.open.dispose();
@@ -231,6 +332,9 @@ const FREE_KEPT = 2560;
 /** The most free pages given back in one write, about 40 MB, which takes some 80 ms. */
 const FREED_AT_ONCE = 10_000;
 
+/** Pages reclaimed per chunk during async compaction, about 10 MB, keeping event-loop pauses short. */
+const COMPACT_CHUNK = 2_500;
+
 /** How long a change note is kept for another process's poll to find. */
 const KEEP_CHANGES = Duration.secs(60);
 
@@ -253,6 +357,8 @@ CREATE TABLE IF NOT EXISTS kv (
 	data BLOB NOT NULL,
 	text INTEGER NOT NULL
 ) WITHOUT ROWID;
+-- Key listings skip scanning the WITHOUT ROWID leaf pages that hold inline blobs.
+CREATE INDEX IF NOT EXISTS kv_keys ON kv (key);
 CREATE TABLE IF NOT EXISTS entries (
 	id INTEGER PRIMARY KEY AUTOINCREMENT,
 	log TEXT NOT NULL,
@@ -282,4 +388,9 @@ CREATE TABLE IF NOT EXISTS changes (
 	by TEXT NOT NULL,
 	at INTEGER NOT NULL
 );
+CREATE TABLE IF NOT EXISTS key_stamps (
+	key TEXT PRIMARY KEY,
+	seq INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS key_stamps_by_seq ON key_stamps (seq);
 `;

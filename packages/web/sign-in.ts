@@ -1,3 +1,6 @@
+import { SystemWallClock } from "core/time";
+
+const wallClock = new SystemWallClock();
 /** The least time between two reloads to sign in, so a sign-in that does not take cannot loop. */
 const RELOAD_GAP_MS = 60_000;
 const RELOADED = "splates.signInReload";
@@ -16,7 +19,7 @@ export class SignIn {
 			setItem: (key, value) => sessionStorage.setItem(key, value),
 		},
 		private readonly reload: () => void = () => location.reload(),
-		private readonly now: () => number = () => Date.now(),
+		private readonly now: () => number = () => wallClock.now(),
 		private readonly fetcher: (
 			input: string,
 			init: RequestInit,

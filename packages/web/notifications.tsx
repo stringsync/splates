@@ -3,7 +3,7 @@ import type { Needing } from "@splates/server/plans";
 import { keyOf } from "@splates/server/push/browser";
 import type { Details } from "@splates/server/tasks";
 import { useReactive } from "core/react";
-import { Duration, SystemTimer } from "core/time";
+import { Duration, SystemTimer, SystemWallClock } from "core/time";
 import { type JSX, useEffect, useRef, useState } from "react";
 import { openedBy } from "./conversation-address";
 import type { ConversationFeed } from "./conversation-feed";
@@ -15,6 +15,8 @@ import { syncPush } from "./push";
 import { refusalOf } from "./refusal";
 import type { Settings } from "./settings";
 import type { Opened } from "./worker";
+
+const wallClock = new SystemWallClock();
 
 /**
  * Notifies the person, as `settings` say, of what the agents in `feed` and
@@ -80,7 +82,11 @@ export function useNotifier(
 	const pushing = useRef(false);
 	const look = useRef(() => {});
 	look.current = () =>
-		notifier.show(notifier.look(rows, name, Date.now()), open, pushing.current);
+		notifier.show(
+			notifier.look(rows, name, wallClock.now()),
+			open,
+			pushing.current,
+		);
 	// The latest, for the listener below, which outlives a render.
 	const opened = useRef((_key: string) => {});
 	opened.current = (key) => {
