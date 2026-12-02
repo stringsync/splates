@@ -74,7 +74,7 @@ export const SETTINGS = {
 	},
 	"notifications.on": {
 		category: "Notifications",
-		title: "Notify me",
+		title: "Notify for agents",
 		description:
 			"Show a browser notification when an agent needs you, finishes its turn, or goes quiet. Clicking one opens it.",
 		default: false,
@@ -123,9 +123,31 @@ export const SETTINGS = {
 	"notifications.sound": {
 		category: "Notifications",
 		title: "Play a sound",
-		description: "A short chime with each notification.",
+		description: "A short chime with each agent notification.",
 		default: false,
 		under: "notifications.on",
+	},
+	"notifications.ships.on": {
+		category: "Notifications",
+		title: "Notify for ships",
+		description:
+			"Show a browser notification when a ship needs you, fails, or finishes. Clicking one opens its run.",
+		default: false,
+		browser: notifications,
+	},
+	"notifications.ships.inFront": {
+		category: "Notifications",
+		title: "While the page is in front",
+		description: "Notify even while you are looking at this page.",
+		default: false,
+		under: "notifications.ships.on",
+	},
+	"notifications.ships.sound": {
+		category: "Notifications",
+		title: "Play a sound",
+		description: "A short chime with each ship notification.",
+		default: false,
+		under: "notifications.ships.on",
 	},
 	// Keep the original storage key so saved auto-update preferences carry over.
 	"restart.auto": {
@@ -144,6 +166,11 @@ export const SETTINGS = {
 		"Settings",
 		"Open these settings.",
 		"Mod+Comma",
+	),
+	"shortcuts.system": shortcut(
+		"System status",
+		"Open or close the System status dialog.",
+		"Alt+Mod+KeyS",
 	),
 	"shortcuts.projects": shortcut(
 		"Switch project",

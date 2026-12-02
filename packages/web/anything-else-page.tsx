@@ -79,7 +79,7 @@ export function AnythingElsePage({
 							? "border-warning/35 bg-warning/[0.06] hover:border-warning/50"
 							: meta?.accent
 								? "border-success/30 bg-success/[0.055] hover:border-success/50"
-								: "border-border bg-card hover:border-foreground/25",
+								: "border-warning/35 bg-warning/[0.06] hover:border-warning/50",
 					)}
 				>
 					<span
@@ -89,7 +89,7 @@ export function AnythingElsePage({
 								? "bg-warning/15 text-warning"
 								: meta?.accent
 									? "bg-success/15 text-success"
-									: "bg-muted text-foreground",
+									: "bg-warning/15 text-warning",
 						)}
 					>
 						{meta === null ? <ShieldCheckIcon /> : meta.icon}

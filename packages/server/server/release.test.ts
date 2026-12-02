@@ -3,7 +3,8 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NodePs } from "core/system";
-import { isNewer, newest, stuckSource } from "./release";
+import { isNewer, newest } from "./release";
+import { SourceCheckout } from "./source-checkout";
 
 const ps = new NodePs();
 
@@ -80,7 +81,7 @@ describe("release", () => {
 			await git(local, "push", "-u", "origin", branch);
 
 			// Up to date with upstream -> not stuck.
-			expect(await stuckSource(ps, [srcDir])).toBeNull();
+			expect(await new SourceCheckout(ps, [srcDir]).stuck()).toBeNull();
 
 			// Push a commit touching only a non-source directory from another clone.
 			await git(base, "clone", bare, other);
@@ -92,7 +93,7 @@ describe("release", () => {
 			await git(local, "fetch", "origin");
 
 			// Non-source commits on upstream do not mark server checkout stuck.
-			expect(await stuckSource(ps, [srcDir])).toBeNull();
+			expect(await new SourceCheckout(ps, [srcDir]).stuck()).toBeNull();
 
 			// Push two commits touching server source.
 			const localCommit = await git(local, "rev-parse", "HEAD");
@@ -108,7 +109,7 @@ describe("release", () => {
 			writeFileSync(join(local, "other/b.ts"), "export const b = 999;\n");
 			writeFileSync(join(local, "scratch.txt"), "untracked\n");
 
-			expect(await stuckSource(ps, [srcDir])).toEqual({
+			expect(await new SourceCheckout(ps, [srcDir]).stuck()).toEqual({
 				upstream: `origin/${branch}`,
 				local: localCommit,
 				newest: upstreamHead,
@@ -120,7 +121,7 @@ describe("release", () => {
 			// Once local checkout cleans up and fast-forwards, stuck clears.
 			await git(local, "checkout", "--", "other/b.ts");
 			await git(local, "merge", "--ff-only", `origin/${branch}`);
-			expect(await stuckSource(ps, [srcDir])).toBeNull();
+			expect(await new SourceCheckout(ps, [srcDir]).stuck()).toBeNull();
 		} finally {
 			rmSync(base, { recursive: true, force: true });
 		}

@@ -65,14 +65,19 @@ describe("dev terminal kept by its key", () => {
 		const coordinator = await CoordinatorState.open(
 			new FsStorage(deps.splatesHome, deps.fs).document("coordinator.json"),
 		);
-		workers = new DevWorkers(deps.log, { session: coordinator.session });
-		return dev(deps, {
+		const next = new DevWorkers(deps.log, { session: coordinator.session });
+		const started = await dev(deps, {
 			ports: OpenPortProvider.any(),
 			shell: ["/bin/sh"],
-			workers,
+			workers: next,
 			coordinator,
 			exit: (code) => exits.push(code),
 		});
+		// The worker dials in only once the run listens, as `splates server`
+		// listens only after taking back the shells the last run let go of:
+		// joining sooner, its hello would close them.
+		workers = next;
+		return started;
 	};
 
 	it("keeps the shell once its socket goes, and redraws it for the page that comes back", async () => {

@@ -30,6 +30,13 @@ export interface ThreadBarProps {
 	ctaKind?: ThreadBarCtaKind;
 	/** Whether an expandable tray (`ctaKind="toggle"`) is currently open. */
 	expanded?: boolean;
+	/** Optional compact secondary button beside a toggle bar's chevron. */
+	trailingAction?: {
+		label: string;
+		onPress: () => void;
+		disabled?: boolean;
+		"aria-label"?: string;
+	};
 	/** Inline tray content rendered seamlessly inside the bar frame when `expanded`. */
 	children?: ReactNode;
 	/** Click handler when rendered as an interactive bar or action button. */
@@ -60,6 +67,7 @@ export function ThreadBar({
 	cta,
 	ctaKind = "navigation",
 	expanded = false,
+	trailingAction,
 	children,
 	onPress,
 	href,
@@ -123,6 +131,47 @@ export function ThreadBar({
 			{trailing}
 		</>
 	);
+	if (toggle && trailingAction !== undefined) {
+		return (
+			<div
+				data-thread-bar
+				data-expanded={trayOpen ? "true" : undefined}
+				title={title}
+				className={cn("overflow-hidden", frameClasses)}
+			>
+				<div
+					className={cn(
+						"flex min-h-11 w-full min-w-0 items-center gap-2 pr-3",
+						trayOpen && "border-b",
+					)}
+				>
+					<button
+						ref={ref as Ref<HTMLButtonElement>}
+						type="button"
+						aria-label={ariaLabel}
+						aria-expanded={expanded}
+						disabled={disabled}
+						onClick={onPress}
+						className={cn(rowClasses, "flex-1 py-2 pr-0 pl-4")}
+					>
+						{body}
+					</button>
+					<Button
+						type="button"
+						variant="secondary"
+						size="sm"
+						className="shrink-0"
+						aria-label={trailingAction["aria-label"]}
+						disabled={trailingAction.disabled}
+						onClick={trailingAction.onPress}
+					>
+						{trailingAction.label}
+					</Button>
+				</div>
+				{trayOpen && children}
+			</div>
+		);
+	}
 	if (trayOpen) {
 		return (
 			<div

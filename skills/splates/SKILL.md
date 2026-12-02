@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required for every conversation in a splates repository (code or not): covers the splates CLI (git worktrees, tasks, merging without PRs, lanes, signals) and required reply card formats. Read it before replying whenever asking the user to do anything by hand or in another app, dashboard, or console (use a Steps card), asking a question, proposing a plan or answering what you think of an idea, comparing options or showing screenshots, recordings, diagrams, or HTML artifacts, investigating or changing code, running tests, heavy, destructive, or paid commands (even when asked), waiting on or scheduling anything outside the conversation (deploys, releases, timers, spare quota), or handling [SPLATES ...], #rec:<name>, or #<project>.<name> directives."
-version: 2.1.8
+version: 2.1.9
 ---
 
 # Using splates
@@ -44,8 +44,8 @@ more), put the follow-ups on the board instead of holding the conversation:
 gate them on `splates task add --closes-on <signal>` (using a `splates hook add
 --signal <name> --run ...` hook on `$SPLATES_PAYLOAD` to fire a branch signal
 when a payload condition picks the path), queue them `--blocked-by <n>` (or
-defer a started task with `splates remove <task> --reason blocked --blocked-by
-<n>` and the `## ⏸ Blocked` card), and tell the follow-up task to act and land
+defer a started task with `splates defer <task> --blocked-by <n> --why "..."`
+and the `## ⏸ Blocked` card), and tell the follow-up task to act and land
 without an approval card, leaving only ships, spending/risk cards, and queue
 pause/resume to the user.
 
@@ -120,7 +120,7 @@ The agent that starts each task handles its implementation plan.
    - If it reports `not busy`, run it.
    - If it reports `busy` (or no server is reachable and the local reading is
      busy), ask with a run-command card (`Reason: busy`) and wait
-     for `[SPLATES RUN ALLOWED]`, or wait for the machine to go idle.
+     for `[SPLATES RUN ALLOWED]`.
    Always ask with `Reason: risk` or `Reason: cost` before risky, destructive,
    or paid commands. Installs, typechecks, lint,
    a few test files and commits need no check.
@@ -161,8 +161,11 @@ The agent that starts each task handles its implementation plan.
    nothing after it. When it refuses, read
    [references/merge.md](references/merge.md).
    Never leave a task behind: when there is nothing to change, or the work is
-   moot, superseded, better redone, or blocked, `cd "$(splates path)"` and run
-   `splates remove <task> --reason <nothing|moot|superseded|redo|blocked>`.
+   moot or superseded, `cd "$(splates path)"` and run
+   `splates remove <task> --reason <nothing|moot|superseded>`. To set work
+   aside and return it to the queue or board (blocked or to redo later), run
+   `splates defer <task> --why "<reason>"` with `--blocked-by <ids>`,
+   `--queue`, or `--board`.
 
 7. **End every turn clearly.** Never end a turn in an ambiguous state where
    the user has to ask whether the work is done or what happens next. Every
@@ -178,11 +181,10 @@ The agent that starts each task handles its implementation plan.
      queue), `Ready to merge` card, `Steps` card, or cred request.
    - **A visible wait** whenever the agent is waiting on something before
      continuing: `splates signal wait` (putting a wait card in the
-     conversation) for a short wait, or deferring the task (`splates remove
-     <task> --reason blocked --blocked-by ...`) with a `## ⏸ Blocked` card when
+     conversation) for a short wait, or deferring the task (`splates defer
+     <task> --blocked-by ... --why "..."`) with a `## ⏸ Blocked` card when
      waiting on queued tasks or a long wait. Never end a turn on plain prose or
-     `## 🤖 Queued` cards alone while still waiting (even after `splates
-     blocker add`, which shows no wait card in the conversation).
+     `## 🤖 Queued` cards alone while still waiting.
 
    Answer pure status or usage questions plainly. If you could not auto-queue
    tasks or lanes you added, finish with their queue permission card
@@ -285,12 +287,11 @@ and put the After visual under `## After` in `SPLATES.md` before merging.
 The task set out to stop uploads retrying a 413.
 ```
 
-Blocked is only for a task you actually deferred with `splates remove <task>
---reason blocked --blocked-by <ids> --why "<what stops it>"` (pass `--detail`
-for any findings or progress so the next session has them, since `remove`
-deletes the worktree); never write a `## ⏸ Blocked` card for a task left open
-with `splates blocker add`. End with the blockers' queue card when they could
-not be auto-queued.
+Blocked is only for a task you actually deferred with `splates defer <task>
+--blocked-by <ids> --why "<what stops it>"` (pass `--detail` for any findings
+or progress so the next session has them, since `defer` deletes the worktree);
+never write a `## ⏸ Blocked` card for a task left open. End with the blockers'
+queue card when they could not be auto-queued.
 
 ```markdown
 ## ⏸ Blocked <task>: waiting on #812 and #813
@@ -320,7 +321,7 @@ Both kept their tests; the notes needed no change.
   user a tool to try inputs, default to building a self-contained `.html`
   artifact with `splates artifact add <file>` unasked
   ([references/showing.md](references/showing.md#artifacts)) instead of plain
-  Markdown alone, and point to it alongside a brief summary.
+  Markdown alone, kept calm and quiet, and point to it alongside a brief summary.
 - **Screenshots:** A tool preview is invisible to the user. Write
   `![what](/abs/path.png)` with the file's absolute path, outside a code
   block; the server validates, copies and keeps it with the conversation, with
@@ -381,7 +382,6 @@ was removed, or was blocked.
 | `[SPLATES RETRIED]` | Merge again ([references/merge.md](references/merge.md), When a merge fails). |
 | `[SPLATES CHECKPOINT]` | Your process is about to stop. Finish a running `splates merge`, start nothing new, note under the current `## Next` step what you were doing and what comes next, run `splates checkpoint` in a task (a `WIP: checkpoint` commit, pushed; squash it before merging), reply with one sentence on where you stand, and end your turn. |
 | `[SPLATES RESUME]` | Read `SPLATES.md` again and go on from where the current `## Next` step says you stopped (with no task, from what you were asked). |
-| `[SPLATES BLOCKERS CLEARED]` | Finish what the blocker held back, then merge as usual. |
 | `[SPLATES SIGNAL <name>]` | Handle the fired, timed-out, stopped, or removed signal ([references/signals.md](references/signals.md)). |
 | `[SPLATES EVAL CANCELLED <eval>]` | The user cancelled that running eval from its card: it ends with no report; do not rerun it unasked. Carry on without its result, or ask what to do instead. |
 | `[SPLATES RECONNECT]` | Check `git status` / `git log` for half-finished work, then continue silently with no interruption report. |
@@ -415,9 +415,9 @@ new session.
 
 ### Situational triggers
 
-- **On `#<project>.<name>`, `[SPLATES SIGNAL ...]`, `[SPLATES WAIT ...]`, or
+- **On `#<project>.<name>`, `[SPLATES SIGNAL ...]`, or
   before waiting on anything or wiring staged follow-ups (a canary or trial
-  verdict, another task landing, an idle machine, an unreleased dependency or
+  verdict, another task landing, an unreleased dependency or
   outside prerequisite, an outside fact, a timer):** [references/signals.md](references/signals.md).
 - **On releases, deploys, ship-started tasks, failed ship steps, or "is this
   fix out?":** [references/ships.md](references/ships.md).

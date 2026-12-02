@@ -1,9 +1,4 @@
-import {
-	cleared,
-	deferralBlockers,
-	type ElsewhereBlocker,
-	type TaskRecord,
-} from "../board/browser";
+import type { ElsewhereBlocker, TaskRecord } from "../board/browser";
 
 /**
  * The queued tasks of `all` no agent has taken, in the order the queue
@@ -172,23 +167,4 @@ export function unqueuedBlockers(
 		}
 	}
 	return found;
-}
-
-/**
- * Whether the conversation of started task `task`, which added blockers, is
- * owed its notice: each blocker has ended, none was lost.
- */
-export function blockersEnded(
-	task: TaskRecord,
-	all: readonly TaskRecord[],
-): boolean {
-	const deferred = task.deferred;
-	return (
-		deferred?.notify === true &&
-		deferred.conversation !== undefined &&
-		task.takenBy !== null &&
-		task.takenBy === deferred.task &&
-		task.blockedBy.length === 0 &&
-		deferralBlockers(task, all).every(cleared)
-	);
 }

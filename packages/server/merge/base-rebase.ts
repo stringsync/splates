@@ -2,6 +2,7 @@ import { fail } from "../exit";
 import type { Git } from "../git";
 import type { Facts } from "../records";
 import { MergeState } from "./merge-state";
+import { overlappingLandings, overlapRefusal } from "./overlap-gate";
 import { indent, tail } from "./refusal";
 import type { TaskBranches } from "./task-branches";
 
@@ -31,6 +32,8 @@ export class BaseRebase {
 			/** The central remote trunk is landed on, or null for a local base. */
 			remote: string | null;
 			path: string;
+			/** Extra path globs ignored by the overlap gate, beyond default lockfiles. */
+			ignore?: readonly string[];
 		},
 		private readonly facts: Partial<Facts["merge"]>,
 	) {}
@@ -68,6 +71,12 @@ export class BaseRebase {
 		this.lastBase ??= await git
 			.out(path, "merge-base", "HEAD", rebasedOnto)
 			.catch(() => null);
+		const overlaps = await overlappingLandings(
+			git,
+			path,
+			rebasedOnto,
+			this.of.ignore ?? [],
+		);
 		await state.requireLease();
 		const rebase = await git.rebase(path, rebasedOnto);
 		await state.requireLease();
@@ -117,6 +126,14 @@ export class BaseRebase {
 						].join("\n"),
 				{ task, paths },
 			);
+		}
+		if (overlaps.length > 0) {
+			fail("blocked", overlapRefusal(base, rebasedOnto, overlaps), {
+				task,
+				base,
+				onto: rebasedOnto,
+				overlaps,
+			});
 		}
 		return rebasedOnto;
 	}

@@ -537,7 +537,7 @@ describe("App's archiving conversations", () => {
 		).not.toBeNull();
 	});
 
-	it("leaves the idle banner off an archived conversation, whose own banner says sending wakes it", async () => {
+	it("keeps the archived composer placeholder on an archived idle-stopped conversation", async () => {
 		const view = await testing.openConversations([], null);
 		await testing.say(
 			conversation({
@@ -552,9 +552,10 @@ describe("App's archiving conversations", () => {
 		});
 
 		await view.findByText("This conversation is archived.");
-		expect(
-			view.container.ownerDocument.querySelector('[data-slot="idle-banner"]'),
-		).toBeNull();
+		const box = await view.findByRole("textbox", { name: "Message input" });
+		expect(box.getAttribute("aria-placeholder")).toBe(
+			"Send a message to unarchive and continue",
+		);
 	});
 
 	it("lets the archived banner be dismissed", async () => {

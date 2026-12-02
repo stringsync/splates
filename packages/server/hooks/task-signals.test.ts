@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { FakeTimer } from "core/time/testing";
-import { taskAdd } from "../board";
+import { TaskEdits } from "../board";
 import { Testing } from "../testing";
 import { TaskSignals } from "./task-signals";
 
@@ -33,7 +33,7 @@ describe("TaskSignals", () => {
 		deps.journal.record(
 			"task add",
 			null,
-			() => taskAdd(deps, subject, null),
+			() => new TaskEdits(deps).add(subject, null),
 			(task) => ({
 				number: task.id,
 				subject: task.subject,

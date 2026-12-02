@@ -396,13 +396,22 @@ describe("App's sending messages", () => {
 
 		await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
 
-		const unsent = await waitFor(() =>
-			within(thread).getByText("Couldn't send"),
-		);
-		// Why, in words under its bubble, and as sent on hover.
-		expect(unsent.title).toBe("cannot resume");
+		await waitFor(() => within(thread).getByText("Couldn't send"));
+		const unsentRow = thread.querySelector(
+			'[data-slot="aui_user-message-unsent"]',
+		) as HTMLElement;
+		// Why, in plain words under its bubble, with raw error expandable in Details.
 		expect(
-			within(thread).getByText(": the server refused it: cannot resume."),
+			within(unsentRow).getByText("the server refused it: cannot resume."),
+		).toBeTruthy();
+		await act(async () =>
+			fireEvent.click(
+				within(unsentRow).getByRole("button", { name: "Details" }),
+			),
+		);
+		expect(within(unsentRow).getByText("cannot resume")).toBeTruthy();
+		expect(
+			within(unsentRow).getByRole("button", { name: "Copy" }),
 		).toBeTruthy();
 		expect(within(thread).queryByRole("alert")).toBeNull();
 		expect(textIn(box)).toBe("");
@@ -670,7 +679,7 @@ describe("App's sending messages", () => {
 		);
 		expect(
 			thread.querySelector('[data-slot="interrupted"]')?.textContent,
-		).toContain("Interrupted, connection lost");
+		).toContain("Connection lost");
 	});
 
 	it("offers to resume the turn a lost connection cut short, until something is said", async () => {
@@ -701,12 +710,13 @@ describe("App's sending messages", () => {
 				body: { text: "[SPLATES RECONNECT]" },
 			},
 		]);
-		// Shown as sending, apart from the thread until the server echoes it.
+		// Shown as sending, apart from the thread until the server echoes it,
+		// with its directive already rendered as a chip.
 		expect(
-			within(view.getByRole("list", { name: "messages sending" })).getByText(
+			within(view.getByRole("list", { name: "messages sending" })).getByTitle(
 				"[SPLATES RECONNECT]",
-			),
-		).toBeTruthy();
+			).textContent,
+		).toBe("Reconnect");
 	});
 
 	it("leaves the turn a lost connection cut short as it ended while the agent comes back", async () => {
@@ -725,7 +735,56 @@ describe("App's sending messages", () => {
 		]);
 		const thread = view.getByRole("region", { name: "Cut short" });
 
-		await within(thread).findByText("Interrupted, connection lost");
+		await within(thread).findByText("Connection lost");
 		expect(within(thread).queryByText(/^Working/)).toBeNull();
+	});
+
+	it("shows auto-reconnecting progress without a manual button while the server reconnects", async () => {
+		const view = await testing.openConversations([
+			conversation({
+				title: "Cut short",
+				status: "failed",
+				reconnecting: true,
+				messages: [
+					message("user", "go"),
+					{
+						...message("agent", "Starting on it."),
+						interrupted: "2026-10-12T10:00:00.000Z",
+					},
+				],
+			}),
+		]);
+		const thread = view.getByRole("region", { name: "Cut short" });
+
+		await within(thread).findByText("Connection lost");
+		expect(within(thread).getByText("reconnecting…")).toBeTruthy();
+		expect(
+			within(thread).queryByRole("button", { name: "Reconnect" }),
+		).toBeNull();
+	});
+
+	it("omits recovery buttons on earlier historical interruptions in the thread", async () => {
+		const view = await testing.openConversations([
+			conversation({
+				title: "Recovered",
+				status: "idle",
+				messages: [
+					message("user", "first"),
+					{
+						...message("agent", "Halfway through."),
+						interrupted: "2026-10-12T10:00:00.000Z",
+					},
+					message("user", "[SPLATES RECONNECT]"),
+					message("agent", "Finished now."),
+				],
+			}),
+		]);
+		const thread = view.getByRole("region", { name: "Recovered" });
+
+		await within(thread).findByText("Connection lost");
+		expect(
+			within(thread).queryByRole("button", { name: "Reconnect" }),
+		).toBeNull();
+		expect(within(thread).queryByText("reconnecting…")).toBeNull();
 	});
 });

@@ -8,7 +8,6 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { SlotPill } from "./agent-slots";
 import { useCheckpoint } from "./checkpoint";
 import { NEW } from "./conversation-address";
 import type { ConversationFeed } from "./conversation-feed";
@@ -23,6 +22,7 @@ import { Inbox } from "./phone-inbox";
 import { Screen } from "./phone-screen";
 import { WaitingBadge } from "./phone-thread";
 import { ProjectSwitcher } from "./projects";
+import { SystemStatus } from "./system-status";
 import type { Terminals } from "./terminals";
 import { BarButton, TopBarFrame } from "./top-bar";
 
@@ -36,6 +36,7 @@ export function PhoneApp({
 	go,
 	name,
 	header,
+	outdated,
 	offline,
 	body,
 	available,
@@ -55,6 +56,8 @@ export function PhoneApp({
 	name: string;
 	/** The server's header, which heads the drawer. */
 	header: ReactNode;
+	/** Why a newer splates has the server refusing, or null. */
+	outdated: string | null;
 	/** Whether the server stopped answering, said beside the name. */
 	offline: boolean;
 	/** The page shown, or what says it is on its way. */
@@ -119,7 +122,14 @@ export function PhoneApp({
 		onInvestigateStuck: pageMenu.onInvestigateStuck,
 		project: name,
 		refreshing: restartBusy,
-		status: !offline ? <SlotPill machine={pageMenu.machine} /> : undefined,
+		status: (
+			<SystemStatus
+				snapshot={snapshot}
+				outdated={outdated}
+				offline={offline}
+				machine={pageMenu.machine}
+			/>
+		),
 	};
 	const banner = (offline || unreachable) && <OfflineBanner reason={reason} />;
 	return (

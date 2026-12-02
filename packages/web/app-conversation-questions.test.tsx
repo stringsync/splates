@@ -326,9 +326,17 @@ describe("App's question cards", () => {
 			fireEvent.click(view.getByRole("button", { name: "Send" })),
 		);
 
-		// Said under the answers' own bubble in the thread, with a way to send again.
-		const unsent = await waitFor(() => view.getByText("Couldn't send"));
-		expect(unsent.title).toBe("cannot resume");
+		// Said under the answers' own bubble in the thread, with a way to inspect and send again.
+		await waitFor(() => view.getByText("Couldn't send"));
+		const unsentRow = view.container.querySelector(
+			'[data-slot="aui_user-message-unsent"]',
+		) as HTMLElement;
+		await act(async () =>
+			fireEvent.click(
+				within(unsentRow).getByRole("button", { name: "Details" }),
+			),
+		);
+		expect(within(unsentRow).getByText("cannot resume")).toBeTruthy();
 		// Said past the moment a refusal used to last.
 		await act(async () => {
 			jest.advanceTimersByTime(4500);

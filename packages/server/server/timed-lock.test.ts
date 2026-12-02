@@ -63,4 +63,35 @@ describe("TimedLock", () => {
 		await Bun.sleep(40);
 		expect(calls).toEqual(["acquire"]);
 	});
+
+	it("leaves a later holder's lock alone when a holder it let go of releases", async () => {
+		const first = await lock.hold();
+		await Bun.sleep(40);
+		await lock.hold();
+
+		await first.release();
+		await first.renew();
+
+		expect(calls).toEqual(["acquire", "release", "acquire"]);
+		await lock.release();
+	});
+
+	it("lets a later holder go only on its own time, not an earlier holder's", async () => {
+		lock = new TimedLock(
+			{
+				acquire: async () => void calls.push("acquire"),
+				release: async () => void calls.push("release"),
+				releaseIfOurs: async () => void calls.push("ours"),
+			},
+			30,
+			{ ...new ConsoleLogger(), error: () => {} } as never,
+		);
+		await lock.hold();
+		await Bun.sleep(20);
+		await lock.hold();
+		await Bun.sleep(20);
+
+		expect(calls).toEqual(["acquire", "acquire"]);
+		await lock.release();
+	});
 });

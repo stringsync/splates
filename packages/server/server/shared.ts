@@ -14,17 +14,22 @@ export {
 	refuse,
 	uploads,
 } from "./host-gate";
+export { installedVersion } from "./installed-version";
 export { DEFAULT_PORT } from "./ports";
 export type { DevMachine, Handler, Project, Served } from "./project";
 export type { ProjectWatch } from "./project-watch";
 export type { Behind, Release, Stuck } from "./release";
 export { RUNNING } from "./release";
 export type { SplatesDeps } from "./runtime-deps";
-export { installedVersion, projectSkills } from "./skills";
+export { projectSkills } from "./skills";
 export type { Connection } from "./sockets";
 export { CONNECTIONS } from "./sockets";
 export { RESTART, SERVING } from "./supervise";
-export type { PlacedAcquireOptions, PlacedLock } from "./ticketed-lock";
+export type {
+	LockHold,
+	PlacedAcquireOptions,
+	PlacedLock,
+} from "./ticketed-lock";
 export {
 	BESIDE_GATE_NICE,
 	CHECKED_COMMIT,

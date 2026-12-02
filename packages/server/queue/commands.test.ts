@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { laneQueue, taskAdd, taskUpdate } from "../board";
+import { LaneCommands, TaskEdits } from "../board";
 import { Testing } from "../testing";
 import {
 	queueAdd,
@@ -12,8 +12,8 @@ import {
 describe("queue commands", () => {
 	it("queues tasks, and takes them out to available again", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "Ungroomed", null);
-		await taskAdd(deps, "Groomed", null);
+		await new TaskEdits(deps).add("Ungroomed", null);
+		await new TaskEdits(deps).add("Groomed", null);
 
 		await queueAdd(deps, [1, 2]);
 		expect((await deps.tasks.all()).map((task) => task.state.stage)).toEqual([
@@ -23,7 +23,7 @@ describe("queue commands", () => {
 		// Naming a model is no grooming, and leaves a queued task queued.
 		expect((await deps.tasks.find(1)).state.queuedBy).toEqual({ by: "person" });
 		expect((await deps.tasks.find(1)).state.queuedAt).toBeString();
-		await taskUpdate(deps, 1, { assignee: { agent: "claude" } });
+		await new TaskEdits(deps).update(1, { assignee: { agent: "claude" } });
 		expect((await deps.tasks.find(1)).state.stage).toBe("queued");
 
 		await queueRemove(deps, [1, 2]);
@@ -38,11 +38,11 @@ describe("queue commands", () => {
 
 	it("names the chain of blockers not queued, with the command that queues it", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "Charts", null);
-		await taskAdd(deps, "Breakdowns", null);
-		await taskAdd(deps, "Totals first", null);
-		await taskUpdate(deps, 1, { blockedBy: [2] });
-		await taskUpdate(deps, 2, { blockedBy: [3] });
+		await new TaskEdits(deps).add("Charts", null);
+		await new TaskEdits(deps).add("Breakdowns", null);
+		await new TaskEdits(deps).add("Totals first", null);
+		await new TaskEdits(deps).update(1, { blockedBy: [2] });
+		await new TaskEdits(deps).update(2, { blockedBy: [3] });
 		deps.log.clear();
 
 		await queueAdd(deps, [1]);
@@ -58,7 +58,7 @@ describe("queue commands", () => {
 
 	it("refuses to queue a task already under way", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "Taken", null);
+		await new TaskEdits(deps).add("Taken", null);
 		await (await deps.tasks.find(1)).take("alpha");
 
 		await expect(queueAdd(deps, [1])).toBail("exists");
@@ -66,11 +66,11 @@ describe("queue commands", () => {
 
 	it("lists the queue in the order workers take it, with what each waits on", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "Breakdowns", null);
-		await taskAdd(deps, "Totals first", null);
-		await taskAdd(deps, "Not queued", null);
-		await taskUpdate(deps, 1, { blockedBy: [2] });
-		await taskUpdate(deps, 2, { blockedBy: [3] });
+		await new TaskEdits(deps).add("Breakdowns", null);
+		await new TaskEdits(deps).add("Totals first", null);
+		await new TaskEdits(deps).add("Not queued", null);
+		await new TaskEdits(deps).update(1, { blockedBy: [2] });
+		await new TaskEdits(deps).update(2, { blockedBy: [3] });
 		await queueAdd(deps, [1, 2]);
 		deps.log.clear();
 
@@ -86,9 +86,9 @@ describe("queue commands", () => {
 
 	it("moves a task in the queue, as far as its links allow", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "One", null);
-		await taskAdd(deps, "Two", null);
-		await taskAdd(deps, "Three", null);
+		await new TaskEdits(deps).add("One", null);
+		await new TaskEdits(deps).add("Two", null);
+		await new TaskEdits(deps).add("Three", null);
 		await queueAdd(deps, [1, 2, 3]);
 
 		await queueMove(deps, 3, 1);
@@ -102,10 +102,10 @@ describe("queue commands", () => {
 
 	it("moves a task down the queue to the place asked", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "One", null);
-		await taskAdd(deps, "Two", null);
-		await taskAdd(deps, "Three", null);
-		await taskAdd(deps, "Four", null);
+		await new TaskEdits(deps).add("One", null);
+		await new TaskEdits(deps).add("Two", null);
+		await new TaskEdits(deps).add("Three", null);
+		await new TaskEdits(deps).add("Four", null);
 		await queueAdd(deps, [1, 2, 3, 4]);
 		const order = async () => {
 			deps.log.clear();
@@ -137,7 +137,7 @@ describe("queue commands", () => {
 
 	it("asks the server for agent queue add and records agent provenance on the task", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "Follow-up", null);
+		await new TaskEdits(deps).add("Follow-up", null);
 		deps.proc.env.SPLATES_CONVERSATION = "c-root";
 		deps.proc.env.SPLATES_DEV = "http://localhost:4310";
 
@@ -232,7 +232,10 @@ describe("queue commands", () => {
 
 		// A task added after the server allowed the lane is not queued with it.
 		await deps.tasks.add("Button", null, { lane: lane.id });
-		const queued = await laneQueue(deps, lane.id, true, { by, only: [1, 2] });
+		const queued = await new LaneCommands(deps).queue(lane.id, true, {
+			by,
+			only: [1, 2],
+		});
 		expect(queued.map((task) => task.id)).toEqual([1, 2]);
 		expect((await deps.tasks.find(1)).state.queuedBy).toEqual(agentBy);
 		expect((await deps.tasks.find(3)).state.stage).toBe("available");

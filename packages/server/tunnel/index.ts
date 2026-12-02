@@ -17,6 +17,7 @@ export { tunnelRemove } from "./remove";
 export { portsHostFlag, SavedPortsHost } from "./saved-ports-host";
 export type { TunnelRecord, TunnelWildcard } from "./saved-tunnel";
 export { API_TOKEN, SavedTunnel } from "./saved-tunnel";
+export { ServerTunnel } from "./server-tunnel";
 export type { TunnelConfig } from "./tunnel";
-export { savedTunnelConfig, startTunnel, tunnelConfig } from "./tunnel";
+export { tunnelConfig } from "./tunnel";
 export { clearWildcardShadow, ensureWildcardTunnel } from "./wildcard";

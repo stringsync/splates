@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 import type { Fs } from "core/system";
-import { keyIn, replace } from "../storage";
+import { AtomicFiles, keyIn } from "../storage";
 import { byKey, md5, type Replica, type ReplicaObject } from "./replica";
 
 /**
@@ -18,7 +18,7 @@ export class DirReplica implements Replica {
 	}
 
 	async put(key: string, bytes: Uint8Array): Promise<void> {
-		await replace(this.fs, this.path(key), bytes);
+		await new AtomicFiles(this.fs).replace(this.path(key), bytes);
 	}
 
 	async get(key: string): Promise<Uint8Array | null> {

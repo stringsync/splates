@@ -461,9 +461,11 @@ describe("Conversation turns", () => {
 
 		agent.crash();
 		await until(conversation, "failed");
+		expect(conversation.state.reconnecting).toBe(true);
 		timer.fireTimeouts();
 		await eventually(() => held.finish !== undefined);
 
+		expect(conversation.state.reconnecting).toBeUndefined();
 		expect(said).toEqual(["one", RECONNECT]);
 		expect(conversation.state.status).toBe("running");
 	});
@@ -486,6 +488,7 @@ describe("Conversation turns", () => {
 
 		expect(said).toEqual(["one", RECONNECT, RECONNECT, RECONNECT]);
 		expect(conversation.state.status).toBe("failed");
+		expect(conversation.state.reconnecting).toBeUndefined();
 	});
 
 	it("does not reconnect a turn the person terminated", async () => {

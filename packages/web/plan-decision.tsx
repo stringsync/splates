@@ -297,8 +297,8 @@ export function planDecisionSummary({
 }): { title: string; detail: string; accent: boolean; icon: JSX.Element } {
 	if (!approved) {
 		return {
-			title: "Not approving",
-			detail: "Reply without approving; plan stays open",
+			title: "Not approved",
+			detail: "Your reply goes to the agent; the plan stays open",
 			accent: false,
 			icon: <MessageSquareIcon />,
 		};

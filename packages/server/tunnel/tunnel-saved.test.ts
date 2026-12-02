@@ -5,7 +5,7 @@ import { FakeFs, FakePs } from "core/system/testing";
 import { FsStorage } from "../storage";
 import { CloudflaredTunnelProvider } from "./cloudflared-tunnel-provider";
 import { SavedTunnel, TUNNEL_TOKEN } from "./saved-tunnel";
-import { savedTunnelConfig } from "./tunnel";
+import { ServerTunnel } from "./server-tunnel";
 
 const ps = new FakePs();
 const access = { issuer: "https://team.cloudflareaccess.com", aud: "app-aud" };
@@ -30,11 +30,16 @@ describe("savedTunnelConfig", () => {
 	});
 
 	it("is null with nothing saved, and runs what was saved with its token", async () => {
-		expect(await savedTunnelConfig(saved, ps, new MemoryLogger())).toBeNull();
+		expect(
+			await new ServerTunnel({ ps, log: new MemoryLogger() }).saved(saved),
+		).toBeNull();
 
 		await saved.save(record);
 		await store.set(TUNNEL_TOKEN, "secret");
-		const config = await savedTunnelConfig(saved, ps, new MemoryLogger());
+		const config = await new ServerTunnel({
+			ps,
+			log: new MemoryLogger(),
+		}).saved(saved);
 
 		expect(config?.access).toEqual(access);
 		expect(config?.tunnel.host).toBe("splates.example.com");
@@ -45,7 +50,7 @@ describe("savedTunnelConfig", () => {
 		await saved.save(record);
 		const log = new MemoryLogger();
 
-		expect(await savedTunnelConfig(saved, ps, log)).toBeNull();
+		expect(await new ServerTunnel({ ps, log }).saved(saved)).toBeNull();
 		expect(JSON.stringify(log.entries)).toContain(
 			"run `splates tunnel setup` again",
 		);

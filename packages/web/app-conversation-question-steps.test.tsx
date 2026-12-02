@@ -62,20 +62,27 @@ describe("App's question cards one question at a time on a desktop", () => {
 	const click = async (view: ConversationsView, name: string | RegExp) =>
 		act(async () => fireEvent.click(view.getByRole("button", { name })));
 
-	it("shows the first question under the plan, with a step for each marked as it stands", async () => {
+	it("shows the plan alone on the first page, with a step for each question marked as it stands", async () => {
 		const view = await testing.openConversations([asked(plan)]);
 		await waitFor(() =>
 			view.getByRole("navigation", { name: "question steps" }),
 		);
 
-		expect(shown(view)).toEqual(["question 1"]);
+		expect(view.queryByRole("list", { name: "questions" })).toBeNull();
 		expect(view.getByText(/The header overflows on a phone/)).toBeTruthy();
+		expect(
+			view.getByRole("button", { name: "plan" }).getAttribute("aria-current"),
+		).toBe("step");
 		expect(steps(view)).toEqual([
-			"question 1, answered and seen",
+			"question 1, picked, not yet seen",
 			"question 2, picked, not yet seen",
 			"question 3, unanswered",
 			"question 4, unanswered",
 		]);
+
+		await click(view, /^Next$/);
+		expect(shown(view)).toEqual(["question 1"]);
+		expect(view.queryByText(/The header overflows on a phone/)).toBeNull();
 		expect(
 			within(view.getByRole("navigation", { name: "question steps" }))
 				.getByRole("button", { name: "question 1, answered and seen" })
@@ -83,10 +90,28 @@ describe("App's question cards one question at a time on a desktop", () => {
 		).toBe("step");
 	});
 
+	it("puts a plan's lone approval question on the page after the plan", async () => {
+		const view = await testing.openConversations([
+			asked(
+				"## 📝 Plan: wrap the header\n\n**Goal:** The header overflows.\n\n1. Do you approve wrapping the header?\n   - (a) Yes, approve it\n   - (b) No",
+			),
+		]);
+		await waitFor(() => view.getByRole("button", { name: /^Next$/ }));
+
+		expect(view.getByText(/The header overflows/)).toBeTruthy();
+		expect(view.queryByRole("list", { name: "questions" })).toBeNull();
+
+		await click(view, /^Next$/);
+		expect(shown(view)).toEqual(["question 1"]);
+		expect(view.queryByText(/The header overflows/)).toBeNull();
+	});
+
 	it("turns with Next and Back, marking a question seen once turned to, and leaves the plan on the first", async () => {
 		const view = await testing.openConversations([asked(plan)]);
 		await waitFor(() => view.getByRole("button", { name: /^Next$/ }));
 
+		await click(view, /^Next$/);
+		expect(shown(view)).toEqual(["question 1"]);
 		await click(view, /^Next$/);
 		expect(shown(view)).toEqual(["question 2"]);
 		expect(view.queryByText(/The header overflows on a phone/)).toBeNull();
@@ -94,6 +119,8 @@ describe("App's question cards one question at a time on a desktop", () => {
 
 		await click(view, /Back/);
 		expect(shown(view)).toEqual(["question 1"]);
+		await click(view, /Back/);
+		expect(view.getByText(/The header overflows on a phone/)).toBeTruthy();
 	});
 
 	it("goes to the first question with no answer, then ends on Review & send with grouped answers and Anything else", async () => {
@@ -168,6 +195,8 @@ describe("App's question cards one question at a time on a desktop", () => {
 		).toBeNull();
 
 		await click(view, "One at a time");
+		expect(view.queryByRole("list", { name: "questions" })).toBeNull();
+		await click(view, /^Next$/);
 		expect(shown(view)).toEqual(["question 1"]);
 	});
 
@@ -220,6 +249,8 @@ describe("App's question cards one question at a time on a desktop", () => {
 		]);
 		await waitFor(() => view.getByRole("button", { name: "plan decision" }));
 
+		expect(view.queryByRole("list", { name: "questions" })).toBeNull();
+		await click(view, /^Next$/);
 		expect(shown(view)).toEqual(["question 1"]);
 		expect(
 			view.getByRole("button", { name: "plan decision" }).getAttribute("class"),
@@ -302,7 +333,7 @@ describe("App's question cards one question at a time on a desktop", () => {
 		await click(view, "review and send");
 		expect(
 			view.getByRole("button", {
-				name: /Plan decision: Not approving\. Change/,
+				name: /Plan decision: Not approved\. Change/,
 			}),
 		).toBeTruthy();
 		await click(view, "Send");

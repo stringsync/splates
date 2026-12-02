@@ -1,5 +1,5 @@
 import type { Fs } from "core/system";
-import { readIfThere, replace } from "./atomic";
+import { AtomicFiles } from "./atomic-files";
 import type { Collection, CollectionEntry } from "./collection";
 import { checkName } from "./key";
 
@@ -20,21 +20,23 @@ export class FsCollection implements Collection {
 	}
 
 	async read(name: string): Promise<string | null> {
-		return readIfThere(this.fs, this.at(name), (path) => this.fs.read(path));
+		return new AtomicFiles(this.fs).readIfThere(this.at(name), (path) =>
+			this.fs.read(path),
+		);
 	}
 
 	async write(name: string, text: string): Promise<void> {
-		return replace(this.fs, this.at(name), text);
+		return new AtomicFiles(this.fs).replace(this.at(name), text);
 	}
 
 	async readBytes(name: string): Promise<Uint8Array | null> {
-		return readIfThere(this.fs, this.at(name), (path) =>
+		return new AtomicFiles(this.fs).readIfThere(this.at(name), (path) =>
 			this.fs.readBytes(path),
 		);
 	}
 
 	async writeBytes(name: string, bytes: Uint8Array): Promise<void> {
-		return replace(this.fs, this.at(name), bytes);
+		return new AtomicFiles(this.fs).replace(this.at(name), bytes);
 	}
 
 	async list(): Promise<string[]> {
@@ -66,8 +68,9 @@ export class FsCollection implements Collection {
 	/** Each file held, sorted, leaving out directories and writes in flight. */
 	private async files(): Promise<{ name: string; size: number }[]> {
 		const names =
-			(await readIfThere(this.fs, this.dir, (dir) => this.fs.readdir(dir))) ??
-			[];
+			(await new AtomicFiles(this.fs).readIfThere(this.dir, (dir) =>
+				this.fs.readdir(dir),
+			)) ?? [];
 		const files: { name: string; size: number }[] = [];
 		for (const name of names.sort()) {
 			if (name.endsWith(".tmp")) {

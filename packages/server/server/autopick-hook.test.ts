@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import { OpenPortProvider } from "core/system";
 import { FakeAgent } from "../agents/testing";
-import { taskAdd } from "../board";
+import { TaskEdits } from "../board";
 import { Conversations } from "../conversations";
 import { HookStore } from "../hooks";
 import { Testing } from "../testing";
@@ -40,7 +40,7 @@ describe("an agent hook on Autopick", () => {
 			await deps.journal.record(
 				"task add",
 				null,
-				() => taskAdd(deps, "a new task", null),
+				() => new TaskEdits(deps).add("a new task", null),
 				(task) => ({
 					number: task.id,
 					subject: task.subject,
@@ -100,7 +100,7 @@ describe("an agent hook on Autopick", () => {
 			await deps.journal.record(
 				"task add",
 				null,
-				() => taskAdd(deps, "a new task", null),
+				() => new TaskEdits(deps).add("a new task", null),
 				(task) => ({
 					number: task.id,
 					subject: task.subject,

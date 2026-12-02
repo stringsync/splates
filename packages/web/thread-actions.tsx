@@ -16,6 +16,7 @@ import {
 	PlayIcon,
 	RotateCwIcon,
 	SquareTerminalIcon,
+	Undo2Icon,
 	UserRoundPlusIcon,
 	WalletIcon,
 } from "lucide-react";
@@ -71,6 +72,11 @@ export function useThreadActions(
 	const stamps = useStamps();
 	const writes = usePendingWrites();
 	const board = useContext(Board);
+	const resume = () =>
+		void writes
+			.run("resume", () => promptConversation(id, RESUME))
+			.catch((error: unknown) => refused("Not resumed", error));
+	const resuming = writes.pending("resume");
 	// The board task the latest Deferred report put back, while it is there.
 	const last = lastReport(conversation);
 	const onBoard =
@@ -101,7 +107,14 @@ export function useThreadActions(
 					},
 				]
 			: []),
-		...pauseActions(conversation, refused, writes, onBoard, board.open),
+		...pauseActions(
+			conversation,
+			refused,
+			writes,
+			{ resume, resuming },
+			onBoard,
+			board.open,
+		),
 		...(dispatching !== null && conversation.task !== null && !archived
 			? [
 					{
@@ -163,6 +176,15 @@ export function useThreadActions(
 			icon: <ClockIcon />,
 			run: stamps.toggle,
 		},
+		...(archive.putBack.available
+			? [
+					{
+						label: "Put back…",
+						icon: <Undo2Icon />,
+						run: () => archive.putBack.open(onLeft),
+					},
+				]
+			: []),
 		{
 			label: archived ? "Unarchive" : "Archive",
 			icon: archived ? <ArchiveRestoreIcon /> : <ArchiveIcon />,
@@ -185,7 +207,7 @@ export function useThreadActions(
 	};
 	useShortcut("shortcuts.archive", fileByKey);
 	useShortcut("shortcuts.imagePreviews", imagePreviews.toggle);
-	return { actions, archive };
+	return { actions, archive, pause: { resume, resuming } };
 }
 
 /** What `useThreadActions` gives a thread. */
@@ -198,10 +220,15 @@ export interface ThreadActions {
 		asks: () => boolean;
 		confirm: JSX.Element;
 	};
+	/** Shared resume action and pending state for paused threads. */
+	pause: {
+		resume: () => void;
+		resuming: boolean;
+	};
 }
 
 /** How long a pause waits on the agent's checkpoint before saying so. */
-const PAUSE_WITHIN = Duration.mins(3);
+export const PAUSE_WITHIN = Duration.mins(3);
 
 /**
  * Pause, while its own agent runs, which checkpoints it and leaves it
@@ -213,6 +240,7 @@ function pauseActions(
 	conversation: ConversationState,
 	refused: Refuse,
 	writes: ReturnType<typeof usePendingWrites>,
+	resumeControl: { resume: () => void; resuming: boolean },
 	onBoard: TaskRecord | null,
 	openTask: (id: number) => void,
 ): Action[] {
@@ -266,11 +294,8 @@ function pauseActions(
 					{
 						label: "Resume",
 						icon: <PlayIcon />,
-						pending: writes.pending("resume"),
-						run: () =>
-							void writes
-								.run("resume", () => promptConversation(id, RESUME))
-								.catch((error: unknown) => refused("Not resumed", error)),
+						pending: resumeControl.resuming,
+						run: resumeControl.resume,
 					},
 					...defer,
 				]

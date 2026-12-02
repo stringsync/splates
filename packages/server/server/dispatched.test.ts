@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { OpenPortProvider } from "core/system";
 import { FakeAgent } from "../agents/testing";
-import { taskAdd } from "../board";
+import { TaskEdits } from "../board";
 import { Conversations } from "../conversations";
 import { Offered } from "../models";
 import { queueAdd } from "../queue";
@@ -96,7 +96,7 @@ describe("dev dispatched", () => {
 	});
 
 	it("hands a queued task to the conversation the queue held for it, starting no other", async () => {
-		await taskAdd(deps, "Alpha", null);
+		await new TaskEdits(deps).add("Alpha", null);
 		await queueAdd(deps, [1]);
 		const held = await conversations.start("fake", {
 			task: null,
@@ -134,7 +134,7 @@ describe("dev dispatched", () => {
 	});
 
 	it("hands a queued task to a live conversation opened on that queued task", async () => {
-		await taskAdd(deps, "Alpha", null);
+		await new TaskEdits(deps).add("Alpha", null);
 		await queueAdd(deps, [1]);
 		const live = await conversations.start("fake", {
 			task: null,

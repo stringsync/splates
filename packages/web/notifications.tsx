@@ -1,6 +1,7 @@
 import type { TaskRecord } from "@splates/server/board";
 import type { Needing } from "@splates/server/plans";
 import { keyOf } from "@splates/server/push/browser";
+import type { RunState } from "@splates/server/ship";
 import type { Details } from "@splates/server/tasks";
 import { useReactive } from "core/react";
 import { Duration, SystemTimer, SystemWallClock } from "core/time";
@@ -14,6 +15,7 @@ import { shipRunAddress } from "./page-address";
 import { syncPush } from "./push";
 import { refusalOf } from "./refusal";
 import type { Settings } from "./settings";
+import { useShipRuns } from "./use-ships-waiting";
 import type { Opened } from "./worker";
 
 const wallClock = new SystemWallClock();
@@ -43,12 +45,17 @@ export function Notifications({
 		["changed"],
 	);
 	const nameOf = useNameOf();
+	const shipRuns = useShipRuns();
 	const refusal = useNotifier(
 		settings,
 		rowsOf(tasks, conversations, todos),
 		(row) =>
 			(row.conversation ? nameOf(row.conversation) : row.task?.task) ?? "",
 		(row) => onOpen(openedBy(row)),
+		shipRuns,
+		(runId) => {
+			location.hash = shipRunAddress(runId);
+		},
 	);
 	// Said apart from any page, as the switch that failed may be on none now.
 	return refusal === null ? null : (
@@ -72,6 +79,10 @@ export function useNotifier(
 	rows: Needing[],
 	name: (row: Needing) => string,
 	open: (row: Needing) => void,
+	shipRuns: readonly RunState[] | null = null,
+	openShip: (runId: string) => void = (runId) => {
+		location.hash = shipRunAddress(runId);
+	},
 ): string | null {
 	// Rows are looked at again as they change, and every half minute for the
 	// ones that go quiet. While this device is subscribed to the server's
@@ -81,12 +92,14 @@ export function useNotifier(
 	const [notifier] = useState(() => new Notifier(settings));
 	const pushing = useRef(false);
 	const look = useRef(() => {});
-	look.current = () =>
+	look.current = () => {
 		notifier.show(
 			notifier.look(rows, name, wallClock.now()),
 			open,
 			pushing.current,
 		);
+		notifier.showShips(notifier.lookShips(shipRuns), openShip, pushing.current);
+	};
 	// The latest, for the listener below, which outlives a render.
 	const opened = useRef((_key: string) => {});
 	opened.current = (key) => {
@@ -123,7 +136,10 @@ export function useNotifier(
 					(error: unknown) => {
 						pushing.current = false;
 						// The page notifies while open, so the switch stays on, saying why not more.
-						if (settings.get("notifications.on")) {
+						if (
+							settings.get("notifications.on") ||
+							settings.get("notifications.ships.on")
+						) {
 							setRefusal(refusalOf("Pushes not set up", error));
 						}
 					},

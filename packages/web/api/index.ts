@@ -101,6 +101,8 @@ export {
 export {
 	bumpMerge,
 	commitDiff,
+	type DeferTaskResult,
+	deferTask,
 	mergeEstimates,
 	openFile,
 	paths,

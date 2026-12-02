@@ -32,6 +32,11 @@ export function useShipRecapReady(): boolean {
 	return useSyncExternalStore(SHARED.subscribe, SHARED.recapReady, () => false);
 }
 
+/** Every ship run kept for the shown project, newest first, or null until read. */
+export function useShipRuns(): readonly RunState[] | null {
+	return useSyncExternalStore(SHARED.subscribe, SHARED.knownRuns, () => null);
+}
+
 /** The runs the nav poll already read for the shown project, or null until read. */
 export function knownShipRuns(): readonly RunState[] | null {
 	return SHARED.knownRuns();
@@ -81,6 +86,7 @@ class ShipsWaiting {
 	// them never goes out.
 	private waiting = NONE;
 	private said = "[]";
+	private runsSaid = "";
 	private running = false;
 	private recap = false;
 	private failed = false;
@@ -105,6 +111,7 @@ class ShipsWaiting {
 				this.offBus?.();
 				this.offBus = null;
 				this.runs = null;
+				this.runsSaid = "";
 				this.project = null;
 			}
 		};
@@ -129,9 +136,7 @@ class ShipsWaiting {
 			index === -1
 				? [...prior, state].sort((one, other) => other.started - one.started)
 				: prior.map((each, at) => (at === index ? state : each));
-		this.runs = next;
-		this.project = project;
-		this.applyRuns(next, null);
+		this.applyRuns(project, next, null);
 	}
 
 	private async read(): Promise<void> {
@@ -146,18 +151,21 @@ class ShipsWaiting {
 		if (project !== shownProject() || this.listeners.size === 0) {
 			return;
 		}
-		if (runs !== null) {
-			this.runs = runs;
-			this.project = project;
-		}
-		this.applyRuns(runs, fresh);
+		this.applyRuns(project, runs, fresh);
 	}
 
 	private applyRuns(
+		project: string | null,
 		runs: readonly RunState[] | null,
 		fresh: Waiting[] | null,
 	): void {
 		const said = fresh === null ? this.said : JSON.stringify(fresh);
+		const runsSaid = runs === null ? this.runsSaid : JSON.stringify(runs);
+		const runsChanged =
+			runs !== null &&
+			(this.project !== project ||
+				this.runs === null ||
+				runsSaid !== this.runsSaid);
 		const running =
 			runs === null
 				? this.running
@@ -170,12 +178,18 @@ class ShipsWaiting {
 		const failed = runs === null ? this.failed : latest?.status === "failed";
 		const waitingChanged = fresh !== null && said !== this.said;
 		if (
+			!runsChanged &&
 			!waitingChanged &&
 			running === this.running &&
 			recap === this.recap &&
 			failed === this.failed
 		) {
 			return;
+		}
+		if (runsChanged && runs !== null) {
+			this.runs = runs;
+			this.runsSaid = runsSaid;
+			this.project = project;
 		}
 		if (fresh !== null) {
 			this.waiting = fresh;

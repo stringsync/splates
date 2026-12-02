@@ -1,5 +1,6 @@
 export { assets } from "./assets";
 export { DEFAULT_PORT } from "./ports";
+export { refreshHere } from "./refresh-here";
 export type { Behind, Release, Stuck } from "./release";
 export { newest } from "./release";
 export type { SplatesDeps } from "./runtime-deps";
@@ -7,5 +8,5 @@ export type { ServerChoice } from "./servers";
 export { serveDev } from "./start";
 export { rosterOf, savedTunnelOf, seeded } from "./start-settings";
 export { REFUSED, SERVING } from "./supervise";
-export { refreshHere, update } from "./update";
+export { update } from "./update";
 export { recordsFirst } from "./update-records";

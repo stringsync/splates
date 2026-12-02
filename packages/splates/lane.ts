@@ -1,11 +1,6 @@
 import {
 	BACKLOG_LANE,
-	laneAdd,
-	laneList,
-	laneQueue,
-	laneRemove,
-	laneShow,
-	laneUpdate,
+	LaneCommands,
 	laneUpdated,
 	recordLaneRemove,
 } from "@splates/server/board";
@@ -34,7 +29,10 @@ splatesLane
 		"every lane: its name, its queued tasks in order, the started tasks on it, its next task, and what blocks that in other lanes",
 	)
 	.option("json", z.boolean(), { default: false, description: "emit JSON" })
-	.action((opts, ctx) => laneList(ctx, { json: opts.json }));
+	.action(async (opts, ctx) => {
+		const lanes = new LaneCommands(ctx);
+		await lanes.list({ json: opts.json });
+	});
 
 splatesLane
 	.command("show")
@@ -44,7 +42,10 @@ splatesLane
 	)
 	.arg("lane", laneNumber, { description: "lane number, or `backlog`" })
 	.option("json", z.boolean(), { default: false, description: "emit JSON" })
-	.action((opts, ctx) => laneShow(ctx, opts.lane, { json: opts.json }));
+	.action(async (opts, ctx) => {
+		const lanes = new LaneCommands(ctx);
+		await lanes.show(opts.lane, { json: opts.json });
+	});
 
 splatesLane
 	.command("add")
@@ -61,7 +62,7 @@ splatesLane
 		await ctx.journal.record(
 			"lane add",
 			null,
-			() => laneAdd(ctx, opts.name, opts.board),
+			() => new LaneCommands(ctx).add(opts.name, opts.board),
 			(lane) => ({ lane: lane.id, name: lane.name }),
 		);
 	});
@@ -95,7 +96,7 @@ splatesLane
 		await ctx.journal.record(
 			"lane update",
 			null,
-			() => laneUpdate(ctx, opts.lane, change),
+			() => new LaneCommands(ctx).update(opts.lane, change),
 			(record) => laneUpdated(opts.lane, record, change),
 		);
 	});
@@ -131,8 +132,7 @@ splatesLane
 						fs: ctx.fs,
 						send: ctx.fetch,
 					});
-		const queued = await laneQueue(
-			ctx,
+		const queued = await new LaneCommands(ctx).queue(
 			opts.lane,
 			true,
 			by === undefined || by.by === "person" ? {} : { by, only: waiting },
@@ -154,7 +154,7 @@ splatesLane
 	})
 	.action(async (opts, ctx) => {
 		await refuseAgentQueue(ctx.service, "lane unqueue");
-		await laneQueue(ctx, opts.lane, false);
+		await new LaneCommands(ctx).queue(opts.lane, false);
 	});
 
 splatesLane
@@ -171,6 +171,6 @@ splatesLane
 			ctx.service.ps.env("SPLATES_CONVERSATION") !== undefined ||
 			ctx.service.ps.env("SPLATES_STARTED_BY") !== undefined;
 		return recordLaneRemove(ctx.journal, ctx.tasks, opts.lane, () =>
-			laneRemove(ctx, opts.lane, { emptyOnly }),
+			new LaneCommands(ctx).remove(opts.lane, { emptyOnly }),
 		);
 	});

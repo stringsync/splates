@@ -215,8 +215,9 @@ export const staging = target({
 ```
 
 - **sign-in** runs `aws sso login` with a device code when the profile's
-  session has lapsed, so the link and code reach the user as a prompt. A
-  deploy with no `profile` takes the environment's credentials and has no
+  session has lapsed, so the link and code reach the user as a prompt, and
+  stamps the SSO session's sign-in time in `~/.cache/core/ship/sso/<session>`.
+  A deploy with no `profile` takes the environment's credentials and has no
   sign-in.
 - **diff** prepares the deploy's one CloudFormation change set, named
   `core-ship` (`cdk deploy --method=prepare-change-set`, the only synth of

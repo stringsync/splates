@@ -17,7 +17,9 @@ export async function syncPush(settings: Settings): Promise<boolean> {
 		return false;
 	}
 	const held = await manager.getSubscription();
-	if (!settings.get("notifications.on")) {
+	const agentsOn = settings.get("notifications.on");
+	const shipsOn = settings.get("notifications.ships.on");
+	if (!agentsOn && !shipsOn) {
 		if (held !== null) {
 			await unsubscribePush(held.endpoint);
 			await held.unsubscribe();
@@ -39,7 +41,12 @@ export async function syncPush(settings: Settings): Promise<boolean> {
 				});
 	await subscribePush(subscription.toJSON(), {
 		...wantsOf(settings),
+		on: agentsOn,
 		inFront: settings.get("notifications.inFront"),
+		ships: {
+			on: shipsOn,
+			inFront: settings.get("notifications.ships.inFront"),
+		},
 	});
 	return true;
 }

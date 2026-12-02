@@ -41,11 +41,13 @@ describe("dev's push routes", () => {
 });
 
 const WANTS = {
+	on: true,
 	waiting: true,
 	finished: true,
 	quiet: true,
 	quietAfter: 10,
 	inFront: false,
+	ships: { on: false, inFront: false },
 };
 
 const subscription = (endpoint: string) => ({

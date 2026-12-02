@@ -90,7 +90,7 @@ describe("App's settings and notifications", () => {
 
 		await page(panel, "Notifications");
 		expect(within(panel).queryByRole("group", { name: "Theme" })).toBeNull();
-		expect(within(panel).getAllByRole("switch")).toHaveLength(6);
+		expect(within(panel).getAllByRole("switch")).toHaveLength(9);
 
 		await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
 		await waitFor(() =>
@@ -209,7 +209,7 @@ describe("App's settings and notifications", () => {
 			}),
 		);
 
-		expect(within(panel).getAllByRole("listitem")).toHaveLength(1);
+		expect(within(panel).getAllByRole("listitem")).toHaveLength(2);
 		expect(panel.querySelector("mark")?.textContent).toBe("sound");
 
 		await act(async () =>
@@ -249,11 +249,15 @@ describe("App's settings and notifications", () => {
 		);
 		const { panel } = await settings();
 		await page(panel, "Notifications");
-		const sound = within(panel).getByRole("switch", { name: "Play a sound" });
+		const sound = within(panel).getAllByRole("switch", {
+			name: "Play a sound",
+		})[0] as HTMLElement;
 		expect(sound.getAttribute("aria-checked")).toBe("false");
 
 		await act(async () =>
-			fireEvent.click(within(panel).getByRole("switch", { name: "Notify me" })),
+			fireEvent.click(
+				within(panel).getByRole("switch", { name: "Notify for agents" }),
+			),
 		);
 
 		await waitFor(() =>
@@ -264,11 +268,15 @@ describe("App's settings and notifications", () => {
 	it("turns notifications on, then notifies of an agent that comes to wait, opening it on a click", async () => {
 		const { view, runs, panel } = await settings();
 		await page(panel, "Notifications");
-		const sound = within(panel).getByRole("switch", { name: "Play a sound" });
+		const sound = within(panel).getAllByRole("switch", {
+			name: "Play a sound",
+		})[0] as HTMLElement;
 		expect(sound.hasAttribute("data-disabled")).toBe(true);
 
 		await act(async () =>
-			fireEvent.click(within(panel).getByRole("switch", { name: "Notify me" })),
+			fireEvent.click(
+				within(panel).getByRole("switch", { name: "Notify for agents" }),
+			),
 		);
 		await waitFor(() =>
 			expect(sound.hasAttribute("data-disabled")).toBe(false),
@@ -283,5 +291,29 @@ describe("App's settings and notifications", () => {
 		await act(async () => FakeNotification.shown[0]?.onclick?.());
 		expect(location.hash).toBe("#conversations/c1");
 		expect(view.getByRole("region", { name: "Fix" })).toBeTruthy();
+	});
+
+	it("enables ship notifications independently from agent notifications", async () => {
+		const { panel } = await settings();
+		await page(panel, "Notifications");
+		const agentSound = within(panel).getAllByRole("switch", {
+			name: "Play a sound",
+		})[0] as HTMLElement;
+		const shipSound = within(panel).getAllByRole("switch", {
+			name: "Play a sound",
+		})[1] as HTMLElement;
+		expect(agentSound.hasAttribute("data-disabled")).toBe(true);
+		expect(shipSound.hasAttribute("data-disabled")).toBe(true);
+
+		await act(async () =>
+			fireEvent.click(
+				within(panel).getByRole("switch", { name: "Notify for ships" }),
+			),
+		);
+
+		await waitFor(() =>
+			expect(shipSound.hasAttribute("data-disabled")).toBe(false),
+		);
+		expect(agentSound.hasAttribute("data-disabled")).toBe(true);
 	});
 });

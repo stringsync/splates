@@ -49,6 +49,29 @@ describe("Settings", () => {
 		expect(settings.get("notifications.on")).toBe(false);
 	});
 
+	it("turns ship notifications on independently once the browser allows them", async () => {
+		const fake = browser("denied");
+		const settings = new Settings(localStorage);
+		expect(settings.get("notifications.ships.on")).toBe(false);
+		expect(settings.get("notifications.ships.inFront")).toBe(false);
+		expect(settings.get("notifications.ships.sound")).toBe(false);
+		expect(await settings.set("notifications.ships.on", true)).toBe(false);
+
+		fake.requestPermission = async () => {
+			fake.permission = "granted";
+			return "granted";
+		};
+		expect(await settings.set("notifications.ships.on", true)).toBe(true);
+		await settings.set("notifications.ships.inFront", true);
+		await settings.set("notifications.ships.sound", true);
+
+		const next = new Settings(localStorage);
+		expect(next.get("notifications.on")).toBe(false);
+		expect(next.get("notifications.ships.on")).toBe(true);
+		expect(next.get("notifications.ships.inFront")).toBe(true);
+		expect(next.get("notifications.ships.sound")).toBe(true);
+	});
+
 	it("leaves out what it no longer knows of, or of the wrong kind", () => {
 		localStorage.setItem(
 			"splates.settings",
@@ -102,7 +125,10 @@ describe("Settings", () => {
 			"notifications.quiet",
 			"notifications.quietAfter",
 		]);
-		expect(search("SOUND chime")).toEqual(["notifications.sound"]);
+		expect(search("SOUND chime")).toEqual([
+			"notifications.sound",
+			"notifications.ships.sound",
+		]);
 		const found = search("notifications");
 		const notifications = keys.filter(
 			(key) => definitionOf(key).category === "Notifications",

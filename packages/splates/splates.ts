@@ -26,26 +26,20 @@ import {
 import { addFactTasks } from "@splates/server/stats";
 import {
 	add,
+	ConversationFollower,
 	checkpoint,
 	claim,
-	DEFAULT_TIMEOUT,
-	follow,
+	defer,
 	list,
 	path,
-	REMOVE_REASONS,
 	recordRetry,
 	remove,
-	serveProject,
 	show,
-	untilAfter,
-	wait,
 } from "@splates/server/tasks";
 import { LOCAL_WORKER, serverOf } from "@splates/server/workers";
 import { cli } from "core/cmd";
-import { Duration } from "core/time";
 import { z } from "zod";
 import { splatesArtifact } from "./artifact";
-import { splatesBlocker } from "./blocker";
 import { blockerFlags } from "./blockers";
 import { splatesBoard } from "./board";
 import { splatesCreds } from "./creds";
@@ -272,7 +266,10 @@ splates
 					// agent's, so this conversation stays where it is.
 					onTree:
 						dispatch === undefined
-							? () => follow(ctx, opts.slug, { base: opts.base || undefined })
+							? () =>
+									new ConversationFollower(ctx).follow(opts.slug, {
+										base: opts.base || undefined,
+									})
 							: undefined,
 				}),
 			{
@@ -285,7 +282,7 @@ splates
 			},
 		);
 		if (ctx.elsewhere !== null) {
-			await serveProject(ctx);
+			await new ConversationFollower(ctx).serveProject(ctx);
 		}
 	});
 
@@ -304,7 +301,7 @@ splates
 			(claimed) => claimed,
 		);
 		await printOpenQuestions(ctx, opts.task);
-		await follow(ctx, opts.task);
+		await new ConversationFollower(ctx).follow(opts.task);
 	});
 
 /**
@@ -374,7 +371,10 @@ splates
 					`could not queue tasks for what the merge found: ${error}`,
 				),
 			);
-			await follow(ctx, null, { from: task, ended: "merged" });
+			await new ConversationFollower(ctx).follow(null, {
+				from: task,
+				ended: "merged",
+			});
 		}
 	});
 
@@ -430,35 +430,46 @@ function environment(): Record<string, string> {
 }
 
 splates
-	.command("remove")
+	.command("defer")
 	.use(repository({ needs: "tasks" }))
 	.description(
-		"discard a task: worktree, branch and board tasks; cheap and encouraged, since redoing a task against current trunk often beats a hard rebase",
+		"set a started task aside: discard its worktree and branch, keep its handoff notes on the board task, and return it to the back of the queue (--queue) or unqueued on the board (--board)",
 	)
 	.arg("task", z.string(), { description: "task name" })
-	.option("force", z.boolean(), {
-		default: false,
-		description: "discard even when another agent holds the lease",
-	})
-	.option("reason", z.optional(z.enum(REMOVE_REASONS)), {
-		description:
-			"why, for the Stats page: nothing (nothing to change), moot (no longer needed), superseded (done some other way), redo (better redone against current trunk), blocked (set aside until what it waits on lands, so back on the list, which takes --why and at least one blocker)",
-	})
 	.option("why", z.string(), {
 		default: "",
 		description:
-			"with --reason blocked: what you found that stops the work, in a sentence or two, for the person and whoever takes it next",
+			"what you found that stops or pauses the work, in a sentence or two, for the person and whoever takes it next",
 	})
 	.repeated("blocked-by", z.string(), {
 		description:
-			"with --reason blocked: the tasks it waits on to merge, comma separated or the flag repeated: a number for one here, <project>#<number> for one of another project",
+			"tasks it waits on to merge, comma separated or repeated: a number for one here, <project>#<number> for one of another project (defaults destination to --queue)",
 	})
 	.option("detail", z.string(), {
 		default: "",
 		description:
-			"with --reason blocked: the task's detail rewritten for whoever takes it next: why it stopped, what you found, the steps done and left, and where any pushed work is",
+			"rewrite the board task's detail for whoever takes it next: why it stopped, what you found, steps done and left",
+	})
+	.option("queue", z.boolean(), {
+		default: false,
+		description:
+			"return the task to the back of the queue (falls back to the board if it has no blockers and nothing else is queued)",
+	})
+	.option("board", z.boolean(), {
+		default: false,
+		description: "return the task to the board unqueued",
+	})
+	.option("force", z.boolean(), {
+		default: false,
+		description: "discard even when another agent holds the lease",
 	})
 	.action(async (opts, ctx) => {
+		if (opts.queue && opts.board) {
+			fail("usage", "pass either --queue or --board, not both", {
+				task: opts.task,
+			});
+		}
+		const destination = opts.queue ? "queue" : opts.board ? "board" : undefined;
 		using boards = new OpenBoards(ctx, ctx.projects);
 		const { blockedBy, blockedElsewhere } = await blockerFlags({
 			boards,
@@ -466,25 +477,64 @@ splates
 			blockedBy: opts["blocked-by"],
 		});
 		await ctx.journal.record(
+			"defer",
+			opts.task,
+			() =>
+				defer(ctx, opts.task, {
+					force: opts.force,
+					why: opts.why,
+					blockedBy,
+					blockedElsewhere,
+					detail: opts.detail === "" ? undefined : opts.detail,
+					destination,
+				}),
+			({ destination: actual, fallback, released }) => ({
+				why: opts.why,
+				destination: actual,
+				fallback,
+				released,
+			}),
+		);
+		await new ConversationFollower(ctx).follow(null, {
+			from: opts.task,
+			ended: "removed",
+			reason: "blocked",
+		});
+	});
+
+splates
+	.command("remove")
+	.use(repository({ needs: "tasks" }))
+	.description(
+		"discard a task: worktree, branch and board tasks; to set work aside and return it to the queue or board, use `splates defer`",
+	)
+	.arg("task", z.string(), { description: "task name" })
+	.option("force", z.boolean(), {
+		default: false,
+		description: "discard even when another agent holds the lease",
+	})
+	.option("reason", z.optional(z.string()), {
+		description:
+			"why, for the Stats page: nothing (nothing to change), moot (no longer needed), superseded (done some other way)",
+	})
+	.action(async (opts, ctx) => {
+		await ctx.journal.record(
 			"remove",
 			opts.task,
 			() =>
 				remove(ctx, opts.task, {
 					force: opts.force,
 					reason: opts.reason,
-					deferral: {
-						why: opts.why,
-						blockedBy,
-						blockedElsewhere,
-						detail: opts.detail === "" ? undefined : opts.detail,
-					},
 				}),
-			({ released }) => ({ why: opts.reason ?? null, released }),
+			({ released }) => ({
+				why: (opts.reason as "nothing" | "moot" | "superseded") ?? null,
+				released,
+			}),
 		);
-		await follow(ctx, null, {
+		await new ConversationFollower(ctx).follow(null, {
 			from: opts.task,
 			ended: "removed",
-			reason: opts.reason,
+			reason: opts.reason as "nothing" | "moot" | "superseded" | undefined,
 		});
 	});
 
@@ -516,27 +566,6 @@ splates
 	.arg("task", z.string(), { description: "task name" })
 	.option("json", z.boolean(), { default: false, description: "emit JSON" })
 	.action((opts, ctx) => show(ctx, opts.task, { json: opts.json }));
-
-splates
-	.command("wait")
-	.use(repository({ needs: "read" }))
-	.description(
-		"block until a task stops moving: waiting on a person to answer its questions, or gone (merged or removed), or broken; takes no lease, and gives up with `timeout` rather than waiting forever",
-	)
-	.arg("task", z.string(), { description: "task name" })
-	.option("timeout-secs", z.coerce.number(), {
-		default: DEFAULT_TIMEOUT.secs,
-		description: "how long to wait before giving up",
-	})
-	.action((opts, ctx) => {
-		const timeout = Duration.secs(opts["timeout-secs"]);
-		return ctx.journal.waiting(
-			"wait",
-			opts.task,
-			{ until: untilAfter(timeout) },
-			() => wait(ctx, opts.task, { timeout }),
-		);
-	});
 
 splates
 	.command("log")
@@ -711,7 +740,6 @@ splates
 splates
 	.mount("artifact", splatesArtifact)
 	.mount("task", splatesTask)
-	.mount("blocker", splatesBlocker)
 	.mount("lane", splatesLane)
 	.mount("board", splatesBoard)
 	.mount("ships", splatesShips)

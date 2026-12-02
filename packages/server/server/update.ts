@@ -1,10 +1,8 @@
 import { color, type Logger } from "core/log";
 import type { Fs, Ps } from "core/system";
 import { lanesFromTags } from "../board";
-import { typeConfig } from "../config/type-config";
-import { fail } from "../exit";
+import { refresh } from "./refresh";
 import { isNewer, RUNNING } from "./release";
-import { projectSkills } from "./skills";
 
 /**
  * Set in the environment of the splates `update` hands itself to, so that one
@@ -66,50 +64,4 @@ export async function update({
 	}
 	await refresh({ root, fs, ps, log, release });
 	return 0;
-}
-
-/**
- * Brings what the tree at `root` holds of splates up to `release`, this one
- * by default: its splates skill, through `bunx skills add` from the
- * release's tag, and an older config moved to where this one reads it. The
- * records and any server serving them are left alone, so it suits a task's
- * worktree, where a ship's bump runs it once the new splates is installed.
- */
-async function refresh({
-	root,
-	fs,
-	ps,
-	log,
-	release,
-}: {
-	/** The tree to bring up: the main tree, or a task's worktree. */
-	root: string;
-	fs: Fs;
-	ps: Ps;
-	log: Logger;
-	release?: string;
-}): Promise<void> {
-	const skills = projectSkills(root, { fs, ps, log });
-	await skills.add(["splates"], release ?? RUNNING);
-	await typeConfig({ root, fs, log });
-}
-
-/** {@link refresh}es the tree the process stands in, a task's worktree included. */
-export async function refreshHere(deps: {
-	fs: Fs;
-	ps: Ps;
-	log: Logger;
-}): Promise<void> {
-	const cwd = deps.ps.cwd();
-	const { exitCode, stdout } = await deps.ps.spawnCapture([
-		"git",
-		"-C",
-		cwd,
-		"rev-parse",
-		"--show-toplevel",
-	]);
-	if (exitCode !== 0) {
-		fail("usage", `not a git repository: ${cwd}`, { cwd });
-	}
-	await refresh({ ...deps, root: stdout.trim() });
 }

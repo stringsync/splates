@@ -1,4 +1,4 @@
-import type { Wants } from "@splates/server/push/browser";
+import type { PushWants } from "@splates/server/push/browser";
 import { ApiError, answered, sendJson } from "./api-error";
 
 /** The public key this device subscribes to the server's pushes with. */
@@ -13,7 +13,7 @@ export async function pushKey(): Promise<string> {
 /** Has the server push this device the notices `wants` asks for, at `subscription`. */
 export async function subscribePush(
 	subscription: PushSubscriptionJSON,
-	wants: Wants & { inFront: boolean },
+	wants: PushWants,
 ): Promise<void> {
 	await sendJson("/api/push/subscription", "PUT", { subscription, wants });
 }

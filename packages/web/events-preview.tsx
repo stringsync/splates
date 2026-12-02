@@ -5,7 +5,6 @@ import { Button } from "#web/components/ui/button.tsx";
 import type { Settings } from "./settings";
 import { SplatesEvent } from "./splates-event";
 import { type FixtureItem, fixtureThread } from "./splates-event-fixtures";
-import { WaitEvent } from "./wait-event";
 
 const wallClock = new SystemWallClock();
 
@@ -68,14 +67,5 @@ function Item({ item }: { item: FixtureItem }): JSX.Element {
 			return <p className="px-2 leading-relaxed">{item.text}</p>;
 		case "event":
 			return <SplatesEvent event={item.event} />;
-		case "wait":
-			return (
-				<WaitEvent
-					directive={item.directive}
-					wait={item.wait}
-					at={item.at}
-					outcome={item.outcome}
-				/>
-			);
 	}
 }

@@ -48,7 +48,7 @@ import { BillingRoutes, readPlans, Spend } from "../spend";
 import { DevOutcomes } from "../stats";
 import { FsStorage } from "../storage";
 import { Terminals } from "../terminal";
-import { Access, SavedTunnel, startTunnel, tunnelRemove } from "../tunnel";
+import { Access, SavedTunnel, ServerTunnel, tunnelRemove } from "../tunnel";
 import {
 	DevWorkers,
 	LocalWorkerMachine,
@@ -1220,6 +1220,9 @@ export async function dev(
 					"/api/tasks/:task/retry": {
 						POST: scoped((project) => project.retryTask),
 					},
+					"/api/tasks/:task/defer": {
+						POST: talk(scoped((project) => project.deferTask)),
+					},
 					"/api/tasks/:task": {
 						DELETE: talk(scoped((project) => project.removeTask)),
 					},
@@ -1551,7 +1554,7 @@ export async function dev(
 	await serving.say(url, running);
 	disposer.defer(() => serving.forget());
 	if (tunnel !== null) {
-		const carrying = await startTunnel(tunnel, url, log);
+		const carrying = await new ServerTunnel({ ps, log }).start(tunnel, url);
 		if (carrying !== null) {
 			disposer.defer(() => carrying.disposeAsync());
 		}

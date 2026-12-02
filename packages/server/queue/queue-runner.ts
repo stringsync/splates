@@ -8,7 +8,7 @@ import { type TaskRecord, ungroomed } from "../board";
 import type { QueueSpot } from "../conversations";
 import type { AgentPick } from "../models";
 import { taskName } from "./name";
-import { blockersEnded, canStart, queueOrder } from "./order";
+import { canStart, queueOrder } from "./order";
 
 const wallClock = new SystemWallClock();
 
@@ -66,8 +66,6 @@ export class QueueRunner implements Resource {
 	#checking = Promise.resolve();
 	/** The queued tasks being started now, until their task takes them. */
 	readonly #starting = new Set<number>();
-	/** Each deferred task sent back to its conversation, by id, as deferred then (`at`), so it is told once. */
-	readonly #resumed = new Map<number, string>();
 	/**
 	 * Each queued task whose start was refused, by id: as it stood then, why,
 	 * how many times in a row, and the sweeps it has waited since; `due` once
@@ -168,7 +166,6 @@ export class QueueRunner implements Resource {
 				this.#refused.delete(id);
 			}
 		}
-		const resumed = await this.#resume(all);
 		// Only a task an agent queued is held; the person's own never are.
 		const reserved = new Map<number, ReserveHold>();
 		if (this.deps.reserve !== undefined) {
@@ -184,7 +181,6 @@ export class QueueRunner implements Resource {
 		this.#reserved = reserved;
 		const startable = queueOrder(all).filter(
 			(queued) =>
-				!resumed.has(queued.id) &&
 				!reserved.has(queued.id) &&
 				!this.#starting.has(queued.id) &&
 				this.#refused.get(queued.id)?.due !== false &&
@@ -271,48 +267,6 @@ export class QueueRunner implements Resource {
 				void this.sweep();
 			})();
 		}
-	}
-
-	/**
-	 * Notifies the conversation of each started task whose `blocker add`
-	 * blockers all ended, once. Deferred tasks (`takenBy === null`) are never
-	 * woken in their old conversation; the queue starts them in a fresh one.
-	 */
-	async #resume(all: readonly TaskRecord[]): Promise<Set<number>> {
-		const held = new Set<number>();
-		const resume = this.deps.resume;
-		if (resume === undefined) {
-			return held;
-		}
-		for (const task of all) {
-			const at = task.deferred?.at;
-			if (at === undefined || !blockersEnded(task, all)) {
-				this.#resumed.delete(task.id);
-				continue;
-			}
-			if (this.#resumed.get(task.id) === at) {
-				held.add(task.id);
-				continue;
-			}
-			if (this.deps.paused?.() === true) {
-				held.add(task.id);
-				continue;
-			}
-			try {
-				if (await resume(task)) {
-					this.#resumed.set(task.id, at);
-					held.add(task.id);
-					this.deps.log.info(
-						`the queue notified task ${task.id}'s conversation that its blockers cleared`,
-					);
-				}
-			} catch (error) {
-				this.deps.log.error(
-					`could not resume deferred task ${task.id}: ${String(error)}`,
-				);
-			}
-		}
-		return held;
 	}
 
 	/**
@@ -551,12 +505,6 @@ interface QueueRunnerDeps {
 	/** Who works a queued task that names no agent: Autopick. */
 	picker: QueuePicker;
 	start: QueueStarter;
-	/**
-	 * Tells the conversation that deferred `task` to take it up again, as
-	 * Resume on its card does; whether it was told, false when that
-	 * conversation is gone. Absent, deferred tasks never resume by themselves.
-	 */
-	resume?: (task: TaskRecord) => Promise<boolean>;
 	/** The conversations held for queued tasks; absent, none is held. */
 	held?: HeldConversations;
 	/**

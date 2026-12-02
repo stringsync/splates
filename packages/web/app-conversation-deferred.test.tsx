@@ -71,8 +71,6 @@ describe("App's unified blocker waiting UI", () => {
 					at: "2026-10-27T10:00:00.000Z",
 					task: "upload-retry",
 					tasks: [{ id: 812, subject: "Rewrite the upload client" }],
-					questions: [{ text: "Keep the retry for old clients?" }],
-					outside: [{ what: "an upstream release" }],
 				},
 			}),
 		],
@@ -96,8 +94,6 @@ describe("App's unified blocker waiting UI", () => {
 		fireEvent.click(within(bar).getByRole("button", { name: /Show details/ }));
 		expect(bar.textContent).toContain("The fix needs the new client.");
 		expect(bar.textContent).toContain("Rewrite the upload client");
-		expect(bar.textContent).toContain("Keep the retry for old clients?");
-		expect(bar.textContent).toContain("an upstream release");
 		expect(bar.textContent).toContain(
 			"can start once its blockers are queued and done",
 		);
@@ -186,8 +182,6 @@ describe("App's unified blocker waiting UI", () => {
 							{ id: 812, subject: "Rewrite the upload client" },
 							{ id: 813, subject: "Add retry jitter" },
 						],
-						questions: [],
-						outside: [],
 					},
 				}),
 			],
@@ -235,8 +229,6 @@ describe("App's unified blocker waiting UI", () => {
 							{ id: 812, subject: "Rewrite the upload client" },
 							{ id: 813, subject: "Add retry jitter" },
 						],
-						questions: [],
-						outside: [],
 					},
 				}),
 			],
@@ -441,8 +433,6 @@ describe("App's unified blocker waiting UI", () => {
 						at: "2026-10-27T10:00:00.000Z",
 						task: "upload-retry",
 						tasks: [{ id: 812, subject: "Rewrite the upload client" }],
-						questions: [],
-						outside: [],
 					},
 				}),
 			],

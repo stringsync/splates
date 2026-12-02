@@ -25,35 +25,6 @@ wait for:
 - A name no signal has yet is one nobody has fired or probed, which you may
   still wait on or fire. Never turn it into a polling loop.
 
-## Waiting for a server message
-
-To pause until a task finishes or the local machine stays idle, end the final
-agent reply with one directive on its own line:
-
-- `[SPLATES WAIT task <slug>]` waits for a started task in this project to
-  merge or be removed. An already finished task answers immediately; an unknown
-  task answers that the wait stopped.
-- `[SPLATES WAIT machine idle <duration>]` waits for a continuous period below
-  the existing machine Busy thresholds. Use this only as a fallback when
-  `splates machine` reports `busy`. Durations are
-  positive whole numbers followed by `ms`, `s`, `m` or `h`, for example `2m`.
-
-The server replies with `[SPLATES WAIT COMPLETE]` and what happened, resuming
-this conversation. A task removal is reported as removal, not success: check
-what it left before continuing. This notification grants no permission to run
-an expensive command or ship; existing permission rules still apply.
-
-These are one-time message requests, independent of signals and subscriptions.
-Only the last agent message's final line registers a wait; a newer message
-replaces it, and archived conversations are ignored. No page or harness tool is
-required. The server checks every five seconds. Pending requests survive a
-server restart through conversation history; machine idle time starts over
-because the server cannot observe load while stopped. Use blockers for work
-that must wait on another task before merging.
-
-Say what you are waiting for and what you will do next before waiting. A
-preview server or watcher left available is not a continuation.
-
 ## Waiting on an outside condition
 
 - **Fire**: `splates signal fire mdom.released --data '{"version":"2.4.0"}'`
@@ -65,8 +36,7 @@ preview server or watcher left available is not a continuation.
 - **Wait**:
   `splates signal wait mdom.released --timeout 5h --description "mdom 2.4.0 is published on npm, so vexml can adopt it."`
   puts one card in the conversation, then end your turn. The signal wakes you on
-  its own: add no `[SPLATES WAIT ...]` line, which waits on something else and
-  would wake you early. `--description` is
+  its own. `--description` is
   required: one or two plain sentences a stranger understands, naming the fact
   that holds when it fires and why it is awaited (never a label like "stack
   up"; under 5 words is refused). `--timeout` is required too (7d at most, or 1
@@ -120,15 +90,11 @@ preview server or watcher left available is not a continuation.
   `splates task add --closes-on mdom.released "mdom 2.4.0 on npm"` adds a task
   nobody works and the queue never starts, which ends as merged when the
   signal fires; `splates task update <n> --closes-on <signal>` (or `none`)
-  sets it on an existing task. Then `splates remove <task> --reason blocked
-  --blocked-by <n> --why "..."` puts yours back on the board, resumed once the
-  signal fires, and the reply ends with the `## ⏸ Blocked` card
+  sets it on an existing task. Then `splates defer <task> --blocked-by <n>
+  --why "..."` puts yours back on the board, resumed once the signal fires, and
+  the reply ends with the `## ⏸ Blocked` card
   (SKILL.md, Core formats). A short wait (minutes) is a `splates signal wait`
   here instead, which puts a visible wait card in the conversation.
-  `splates blocker add --closes-on` links a signal blocker from a worktree but
-  shows no wait card in the conversation on its own, so never end a turn on
-  `blocker add` and prose alone: defer with `splates remove --reason blocked`
-  and a `## ⏸ Blocked` card, or pair a brief wait with `splates signal wait`.
   Only firings after attachment
   count (`--since` includes earlier ones). The board keeps a probe running
   while the task is open; timeout, broken check or expiration never closes

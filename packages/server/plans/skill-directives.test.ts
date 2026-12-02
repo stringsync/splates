@@ -2,7 +2,6 @@ import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import {
 	APPROVE,
-	BLOCKERS_CLEARED,
 	CHECKPOINT,
 	MERGE,
 	RECONNECT,
@@ -27,7 +26,6 @@ describe("the splates skill's Directives table", () => {
 				CHECKPOINT,
 				RESUME,
 				RECONNECT,
-				BLOCKERS_CLEARED,
 				RUN_ALLOWED,
 				RUN_DENIED,
 				RETRIED,

@@ -34,7 +34,7 @@ import {
 	clearWildcardShadow,
 	ensureWildcardTunnel,
 	portsHostFlag,
-	savedTunnelConfig,
+	ServerTunnel,
 	tunnelConfig,
 } from "../tunnel";
 import {
@@ -50,10 +50,11 @@ import {
 	workerSocketPath,
 } from "../workers";
 import { LoopWatch } from "./loop-watch";
-import { newest, sourceCommit, stuckSource } from "./release";
+import { newest } from "./release";
 import type { SplatesDeps } from "./runtime-deps";
 import { type DevServer, dev, devPorts } from "./server";
 import { devServers } from "./servers";
+import { SourceCheckout } from "./source-checkout";
 import {
 	resolvePortsTarget,
 	rosterOf,
@@ -141,7 +142,7 @@ async function start(
 	if (ctx.ps.env(SERVING) === undefined) {
 		// A checkout builds its page before each start, so a restart onto new
 		// source serves its page.
-		const checkout = (await sourceCommit(ctx.ps)) !== null;
+		const checkout = (await new SourceCheckout(ctx.ps).commit()) !== null;
 		const [runtime = "bun"] = ctx.ps.self;
 		const build = checkout
 			? {
@@ -211,7 +212,7 @@ async function start(
 		access = null;
 		tunnel = null;
 	} else if (!flagged) {
-		const saved = await savedTunnelConfig(savedTunnelOf(ctx), ctx.ps, ctx.log);
+		const saved = await new ServerTunnel(ctx).saved(savedTunnelOf(ctx));
 		access = saved?.access ?? null;
 		tunnel = saved?.tunnel ?? null;
 	}
@@ -497,8 +498,8 @@ async function start(
 			// and aliases are there.
 			shell: [ctx.ps.env("SHELL") ?? "/bin/sh", "-l"],
 			newest: () => newest(),
-			source: () => sourceCommit(ctx.ps),
-			stuck: () => stuckSource(ctx.ps),
+			source: () => new SourceCheckout(ctx.ps).commit(),
+			stuck: () => new SourceCheckout(ctx.ps).stuck(),
 			unbuilt: ctx.ps.env(UNBUILT) !== undefined,
 			slot: slotOf(ctx.ps.env(SLOT) ?? ""),
 			servers: () => devServers(ctx),

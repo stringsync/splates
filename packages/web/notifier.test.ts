@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { ConversationState } from "@splates/server/conversations";
 import { type Needing, need } from "@splates/server/plans/browser";
 import { needOfExternal } from "@splates/server/plans/testing";
+import type { RunState } from "@splates/server/ship";
 import type { Details } from "@splates/server/tasks";
 import { Notifier } from "./notifier";
 import { Settings } from "./settings";
@@ -216,6 +217,107 @@ describe("Notifier", () => {
 		notifier.show([notice], (each) => opened.push(each));
 		expect(FakeNotification.shown).toHaveLength(2);
 	});
+
+	it("notifies for ship prompts, failures, and completions independently of agent notifications", async () => {
+		const running = ship("r1", "running");
+		expect(notifier.lookShips(null)).toEqual([]);
+		expect(notifier.lookShips([running])).toEqual([]);
+
+		const prompted = notifier.lookShips([
+			ship("r1", "running", [
+				{
+					id: "publish",
+					does: "Publish to npm",
+					status: "waiting",
+					prompts: [
+						{
+							id: "p1",
+							prompt: { kind: "confirm", question: "Publish 1.4.0?" },
+							at: 1,
+						},
+					],
+				},
+			]),
+		]);
+		expect(prompted.map(({ title, body }) => [title, body])).toEqual([
+			["Ship needs you: Publish to npm", "@stringsync/mdom: Publish 1.4.0?"],
+		]);
+
+		const opened: string[] = [];
+		// Agent notifications on alone does not show ship notices.
+		await settings.set("notifications.on", true);
+		notifier.showShips(prompted, (id) => opened.push(id));
+		expect(FakeNotification.shown).toEqual([]);
+
+		// Ship notifications on works even when agent notifications are off.
+		await settings.set("notifications.on", false);
+		await settings.set("notifications.ships.on", true);
+		focused = true;
+		notifier.showShips(prompted, (id) => opened.push(id));
+		expect(FakeNotification.shown).toEqual([]);
+
+		focused = false;
+		notifier.showShips(prompted, (id) => opened.push(id));
+		expect(FakeNotification.shown.map((each) => each.title)).toEqual([
+			"Ship needs you: Publish to npm",
+		]);
+		FakeNotification.shown[0]?.onclick?.();
+		expect(opened).toEqual(["r1"]);
+
+		// Ship inFront works independently of agent inFront.
+		await settings.set("notifications.ships.inFront", true);
+		focused = true;
+		const failed = notifier.lookShips([
+			ship("r1", "failed", [
+				{
+					id: "publish",
+					does: "Publish to npm",
+					status: "failed",
+					error: "2FA expired",
+					prompts: [],
+				},
+			]),
+		]);
+		notifier.showShips(failed, (id) => opened.push(id));
+		const done = notifier.lookShips([
+			ship(
+				"r1",
+				"done",
+				[
+					{
+						id: "publish",
+						does: "Publish to npm",
+						status: "done",
+						prompts: [],
+					},
+				],
+				"1.4.0",
+			),
+		]);
+		notifier.showShips(done, (id) => opened.push(id));
+		expect(
+			FakeNotification.shown.map((each) => [each.title, each.opts.body]),
+		).toEqual([
+			["Ship needs you: Publish to npm", "@stringsync/mdom: Publish 1.4.0?"],
+			["Ship failed: Publish to npm", "@stringsync/mdom: 2FA expired"],
+			["Shipped", "@stringsync/mdom 1.4.0"],
+		]);
+
+		// Resetting on null (project switch) establishes a fresh baseline without spamming.
+		expect(notifier.lookShips(null)).toEqual([]);
+		expect(
+			notifier.lookShips([
+				ship("r2", "done", [
+					{
+						id: "publish",
+						does: "Publish to npm",
+						status: "done",
+						prompts: [],
+					},
+				]),
+			]),
+		).toEqual([]);
+	});
 });
 
 /** A browser that notifies, keeping what it was asked to show. */
@@ -269,3 +371,36 @@ const name = (each: Needing) =>
 	each.conversation?.title ?? each.task?.task ?? "";
 
 const NOW = Date.parse("2026-10-11T11:00:00.000Z");
+
+const ship = (
+	id: string,
+	status: RunState["status"],
+	steps: {
+		id: string;
+		does: string;
+		status: RunState["targets"][number]["steps"][number]["status"];
+		error?: string;
+		prompts: RunState["targets"][number]["steps"][number]["prompts"];
+	}[] = [
+		{ id: "publish", does: "Publish to npm", status: "running", prompts: [] },
+	],
+	released?: string,
+): RunState => ({
+	id,
+	started: 1,
+	status,
+	notes: [],
+	targets: [
+		{
+			name: "@stringsync/mdom",
+			command: "bin/mdom ship",
+			dependencies: [],
+			...(released !== undefined && { released }),
+			steps: steps.map((step) => ({
+				...step,
+				dependencies: [],
+				output: [],
+			})),
+		},
+	],
+});

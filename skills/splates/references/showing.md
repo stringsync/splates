@@ -33,6 +33,10 @@ none.
     mock of a web UI must look good at both sizes: capture a phone width
     (about 390px) and a desktop width (about 1280px), and show
     them together under the same choice. A desktop-only mock is not done.
+  - Keep every mock calm and quiet: show only the decision at hand, with no
+    fake app shell, metric strip or essay; mute the chrome so the real
+    differences between variants stand out; keep copy terse, with detail
+    behind a disclosure rather than on the canvas.
   - A pick means build it. A pick with words, or a request for more, means
     another round at the same fidelity or higher, asked the same way: each
     variant its own image under its own choice.
@@ -141,6 +145,11 @@ answers where plain text is already clearest. Screenshots remain the first
 choice for showing what the actual UI looks like, with recordings for behavior
 over time; an HTML artifact can complement that evidence, labelled as a mockup
 or simulation when it is one.
+
+Keep an HTML artifact calm and quiet too, since a busy page goes unread: lead
+with the one comparison or decision it is for, drop app shells, KPI strips and
+long prose, keep chrome muted so the real differences stand out, put detail
+behind a disclosure, and write terse, scannable copy.
 
 An artifact is a file the user will come back for after the task is gone: a
 screenshot or recording of the finished work, an HTML page, a generated

@@ -174,6 +174,25 @@ describe("loadConfig", () => {
 
 		expect(config.trunk).toBe("release");
 	});
+
+	it("reads overlapIgnore as a list of globs and refuses invalid values", async () => {
+		await fs.write(
+			join(root, "splates.config.ts"),
+			`export default { overlapIgnore: ["package.json", "docs/generated/**"] };\n`,
+		);
+		expect((await loadConfig(root, { fs, git })).overlapIgnore).toEqual([
+			"package.json",
+			"docs/generated/**",
+		]);
+
+		await fs.write(
+			join(root, "splates.config.ts"),
+			`export default { overlapIgnore: "package.json" };\n`,
+		);
+		expect(loadConfig(root, { fs, git })).rejects.toThrow(
+			"`overlapIgnore` is a list of path globs",
+		);
+	});
 });
 
 /** Fabricates the ref a clone would fetch, without a remote to fetch from. */

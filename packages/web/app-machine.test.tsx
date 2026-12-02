@@ -1,17 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { MachineStatus } from "./api";
 import { details } from "./fixtures";
-import {
-	act,
-	cleanup,
-	clickShown,
-	fireEvent,
-	Testing,
-	waitFor,
-	within,
-} from "./testing";
+import { act, cleanup, fireEvent, Testing, waitFor, within } from "./testing";
 
-describe("App's machine stats", () => {
+describe("App's system status", () => {
 	let testing: Testing;
 
 	beforeEach(() => {
@@ -23,21 +15,29 @@ describe("App's machine stats", () => {
 		testing.dispose();
 	});
 
-	it("shows the Mac's CPU and memory at the top of the page menu, with no badge while it copes", async () => {
+	it("shows the Mac's CPU and memory inside the System dialog and not in the page menu", async () => {
 		testing.machine = reading();
 		const view = await testing.open();
+
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: "More" })),
 		);
+		await waitFor(() => view.getByRole("menuitem", { name: "Settings" }));
+		expect(view.queryByRole("region", { name: "This Mac" })).toBeNull();
 
-		const stats = await waitFor(() =>
-			view.getByRole("region", { name: "This Mac" }),
+		const trigger = await waitFor(() =>
+			view.getByRole("button", { name: /System status/ }),
 		);
+		await act(async () => fireEvent.click(trigger));
+
+		const dialog = await waitFor(() =>
+			view.getByRole("dialog", { name: "System" }),
+		);
+		const stats = within(dialog).getByRole("region", { name: "This Mac" });
 		expect(within(stats).getByLabelText("CPU").textContent).toContain("23%");
 		expect(within(stats).getByLabelText("Memory").textContent).toContain("61%");
 		// No sensor to read on a Mac.
 		expect(within(stats).queryByLabelText("Temp")).toBeNull();
-		expect(view.queryByRole("status", { name: /busy/ })).toBeNull();
 	});
 
 	it("shows how much of the CPU and memory splates' own processes take", async () => {
@@ -45,9 +45,10 @@ describe("App's machine stats", () => {
 			splates: { cpu: 0.12, memory: 0.075, bytes: 4.8 * 2 ** 30 },
 		});
 		const view = await testing.open();
-		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "More" })),
+		const trigger = await waitFor(() =>
+			view.getByRole("button", { name: /System status/ }),
 		);
+		await act(async () => fireEvent.click(trigger));
 
 		const stats = await waitFor(() =>
 			view.getByRole("region", { name: "This Mac" }),
@@ -60,9 +61,10 @@ describe("App's machine stats", () => {
 	it("shows the temperature where a sensor reads one", async () => {
 		testing.machine = reading({ kind: "machine", temperature: 52.4 });
 		const view = await testing.open();
-		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "More" })),
+		const trigger = await waitFor(() =>
+			view.getByRole("button", { name: /System status/ }),
 		);
+		await act(async () => fireEvent.click(trigger));
 
 		const stats = await waitFor(() =>
 			view.getByRole("region", { name: "This machine" }),
@@ -70,20 +72,23 @@ describe("App's machine stats", () => {
 		expect(within(stats).getByLabelText("Temp").textContent).toContain("52°");
 	});
 
-	it("says Busy in the header while the Mac is strained, with the numbers a tap away", async () => {
+	it("marks the System dialog busy with load details while the Mac is strained", async () => {
 		testing.machine = reading({ cpu: 0.94, load: 15.1 });
 		const view = await testing.open();
 
-		const badge = await waitFor(() => view.getByText("Busy"));
-		await act(async () => fireEvent.click(badge));
+		const trigger = await waitFor(() =>
+			view.getByRole("button", { name: /machine busy/ }),
+		);
+		await act(async () => fireEvent.click(trigger));
 
-		expect(
-			await waitFor(() => view.getByText(/Load 15\.1 on 16 cores/)),
-		).toBeTruthy();
-		expect(view.getByLabelText("CPU").textContent).toContain("94%");
+		const dialog = await waitFor(() =>
+			view.getByRole("dialog", { name: "System" }),
+		);
+		expect(within(dialog).getByText(/Busy · load 15\.1 \/ 16/)).toBeTruthy();
+		expect(within(dialog).getByLabelText("CPU").textContent).toContain("94%");
 	});
 
-	it("says how many agents wait to start in the header, each a tap away to move up", async () => {
+	it("does not show a start-queue header badge or section even while agents wait", async () => {
 		const since = new Date(Date.now() - 4 * 60_000).toISOString();
 		testing.machine = reading({
 			queue: [
@@ -95,59 +100,31 @@ describe("App's machine stats", () => {
 					since,
 					reason: "paused",
 				},
-				{
-					id: "c2",
-					project: "/code/site",
-					task: "deploy",
-					position: 2,
-					since,
-					reason: "needs Linux",
-				},
 			],
 		});
 		const view = await testing.open();
 
-		await clickShown(() => view.getByText("2 queued"));
-		const queue = await waitFor(() =>
-			view.getByRole("list", { name: "Queue" }),
+		const trigger = await waitFor(() =>
+			view.getByRole("button", { name: /System status/ }),
 		);
-		expect(queue.textContent).toContain("login");
-		expect(queue.textContent).toContain("app · 4m · paused");
-		expect(queue.textContent).toContain("site · 4m · needs Linux");
-		expect(
-			within(queue).queryByRole("button", { name: "Move login up" }),
-		).toBeNull();
-
-		await act(async () =>
-			fireEvent.click(
-				within(queue).getByRole("button", { name: "Move deploy up" }),
-			),
-		);
-		const moved = testing.posts.find((post) =>
-			post.path.startsWith("/api/queue/c2/position"),
-		);
-		expect(moved?.method).toBe("PUT");
-		expect(JSON.parse(String(moved?.body))).toEqual({ position: 1 });
-	});
-
-	it("shows no queue badge while nothing waits", async () => {
-		testing.machine = reading();
-		const view = await testing.open();
-		await waitFor(() => view.getByRole("button", { name: "More" }));
 		expect(view.queryByText(/queued$/)).toBeNull();
+		await act(async () => fireEvent.click(trigger));
+
+		const dialog = await waitFor(() =>
+			view.getByRole("dialog", { name: "System" }),
+		);
+		expect(within(dialog).queryByText("Waiting to start")).toBeNull();
 	});
 
 	it("shows nothing of the machine while the server does not say", async () => {
 		const view = await testing.open();
-		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "More" })),
-		);
-
-		await waitFor(() => view.getByRole("menuitem", { name: "Settings" }));
-		expect(view.queryByRole("region", { name: /^This / })).toBeNull();
+		await waitFor(() => view.getByRole("button", { name: "More" }));
+		expect(
+			view.container.querySelector('[data-slot="system-status-pill"]'),
+		).toBeNull();
 	});
 
-	it("surfaces critical and routine server status badges in the top bar without a sidebar footer pill", async () => {
+	it("surfaces critical server alerts in one unified top-bar indicator without a sidebar footer pill", async () => {
 		testing.machine = reading({ cpu: 0.94, load: 12.4 });
 		const view = await testing.open({
 			unbuilt: true,
@@ -162,19 +139,23 @@ describe("App's machine stats", () => {
 			],
 		});
 
-		const busy = await waitFor(() => view.getByText("Busy"));
+		const trigger = await waitFor(() => view.getByText("Build failed"));
 		const header = view.container.querySelector("header[data-page-area]");
 		expect(header?.textContent).toContain("Build failed");
-		expect(header?.textContent).toContain("Busy");
+		expect(header?.textContent).not.toContain("Busy");
 		expect(
 			view.container.querySelector('[data-slot="sidebar-status-pill"]'),
 		).toBeNull();
 
-		await act(async () => fireEvent.click(busy));
-		expect(
-			await waitFor(() => view.getByText(/Load 12\.4 on 16 cores/)),
-		).toBeTruthy();
-		expect(view.getByLabelText("CPU").textContent).toContain("94%");
+		await act(async () => fireEvent.click(trigger));
+		const dialog = await waitFor(() =>
+			view.getByRole("dialog", { name: "System" }),
+		);
+		expect(within(dialog).getByRole("alert").textContent).toContain(
+			"Web build failed",
+		);
+		expect(within(dialog).getByText(/Busy · load 12\.4 \/ 16/)).toBeTruthy();
+		expect(within(dialog).getByLabelText("CPU").textContent).toContain("94%");
 	});
 });
 

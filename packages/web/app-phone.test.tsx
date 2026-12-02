@@ -1110,6 +1110,13 @@ describe("App on a phone", () => {
 		const sheet = await waitFor(() =>
 			view.getByRole("dialog", { name: "A plan for you" }),
 		);
+		// The plan is a page of its own; the approval question follows it.
+		expect(
+			within(sheet).queryByText("Do you approve renaming the Stop button?"),
+		).toBeNull();
+		await act(async () =>
+			fireEvent.click(within(sheet).getByRole("button", { name: "Next" })),
+		);
 		expect(
 			within(sheet).getByText("Do you approve renaming the Stop button?"),
 		).toBeTruthy();
@@ -1168,6 +1175,18 @@ describe("App on a phone", () => {
 		const steps = within(sheet).getByRole("navigation", {
 			name: "question steps",
 		});
+		// The plan sits alone on the first page, ahead of Decide.
+		expect(
+			within(steps)
+				.getByRole("button", { name: "plan" })
+				.getAttribute("aria-current"),
+		).toBe("step");
+		expect(
+			within(sheet).queryByRole("textbox", { name: "Note on the decision" }),
+		).toBeNull();
+		await act(async () =>
+			fireEvent.click(within(sheet).getByRole("button", { name: "Next" })),
+		);
 		expect(
 			within(steps)
 				.getByRole("button", { name: "plan decision" })
@@ -1201,7 +1220,7 @@ describe("App on a phone", () => {
 		await act(async () =>
 			fireEvent.click(
 				within(sheet).getByRole("button", {
-					name: /Plan decision: Not approving\. Change/,
+					name: /Plan decision: Not approved\. Change/,
 				}),
 			),
 		);
@@ -1330,6 +1349,9 @@ describe("App on a phone", () => {
 		);
 		const sheet = await waitFor(() =>
 			view.getByRole("dialog", { name: "A plan for you" }),
+		);
+		await act(async () =>
+			fireEvent.click(within(sheet).getByRole("button", { name: "Next" })),
 		);
 		await act(async () =>
 			fireEvent.click(within(sheet).getByRole("checkbox", { name: "Approve" })),

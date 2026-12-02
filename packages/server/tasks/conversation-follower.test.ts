@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { FakePs } from "core/system/testing";
 import { Testing } from "../testing";
-import { follow } from "./follow";
+import { ConversationFollower } from "./conversation-follower";
 
 describe("follow", () => {
 	let ps: FakePs;
@@ -32,9 +32,14 @@ describe("follow", () => {
 			SPLATES_DEV: "http://localhost:4270",
 		});
 
-		await follow({ ps, log, send }, "alpha");
-		await follow({ ps, log, send }, null, { from: "alpha", ended: "merged" });
-		await follow({ ps, log, send }, "part", { base: "task/alpha" });
+		await new ConversationFollower({ ps, log, send }).follow("alpha");
+		await new ConversationFollower({ ps, log, send }).follow(null, {
+			from: "alpha",
+			ended: "merged",
+		});
+		await new ConversationFollower({ ps, log, send }).follow("part", {
+			base: "task/alpha",
+		});
 
 		expect(sent).toEqual([
 			{
@@ -63,23 +68,20 @@ describe("follow", () => {
 		});
 		let signal: AbortSignal | null | undefined;
 
-		await follow(
-			{
-				ps,
-				log,
-				send: async (_url, init) => {
-					signal = init.signal;
-					return new Response("{}");
-				},
+		await new ConversationFollower({
+			ps,
+			log,
+			send: async (_url, init) => {
+				signal = init.signal;
+				return new Response("{}");
 			},
-			"alpha",
-		);
+		}).follow("alpha");
 
 		expect(signal).toBeInstanceOf(AbortSignal);
 	});
 
 	it("says nothing outside a conversation", async () => {
-		await follow({ ps, log, send }, "alpha");
+		await new ConversationFollower({ ps, log, send }).follow("alpha");
 
 		expect(sent).toEqual([]);
 	});
@@ -91,15 +93,12 @@ describe("follow", () => {
 		});
 		status = 404;
 
-		await follow({ ps, log, send }, "alpha");
-		await follow(
-			{
-				ps,
-				log,
-				send: () => Promise.reject(new Error("refused")),
-			},
-			"alpha",
-		);
+		await new ConversationFollower({ ps, log, send }).follow("alpha");
+		await new ConversationFollower({
+			ps,
+			log,
+			send: () => Promise.reject(new Error("refused")),
+		}).follow("alpha");
 
 		expect(log.entries.map((entry) => String(entry.message))).toEqual([
 			"splates server did not move the conversation: 404",

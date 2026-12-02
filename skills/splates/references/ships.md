@@ -46,8 +46,8 @@ detail and the user's instructions:
   to publish. Run no ship command yourself.
 - Never change the release type or bump further. The branch already holds the
   adopted pins and refresh work.
-- If it cannot land, remove it with `--reason blocked` and explain why; this
-  stops the ship.
+- If it cannot land, defer it with `splates defer <task> --board --why "..."`
+  and explain why; this stops the ship.
 - Never queue a ship's task.
 - A ship's task may be a deliberate "check this upstream update for API breaks"
   chosen up front (Agent task), not only a fix after a failed adoption: either

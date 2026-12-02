@@ -59,14 +59,9 @@ export function Overview({
 					<p>{deferred.why}</p>
 					{open.length > 0 && (
 						<ul className="list-disc pl-5 text-muted-foreground">
-							{open.map((each, i) => (
-								// biome-ignore lint/suspicious/noArrayIndexKey: a fixed list of strings
-								<li key={i}>
-									{each.kind === "task"
-										? `#${each.id} ${each.subject}`
-										: each.kind === "question"
-											? each.text.split("\n")[0]
-											: each.what}
+							{open.map((each) => (
+								<li key={`${each.project ?? ""}:${each.id}`}>
+									#{each.id} {each.subject}
 								</li>
 							))}
 						</ul>

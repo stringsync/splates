@@ -297,7 +297,10 @@ describe("App's composer queue", () => {
 			],
 		});
 		const view = await testing.openConversations([state], "c1");
-		const queued = await view.findByRole("list", {
+		const bar = await view.findByRole("complementary", {
+			name: "Queued messages",
+		});
+		const queued = within(bar).getByRole("list", {
 			name: "messages sending",
 		});
 		expect(within(queued).getByText("Fix login")).toBeTruthy();
@@ -305,9 +308,7 @@ describe("App's composer queue", () => {
 		expect(
 			within(queued).getByRole("button", { name: /Discard/ }),
 		).toBeTruthy();
-		expect(
-			within(queued).queryByRole("button", { name: /Send now/ }),
-		).toBeNull();
+		expect(within(bar).queryByRole("button", { name: /Send now/ })).toBeNull();
 	});
 
 	it("sends while the agent works, offering Send over Stop once something is typed", async () => {
@@ -408,10 +409,15 @@ describe("App's composer queue", () => {
 
 	it("holds a queued message above the composer to send now, interrupting the turn", async () => {
 		const view = await testing.openConversations([working], "c1");
-		const queued = await view.findByRole("list", {
+		const bar = await view.findByRole("complementary", {
+			name: "Queued messages",
+		});
+		const queued = within(bar).getByRole("list", {
 			name: "messages sending",
 		});
 
+		expect(within(bar).getByText("Message queued")).toBeTruthy();
+		expect(within(bar).getByText("· sends after this turn")).toBeTruthy();
 		expect(
 			within(queued)
 				.getAllByRole("listitem")
@@ -419,7 +425,7 @@ describe("App's composer queue", () => {
 		).toEqual([expect.stringContaining("the second note")]);
 		expect(view.getAllByText(/the second note/)).toHaveLength(1);
 		await act(async () =>
-			fireEvent.click(within(queued).getByRole("button", { name: /Send now/ })),
+			fireEvent.click(within(bar).getByRole("button", { name: /Send now/ })),
 		);
 		expect(testing.posted("/api/conversations/c1/send-now")).toHaveLength(1);
 
@@ -504,14 +510,17 @@ describe("App's composer queue", () => {
 			[{ ...working, status: "stopped" }],
 			"c1",
 		);
-		const queued = await view.findByRole("list", {
+		const bar = await view.findByRole("complementary", {
+			name: "Queued messages",
+		});
+		const queued = within(bar).getByRole("list", {
 			name: "messages sending",
 		});
 
 		expect(within(queued).getByText("the second note")).toBeTruthy();
 		expect(within(queued).getByRole("button", { name: /Edit/ })).toBeTruthy();
 		await act(async () =>
-			fireEvent.click(within(queued).getByRole("button", { name: /Send now/ })),
+			fireEvent.click(within(bar).getByRole("button", { name: /Send now/ })),
 		);
 		expect(testing.posted("/api/conversations/c1/send-now")).toHaveLength(1);
 
@@ -572,5 +581,62 @@ describe("App's composer queue", () => {
 		);
 		expect(textIn(box(view))).toBe("");
 		expect(view.getByText("Not taken back: already sent")).toBeTruthy();
+	});
+
+	it("shows a single queue-level Send now header for multiple queued messages and renders attached files", async () => {
+		const view = await testing.openConversations(
+			[
+				conversation({
+					id: "c1",
+					title: "Fix login",
+					status: "running",
+					taking: "queue",
+					messages: [
+						message("user", "go"),
+						{
+							...message("user", "[SPLATES TASK #12]\n\ncheck the footer"),
+							queued: true,
+							at: queuedAt,
+						},
+						{
+							role: "user",
+							parts: [
+								{
+									type: "file",
+									name: "report.pdf",
+									title: "audit-report.pdf",
+									mimeType: "application/pdf",
+								},
+							],
+							plan: null,
+							at: queuedAt,
+							until: null,
+							queued: true,
+						},
+					],
+				}),
+			],
+			"c1",
+			{
+				todos: [
+					todo({
+						id: 12,
+						subject: "Fix sticky composer footer overlap on narrow viewports",
+					}),
+				],
+			},
+		);
+
+		const bar = await view.findByRole("complementary", {
+			name: "Queued messages",
+		});
+		expect(within(bar).getByText("2 messages queued")).toBeTruthy();
+		expect(
+			within(bar).getAllByRole("button", { name: /Send now/ }),
+		).toHaveLength(1);
+		expect(within(bar).getByTitle("[SPLATES TASK #12]").textContent).toContain(
+			"Fix sticky composer footer overlap on narrow viewports",
+		);
+		expect(within(bar).getByTitle("audit-report.pdf")).toBeTruthy();
 	});
 });

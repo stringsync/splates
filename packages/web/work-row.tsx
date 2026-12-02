@@ -13,6 +13,7 @@ import {
 	UnplugIcon,
 } from "lucide-react";
 import { createContext, type JSX, type ReactNode, use, useState } from "react";
+import { Button } from "#web/components/ui/button.tsx";
 import {
 	Collapsible,
 	CollapsibleContent,
@@ -22,10 +23,10 @@ import { cn } from "#web/lib/utils.ts";
 import { BuddyAvatar, LiveBuddyContext } from "./buddy-avatar";
 import { InMessage, useCardReply } from "./card-reply";
 import { useNow } from "./hooks/use-now";
+import { InlineFailure } from "./inline-failure";
 import { Markdown } from "./markdown";
 import { Spinner } from "./pending";
 import { QuietCounts } from "./quiet-events";
-import { ThreadAction } from "./thread-action";
 import { timeline } from "./timeline";
 import { tokens } from "./usage";
 import { flagged, label, type Work, warning, worked } from "./work";
@@ -66,11 +67,14 @@ export const StoppedUI = makeAssistantDataUI<{ at: string }>({
  * Renders a `data-interrupted` part: the line that ends a turn cut short by a
  * lost connection or a reset, so the thread says why it ends where it does.
  */
-export const InterruptedUI = makeAssistantDataUI<{ at: string }>({
+export const InterruptedUI = makeAssistantDataUI<{
+	at: string;
+	reconnecting?: boolean;
+}>({
 	name: "interrupted",
-	render: () => (
+	render: ({ data }) => (
 		<InMessage>
-			<Interrupted />
+			<Interrupted reconnecting={data.reconnecting === true} />
 		</InMessage>
 	),
 });
@@ -336,30 +340,42 @@ function Plan({ steps }: { steps: Step[] }): JSX.Element {
 	);
 }
 
-/** The line, with a button to carry on while the person has said nothing since. */
-function Interrupted(): JSX.Element {
+/** The line, showing auto-reconnect progress or a button to carry on while the person has said nothing since. */
+function Interrupted({ reconnecting }: { reconnecting: boolean }): JSX.Element {
 	const { reply, sent } = useCardReply();
 	const last = useAuiState(
 		(state) => state.message.index === state.thread.messages.length - 1,
 	);
+	const active = last && sent === null;
+	const autoReconnecting = active && reconnecting;
+	const reconnect = active && !autoReconnecting ? (reply?.send ?? null) : null;
 	return (
-		<div
-			data-slot="interrupted"
-			className="my-2 flex flex-col gap-2 text-muted-foreground text-sm"
-		>
-			<span className="flex items-center gap-1.5">
-				<UnplugIcon className="size-3 shrink-0" />
-				Interrupted, connection lost
-			</span>
-			{last && sent === null && reply?.send != null ? (
-				<ThreadAction
-					title={RECONNECT}
-					onClick={() => void reply.send?.(RECONNECT)}
-				>
-					Reconnect
-				</ThreadAction>
-			) : null}
-		</div>
+		<InlineFailure
+			slot="interrupted"
+			tone={active ? "warning" : "muted"}
+			icon={
+				autoReconnecting ? (
+					<Spinner className="size-3.5 animate-spin" />
+				) : (
+					<UnplugIcon />
+				)
+			}
+			label="Connection lost"
+			aside={autoReconnecting ? "reconnecting…" : undefined}
+			actions={
+				reconnect !== null ? (
+					<Button
+						type="button"
+						size="xs"
+						variant="secondary"
+						title={RECONNECT}
+						onClick={() => void reconnect(RECONNECT)}
+					>
+						Reconnect
+					</Button>
+				) : undefined
+			}
+		/>
 	);
 }
 

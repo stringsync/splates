@@ -313,7 +313,7 @@ describe.concurrent("merge, logging and checks", () => {
 			const blocker = await deps.tasks.add("Build the client", null);
 			const held = await deps.tasks.add("Retry on 413", null);
 			await held.take("alpha");
-			await held.block({ blockedBy: [blocker.id], task: "alpha" });
+			await held.update({ blockedBy: [blocker.id] });
 
 			await expect(merge(deps, worktree)).toBail("blocked", {
 				message: `'alpha' waits on #${blocker.id} Build the client`,

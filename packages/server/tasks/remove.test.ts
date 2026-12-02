@@ -1,6 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { taskShow } from "../board";
-import { queueAdd } from "../queue";
 import { LIVE_PID, Testing } from "../testing";
 import { add } from "./add";
 import { remove } from "./remove";
@@ -107,25 +105,22 @@ describe("remove", () => {
 			});
 		});
 
-		it("refuses a deferral with no why or no blocker, saying how to name them, and keeps the tree", async () => {
+		it("rejects blocked and redo reasons with a pointer to splates defer, keeping the tree", async () => {
 			await expect(remove(deps, "alpha", { reason: "blocked" })).toBail(
 				"usage",
 				{
-					message: "--why",
+					message: "splates defer",
 				},
 			);
-			await expect(
-				remove(deps, "alpha", {
-					reason: "blocked",
-					deferral: { why: "It needs a key." },
-				}),
-			).toBail("usage", { message: "--closes-on" });
-			await expect(
-				remove(deps, "alpha", {
-					reason: "blocked",
-					deferral: { why: "It needs #99.", blockedBy: [99] },
-				}),
-			).toBail("not_found");
+			await expect(remove(deps, "alpha", { reason: "redo" })).toBail("usage", {
+				message: "splates defer",
+			});
+			await expect(remove(deps, "alpha", { reason: "unknown" })).toBail(
+				"usage",
+				{
+					message: "nothing, moot, superseded",
+				},
+			);
 
 			expect((await deps.service.find("alpha")).status).not.toBe("removed");
 		});
@@ -190,44 +185,6 @@ describe("remove", () => {
 			expect(await deps.tasks.all()).toEqual([]);
 			expect((await deps.service.find("alpha")).status).toBe("removed");
 		});
-
-		it("keeps why the work stopped and each blocker on the task it took, linking the tasks", async () => {
-			const blocker = await deps.tasks.add("Build the upload client", null);
-			const started = await deps.tasks.add("Retry on 413", null);
-			await add(deps, "alpha", { tasks: [started.id] });
-			await remove(deps, "alpha", {
-				reason: "blocked",
-				conversation: "c1",
-				deferral: {
-					why: "The fix needs the new upload client.",
-					blockedBy: [blocker.id],
-					detail: "Stopped: the client is half built.",
-				},
-			});
-
-			const state = (await deps.tasks.find(started.id)).state;
-			expect(state).toMatchObject({
-				takenBy: null,
-				blockedBy: [blocker.id],
-				text: "Stopped: the client is half built.",
-				deferred: {
-					why: "The fix needs the new upload client.",
-					task: "alpha",
-					conversation: "c1",
-					tasks: [{ id: blocker.id, subject: "Build the upload client" }],
-					questions: [],
-					outside: [],
-				},
-			});
-			expect(deps.out()).toContain(`waits on: task ${blocker.id} merging`);
-			await taskShow(deps, started.id);
-			expect(deps.out()).toContain(
-				"deferred:  from alpha, 0m ago: The fix needs the new upload client.",
-			);
-			expect(deps.out()).toContain(
-				`[ ] #${blocker.id} Build the upload client (available)`,
-			);
-		});
 	});
 
 	it("keeps the board its lane is on with how it ended, and none for one off the list", async () => {
@@ -272,61 +229,6 @@ describe("remove", () => {
 			{ id: first.id, subject: first.subject },
 			{ id: second.id, subject: second.subject },
 		]);
-	});
-
-	it("keeps blocked-deferred tasks queued behind their blockers so a fresh conversation picks them up", async () => {
-		const started = await deps.tasks.add("Retry on 413", null);
-		const taken = await deps.tasks.add("Log the retries", null);
-		await queueAdd(deps, [started.id, taken.id]);
-		await add(deps, "alpha", { tasks: [started.id] });
-		await (await deps.tasks.find(taken.id)).take("alpha");
-		const blocker = await deps.tasks.add("Build the client", null);
-
-		await remove(deps, "alpha", {
-			reason: "blocked",
-			deferral: { why: "It needs the client.", blockedBy: [blocker.id] },
-		});
-
-		expect([
-			(await deps.tasks.find(started.id)).state,
-			(await deps.tasks.find(taken.id)).state,
-		]).toMatchObject([
-			{ stage: "queued", takenBy: null },
-			{ stage: "queued", takenBy: null },
-		]);
-	});
-
-	it("gives work started with no board task a queued one of its own to hold its deferral", async () => {
-		const blocker = await deps.tasks.add("Build the client", null);
-		await add(deps, "alpha");
-		const worktree = (await deps.service.find("alpha")).path;
-		await deps.fs.write(
-			`${worktree}/SPLATES.md`,
-			"# alpha\n\n## Goal\n\nStop uploads retrying a 413\n",
-		);
-
-		const { released } = await remove(deps, "alpha", {
-			reason: "blocked",
-			deferral: { why: "It needs the client.", blockedBy: [blocker.id] },
-		});
-
-		const [, held] = await deps.tasks.all();
-		expect(released).toEqual([
-			{ id: held?.id ?? 0, subject: "Stop uploads retrying a 413" },
-		]);
-		expect(held?.state).toMatchObject({
-			subject: "Stop uploads retrying a 413",
-			slug: "alpha",
-			from: "alpha",
-			stage: "queued",
-			takenBy: null,
-			deferred: {
-				why: "It needs the client.",
-				tasks: [{ id: blocker.id, subject: "Build the client" }],
-			},
-		});
-		expect(held?.text).toContain("## Goal");
-		expect(deps.out()).toContain("holds the deferred work");
 	});
 
 	it("tells 'already removed' apart from 'never existed'", async () => {

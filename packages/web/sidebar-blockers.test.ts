@@ -142,8 +142,6 @@ describe("resolveSidebarBlockers", () => {
 					why: "Needs #10",
 					at: "2026-01-01T00:00:00Z",
 					tasks: [{ id: 10, subject: "Upstream" }],
-					questions: [],
-					outside: [],
 				},
 			}),
 		];

@@ -1,18 +1,20 @@
 import { basename, dirname } from "node:path";
 import { SystemTimer } from "core/time";
+import type { DeferralDestination } from "../board";
 import type { ConversationList } from "../conversations";
 import type { ReapedCred } from "../creds";
 import { fail } from "../exit";
 import { mergeEstimates, quarantinedTests, TaskBranches } from "../merge";
 import type { Project, ProjectWatch } from "../server/shared";
 import { fileResponse, MEDIA_TYPES, refuse } from "../server/shared";
+import { type DeferResult, defer } from "./defer";
 import { parseDiff } from "./diff";
 import { editorOf } from "./editors";
+import { grantRetry } from "./grant-retry";
 import { mergeOutput } from "./merge-output";
 import { inTree } from "./open";
 import { openQuestions } from "./open-questions";
 import { remove } from "./remove";
-import { grantRetry } from "./retry";
 
 /**
  * What a project's page reads of its tasks, and what it does to them. Each
@@ -302,6 +304,120 @@ export class TaskRoutes {
 			conversation.move(null, service.git.root);
 		}
 		this.#watch.tick();
+	};
+
+	// `splates defer` from the page: stops any active agent immediately,
+	// discards the worktree, preserves notes on the board task, returns the
+	// task to queue (with empty-queue fallback) or board, and optionally
+	// archives the conversation.
+	readonly deferTask = async (request: Request): Promise<Response> => {
+		const task = decodeURIComponent(
+			new URL(request.url).pathname.split("/")[3] ?? "",
+		);
+		const body = (await request.json().catch(() => ({}))) as {
+			destination?: unknown;
+			conversation?: unknown;
+			why?: unknown;
+			archive?: unknown;
+		};
+		if (body.destination !== "queue" && body.destination !== "board") {
+			return refuse(400, "usage", "destination must be 'queue' or 'board'");
+		}
+		const conversation =
+			typeof body.conversation === "string" && body.conversation !== ""
+				? body.conversation
+				: undefined;
+		const why = typeof body.why === "string" ? body.why : "";
+		const archive = body.archive === true;
+		const result = await this.deferNamed(task, {
+			destination: body.destination,
+			conversation,
+			why,
+			archive,
+		});
+		return Response.json({
+			task,
+			destination: result.destination,
+			fallback: result.fallback,
+			released: result.released,
+		});
+	};
+
+	/** Defers `task` from the page, stopping each conversation on it first. */
+	readonly deferNamed = async (
+		task: string,
+		{
+			destination,
+			conversation,
+			why = "",
+			archive = false,
+		}: {
+			destination: DeferralDestination;
+			conversation?: string;
+			why?: string;
+			archive?: boolean;
+		},
+	): Promise<DeferResult> => {
+		const { journal, service, log, tasks: queue, slots, creds } = this.#project;
+		const allConversations = await this.#conversations.list();
+		const on = allConversations.filter((each) => each.state.task === task);
+		if (
+			conversation !== undefined &&
+			!on.some((each) => each.id === conversation)
+		) {
+			const named = allConversations.find((each) => each.id === conversation);
+			if (named !== undefined) {
+				on.push(named);
+			}
+		}
+		for (const each of on) {
+			await each.cancel();
+			await each.stop();
+		}
+		const result = await journal.record(
+			"defer",
+			task,
+			() =>
+				defer(
+					{
+						service,
+						log,
+						tasks: queue,
+						slots,
+						branches: TaskBranches.of({
+							git: service.git,
+							config: service.config,
+							creds,
+						}),
+						creds,
+					},
+					task,
+					{
+						force: true,
+						conversation: conversation ?? on[0]?.id,
+						destination,
+						why,
+						requireWhy: false,
+					},
+				),
+			({ destination: actual, fallback, released }) => ({
+				why,
+				destination: actual,
+				fallback,
+				released,
+			}),
+		);
+		if (result.reapedCreds.length > 0) {
+			await this.#onCredsCleared?.(result.reapedCreds);
+		}
+		for (const each of on) {
+			each.move(null, service.git.root);
+			if (archive) {
+				await each.archive();
+			}
+		}
+		this.#watch.tick();
+		return result;
 	};
 }
 

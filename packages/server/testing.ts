@@ -167,6 +167,7 @@ export class Testing implements AsyncDisposable {
 			dictationWords: [],
 			projects: null,
 			shared: [],
+			overlapIgnore: [],
 			rec: null,
 			signals: {},
 		};

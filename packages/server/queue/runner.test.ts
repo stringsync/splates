@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
 import { FakeTimer } from "core/time/testing";
-import { laneAdd, laneQueue, taskAdd, taskUpdate } from "../board";
+import { LaneCommands, TaskEdits } from "../board";
 import type { QueueSpot } from "../conversations";
 import { Testing } from "../testing";
 import { queueAdd, queueRemove } from "./commands";
@@ -30,8 +30,6 @@ describe("QueueRunner", () => {
 	let waiting: number[];
 	/** Whether the quota reserve holds agent-queued tasks. */
 	let reserved: boolean;
-	/** The deferred tasks sent back to their conversations, by id. */
-	let resumed: number[];
 
 	/** Waits out every start under way, and the runner's note that it ended. */
 	const settled = async (): Promise<void> => {
@@ -56,10 +54,6 @@ describe("QueueRunner", () => {
 				const start = starting(each);
 				pending.push(start);
 				return start;
-			},
-			resume: async (task) => {
-				resumed.push(task.id);
-				return true;
 			},
 			held,
 			paused: () => paused,
@@ -86,7 +80,6 @@ describe("QueueRunner", () => {
 		full = null;
 		waiting = [];
 		reserved = false;
-		resumed = [];
 		starting = async (each) => {
 			await (await deps.tasks.find(each.queued.id)).take(each.task);
 			if (each.held !== undefined) {
@@ -104,7 +97,7 @@ describe("QueueRunner", () => {
 		await deps[Symbol.asyncDispose]();
 	});
 
-	it("starts a deferred task in a fresh conversation once its blockers merge instead of waking the old thread", async () => {
+	it("starts a deferred task in a fresh conversation once its blockers merge", async () => {
 		const blocker = await deps.tasks.add("Build the client", null);
 		const deferred = await deps.tasks.add("Retry on 413", null);
 		await deferred.defer(
@@ -114,50 +107,20 @@ describe("QueueRunner", () => {
 			},
 			{ task: "alpha", conversation: "talk" },
 		);
-		// Even a legacy deferred task with notify set must not wake its old conversation.
-		await deps.tasks.revise(deferred.id, (state) =>
-			state.deferred === undefined
-				? state
-				: { ...state, deferred: { ...state.deferred, notify: true } },
-		);
 		await queueAdd(deps, [deferred.id]);
 
 		await runner.sweep();
-		expect(resumed).toEqual([]);
 		expect(started).toEqual([]);
 
 		await (await deps.tasks.find(blocker.id)).remove("abc123");
 		await runner.sweep();
 		await settled();
 
-		expect(resumed).toEqual([]);
 		expect(started.map(({ queued }) => queued.id)).toEqual([deferred.id]);
 	});
 
-	it("still notifies an open taken task whose blocker-add blockers ended", async () => {
-		const blocker = await deps.tasks.add("Build the client", null);
-		const open = await deps.tasks.add("Retry on 413", null);
-		await open.take("alpha");
-		await open.block({
-			blockedBy: [blocker.id],
-			task: "alpha",
-			conversation: "talk",
-		});
-
-		await runner.sweep();
-		expect(resumed).toEqual([]);
-
-		await (await deps.tasks.find(blocker.id)).remove("abc123");
-		await runner.sweep();
-		await runner.sweep();
-		await settled();
-
-		expect(resumed).toEqual([open.id]);
-		expect(started).toEqual([]);
-	});
-
 	it("starts nothing that is not queued", async () => {
-		await taskAdd(deps, "Totals first", null, {
+		await new TaskEdits(deps).add("Totals first", null, {
 			assignee: { agent: "claude" },
 		});
 
@@ -167,11 +130,11 @@ describe("QueueRunner", () => {
 	});
 
 	it("starts queued tasks in dependency order, once each, on the model each names or Autopick's", async () => {
-		await taskAdd(deps, "Breakdowns", null, {
+		await new TaskEdits(deps).add("Breakdowns", null, {
 			assignee: { agent: "claude", model: "sonnet" },
 		});
-		await taskAdd(deps, "Totals first", null);
-		await taskUpdate(deps, 1, { blockedBy: [2] });
+		await new TaskEdits(deps).add("Totals first", null);
+		await new TaskEdits(deps).update(1, { blockedBy: [2] });
 		await queueAdd(deps, [1, 2]);
 
 		await runner.sweep();
@@ -188,12 +151,18 @@ describe("QueueRunner", () => {
 	});
 
 	it("starts a queued lane's tasks as their blockers land, and keeps one blocked outside it queued", async () => {
-		await laneAdd(deps, "Licensing");
-		await taskAdd(deps, "Store licenses", null, { lane: 1 });
-		await taskAdd(deps, "Check them", null, { lane: 1, blockedBy: [1] });
-		await taskAdd(deps, "Elsewhere", null);
-		await taskAdd(deps, "Bill them", null, { lane: 1, blockedBy: [3] });
-		await laneQueue(deps, 1, true);
+		await new LaneCommands(deps).add("Licensing");
+		await new TaskEdits(deps).add("Store licenses", null, { lane: 1 });
+		await new TaskEdits(deps).add("Check them", null, {
+			lane: 1,
+			blockedBy: [1],
+		});
+		await new TaskEdits(deps).add("Elsewhere", null);
+		await new TaskEdits(deps).add("Bill them", null, {
+			lane: 1,
+			blockedBy: [3],
+		});
+		await new LaneCommands(deps).queue(1, true);
 
 		await runner.sweep();
 		await settled();
@@ -209,8 +178,8 @@ describe("QueueRunner", () => {
 	});
 
 	it("asks the agent to groom an ungroomed task in Backlog before working it, and not one in a lane", async () => {
-		await taskAdd(deps, "Raw", null);
-		await taskAdd(deps, "Groomed", null, { lane: "new" });
+		await new TaskEdits(deps).add("Raw", null);
+		await new TaskEdits(deps).add("Groomed", null, { lane: "new" });
 		await queueAdd(deps, [1, 2]);
 
 		await runner.sweep();
@@ -225,8 +194,10 @@ describe("QueueRunner", () => {
 	});
 
 	it("starts nothing while paused, saying so on each held conversation, and starts them on the sweep after a resume", async () => {
-		await taskAdd(deps, "One", null, { assignee: { agent: "claude" } });
-		await taskAdd(deps, "Two", null, {
+		await new TaskEdits(deps).add("One", null, {
+			assignee: { agent: "claude" },
+		});
+		await new TaskEdits(deps).add("Two", null, {
 			blockedBy: [1],
 			assignee: { agent: "claude" },
 		});
@@ -247,8 +218,12 @@ describe("QueueRunner", () => {
 	});
 
 	it("starts nothing while slots are full, saying so on each held conversation, and reports how many wait", async () => {
-		await taskAdd(deps, "One", null, { assignee: { agent: "claude" } });
-		await taskAdd(deps, "Two", null, { assignee: { agent: "claude" } });
+		await new TaskEdits(deps).add("One", null, {
+			assignee: { agent: "claude" },
+		});
+		await new TaskEdits(deps).add("Two", null, {
+			assignee: { agent: "claude" },
+		});
 		await queueAdd(deps, [1, 2]);
 		full = "slots full (8/8)";
 
@@ -270,8 +245,12 @@ describe("QueueRunner", () => {
 	});
 
 	it("holds an agent-queued task inside the quota reserve, never the person's, and starts it once a window frees up", async () => {
-		await taskAdd(deps, "Mine", null, { assignee: { agent: "claude" } });
-		await taskAdd(deps, "Theirs", null, { assignee: { agent: "claude" } });
+		await new TaskEdits(deps).add("Mine", null, {
+			assignee: { agent: "claude" },
+		});
+		await new TaskEdits(deps).add("Theirs", null, {
+			assignee: { agent: "claude" },
+		});
 		await queueAdd(deps, [1]);
 		await queueAdd(deps, [2], {
 			by: {
@@ -295,9 +274,9 @@ describe("QueueRunner", () => {
 	});
 
 	it("starts queued tasks nothing blocks one at a time, a gap apart, with at most two starting at once", async () => {
-		await taskAdd(deps, "One", null);
-		await taskAdd(deps, "Two", null);
-		await taskAdd(deps, "Three", null);
+		await new TaskEdits(deps).add("One", null);
+		await new TaskEdits(deps).add("Two", null);
+		await new TaskEdits(deps).add("Three", null);
 		await queueAdd(deps, [1, 2, 3]);
 		/** Ends each start once the test says, by queued task. */
 		const finish = new Map<number, () => void>();
@@ -334,7 +313,7 @@ describe("QueueRunner", () => {
 	});
 
 	it("tries a refused queued task again after a wait that doubles with each refusal", async () => {
-		await taskAdd(deps, "Totals first", null);
+		await new TaskEdits(deps).add("Totals first", null);
 		await queueAdd(deps, [1]);
 		starting = async () => {
 			throw new Error("index.lock exists");
@@ -371,7 +350,7 @@ describe("QueueRunner", () => {
 	});
 
 	it("tries a refused queued task again at once when it changes", async () => {
-		await taskAdd(deps, "Totals first", null);
+		await new TaskEdits(deps).add("Totals first", null);
 		await queueAdd(deps, [1]);
 		starting = async () => {
 			throw new Error("hook_failed");
@@ -383,14 +362,14 @@ describe("QueueRunner", () => {
 		await settled();
 		expect(started).toHaveLength(1);
 
-		await taskUpdate(deps, 1, { text: "with the hook fixed" });
+		await new TaskEdits(deps).update(1, { text: "with the hook fixed" });
 		timer.fireTimeouts();
 		await runner.sweep();
 		expect(started).toHaveLength(2);
 	});
 
 	it("says on its held conversation why a start was refused, and tries it again once asked", async () => {
-		await taskAdd(deps, "Totals first", null);
+		await new TaskEdits(deps).add("Totals first", null);
 		await queueAdd(deps, [1]);
 		starting = async () => {
 			throw new Error("hook_failed: install exited 1\nat line 3");
@@ -414,10 +393,10 @@ describe("QueueRunner", () => {
 	});
 
 	it("holds a conversation only for a queued task that can start, none for one waiting on another", async () => {
-		await taskAdd(deps, "Breakdowns", null);
-		await taskAdd(deps, "Totals first", null);
-		await taskAdd(deps, "Someday", null);
-		await taskUpdate(deps, 1, { blockedBy: [2] });
+		await new TaskEdits(deps).add("Breakdowns", null);
+		await new TaskEdits(deps).add("Totals first", null);
+		await new TaskEdits(deps).add("Someday", null);
+		await new TaskEdits(deps).update(1, { blockedBy: [2] });
 		await queueAdd(deps, [1, 2]);
 		starting = () => new Promise(() => {});
 
@@ -434,9 +413,9 @@ describe("QueueRunner", () => {
 	});
 
 	it("keeps queued a task waiting on one neither queued nor running, starting that once it is queued", async () => {
-		await taskAdd(deps, "Breakdowns", null);
-		await taskAdd(deps, "Totals first", null);
-		await taskUpdate(deps, 1, { blockedBy: [2] });
+		await new TaskEdits(deps).add("Breakdowns", null);
+		await new TaskEdits(deps).add("Totals first", null);
+		await new TaskEdits(deps).update(1, { blockedBy: [2] });
 		await queueAdd(deps, [1]);
 
 		await runner.sweep();
@@ -456,8 +435,8 @@ describe("QueueRunner", () => {
 	});
 
 	it("starts a task whose blocker was removed without merging, telling its agent", async () => {
-		await taskAdd(deps, "Totals first", null);
-		await taskAdd(deps, "Breakdowns", null);
+		await new TaskEdits(deps).add("Totals first", null);
+		await new TaskEdits(deps).add("Breakdowns", null);
 		await queueAdd(deps, [2]);
 		await (await deps.tasks.find(1)).remove();
 		// As a record from before removing a blocker dropped its link.
@@ -474,11 +453,11 @@ describe("QueueRunner", () => {
 	});
 
 	it("keeps a chain queued whole when the task at its root is not queued", async () => {
-		await taskAdd(deps, "Charts", null);
-		await taskAdd(deps, "Breakdowns", null);
-		await taskAdd(deps, "Totals first", null);
-		await taskUpdate(deps, 1, { blockedBy: [2] });
-		await taskUpdate(deps, 2, { blockedBy: [3] });
+		await new TaskEdits(deps).add("Charts", null);
+		await new TaskEdits(deps).add("Breakdowns", null);
+		await new TaskEdits(deps).add("Totals first", null);
+		await new TaskEdits(deps).update(1, { blockedBy: [2] });
+		await new TaskEdits(deps).update(2, { blockedBy: [3] });
 		await queueAdd(deps, [1, 2]);
 
 		await runner.sweep();
@@ -492,7 +471,7 @@ describe("QueueRunner", () => {
 	});
 
 	it("hands a queued task's held conversation to its start, keeping it until it takes the task", async () => {
-		await taskAdd(deps, "Totals first", null);
+		await new TaskEdits(deps).add("Totals first", null);
 		await queueAdd(deps, [1]);
 		await runner.sweep();
 		const [conversation] = held.held;
@@ -509,10 +488,18 @@ describe("QueueRunner", () => {
 	});
 
 	it("drops a held conversation once its task is unqueued, taken another way, or blocked again", async () => {
-		await taskAdd(deps, "Unqueued", null, { assignee: { agent: "claude" } });
-		await taskAdd(deps, "Taken", null, { assignee: { agent: "claude" } });
-		await taskAdd(deps, "Blocked", null, { assignee: { agent: "claude" } });
-		await taskAdd(deps, "Blocker", null, { assignee: { agent: "claude" } });
+		await new TaskEdits(deps).add("Unqueued", null, {
+			assignee: { agent: "claude" },
+		});
+		await new TaskEdits(deps).add("Taken", null, {
+			assignee: { agent: "claude" },
+		});
+		await new TaskEdits(deps).add("Blocked", null, {
+			assignee: { agent: "claude" },
+		});
+		await new TaskEdits(deps).add("Blocker", null, {
+			assignee: { agent: "claude" },
+		});
 		await queueAdd(deps, [1, 2, 3]);
 		starting = async () => {
 			throw new Error("hook_failed");
@@ -524,7 +511,7 @@ describe("QueueRunner", () => {
 		await queueRemove(deps, [1]);
 		await (await deps.tasks.find(2)).take("by-hand");
 		await (await deps.tasks.find(4)).take("blocker");
-		await taskUpdate(deps, 3, { blockedBy: [4] });
+		await new TaskEdits(deps).update(3, { blockedBy: [4] });
 		await runner.sweep();
 
 		expect(held.dropped).toEqual(["h1", "h2", "h3"]);
@@ -532,8 +519,8 @@ describe("QueueRunner", () => {
 	});
 
 	it("holds no conversation for a task that names no agent while it waits for room, so none sits at an agent Autopick only guessed", async () => {
-		await taskAdd(deps, "One", null);
-		await taskAdd(deps, "Two", null);
+		await new TaskEdits(deps).add("One", null);
+		await new TaskEdits(deps).add("Two", null);
 		await queueAdd(deps, [1, 2]);
 		paused = true;
 
@@ -551,7 +538,7 @@ describe("QueueRunner", () => {
 	});
 
 	it("holds another on the agent its task names once that changes", async () => {
-		await taskAdd(deps, "Totals first", null);
+		await new TaskEdits(deps).add("Totals first", null);
 		await queueAdd(deps, [1]);
 		starting = async () => {
 			throw new Error("hook_failed");
@@ -560,7 +547,7 @@ describe("QueueRunner", () => {
 		await settled();
 		expect(held.held.map((each) => each.agent)).toEqual(["claude"]);
 
-		await taskUpdate(deps, 1, { assignee: { agent: "codex" } });
+		await new TaskEdits(deps).update(1, { assignee: { agent: "codex" } });
 		await runner.sweep();
 		await settled();
 
@@ -569,7 +556,7 @@ describe("QueueRunner", () => {
 	});
 
 	it("starts a task that names no agent on what Autopick decides as it starts, held and told there", async () => {
-		await taskAdd(deps, "Totals first", null);
+		await new TaskEdits(deps).add("Totals first", null);
 		await queueAdd(deps, [1]);
 		picker.decides = { agent: "codex", model: "o3", effort: "high" };
 
@@ -585,11 +572,11 @@ describe("QueueRunner", () => {
 	});
 
 	it("has Autopick judge an ungroomed Backlog task that names no agent as it is added, not one in a lane", async () => {
-		await taskAdd(deps, "Totals first", null);
-		await taskAdd(deps, "Named", null, {
+		await new TaskEdits(deps).add("Totals first", null);
+		await new TaskEdits(deps).add("Named", null, {
 			assignee: { agent: "codex", model: "o3" },
 		});
-		await taskAdd(deps, "Groomed", null, { lane: "new" });
+		await new TaskEdits(deps).add("Groomed", null, { lane: "new" });
 
 		await runner.sweep();
 		await settled();
@@ -601,7 +588,7 @@ describe("QueueRunner", () => {
 	});
 
 	it("keeps the agent a task names, asking Autopick nothing", async () => {
-		await taskAdd(deps, "Totals first", null, {
+		await new TaskEdits(deps).add("Totals first", null, {
 			assignee: { agent: "codex", model: "o3" },
 		});
 		await queueAdd(deps, [1]);
@@ -618,16 +605,18 @@ describe("QueueRunner", () => {
 	});
 
 	it("leaves to a person's conversation the queued task it took, as a `[SPLATES TASK #N]` start does", async () => {
-		await taskAdd(deps, "Totals first", null);
-		await taskAdd(deps, "Blocker", null, { assignee: { agent: "claude" } });
-		await taskUpdate(deps, 1, { blockedBy: [2] });
+		await new TaskEdits(deps).add("Totals first", null);
+		await new TaskEdits(deps).add("Blocker", null, {
+			assignee: { agent: "claude" },
+		});
+		await new TaskEdits(deps).update(1, { blockedBy: [2] });
 		await queueAdd(deps, [1, 2]);
 		starting = () => new Promise(() => {});
 		await runner.sweep();
 
 		// The person's own agent claims it with `splates add --task 1`.
 		await (await deps.tasks.find(1)).take("totals-by-hand");
-		await taskUpdate(deps, 1, { removeBlockedBy: [2] });
+		await new TaskEdits(deps).update(1, { removeBlockedBy: [2] });
 		await runner.sweep();
 
 		expect(started.map(({ queued }) => queued.id)).toEqual([2]);
@@ -636,7 +625,7 @@ describe("QueueRunner", () => {
 	});
 
 	it("tries a refused start again only once its task changes, not for what Autopick kept on it", async () => {
-		await taskAdd(deps, "Totals first", null);
+		await new TaskEdits(deps).add("Totals first", null);
 		await queueAdd(deps, [1]);
 		picker.keeps = async (queued) => {
 			await deps.tasks.store.locked(async () => {
@@ -667,8 +656,8 @@ describe("QueueRunner", () => {
 	});
 
 	it("keeps a live talk conversation through blocking and hands the task to it on start", async () => {
-		await taskAdd(deps, "Blocker first", null);
-		await taskAdd(deps, "Follow-up", null, { blockedBy: [1] });
+		await new TaskEdits(deps).add("Blocker first", null);
+		await new TaskEdits(deps).add("Follow-up", null, { blockedBy: [1] });
 		await queueAdd(deps, [2]);
 		held.held.push({
 			id: "live-1",
@@ -685,7 +674,7 @@ describe("QueueRunner", () => {
 		expect(started).toEqual([]);
 
 		// Unblock task 2; the queue should start it in live-1 on codex without holding a second conversation.
-		await taskUpdate(deps, 2, { removeBlockedBy: [1] });
+		await new TaskEdits(deps).update(2, { removeBlockedBy: [1] });
 		await runner.sweep();
 
 		expect(held.dropped).toEqual([]);

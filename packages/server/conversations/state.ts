@@ -115,6 +115,8 @@ export interface ConversationState {
 	status: Status;
 	/** Why it failed, for `failed`. */
 	error: string | null;
+	/** An automatic reconnect is scheduled after a lost connection; absent otherwise. */
+	reconnecting?: true;
 	/**
 	 * When splates stopped its agent for sitting idle `IDLE_STOP`; null otherwise,
 	 * and again once it starts.

@@ -1,5 +1,5 @@
 import type { Logger } from "core/log";
-import { ProjectSkills, SKILLS_DIR, versionOf } from "core/skills";
+import { ProjectSkills } from "core/skills";
 import type { Fs, Ps } from "core/system";
 
 /**
@@ -14,12 +14,4 @@ export function projectSkills(
 	deps: { fs: Fs; ps: Ps; log: Logger },
 ): ProjectSkills {
 	return new ProjectSkills(root, { ...deps, source: SOURCE });
-}
-
-/** The installed splates skill's version, or null when absent or unreadable. */
-export function installedVersion(fs: Fs, root: string): Promise<string | null> {
-	return fs
-		.read(`${root}/${SKILLS_DIR}/splates/SKILL.md`)
-		.then(versionOf)
-		.catch((): null => null);
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
-import { add, remove } from "../tasks";
+import { add, defer, remove } from "../tasks";
 import { Testing } from "../testing";
-import { taskAdd, taskRemove, taskUpdate } from "./task-edit";
+import { TaskEdits } from "./task-edits";
 import { decodeTask } from "./task-file";
 
 /** Task `id` as its record holds it. */
@@ -14,8 +14,8 @@ async function stored(deps: Testing, id: number): Promise<unknown> {
 describe("TaskStore", () => {
 	it("starts a task under the queued task it takes up", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "support dark mode", null);
-		await taskAdd(deps, "dark charts too", null);
+		await new TaskEdits(deps).add("support dark mode", null);
+		await new TaskEdits(deps).add("dark charts too", null);
 
 		await add(deps, "dark", { tasks: [1] });
 
@@ -35,7 +35,7 @@ describe("TaskStore", () => {
 
 	it("numbers a task that takes up no queued task off the list, and forgets it as it goes", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "write docs", null);
+		await new TaskEdits(deps).add("write docs", null);
 
 		await add(deps, "alpha");
 
@@ -44,7 +44,7 @@ describe("TaskStore", () => {
 			listed: false,
 		});
 		expect((await deps.tasks.all()).map((task) => task.id)).toEqual([1]);
-		expect((await taskAdd(deps, "next", null)).id).toBe(3);
+		expect((await new TaskEdits(deps).add("next", null)).id).toBe(3);
 
 		await remove(deps, "alpha");
 
@@ -54,13 +54,13 @@ describe("TaskStore", () => {
 
 	it("queues a deferred task's queued task again, as it was", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "support dark mode", null, { lane: "new" });
+		await new TaskEdits(deps).add("support dark mode", null, { lane: "new" });
 		await add(deps, "dark", { tasks: [1] });
 		const blocker = await deps.tasks.add("Build the client", null);
 
-		await remove(deps, "dark", {
-			reason: "blocked",
-			deferral: { why: "It needs the client.", blockedBy: [blocker.id] },
+		await defer(deps, "dark", {
+			why: "It needs the client.",
+			blockedBy: [blocker.id],
 		});
 
 		const record = await stored(deps, 1);
@@ -78,10 +78,10 @@ describe("TaskStore", () => {
 
 	it("keeps a task going when the queued task it started under is removed", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "support dark mode", null);
+		await new TaskEdits(deps).add("support dark mode", null);
 		await add(deps, "dark", { tasks: [1] });
 
-		await taskRemove(deps, 1);
+		await new TaskEdits(deps).remove(1);
 
 		await expect(deps.tasks.find(1)).toBail("not_found");
 		expect((await deps.service.find("dark")).status).toBe("working");
@@ -90,10 +90,10 @@ describe("TaskStore", () => {
 
 	it("keeps what each side wrote when the other writes the same record", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "support dark mode", null);
+		await new TaskEdits(deps).add("support dark mode", null);
 		await add(deps, "dark", { tasks: [1] });
 
-		await taskUpdate(deps, 1, { subject: "dark mode everywhere" });
+		await new TaskEdits(deps).update(1, { subject: "dark mode everywhere" });
 		await (await deps.service.find("dark")).save({ mergeAttempts: 2 });
 
 		expect(await stored(deps, 1)).toMatchObject({

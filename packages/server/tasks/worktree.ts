@@ -30,6 +30,11 @@ export class Worktree {
 		return this.service.finished.list();
 	}
 
+	/** Extra path globs ignored by overlap checks, beyond default lockfiles. */
+	get overlapIgnore(): readonly string[] {
+		return this.service.config.overlapIgnore;
+	}
+
 	get task(): string {
 		return this.snapshot.task;
 	}
@@ -391,14 +396,14 @@ export interface DiffSize {
 	removed: number;
 }
 
-/** Why a task can be removed rather than merged, as `--reason` names it. */
-export const REMOVE_REASONS = [
-	"nothing",
-	"moot",
-	"superseded",
-	"redo",
-	"blocked",
-] as const;
+/** Why a task can be discarded with `splates remove --reason`. */
+export const DISCARD_REASONS = ["nothing", "moot", "superseded"] as const;
+
+/** Why a task was discarded with `splates remove --reason`. */
+export type DiscardReason = (typeof DISCARD_REASONS)[number];
+
+/** Why a task can be removed rather than merged (including historical `redo` and `blocked`). */
+export const REMOVE_REASONS = [...DISCARD_REASONS, "redo", "blocked"] as const;
 
 /** Why a task was removed rather than merged. */
 export type RemoveReason = (typeof REMOVE_REASONS)[number];

@@ -2,7 +2,7 @@ import type { Resource } from "core/disposable";
 import type { Logger } from "core/log";
 import type { Fs, Lock, Ps } from "core/system";
 import type { Timer } from "core/time";
-import { replace } from "./atomic";
+import { AtomicFiles } from "./atomic-files";
 import type { Collection } from "./collection";
 import type { Document, DocumentOptions } from "./document";
 import { keyIn } from "./key";
@@ -114,7 +114,7 @@ export class SqliteStorage implements Storage, Resource {
 			)
 			.get(at);
 		if (row !== null) {
-			await replace(cache.fs, path, row.data);
+			await new AtomicFiles(cache.fs).replace(path, row.data);
 			return path;
 		}
 		const lines = db.db
@@ -123,8 +123,7 @@ export class SqliteStorage implements Storage, Resource {
 			)
 			.all(at, at);
 		if (lines.length > 0) {
-			await replace(
-				cache.fs,
+			await new AtomicFiles(cache.fs).replace(
 				path,
 				lines.map((row) => `${row.line}\n`).join(""),
 			);

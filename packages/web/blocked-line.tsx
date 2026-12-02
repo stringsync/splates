@@ -1,7 +1,6 @@
 import {
 	cleared,
 	type DeferralBlocker,
-	deferralBlockers,
 	type TaskRecord,
 } from "@splates/server/board/browser";
 import type { TaskReport } from "@splates/server/plans";
@@ -32,16 +31,8 @@ export function BlockedLine({
 	const { Icon, tone, title } = ENDINGS.deferred;
 	const blockers = blockersOf(task, board.todos, board.elsewhere);
 	const settled = settledBlockers(task, blockers);
-	const legacy =
-		task.deferred === undefined
-			? []
-			: deferralBlockers(
-					task,
-					board.todos,
-					board.elsewhere?.blockers[task.id],
-				).filter((each) => each.kind !== "task");
 	const noteText = text !== "" ? text : (task.deferred?.why ?? "");
-	const hasDetail = noteText !== "" || legacy.length > 0;
+	const hasDetail = noteText !== "";
 	const startWords = startLineWords(blockers, board);
 	return (
 		<section aria-label={`deferred ${report.task}`}>
@@ -64,22 +55,6 @@ export function BlockedLine({
 				>
 					{noteText !== "" && (
 						<CardBody text={noteText} lead={report.reason !== null} />
-					)}
-					{legacy.length > 0 && (
-						<ul
-							aria-label="older notes"
-							className="flex flex-col gap-1 rule-t px-4 py-2.5 text-muted-foreground text-xs"
-						>
-							{legacy.map((each) => {
-								const label =
-									each.kind === "question"
-										? each.text.split("\n")[0]
-										: each.kind === "outside"
-											? each.what
-											: "";
-								return <li key={`${each.kind}:${label}`}>{label}</li>;
-							})}
-						</ul>
 					)}
 				</CardShell>
 			)}

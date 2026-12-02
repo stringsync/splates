@@ -3,7 +3,7 @@ import { MemoryLogger } from "core/log";
 import { FakeTimer } from "core/time/testing";
 import type { Agent } from "../agents";
 import { FakeAgent } from "../agents/testing";
-import { taskAdd, taskUpdate } from "../board";
+import { TaskEdits } from "../board";
 import { Conversations } from "../conversations";
 import { eventually } from "../conversations/testing";
 import {
@@ -65,7 +65,7 @@ describe("QueueAutopick", () => {
 			assignee: { agent: "fake" },
 		}));
 		await (await deps.tasks.find(blocker)).take("blocker");
-		await taskUpdate(deps, id, { blockedBy: [blocker] });
+		await new TaskEdits(deps).update(id, { blockedBy: [blocker] });
 	};
 
 	beforeEach(async () => {
@@ -162,7 +162,9 @@ describe("QueueAutopick", () => {
 		// Words the queue has yet to judge, as it judged the task's first ones when added.
 		await runner.sweep();
 		await picker.settled();
-		await taskUpdate(deps, id, { text: "In src/names.ts and its test." });
+		await new TaskEdits(deps).update(id, {
+			text: "In src/names.ts and its test.",
+		});
 		expect((await picker.guess([await queued()])).get(id)).toEqual({
 			agent: "fake",
 			model: "big",
@@ -209,7 +211,7 @@ describe("QueueAutopick", () => {
 	});
 
 	it("starts a task that names its agent on that one, judging nothing", async () => {
-		const { id: named } = await taskAdd(deps, "Breakdowns", null, {
+		const { id: named } = await new TaskEdits(deps).add("Breakdowns", null, {
 			assignee: { agent: "other" },
 		});
 		await queueAdd(deps, [named]);
@@ -252,7 +254,7 @@ describe("QueueAutopick", () => {
 			model: "small",
 		});
 
-		await taskUpdate(deps, id, { text: "Across every package." });
+		await new TaskEdits(deps).update(id, { text: "Across every package." });
 		await runner.sweep();
 		await picker.settled();
 
@@ -289,7 +291,7 @@ describe("QueueAutopick", () => {
 		await picker.settled();
 		expect(fake.asked).toHaveLength(1);
 
-		await taskUpdate(deps, id, { text: "Across every package." });
+		await new TaskEdits(deps).update(id, { text: "Across every package." });
 		await runner.sweep();
 		await picker.settled();
 		expect(fake.asked).toHaveLength(2);
@@ -318,7 +320,7 @@ describe("QueueAutopick", () => {
 		// Blocked, it waits with no conversation held until it can start.
 		expect(held.held).toEqual([]);
 
-		await taskUpdate(deps, id, { removeBlockedBy: [blocker] });
+		await new TaskEdits(deps).update(id, { removeBlockedBy: [blocker] });
 		await runner.sweep();
 		await eventually(async () => started.length === 1);
 

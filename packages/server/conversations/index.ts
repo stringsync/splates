@@ -10,7 +10,6 @@ export { ConversationRoutes } from "./conversation-routes";
 export type { ConversationsHeard } from "./conversation-stream";
 export { Conversations } from "./conversations";
 export type { Pairing } from "./entry";
-export { eventWaitOf } from "./event-wait";
 export { conversationOf } from "./given";
 export type {
 	ConversationDeps,

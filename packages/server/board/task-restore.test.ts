@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { Testing } from "../testing";
-import { taskAdd } from "./task-edit";
+import { TaskEdits } from "./task-edits";
 
 /** The subjects in list order. */
 async function order(deps: Testing): Promise<string[]> {
@@ -12,12 +12,12 @@ describe("task restore", () => {
 		await using deps = await Testing.open();
 		const shot = `${deps.root}/shot.png`;
 		await deps.fs.writeBytes(shot, new Uint8Array([1]));
-		await taskAdd(deps, "first", null);
-		const second = await taskAdd(deps, "second", null, {
+		await new TaskEdits(deps).add("first", null);
+		const second = await new TaskEdits(deps).add("second", null, {
 			files: [shot],
 			lane: "new",
 		});
-		await taskAdd(deps, "third", null, { blockedBy: [2] });
+		await new TaskEdits(deps).add("third", null, { blockedBy: [2] });
 		await (await deps.tasks.find(2)).take("alpha");
 
 		await (await deps.tasks.find(2)).discard();

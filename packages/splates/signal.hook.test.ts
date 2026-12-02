@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import { FakeAgent } from "@splates/server/agents/testing";
-import { taskAdd } from "@splates/server/board";
+import { TaskEdits } from "@splates/server/board";
 import { Conversations } from "@splates/server/conversations";
 import { HookStore } from "@splates/server/hooks";
 import { dev } from "@splates/server/server/testing";
@@ -202,7 +202,7 @@ describe("server-run shell hooks firing signals", () => {
 			await env.journal.record(
 				"task add",
 				null,
-				() => taskAdd(env, "trigger config hook", null),
+				() => new TaskEdits(env).add("trigger config hook", null),
 				(task) => ({
 					number: task.id,
 					subject: task.subject,

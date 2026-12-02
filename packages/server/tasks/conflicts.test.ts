@@ -65,4 +65,19 @@ describe("early conflict checks", () => {
 			),
 		).toEqual([]);
 	});
+
+	it("skips default lockfiles and overlapIgnore globs in overlap warnings", async () => {
+		await using deps = await Testing.open();
+		deps.config.overlapIgnore = ["package.json"];
+		await add(deps, "alpha");
+		const alpha = await deps.service.find("alpha");
+		await deps.fs.write(`${alpha.path}/bun.lock`, "pending\n");
+		await deps.fs.write(`${alpha.path}/package.json`, "{}\n");
+		expect(
+			await new TaskOverlaps(deps.service).warnings("beta", "", [
+				"bun.lock",
+				"package.json",
+			]),
+		).toEqual([]);
+	});
 });

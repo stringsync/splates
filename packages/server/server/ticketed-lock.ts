@@ -29,17 +29,16 @@ export interface PlacedLock extends Lock {
 	 * already next. Does nothing for a task not waiting.
 	 */
 	bump?(task: string): Promise<void>;
-}
-
-export interface PlacedAcquireOptions {
 	/**
-	 * Waits ahead of every waiter that did not ask to, behind those that did
-	 * and the one already next, as a merge does once it has resolved a
-	 * conflict, so its resolution does not go stale behind the whole line.
+	 * Waits for the lock as `acquire` does and returns this one holding of
+	 * it, whose `renew` and `release` act only while it is still the lock's:
+	 * once the lock let it go, they leave a later holder alone.
 	 */
-	ahead?: boolean;
-	/** Names the waiter, so a `bump` for it finds it. */
-	task?: string;
+	hold?(
+		onPlace?: (place: number) => void | Promise<void>,
+		signal?: AbortSignal,
+		opts?: PlacedAcquireOptions,
+	): Promise<LockHold>;
 }
 
 /**
@@ -92,6 +91,9 @@ export class TicketedLock implements PlacedLock {
 		opts: PlacedAcquireOptions = {},
 	): Promise<void> {
 		let ticket = await this.issue(opts.ahead === true ? AHEAD : "");
+		// Set once a waiter gave up while asking `inner`, whose ticket stays
+		// until that ask settles.
+		let asking = null as Promise<void> | null;
 		try {
 			let place: number | null = null;
 			for (;;) {
@@ -129,15 +131,26 @@ export class TicketedLock implements PlacedLock {
 				await aborts.race(signal, taking);
 			} catch (error) {
 				// `inner` cannot be told to stop asking: a lock it gets after this
-				// goes straight back, so the next waiter has it a poll later.
-				void taking.then(
+				// goes straight back. The ticket, still marked next, keeps every
+				// other waiter from asking `inner` meanwhile, so the lock this one
+				// gives back is never one a later waiter took.
+				asking = taking.then(
 					() => this.inner.release(),
 					() => {},
 				);
 				throw error;
 			}
 		} finally {
-			await this.fs.rm(`${this.dir}/${ticket}`, { force: true });
+			const gone = `${this.dir}/${ticket}`;
+			if (asking === null) {
+				await this.fs.rm(gone, { force: true });
+			} else {
+				void asking
+					.then(() => this.fs.rm(gone, { force: true }))
+					.catch((error: unknown) =>
+						this.log.error(`could not drop premerge ticket ${gone}: ${error}`),
+					);
+			}
 		}
 	}
 
@@ -269,4 +282,23 @@ interface TicketedLockOptions {
 	pollMs?: number;
 	/** How long a ticket that cannot be read may wait before it is dropped. */
 	stalenessMs?: number;
+}
+
+/** One holding of a `PlacedLock`, from its `hold`. */
+export interface LockHold {
+	/** Starts over the time this holding may keep the lock, as the lock's `renew`. */
+	renew(holdMs?: number): void;
+	/** Lets the lock go, unless this holding already lost it. */
+	release(): Promise<void>;
+}
+
+export interface PlacedAcquireOptions {
+	/**
+	 * Waits ahead of every waiter that did not ask to, behind those that did
+	 * and the one already next, as a merge does once it has resolved a
+	 * conflict, so its resolution does not go stale behind the whole line.
+	 */
+	ahead?: boolean;
+	/** Names the waiter, so a `bump` for it finds it. */
+	task?: string;
 }

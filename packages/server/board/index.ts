@@ -1,6 +1,5 @@
 export { BACKLOG_LANE, protectBacklog, ungroomed } from "./backlog";
 export { blockedWarning } from "./blocked-warning";
-export { blockerAdd } from "./blocker-add";
 export {
 	boardAdd,
 	boardList,
@@ -16,8 +15,7 @@ export type {
 	Deferral,
 	DeferralAsk,
 	DeferralBlocker,
-	DeferredQuestion,
-	OutsideBlocker,
+	DeferralDestination,
 	TaskBlockerStatus,
 } from "./deferral";
 export { cleared, deferralBlockers, deferralProblem } from "./deferral";
@@ -38,16 +36,8 @@ export {
 	holding,
 	sameBlocker,
 } from "./elsewhere-standing";
-export {
-	laneAdd,
-	laneList,
-	laneQueue,
-	laneRemove,
-	laneShow,
-	laneUpdate,
-	laneUpdated,
-	recordLaneRemove,
-} from "./lane";
+export { laneUpdated, recordLaneRemove } from "./lane";
+export { LaneCommands } from "./lane-commands";
 export type { LaneRecord, LaneState } from "./lanes";
 export {
 	blockerLabel,
@@ -88,11 +78,11 @@ export {
 	unqueued,
 	wording,
 } from "./task";
-export { addedFacts, taskAdd, taskRemove, taskUpdate } from "./task-edit";
+export { addedFacts, TaskEdits } from "./task-edits";
 export { decodeTask, encodeTask, TASK_FILE } from "./task-file";
 export { recordUpdate } from "./task-journal";
 export { boardOfLane } from "./task-lanes";
-export { taskList, taskShow } from "./task-list";
+export { TaskListing } from "./task-listing";
 export type { Started, StoredTask } from "./task-store";
 export { queuedOf, startedOf, TaskStore } from "./task-store";
 export { Tasks } from "./tasks";

@@ -3,7 +3,7 @@ import { canStart, queueOrder } from "../queue/order";
 import type { SignalRaise } from "../signals";
 import { Testing } from "../testing";
 import { closesOnFrom, SignalTasks } from "./signal-tasks";
-import { taskAdd, taskUpdate } from "./task-edit";
+import { TaskEdits } from "./task-edits";
 
 const NOW = Date.parse("2026-11-21T12:00:00Z");
 const raise = (at: string, payload: unknown = null): SignalRaise => ({
@@ -28,7 +28,7 @@ function tasksOn(deps: Testing, raises: Record<string, SignalRaise[]>) {
 describe("SignalTasks", () => {
 	it("keeps an open task open and subscribes to its signal once", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "wait for approval", null, {
+		await new TaskEdits(deps).add("wait for approval", null, {
 			closesOn: closesOnFrom("wise.approved", "", NOW),
 		});
 		const { tasks, subscribed } = tasksOn(deps, {});
@@ -43,7 +43,7 @@ describe("SignalTasks", () => {
 
 	it("never starts it, queued or not", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "wait", null, {
+		await new TaskEdits(deps).add("wait", null, {
 			closesOn: closesOnFrom("wise.approved", "", NOW),
 		});
 		const states = await deps.tasks.stored();
@@ -58,10 +58,10 @@ describe("SignalTasks", () => {
 
 	it("ends as merged on a firing after it was attached, clearing what it blocks", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "wait for approval", null, {
+		await new TaskEdits(deps).add("wait for approval", null, {
 			closesOn: closesOnFrom("wise.approved", "", NOW),
 		});
-		await taskAdd(deps, "ship it", null, { blockedBy: [1] });
+		await new TaskEdits(deps).add("ship it", null, { blockedBy: [1] });
 		const before = raise("2026-11-21T11:00:00.000Z", "old");
 		const after = raise("2026-11-21T13:00:00.000Z", { by: "sam" });
 		const { tasks } = tasksOn(deps, { "wise.approved": [before] });
@@ -90,7 +90,7 @@ describe("SignalTasks", () => {
 
 	it("takes a firing from before it was attached with --since", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "wait", null, {
+		await new TaskEdits(deps).add("wait", null, {
 			closesOn: closesOnFrom("wise.approved", "2h", NOW),
 		});
 		const { tasks } = tasksOn(deps, {
@@ -104,16 +104,16 @@ describe("SignalTasks", () => {
 
 	it("can be attached to a task already on the board, and cleared", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "wait", null);
+		await new TaskEdits(deps).add("wait", null);
 
-		await taskUpdate(deps, 1, {
+		await new TaskEdits(deps).update(1, {
 			closesOn: closesOnFrom("wise.approved", "", NOW),
 		});
 		expect((await deps.tasks.find(1)).state.closesOn?.signal).toBe(
 			"wise.approved",
 		);
 
-		await taskUpdate(deps, 1, { closesOn: null });
+		await new TaskEdits(deps).update(1, { closesOn: null });
 		expect((await deps.tasks.find(1)).state.closesOn).toBeUndefined();
 	});
 });

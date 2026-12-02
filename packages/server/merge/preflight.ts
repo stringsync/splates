@@ -98,7 +98,7 @@ export async function refuseUnready(
 	if (waiting.length > 0) {
 		fail(
 			"blocked",
-			`'${task}' waits on ${waiting.join(" and ")}: work on what does not need ${waiting.length === 1 ? "it" : "them"}, and merge again once ${waiting.length === 1 ? "it ends" : "they end"}; a notice comes to the conversation when the last one does. No merge attempt was spent.`,
+			`'${task}' waits on ${waiting.join(" and ")}: wait until ${waiting.length === 1 ? "it ends" : "they end"} or defer with \`splates defer ${task} --blocked-by ... --why "..."\`. No merge attempt was spent.`,
 			{ task, blockers: waiting },
 		);
 	}

@@ -18,6 +18,20 @@ export interface Wants {
 	quietAfter: number;
 }
 
+/** Whether a device wants ship notifications, and whether to show them while the page is in front. */
+interface ShipWants {
+	on: boolean;
+	inFront: boolean;
+}
+
+/** What a device subscribes to the server's pushes for: agents and ships independently. */
+export interface PushWants extends Wants {
+	/** Whether agent notifications are enabled for this device. */
+	on: boolean;
+	inFront: boolean;
+	ships: ShipWants;
+}
+
 /** What the last look saw of a row. */
 interface Seen {
 	kind: Needing["need"]["kind"];

@@ -165,7 +165,7 @@ describe("TicketedLock", () => {
 		expect(seen).toEqual([2, 1]);
 	});
 
-	it("gives up its place when its signal aborts, leaving no ticket and the lock to the next", async () => {
+	it("gives up its place when its signal aborts, holding the next waiter back until the lock it asked for goes back", async () => {
 		await waiter(0);
 		const gone = new AbortController();
 		const second = lock.acquire(undefined, gone.signal);
@@ -177,11 +177,13 @@ describe("TicketedLock", () => {
 		gone.abort(new Error("landed in a batch"));
 		expect(second).rejects.toThrow("landed in a batch");
 		await Bun.sleep(20);
-		expect(places[2]).toEqual([2, 1]);
-		expect(await fs.readdir("/home/premerge.queue")).toHaveLength(1);
+		expect(places[2]).toEqual([2]);
 
 		await lock.release();
+		await Bun.sleep(20);
 		await third;
+		expect(places[2]).toEqual([2, 1]);
+		expect(await fs.readdir("/home/premerge.queue")).toEqual([]);
 		await lock.release();
 	});
 

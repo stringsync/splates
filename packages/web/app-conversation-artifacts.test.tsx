@@ -517,10 +517,21 @@ describe("App's artifacts", () => {
 		expect(view.queryByText("Plan: rename the Stop button")).toBeNull();
 		expect(view.getByText("Awaiting approval")).toBeTruthy();
 		expect(view.getByText("Rename it Pause.")).toBeTruthy();
+		// The plan is a page of its own, so the approval is not on it.
+		expect(
+			view.queryByText("Do you approve renaming the Stop button?"),
+		).toBeNull();
+		await act(async () =>
+			fireEvent.click(view.getByRole("button", { name: /^Next$/ })),
+		);
+		expect(view.queryByText("Rename it Pause.")).toBeNull();
 		expect(
 			view.getByText("Do you approve renaming the Stop button?"),
 		).toBeTruthy();
 		expect(view.queryByRole("checkbox", { name: "Approved" })).toBeNull();
+		await act(async () =>
+			fireEvent.click(view.getByRole("button", { name: /^Next$/ })),
+		);
 		expect(view.getByText("Anything else?")).toBeTruthy();
 		expect(view.queryByText("Request a full plan")).toBeNull();
 		expect(
@@ -537,11 +548,16 @@ describe("App's artifacts", () => {
 	it("approves when Yes is picked and sent", async () => {
 		const view = await testing.openConversations([planned]);
 
-		const yes = await waitFor(() =>
-			view.getByRole("button", { name: /Yes, approve it/ }),
+		await waitFor(() => view.getByRole("button", { name: /^Next$/ }));
+		await act(async () =>
+			fireEvent.click(view.getByRole("button", { name: /^Next$/ })),
 		);
+		const yes = view.getByRole("button", { name: /Yes, approve it/ });
 		await act(async () => fireEvent.click(yes));
 		expect(prompts()).toEqual([]);
+		await act(async () =>
+			fireEvent.click(view.getByRole("button", { name: /^Next$/ })),
+		);
 		const send = view.getByRole("button", { name: "Send" });
 		expect(send.className).not.toContain("bg-success");
 		await act(async () => fireEvent.click(send));
@@ -555,7 +571,13 @@ describe("App's artifacts", () => {
 	it("sends a note without approving while the approval question is unanswered", async () => {
 		const view = await testing.openConversations([planned]);
 
-		await waitFor(() => view.getByRole("button", { name: /Yes, approve it/ }));
+		await waitFor(() => view.getByRole("button", { name: /^Next$/ }));
+		await act(async () =>
+			fireEvent.click(view.getByRole("button", { name: /^Next$/ })),
+		);
+		await act(async () =>
+			fireEvent.click(view.getByRole("button", { name: /^Next$/ })),
+		);
 		const box = view.getByRole("textbox", { name: "Anything else" });
 		await typeIn(box, "Call it Hold instead.");
 		await act(async () =>

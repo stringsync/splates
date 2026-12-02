@@ -1,9 +1,5 @@
 import { cleared } from "@splates/server/board/browser";
-import {
-	awaited,
-	eventWaitOf,
-	leftRunning,
-} from "@splates/server/conversations/browser";
+import { awaited, leftRunning } from "@splates/server/conversations/browser";
 import { type Needing, unanswered } from "@splates/server/plans/browser";
 import type { SignalWait } from "@splates/server/signals";
 import { SystemWallClock } from "core/time";
@@ -51,31 +47,24 @@ export function useRowStatus(row: Needing): RowStatus {
 	const last = conversation === null ? null : lastReport(conversation);
 	const deferral =
 		last?.ending === "deferred" ? deferredTask(board.todos, last.task) : null;
-	const liveBlocked =
-		deferral === null && conversation?.task != null
-			? (board.todos.find((each) => each.takenBy === conversation.task) ?? null)
-			: null;
-	const tracked = deferral ?? liveBlocked;
 	let blockers: BlockerSummary | null = null;
-	if (tracked !== null) {
-		const all = blockersOf(tracked, board.todos, board.elsewhere);
+	if (deferral !== null) {
+		const all = blockersOf(deferral, board.todos, board.elsewhere);
 		const open = all.filter((each) => !cleared(each));
-		if (deferral !== null || open.length > 0) {
-			blockers = {
-				left: open.length,
-				total: all.length,
-				refs: open.map((each) => {
-					if (each.project === undefined) {
-						return `#${each.id}`;
-					}
-					const slug =
-						each.slug ??
-						each.project.split("/").filter(Boolean).at(-1) ??
-						each.project;
-					return `${slug}#${each.id}`;
-				}),
-			};
-		}
+		blockers = {
+			left: open.length,
+			total: all.length,
+			refs: open.map((each) => {
+				if (each.project === undefined) {
+					return `#${each.id}`;
+				}
+				const slug =
+					each.slug ??
+					each.project.split("/").filter(Boolean).at(-1) ??
+					each.project;
+				return `${slug}#${each.id}`;
+			}),
+		};
 	}
 	return statusOf(row, name, trunk, quiet, queued, blockers);
 }
@@ -164,19 +153,7 @@ export function automaticWait(
 			? `Waiting for ${label}`
 			: `Waiting for ${label} · ${timeLeft(target, wallClock.now())} left`;
 	}
-	if (
-		(conversation.status !== "idle" && conversation.status !== "stopped") ||
-		conversation.checkpoint != null
-	) {
-		return null;
-	}
-	const wait = eventWaitOf(conversation.messages.at(-1));
-	if (wait === null) {
-		return null;
-	}
-	return wait.type === "task"
-		? `Waiting for ${wait.task}`
-		: "Waiting for machine idle";
+	return null;
 }
 
 function shortSignalName(signal: SignalWait): string {
@@ -220,7 +197,7 @@ function fullStatus(
 	quiet: Quiet | null = null,
 	// Its last card asked to queue its work, which the board has queued.
 	queued = false,
-	// How many blockers its deferred or active task still waits on.
+	// How many blockers its deferred task still waits on.
 	blockers: BlockerSummary | null = null,
 ): { text: string; urgent: boolean; keepDetail?: true } {
 	if (need.kind === "working" && need.merge === "running") {
@@ -307,13 +284,6 @@ function fullStatus(
 		return {
 			text: report.reason === null ? how : `${how} · ${report.reason}`,
 			urgent: false,
-		};
-	}
-	if (blockers !== null && blockers.left > 0) {
-		return {
-			text: blockerWaitLabel(blockers),
-			urgent: false,
-			keepDetail: true,
 		};
 	}
 	if (conversation?.unread === true) {

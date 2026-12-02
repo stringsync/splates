@@ -132,26 +132,14 @@ export function BlockerWaitBarView({
 }
 
 /**
- * The board task currently holding `conversation` on open blockers: either
- * its live task (from `splates blocker add`) or the deferred task named by its
- * latest blocked report, as long as it has not been resumed and still has open
- * blockers.
+ * The deferred board task currently holding `conversation` on open blockers,
+ * named by its latest blocked report, as long as it has not been resumed and
+ * still has open blockers.
  */
 export function activeBlockedTask(
-	conversation: Pick<ConversationState, "task" | "messages">,
+	conversation: Pick<ConversationState, "messages">,
 	board: Pick<BoardContext, "todos" | "elsewhere">,
 ): TaskRecord | null {
-	if (conversation.task !== null) {
-		const live = board.todos.find((each) => each.takenBy === conversation.task);
-		if (
-			live !== undefined &&
-			blockersOf(live, board.todos, board.elsewhere).some(
-				(each) => !cleared(each),
-			)
-		) {
-			return live;
-		}
-	}
 	const report = latestDeferredReport(conversation);
 	if (report === null) {
 		return null;

@@ -294,10 +294,8 @@ describe("splates cli", () => {
 		]);
 		await splates.run(deps, ["add", "alpha", "--goal", "retry on 413"]);
 		await splates.run(deps, [
-			"remove",
+			"defer",
 			"alpha",
-			"--reason",
-			"blocked",
 			"--why",
 			"It needs the new client.",
 			"--blocked-by",
@@ -306,8 +304,43 @@ describe("splates cli", () => {
 
 		await splates.run(deps, ["task", "show", "3"]);
 		expect(env.out()).toContain("task 3 retry on 413");
-		expect(env.out()).toContain("It needs the new client.");
+		expect(env.out()).toContain("(blocked): It needs the new client.");
 		expect(env.out()).toContain("[ ] #1 build the client (available)");
+	});
+
+	it("rejects blocked and redo on remove with a hint to use defer, and refuses both --queue and --board on defer", async () => {
+		await splates.run(deps, ["add", "alpha", "--goal", "retry on 413"]);
+
+		await splates.run(deps, ["remove", "alpha", "--reason", "blocked"]);
+		expect(env.out()).toContain('"reason":"usage"');
+		expect(env.out()).toContain("splates defer");
+
+		env.log.clear();
+		await splates.run(deps, ["remove", "alpha", "--reason", "redo"]);
+		expect(env.out()).toContain('"reason":"usage"');
+		expect(env.out()).toContain("splates defer");
+
+		env.log.clear();
+		await splates.run(deps, [
+			"defer",
+			"alpha",
+			"--queue",
+			"--board",
+			"--why",
+			"Conflicting flags.",
+		]);
+		expect(env.out()).toContain('"reason":"usage"');
+		expect(env.out()).toContain("not both");
+
+		env.log.clear();
+		await splates.run(deps, [
+			"defer",
+			"alpha",
+			"--board",
+			"--why",
+			"Set aside on the board.",
+		]);
+		expect(env.out()).toContain("returned to the board (unqueued)");
 	});
 
 	it("links every task a repeated or comma-listed --blocked-by names", async () => {

@@ -154,7 +154,6 @@ export async function atWork(
 }
 export { autoAllowed, busyCommandOf } from "./busy-run-watch";
 export { conflictWarning, earlyWarning } from "./early-warning";
-export { eventWaitOf } from "./event-wait-watch";
 export { unapprovedWhy, unreviewedWhy } from "./merge-routes";
 export { waitingOn } from "./project";
 export { RUNNING } from "./release";

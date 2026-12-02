@@ -143,12 +143,13 @@ export function deploy(stack: Stack, opts: DeployOptions = {}): Step[] {
 					)
 				).includes("signed-in"),
 			run: async (ctx) => {
-				// Targets sharing a profile reach this together; the lock lets one
+				const session = await ssoSession(ctx, profile);
+				// Targets sharing a session reach this together; the lock lets one
 				// prompt, and the others find the session it made and skip it.
 				await ctx.sh(
 					locked(
-						`aws-sso:${profile}`,
-						`aws sts get-caller-identity --profile ${quote(profile)} >/dev/null 2>&1 || aws sso login --profile ${quote(profile)} --use-device-code --no-browser`,
+						`aws-sso:${session}`,
+						`aws sts get-caller-identity --profile ${quote(profile)} >/dev/null 2>&1 || ( aws sso login --profile ${quote(profile)} --use-device-code --no-browser && ${ssoStampCommand(session)} )`,
 					),
 					{ prompts: true },
 				);
@@ -518,4 +519,56 @@ async function writePrepared(ref: StackRef, id: string): Promise<void> {
 
 async function clearPrepared(ref: StackRef): Promise<void> {
 	await rm(preparedPath(ref), { force: true });
+}
+
+const SSO_STAMP_DIR = '"$HOME/.cache/core/ship/sso"';
+
+/** Where `core/ship` stamps the time an AWS SSO session was last signed in. */
+export function ssoStampFile(session: string): string {
+	return `"$HOME/.cache/core/ship/sso/${session.replace(/[^\w.-]/g, "_")}"`;
+}
+
+/**
+ * The shell command that stamps a sign-in to `session`, at `at` when given or
+ * the shell's current clock otherwise.
+ */
+export function ssoStampCommand(session: string, at?: Date): string {
+	const value =
+		at !== undefined ? `echo ${Math.floor(at.getTime() / 1000)}` : "date +%s";
+	return `mkdir -p ${SSO_STAMP_DIR} && ${value} > ${ssoStampFile(session)}`;
+}
+
+/** The SSO session `profile` signs in through, else `profile` itself. */
+export async function ssoSession(
+	ctx: Pick<Ctx, "sh">,
+	profile: string,
+): Promise<string> {
+	const named = (
+		await ctx.sh(
+			`aws configure get sso_session --profile ${quote(profile)} 2>/dev/null || true`,
+		)
+	).trim();
+	return named || profile;
+}
+
+/** When `session` was last stamped as signed in, or `undefined` when none is recorded. */
+export async function readSsoStamp(
+	ctx: Pick<Ctx, "sh">,
+	session: string,
+): Promise<Date | undefined> {
+	const seconds = Number(
+		(await ctx.sh(`cat ${ssoStampFile(session)} 2>/dev/null || true`)).trim(),
+	);
+	return Number.isFinite(seconds) && seconds > 0
+		? new Date(seconds * 1000)
+		: undefined;
+}
+
+/** Records a sign-in timestamp for `session` in the shared SSO stamp cache. */
+export async function writeSsoStamp(
+	ctx: Pick<Ctx, "sh">,
+	session: string,
+	at?: Date,
+): Promise<void> {
+	await ctx.sh(ssoStampCommand(session, at));
 }

@@ -1,16 +1,10 @@
 import type { SlotsSnapshot } from "@splates/server/slots";
-import { DEGREES, SHARE, strained } from "@splates/server/workers/browser";
+import { DEGREES, SHARE } from "@splates/server/workers/browser";
 import { WindowBackgroundObserver } from "core/browser";
 import { Duration, SystemTimer, SystemWallClock } from "core/time";
 import { type JSX, useEffect, useRef, useState } from "react";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "#web/components/ui/popover.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { type MachineStatus, machine } from "./api";
-import { STATUS_PILL } from "./status-pill";
 
 const wallClock = new SystemWallClock();
 
@@ -129,11 +123,14 @@ export function MachineStats({
 	reading,
 	at,
 	now,
+	hideHeading = false,
 	className,
 }: {
 	reading: MachineStatus | null;
 	at?: number;
 	now?: number;
+	/** Omit the built-in heading when the parent section provides its own. */
+	hideHeading?: boolean;
 	className?: string;
 }): JSX.Element {
 	const kind = reading?.kind ?? "machine";
@@ -144,12 +141,14 @@ export function MachineStats({
 			aria-label={`This ${kind}`}
 			className={cn("flex flex-col gap-1.5 text-sm tabular-nums", className)}
 		>
-			<h3 className="flex justify-between font-medium text-muted-foreground text-xs">
-				This {kind}
-				{age !== null && age >= FRESH.ms && (
-					<span className="font-normal">{secondsAgo(age)}</span>
-				)}
-			</h3>
+			{!hideHeading && (
+				<h3 className="flex justify-between font-medium text-muted-foreground text-xs">
+					This {kind}
+					{age !== null && age >= FRESH.ms && (
+						<span className="font-normal">{secondsAgo(age)}</span>
+					)}
+				</h3>
+			)}
 			<ul className="grid grid-cols-[4rem_1fr_3rem] gap-x-2 gap-y-1.5">
 				{reading === null ? (
 					<>
@@ -265,38 +264,6 @@ function Meter({
 				{shown}
 			</span>
 		</li>
-	);
-}
-
-/**
- * Header status pill for the host: "Busy" when the machine is strained, and
- * silent when calm. Tapped, shows CPU/memory bars.
- */
-export function MachineBadge({
-	reading,
-}: {
-	reading: MachineStatus | null;
-}): JSX.Element | null {
-	if (reading === null || !strained(reading)) {
-		return null;
-	}
-	return (
-		<Popover>
-			<PopoverTrigger
-				role="status"
-				className={`${STATUS_PILL} border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-400`}
-			>
-				<span className="size-1.5 rounded-full bg-amber-500" />
-				Busy
-			</PopoverTrigger>
-			<PopoverContent align="start" className="w-64 space-y-2">
-				<MachineStats reading={reading} />
-				<p className="text-muted-foreground text-xs">
-					Load {reading.load.toFixed(1)} on {reading.cores} cores. Agents may
-					run slowly.
-				</p>
-			</PopoverContent>
-		</Popover>
 	);
 }
 

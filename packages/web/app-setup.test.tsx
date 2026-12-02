@@ -176,7 +176,7 @@ describe("App's setup", () => {
 		);
 
 		await waitFor(() => expect(location.hash).toBe("#conversations/c9"));
-		expect(view.getAllByText("[SPLATES SETUP agents]").length).toBeGreaterThan(
+		expect(view.getAllByTitle("[SPLATES SETUP agents]").length).toBeGreaterThan(
 			0,
 		);
 	});

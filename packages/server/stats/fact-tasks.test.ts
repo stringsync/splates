@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { taskAdd } from "../board";
+import { TaskEdits } from "../board";
 import { Testing } from "../testing";
 import { addFactTasks } from "./fact-tasks";
 import type { Outcome } from "./outcomes";
@@ -7,7 +7,7 @@ import type { Outcome } from "./outcomes";
 describe("addFactTasks", () => {
 	it("adds a task for each failing test run of a merge, journaled, once", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "Tests failed: adds up", null);
+		await new TaskEdits(deps).add("Tests failed: adds up", null);
 		await deps.outcomes.record(
 			merged(deps.git.root, [
 				{ kind: "gate", reason: "tests_failed", at: "", tests: ["adds up"] },

@@ -2,7 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { add } from "../tasks";
 import { Testing } from "../testing";
 import { BACKLOG_LANE, ungroomed } from "./backlog";
-import { taskRemove } from "./task-edit";
+import { TaskEdits } from "./task-edits";
 
 describe("the permanent Backlog lane", () => {
 	it("exists on an empty board and refuses rename, remove and merge-away without losing tasks", async () => {
@@ -35,7 +35,7 @@ describe("the permanent Backlog lane", () => {
 		const { changed } = await deps.tasks.queueLane(BACKLOG_LANE, true);
 		expect(changed.map((task) => task.id)).toEqual([1]);
 		await add(deps, "deferred", { tasks: [1] });
-		await taskRemove(deps, 1);
+		await new TaskEdits(deps).remove(1);
 		expect(await deps.tasks.lanes()).toEqual([
 			{ id: BACKLOG_LANE, name: "Backlog", board: 1 },
 		]);

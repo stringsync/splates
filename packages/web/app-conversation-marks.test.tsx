@@ -480,6 +480,19 @@ Cap upload retries
 				messages: [message("agent", "## ✅ Done: checked results\n\nDone.")],
 			}),
 			conversation({
+				id: "c8",
+				title: "Done with a stale ask",
+				status: "stopped",
+				ask: {
+					type: "permission",
+					id: "t1",
+					at: "2026-10-11T10:00:00.000Z",
+					title: "rm -rf build",
+					options: [{ id: "yes", name: "Allow", kind: "allow_once" }],
+				},
+				messages: [message("agent", "## ✅ Done: cleaned up\n\nDone.")],
+			}),
+			conversation({
 				id: "c7",
 				title: "Removed before failure",
 				status: "failed",
@@ -510,7 +523,7 @@ Cap upload retries
 		// Idle stopped, Restart stopped, Crashed, and Zebra stopped.
 		expect(unplugged(sidebarMarks)).toEqual([true, true, true, true]);
 		expect(sidebar.getByRole("img", { name: "merged" })).toBeTruthy();
-		expect(sidebar.getByRole("img", { name: "done" })).toBeTruthy();
+		expect(sidebar.getAllByRole("img", { name: "done" })).toHaveLength(2);
 		expect(sidebar.getByRole("img", { name: "removed" })).toBeTruthy();
 		expect(
 			sidebar
@@ -531,7 +544,7 @@ Cap upload retries
 		});
 		expect(unplugged(inboxMarks)).toEqual([true, true, true, true]);
 		expect(inbox.getByRole("img", { name: "merged" })).toBeTruthy();
-		expect(inbox.getByRole("img", { name: "done" })).toBeTruthy();
+		expect(inbox.getAllByRole("img", { name: "done" })).toHaveLength(2);
 		expect(inbox.getByRole("img", { name: "removed" })).toBeTruthy();
 	});
 
@@ -588,12 +601,6 @@ Cap upload retries
 				signals: [signalWait],
 			}),
 			conversation({
-				id: "c2",
-				title: "Task wait stopped",
-				status: "stopped",
-				messages: [message("agent", "Waiting.\n[SPLATES WAIT task upstream]")],
-			}),
-			conversation({
 				id: "c3",
 				title: "Deferred stopped",
 				status: "stopped",
@@ -629,8 +636,8 @@ Cap upload retries
 		const waitingSidebar = await sidebar.findAllByRole("status", {
 			name: "waiting",
 		});
-		// Signal stopped, Task wait stopped, and Zebra waiting.
-		expect(grayDots(waitingSidebar)).toEqual([true, true, true]);
+		// Signal stopped and Zebra waiting.
+		expect(grayDots(waitingSidebar)).toEqual([true, true]);
 		expect(grayDots([sidebar.getByRole("img", { name: "deferred" })])).toEqual([
 			true,
 		]);
@@ -654,7 +661,7 @@ Cap upload retries
 		const waitingInbox = await inbox.findAllByRole("status", {
 			name: "waiting",
 		});
-		expect(grayDots(waitingInbox)).toEqual([true, true, true]);
+		expect(grayDots(waitingInbox)).toEqual([true, true]);
 		expect(grayDots([inbox.getByRole("img", { name: "deferred" })])).toEqual([
 			true,
 		]);

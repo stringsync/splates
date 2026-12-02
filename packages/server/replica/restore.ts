@@ -1,6 +1,6 @@
 import type { Fs } from "core/system";
 import type { Storage } from "../storage";
-import { replace } from "../storage";
+import { AtomicFiles } from "../storage";
 import { readListing, readManifest } from "./layout";
 import type { Replica } from "./replica";
 import { replicated } from "./replicated";
@@ -77,8 +77,7 @@ export async function restoreFromReplica(
 			if (!replicated(key)) {
 				continue;
 			}
-			await replace(
-				fs,
+			await new AtomicFiles(fs).replace(
 				`${staging}/${key}`,
 				await need(replica, `values/${key}`),
 			);
@@ -92,7 +91,7 @@ export async function restoreFromReplica(
 			for (const chunk of chunks) {
 				parts.push(await need(replica, chunk.key));
 			}
-			await replace(fs, `${staging}/${key}`, join(parts));
+			await new AtomicFiles(fs).replace(`${staging}/${key}`, join(parts));
 			logs++;
 		}
 		const replaced = present

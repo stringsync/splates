@@ -2,8 +2,8 @@
 // frontmatter `version:` at the release's version, `SHIP_VERSION`, so a
 // project's copy, installed from the release's tag, says which release it is.
 
+import { stampSkill } from "core/skills";
 import { NodeFs } from "core/system";
-import { stampSkill } from "./stamp";
 
 const version = process.env.SHIP_VERSION;
 if (!version) {

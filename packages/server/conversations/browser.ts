@@ -10,7 +10,6 @@
 export type { ConversationDelta } from "./conversation-updates";
 export { ConversationUpdates } from "./conversation-updates";
 export { afterDecision } from "./decision";
-export { eventWaitOf } from "./event-wait";
 export { paused, textOf } from "./messages";
 export { namedForTask, nameOf, openingOf, realName } from "./name";
 export { conversationReference } from "./reference";

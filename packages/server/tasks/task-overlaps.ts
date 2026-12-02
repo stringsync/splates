@@ -1,3 +1,4 @@
+import { isOverlapIgnored } from "../config";
 import { limited, READ_CONCURRENCY } from "../limited";
 import type { WorktreeService } from "./worktree-service";
 
@@ -21,24 +22,32 @@ export class TaskOverlaps {
 		goal: string,
 		changed: string[] = [],
 	): Promise<string[]> {
-		return overlapWarnings(await this.files(), task, goal, changed);
+		return overlapWarnings(
+			await this.files(),
+			task,
+			goal,
+			changed,
+			this.service.config.overlapIgnore,
+		);
 	}
 }
 
-/** Names open work that touches a file named in the goal or already changed here. */
+/** Names open work that touches a non-ignored file named in the goal or already changed here. */
 export function overlapWarnings(
 	peers: { task: string; files: string[] }[],
 	task: string,
 	goal: string,
 	changed: string[] = [],
+	ignore: readonly string[] = [],
 ): string[] {
-	const own = new Set(changed);
+	const ignored = isOverlapIgnored(ignore);
+	const own = new Set(changed.filter((path) => !ignored(path)));
 	return peers.flatMap((other) => {
 		if (other.task === task) {
 			return [];
 		}
 		const files = other.files.filter(
-			(path) => own.has(path) || goal.includes(path),
+			(path) => !ignored(path) && (own.has(path) || goal.includes(path)),
 		);
 		return files.length === 0
 			? []

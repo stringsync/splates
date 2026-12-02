@@ -90,14 +90,9 @@ export class Task {
 					{ number: this.id, takenBy: state.takenBy },
 				);
 			}
-			const deferred =
-				state.takenBy === null && state.deferred?.notify === true
-					? (({ notify: _, ...rest }) => rest)(state.deferred)
-					: state.deferred;
 			return {
 				...state,
 				takenBy: task,
-				...(deferred === undefined ? {} : { deferred }),
 			};
 		});
 	}
@@ -251,8 +246,10 @@ export class Task {
 					subject,
 				})),
 			],
-			questions: [],
-			outside: [],
+			...(ask.destination === undefined
+				? {}
+				: { destination: ask.destination }),
+			...(ask.fallback === undefined ? {} : { fallback: ask.fallback }),
 		};
 		return this.tasks.revise(this.id, (state) => ({
 			...state,
@@ -261,64 +258,6 @@ export class Task {
 				: { text: detail.trim() }),
 			deferred,
 		}));
-	}
-
-	/**
-	 * Adds the tasks in `blockedBy` as blockers of the work of `task`, whose
-	 * merge they gate, and has `conversation` told once the last one ends.
-	 */
-	async block({
-		blockedBy,
-		task,
-		conversation,
-	}: {
-		blockedBy: number[];
-		task: string;
-		conversation?: string;
-	}): Promise<Task> {
-		const ids = [...new Set(blockedBy)];
-		const named = await Promise.all(ids.map((id) => this.tasks.find(id)));
-		const add = ids.filter((id) => !this.blockedBy.includes(id));
-		if (add.length > 0) {
-			await this.tasks.link(this.id, { add });
-		}
-		return this.tasks.revise(this.id, (state) => {
-			const before = state.deferred;
-			const known = before?.tasks ?? [];
-			const deferred: Deferral = {
-				why: before?.why ?? "waiting on tasks to merge",
-				at: new Date(wallClock.now()).toISOString(),
-				task,
-				...(conversation === undefined
-					? before?.conversation === undefined
-						? {}
-						: { conversation: before.conversation }
-					: { conversation }),
-				tasks: [
-					...known.filter(
-						(each) =>
-							each.project !== undefined ||
-							!named.some(({ id }) => id === each.id),
-					),
-					...named.map(({ id, subject }) => ({ id, subject })),
-				],
-				questions: before?.questions ?? [],
-				outside: before?.outside ?? [],
-				notify: true,
-			};
-			return { ...state, deferred };
-		});
-	}
-
-	/** Ends the notice owed to its conversation, once it was sent. */
-	async noticed(): Promise<Task> {
-		return this.tasks.revise(this.id, (state) => {
-			if (state.deferred?.notify === undefined) {
-				return state;
-			}
-			const { notify: _, ...rest } = state.deferred;
-			return { ...state, deferred: rest };
-		});
 	}
 
 	/**

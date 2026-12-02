@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { MemoryLogger } from "core/log";
-import { taskAdd } from "../board";
+import { TaskEdits } from "../board";
 import { queueAdd } from "../queue";
 import { Testing } from "../testing";
 import type { TaskEvent, TaskEventName } from "./events";
@@ -38,7 +38,7 @@ describe("fireTaskEvent", () => {
 			log: new MemoryLogger(),
 		});
 
-	const add = (subject: string) => taskAdd(deps, subject, null);
+	const add = (subject: string) => new TaskEdits(deps).add(subject, null);
 
 	beforeEach(async () => {
 		deps = await Testing.open();

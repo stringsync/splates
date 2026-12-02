@@ -2,7 +2,6 @@ import type { BoardContext } from "./board";
 import { earlyWarningOf, warningLines } from "./early-warning";
 import { queueStartOf, startLine } from "./queue-start";
 import type { Named, SplatesEventView, Words } from "./splates-event";
-import { waitOutcome } from "./wait-request";
 
 type ServerBoard = Pick<BoardContext, "lanes" | "todos">;
 
@@ -79,17 +78,6 @@ export function serverToldLines(
 			return [view(["Resumed", { kind: "todo", id, subject }], at, text)];
 		}
 		return [view(["Started", { kind: "task", task: ref }], at, text)];
-	}
-	const outcome = waitOutcome(text);
-	if (outcome !== null) {
-		const detail = excerpt(outcome);
-		return [
-			view(
-				[detail === "" ? "Wait finished" : `Wait finished: ${detail}`],
-				at,
-				text,
-			),
-		];
 	}
 	return [view([`Told agent “${excerpt(text)}”`], at, text)];
 }

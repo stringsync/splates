@@ -25,17 +25,14 @@ extras for those four:
   [showing.md](showing.md), Pictures in plans), as two separate labelled Before
   and After `d2` diagrams when it changed anything.
 - **Artifacts and blockers:** A merge report names any artifact the task made
-  as `Artifact: <name>` rather than inlining it. Linking blockers with
-  `splates blocker add <#id | "subject">` holds a merge (`[SPLATES BLOCKERS
-  CLEARED]` arrives when the last ends) but puts no wait card in the
-  conversation, so never end a turn on `blocker add` plus prose or `Queued`
-  cards alone: defer the task with `splates remove <task> --reason blocked
-  --blocked-by <id>` and a `## ⏸ Blocked` card when waiting on queued tasks or
-  a long wait, or pair a brief in-conversation wait with a visible
-  `splates signal wait` card (a subject adds a Backlog task, so also include
-  its queue permission card if it could not be auto-queued). `splates remove
-  --detail` rewrites a deferred task's detail for whoever takes it next, as
-  [queue.md](queue.md) says.
+  as `Artifact: <name>` rather than inlining it. Never end a turn on prose or
+  `Queued` cards alone while waiting on blockers: defer the task with
+  `splates defer <task> --blocked-by <id> --why "..."` and a `## ⏸ Blocked`
+  card when waiting on queued tasks or a long wait, or pair a brief
+  in-conversation wait with a visible `splates signal wait` card (include a
+  queue permission card for any new blocker task that could not be
+  auto-queued). `splates defer --detail` rewrites a deferred task's detail for
+  whoever takes it next, as [queue.md](queue.md) says.
 
 A turn that ends on questions, with a task open or not, needs no title: say in a line or two where the
 work stands, then end with every open question, those left open from earlier

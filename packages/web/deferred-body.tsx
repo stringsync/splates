@@ -153,7 +153,7 @@ export function HeldBlockers({ task }: { task: TaskRecord }): JSX.Element {
 export function linkedBlockers(
 	task: TaskRecord,
 	board: readonly TaskRecord[],
-): Extract<DeferralBlocker, { kind: "task" }>[] {
+): DeferralBlocker[] {
 	const open = task.blockedBy.map((id) => {
 		const other = board.find((each) => each.id === id);
 		const status: TaskBlockerStatus =
@@ -207,7 +207,7 @@ function TaskBlocker({
 	done,
 	queue,
 }: {
-	blocker: Extract<DeferralBlocker, { kind: "task" }>;
+	blocker: DeferralBlocker;
 	done: boolean;
 	/** Queueing it then the task after it, for an old deferral's card; none for a Deferred one's. */
 	queue?: {

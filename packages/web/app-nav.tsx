@@ -36,7 +36,13 @@ import type { Terminals } from "./terminals";
 /** Wide enough for a sidebar: a laptop, or a tablet held sideways. */
 export const WIDE = "(min-width: 768px)";
 
-const PRIMARY_ORDER: readonly Page[] = ["boards", "signals", "ships", "rec"];
+const PRIMARY_ORDER: readonly Page[] = [
+	"boards",
+	"signals",
+	"ships",
+	"rigs",
+	"rec",
+];
 const PRIMARY_PAGES = PRIMARY_ORDER.flatMap((id) =>
 	PAGES.filter((entry) => entry.value === id),
 );

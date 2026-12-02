@@ -131,9 +131,9 @@ task show N` says) is groomed once, by you, before any work:
    ask the user which stands before building.
 2. When it needs another task's code or data, or changes a file another open
    or active task changes (`splates list --files`), `splates task update N
-   --blocked-by <id>`, place it, and `splates remove <task> --reason blocked
-   --blocked-by <id> --why "<short reason>"` without editing code: it goes
-   back on the board untaken and starts once the blocker lands.
+   --blocked-by <id>`, place it, and `splates defer <task> --blocked-by <id>
+   --why "<short reason>"` without editing code: it goes back on the board
+   untaken and starts once the blocker lands.
 3. Ask what the user's answer would change, including any question its
    detail holds under `#### Questions from grooming` or `#### Open
    questions`; make every other call yourself.
@@ -203,18 +203,18 @@ be open there; `splates --project wren task add` it first when there is none
 - **Another model named.** Take it anyway, and say so in a line right after
   `splates add`, such as `#12 names Sonnet; I run as Opus.`
 - **Blocked.** When `splates add --task` warns a blocker has yet to merge,
-  `splates task wait <n>`, or, when the user asked for it now, do only what
-  does not need the blocker and say so.
+  defer it again with `splates defer <task> --blocked-by <n> --why "..."`, or,
+  when the user asked for it now, do only what does not need the blocker and
+  say so.
 - **Deferred.** A `deferred:` line in `splates task show` means it was set
   aside: check each unticked blocker under it (an upstream release, a key)
   before any other work. One that still holds defers it again with `splates
-  remove <task> --reason blocked`, its why saying what you checked.
+  defer <task> --blocked-by <id> --why "..."`, its why saying what you checked.
 - **Ungroomed.** Groom it first (Grooming).
 
 Merging removes the queued task: `splates task add` any part left undone. A
-task you defer with `--reason blocked` takes `--detail` for a stranger: why
-it stopped, what you found, steps done and left, and what of the discarded
-branch is worth redoing.
+task you defer takes `--detail` for a stranger: why it stopped, what you found,
+steps done and left, and what of the discarded branch is worth redoing.
 
 ## Queueing
 
@@ -296,11 +296,10 @@ A `## 🤖 Queued` block is never a turn ending by itself: still end the turn
 with your own task's outcome (`Merged`, `Removed`, `Blocked`, or `Done`), a
 user action (questions, Plan, Permission, Ready to merge, or Steps), or a
 visible `splates signal wait` card. When your open task must wait for the
-tasks you just queued to land, defer it with `splates remove <task> --reason
-blocked --blocked-by <ids> --why "..." --detail "<findings and what's left>"`
-(put any findings in `--detail` rather than keeping the worktree open with
-`splates blocker add`, and never write `## ⏸ Blocked` without running `splates
-remove --reason blocked`), or use `splates signal wait` for a brief
+tasks you just queued to land, defer it with `splates defer <task>
+--blocked-by <ids> --why "..." --detail "<findings and what's left>"`
+(put any findings in `--detail`, and never write `## ⏸ Blocked` without running
+`splates defer`), or use `splates signal wait` for a brief
 in-conversation wait.
 
 **The cap** is at most the number the setting names (default 5) queued from

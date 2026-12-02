@@ -738,11 +738,15 @@ describe("App's conversation thread", () => {
 		expect(line.closest('[data-role="assistant"]')?.textContent).toContain(
 			"On it.",
 		);
-		expect(line.textContent).toBe("The agent stopped·Show error·Retry");
+		expect(within(line).getByText("The agent stopped")).toBeTruthy();
+		expect(within(line).getByRole("button", { name: "Retry" })).toBeTruthy();
+		expect(within(line).getByRole("button", { name: "Details" })).toBeTruthy();
+		expect(within(line).queryByText("Claude exited with code 1")).toBeNull();
 		await act(async () =>
-			fireEvent.click(within(line).getByRole("button", { name: "Show error" })),
+			fireEvent.click(within(line).getByRole("button", { name: "Details" })),
 		);
 		expect(line.textContent).toContain("Claude exited with code 1");
+		expect(within(line).getByRole("button", { name: "Hide" })).toBeTruthy();
 		expect(within(line).getByRole("button", { name: "Copy" })).toBeTruthy();
 		expect(
 			view
@@ -773,7 +777,7 @@ describe("App's conversation thread", () => {
 		]);
 	});
 
-	it("says splates stopped an agent left idle, and what wakes it", async () => {
+	it("shows the idle-stop notice in the composer placeholder with no top banner", async () => {
 		const view = await testing.openConversations([
 			conversation({
 				status: "stopped",
@@ -782,14 +786,15 @@ describe("App's conversation thread", () => {
 		]);
 
 		expect(
-			view.container.ownerDocument.querySelector('[data-slot="idle-banner"]')
-				?.textContent,
-		).toBe(
-			"Stopped after 30 minutes idle. Sending a message starts it again where it left off.",
+			view.container.ownerDocument.querySelector('[data-slot="idle-banner"]'),
+		).toBeNull();
+		const box = await view.findByRole("textbox", { name: "Message input" });
+		expect(box.getAttribute("aria-placeholder")).toBe(
+			"Stopped after 30m idle. Send a message to continue.",
 		);
 	});
 
-	it("says where an agent waits to start, and moves it to the front", async () => {
+	it("shows where an agent waits to start in a composer ThreadBar and moves it to the front", async () => {
 		const since = new Date(Date.now() - 5 * 60_000).toISOString();
 		const view = await testing.openConversations([
 			conversation({
@@ -798,11 +803,17 @@ describe("App's conversation thread", () => {
 			}),
 		]);
 
-		const banner = view.container.ownerDocument.querySelector(
-			'[data-slot="queue-banner"]',
+		const bar = view.container.ownerDocument.querySelector(
+			'[data-slot="queue-bar"]',
 		);
-		expect(banner?.textContent).toContain(
-			"Waiting to start, 3rd of 4 in line. The queue is paused, so what splates starts on its own waits. It has waited 5m, and starts once you resume it on the Queue page.",
+		expect(bar).not.toBeNull();
+		expect(bar?.querySelector("[data-thread-bar]")).not.toBeNull();
+		expect(bar?.textContent).toContain("Waiting to start");
+		expect(bar?.textContent).toContain("3rd of 4");
+		expect(bar?.textContent).toContain("queue paused");
+		expect(bar?.textContent).toContain("5m");
+		expect(bar?.querySelector("svg")?.getAttribute("class")).toContain(
+			"text-warning",
 		);
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: "Start next" })),
@@ -812,7 +823,7 @@ describe("App's conversation thread", () => {
 		expect(JSON.parse(String(moved?.body))).toEqual({ position: 1 });
 	});
 
-	it("says a wait past a minute is longer than usual, with the Queue page to try", async () => {
+	it("marks a wait past a minute with warning tone and offers Open Queue", async () => {
 		const since = new Date(Date.now() - 5 * 60_000).toISOString();
 		const view = await testing.openConversations([
 			conversation({
@@ -821,18 +832,20 @@ describe("App's conversation thread", () => {
 			}),
 		]);
 
-		const late = view.container.ownerDocument.querySelector(
-			'[data-slot="queue-late"]',
+		const bar = view.container.ownerDocument.querySelector(
+			'[data-slot="queue-bar"]',
 		);
-		expect(late?.textContent).toContain(
-			"Taking longer than usual. The Queue page shows what waits and why.",
+		expect(bar?.textContent).toContain("Waiting to start");
+		expect(bar?.textContent).toContain("no worker up");
+		expect(bar?.querySelector("svg")?.getAttribute("class")).toContain(
+			"text-warning",
 		);
 		expect(
-			view.getByRole("link", { name: "Open Queue" }).getAttribute("href"),
+			view.getByRole("link", { name: /Open Queue/ }).getAttribute("href"),
 		).toBe("#tasks");
 	});
 
-	it("says nothing is late of a wait under a minute", async () => {
+	it("uses info tone and no Queue link for a routine starting wait under a minute", async () => {
 		const since = new Date(Date.now() - 20_000).toISOString();
 		const view = await testing.openConversations([
 			conversation({
@@ -842,18 +855,19 @@ describe("App's conversation thread", () => {
 			}),
 		]);
 
-		const banner = view.container.ownerDocument.querySelector(
-			'[data-slot="queue-banner"]',
+		const bar = view.container.ownerDocument.querySelector(
+			'[data-slot="queue-bar"]',
 		);
-		expect(banner?.textContent).toContain(
-			"Queued, 1st of 1 to start. Its task is starting, readying a worktree and installing. It has been at it under a minute.",
+		expect(bar?.textContent).toContain("Waiting to start");
+		expect(bar?.textContent).toContain("1st of 1");
+		expect(bar?.textContent).toContain("starting");
+		expect(bar?.querySelector("svg")?.getAttribute("class")).toContain(
+			"text-info",
 		);
-		expect(
-			view.container.ownerDocument.querySelector('[data-slot="queue-late"]'),
-		).toBeNull();
+		expect(view.queryByRole("link", { name: /Open Queue/ })).toBeNull();
 	});
 
-	it("says a held task waits on its blocker, never late, with no slot to move", async () => {
+	it("shows a held task waiting on its blocker with info tone and no Start next button", async () => {
 		const since = new Date(Date.now() - 30 * 60_000).toISOString();
 		const view = await testing.openConversations([
 			conversation({
@@ -863,19 +877,20 @@ describe("App's conversation thread", () => {
 			}),
 		]);
 
-		const banner = view.container.ownerDocument.querySelector(
-			'[data-slot="queue-banner"]',
+		const bar = view.container.ownerDocument.querySelector(
+			'[data-slot="queue-bar"]',
 		);
-		expect(banner?.textContent).toContain(
-			"Queued, 2nd of 2 to start. It waits on #2 to land first, and starts once it does.",
+		expect(bar?.textContent).toContain("Waiting to start");
+		expect(bar?.textContent).toContain("2nd of 2");
+		expect(bar?.textContent).toContain("waits on #2");
+		expect(bar?.querySelector("svg")?.getAttribute("class")).toContain(
+			"text-info",
 		);
-		expect(
-			view.container.ownerDocument.querySelector('[data-slot="queue-late"]'),
-		).toBeNull();
 		expect(view.queryByRole("button", { name: "Start next" })).toBeNull();
+		expect(view.queryByRole("link", { name: /Open Queue/ })).toBeNull();
 	});
 
-	it("says why a held task's start was refused, and retries it", async () => {
+	it("shows a start failure with expandable details, Queue link, and Retry", async () => {
 		const since = new Date().toISOString();
 		const view = await testing.openConversations([
 			conversation({
@@ -890,14 +905,30 @@ describe("App's conversation thread", () => {
 			}),
 		]);
 
-		const banner = view.container.ownerDocument.querySelector(
-			'[data-slot="queue-banner"]',
+		const bar = view.container.ownerDocument.querySelector(
+			'[data-slot="queue-bar"]',
+		) as HTMLElement;
+		expect(bar.textContent).toContain("Could not start");
+		expect(bar.textContent).toContain("hook_failed: install exited 1");
+		expect(bar.querySelector("svg")?.getAttribute("class")).toContain(
+			"text-destructive",
 		);
-		expect(banner?.textContent).toContain(
-			"Its task could not start: hook_failed: install exited 1. Fix what that says, then retry.",
-		);
+		expect(within(bar).queryByRole("link", { name: /Open Queue/ })).toBeNull();
+
 		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "Retry" })),
+			fireEvent.click(within(bar).getByRole("button", { name: /Details/ })),
+		);
+		expect(
+			within(bar).getByText("Fix what that says, then retry."),
+		).toBeTruthy();
+		expect(
+			within(bar)
+				.getByRole("link", { name: /Open Queue/ })
+				.getAttribute("href"),
+		).toBe("#tasks");
+
+		await act(async () =>
+			fireEvent.click(within(bar).getByRole("button", { name: "Retry" })),
 		);
 		const retried = testing.posts.find((post) =>
 			post.path.includes("/api/todos/3/retry"),
@@ -905,7 +936,33 @@ describe("App's conversation thread", () => {
 		expect(retried?.method).toBe("POST");
 	});
 
-	it("says nothing of idling for an agent stopped otherwise", async () => {
+	it("shows a removed blocker with destructive tone and navigation CTA", async () => {
+		const since = new Date().toISOString();
+		const view = await testing.openConversations([
+			conversation({
+				status: "starting",
+				heldForTask: 3,
+				queue: {
+					position: 1,
+					of: 1,
+					since,
+					reason: "needs you: #412",
+				},
+			}),
+		]);
+
+		const bar = view.container.ownerDocument.querySelector(
+			'[data-slot="queue-bar"]',
+		) as HTMLElement;
+		expect(bar.textContent).toContain("Blocked by removed #412");
+		expect(bar.textContent).toContain("unlink or restore to start");
+		expect(bar.querySelector("svg")?.getAttribute("class")).toContain(
+			"text-destructive",
+		);
+		expect(within(bar).getByRole("button", { name: /Open #3/ })).toBeTruthy();
+	});
+
+	it("keeps the default composer placeholder for an agent stopped otherwise", async () => {
 		const view = await testing.openConversations([
 			conversation({ status: "stopped" }),
 		]);
@@ -913,6 +970,8 @@ describe("App's conversation thread", () => {
 		expect(
 			view.container.ownerDocument.querySelector('[data-slot="idle-banner"]'),
 		).toBeNull();
+		const box = await view.findByRole("textbox", { name: "Message input" });
+		expect(box.getAttribute("aria-placeholder")).toBe("Send a message...");
 	});
 
 	it("says a failed turn on a reply of its own when the thread holds none", async () => {

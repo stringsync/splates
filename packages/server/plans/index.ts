@@ -22,7 +22,6 @@ export {
 } from "./plans";
 export {
 	AUTO_ALLOWED,
-	BLOCKERS_CLEARED,
 	CHECKPOINT,
 	continuedReference,
 	conversationHandOffReference,

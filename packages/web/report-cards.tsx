@@ -4,6 +4,7 @@ import { type JSX, useContext } from "react";
 import { CardArchive, useArchivable } from "./archive-offer";
 import { cardRecord } from "./before-after";
 import { BlockedLine } from "./blocked-line";
+import { BlockersCard, blockersOf } from "./blockers-card";
 import { Board } from "./board";
 import { InMessage } from "./card-reply";
 import { CardBody, CardShell, ENDINGS, reportText } from "./card-shell";
@@ -64,9 +65,20 @@ export function ReportCard({
 	if (landed === undefined) {
 		return null;
 	}
-	// A deferred task draws light inline start and settlement hairlines in the
-	// thread while its active blockers sit in the waiting bar above the composer.
+	// A deferred task with blockers draws light inline start and settlement
+	// hairlines in the thread while its active blockers sit in the waiting bar
+	// above the composer; an unblocked deferral renders its Back in queue or
+	// Back on board card directly.
 	if (deferral !== null) {
+		if (blockersOf(deferral, board.todos, board.elsewhere).length === 0) {
+			return (
+				<BlockersCard
+					task={deferral}
+					label={`deferred ${report.task}`}
+					note={text}
+				/>
+			);
+		}
 		return <BlockedLine report={report} task={deferral} text={text} />;
 	}
 	const { Icon, tone } = ending;

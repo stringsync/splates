@@ -78,9 +78,21 @@ export function parseTaskFile(
 		stuck?: string;
 		manual?: true;
 	};
+	const { deferred: rawDeferred, ...rest } = state;
+	const deferred =
+		rawDeferred === undefined
+			? undefined
+			: (({ questions: _q, outside: _o, notify: _n, ...kept }) => kept)(
+					rawDeferred as NonNullable<TaskRecord["deferred"]> & {
+						questions?: unknown;
+						outside?: unknown;
+						notify?: unknown;
+					},
+				);
 	return {
 		state: {
-			...state,
+			...rest,
+			...(deferred === undefined ? {} : { deferred }),
 			...(state.subject === undefined
 				? wording(state.text, "")
 				: { subject: state.subject, text: state.text }),

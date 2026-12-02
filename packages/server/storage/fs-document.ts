@@ -1,5 +1,5 @@
 import type { Fs, Lock } from "core/system";
-import { readIfThere, replace } from "./atomic";
+import { AtomicFiles } from "./atomic-files";
 import type { Document } from "./document";
 import { documentText } from "./json";
 import type { Schema } from "./schema";
@@ -15,7 +15,7 @@ export class FsDocument<T> implements Document<T> {
 	) {}
 
 	async read(): Promise<T | null> {
-		const raw = await readIfThere(this.fs, this.path, (path) =>
+		const raw = await new AtomicFiles(this.fs).readIfThere(this.path, (path) =>
 			this.fs.read(path),
 		);
 		if (raw === null) {
@@ -32,7 +32,7 @@ export class FsDocument<T> implements Document<T> {
 	}
 
 	write(value: T): Promise<void> {
-		return replace(this.fs, this.path, documentText(value));
+		return new AtomicFiles(this.fs).replace(this.path, documentText(value));
 	}
 
 	async update(edit: (current: T | null) => T | Promise<T>): Promise<T> {

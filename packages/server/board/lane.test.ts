@@ -1,14 +1,12 @@
 import { describe, expect, it, setDefaultTimeout } from "bun:test";
 import { color } from "core/log";
-import { Duration } from "core/time";
 import { merge } from "../merge";
-import { ASKED_QUIET } from "../plans/testing";
-import { add, taskWait } from "../tasks";
+import { add } from "../tasks";
 import { Testing } from "../testing";
-import { laneAdd, laneList, laneRemove, laneShow, laneUpdate } from "./lane";
+import { LaneCommands } from "./lane-commands";
 import { lanes } from "./lanes";
-import { taskAdd, taskRemove, taskUpdate } from "./task-edit";
-import { taskList, taskShow } from "./task-list";
+import { TaskEdits } from "./task-edits";
+import { TaskListing } from "./task-listing";
 import { seed, sound2score } from "./testing";
 
 // The lane-walking test drives real git through two adds and two merges, which
@@ -36,39 +34,44 @@ async function land(deps: Testing, task: string): Promise<void> {
 describe("task links and lanes", () => {
 	it("adds a task after others, and lists only the ready ones", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "store licenses", null);
-		await taskAdd(deps, "check them", null, { blockedBy: [1] });
-		await taskAdd(deps, "unrelated", null);
+		await new TaskEdits(deps).add("store licenses", null);
+		await new TaskEdits(deps).add("check them", null, { blockedBy: [1] });
+		await new TaskEdits(deps).add("unrelated", null);
 
 		deps.log.clear();
-		await taskList(deps, { json: true, ready: true });
+		await new TaskListing(deps).list({ json: true, ready: true });
 
 		expect(
 			JSON.parse(deps.out()).map((task: { id: number }) => task.id),
 		).toEqual([1, 3]);
 		expect((await deps.tasks.find(2)).blockedBy).toEqual([1]);
 		await expect(
-			taskAdd(deps, "after nothing", null, { blockedBy: [9] }),
+			new TaskEdits(deps).add("after nothing", null, { blockedBy: [9] }),
 		).toBail("not_found");
 	});
 
 	it("links and unlinks in one command each, refusing a loop by name", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "a", null);
-		await taskAdd(deps, "b", null, { blockedBy: [1] });
-		await taskAdd(deps, "c", null, { blockedBy: [2] });
+		await new TaskEdits(deps).add("a", null);
+		await new TaskEdits(deps).add("b", null, { blockedBy: [1] });
+		await new TaskEdits(deps).add("c", null, { blockedBy: [2] });
 
-		await expect(taskUpdate(deps, 1, { blockedBy: [3] })).toBail("cycle", {
-			message: "#1 → #2 → #3 → #1",
-		});
-		await expect(taskUpdate(deps, 1, { blockedBy: [1] })).toBail("cycle");
-		await taskUpdate(deps, 3, { blockedBy: [1] });
-		expect((await deps.tasks.find(3)).blockedBy).toEqual([1, 2]);
-		await taskUpdate(deps, 3, { removeBlockedBy: [2] });
-		expect((await deps.tasks.find(3)).blockedBy).toEqual([1]);
-		await expect(taskUpdate(deps, 3, { removeBlockedBy: [2] })).toBail(
-			"not_found",
+		await expect(new TaskEdits(deps).update(1, { blockedBy: [3] })).toBail(
+			"cycle",
+			{
+				message: "#1 → #2 → #3 → #1",
+			},
 		);
+		await expect(new TaskEdits(deps).update(1, { blockedBy: [1] })).toBail(
+			"cycle",
+		);
+		await new TaskEdits(deps).update(3, { blockedBy: [1] });
+		expect((await deps.tasks.find(3)).blockedBy).toEqual([1, 2]);
+		await new TaskEdits(deps).update(3, { removeBlockedBy: [2] });
+		expect((await deps.tasks.find(3)).blockedBy).toEqual([1]);
+		await expect(
+			new TaskEdits(deps).update(3, { removeBlockedBy: [2] }),
+		).toBail("not_found");
 	});
 
 	it("leaves no link to a task once it goes, by merge", async () => {
@@ -114,7 +117,7 @@ describe("task links and lanes", () => {
 		await land(deps, "store");
 		deps.log.clear();
 
-		await taskShow(deps, 177);
+		await new TaskListing(deps).show(177);
 
 		const out = color.strip(deps.out());
 		expect(out).toContain("lane:      1 Licensing, step 2 of 5");
@@ -127,45 +130,11 @@ describe("task links and lanes", () => {
 		expect(out).toContain("mentions:  #187, gone: merged or removed");
 	});
 
-	it("waits for a queued task to land, whichever task takes it", async () => {
-		await using deps = await Testing.open();
-		await seed(deps.tasks, sound2score());
-		await add(deps, "store", { tasks: [187] });
-
-		const waiting = taskWait(deps, 187, { poll: Duration.ms(20) });
-		await land(deps, "store");
-		await waiting;
-
-		expect(color.strip(deps.out())).toContain("task 187 landed or was removed");
-		await expect(
-			taskWait(deps, 191, { timeout: Duration.ms(30), poll: Duration.ms(10) }),
-		).toBail("timeout");
-	});
-
-	it("stops waiting when the task holding the queued task waits on a person", async () => {
-		await using deps = await Testing.open();
-		await seed(deps.tasks, sound2score());
-		await add(deps, "store", { tasks: [187] });
-		await deps.fs.write(
-			`${(await deps.service.find("store")).path}/SPLATES.md`,
-			"# store\n\n## Goal\n\nship it\n\n## Blocked\n\n- [ ] 1. Which table?\n",
-		);
-
-		await taskWait(deps, 187, {
-			poll: Duration.ms(10),
-			now: () => Date.now() + ASKED_QUIET.ms,
-		});
-
-		const out = color.strip(deps.out());
-		expect(out).toContain("with store, which waits on a person");
-		expect(out).toContain("asks: Which table?");
-	});
-
 	it("reshapes lanes: move, reorder and drop, never out of order", async () => {
 		await using deps = await Testing.open();
 		await seed(deps.tasks, sound2score());
 
-		await taskUpdate(deps, 209, { lane: 3 });
+		await new TaskEdits(deps).update(209, { lane: 3 });
 		expect((await shape(deps))[2]).toEqual([207, 211, 201, 206, 198, 209]);
 		await deps.tasks.arrange(209, 3, { before: 207 });
 		expect((await shape(deps))[2]).toEqual([209, 207, 211, 201, 206, 198]);
@@ -173,23 +142,23 @@ describe("task links and lanes", () => {
 			message: "task 196 comes after task 177 in lane 1",
 		});
 		await expect(
-			taskUpdate(deps, 177, {
+			new TaskEdits(deps).update(177, {
 				position: (await deps.tasks.find(196)).position,
 			}),
 		).toBail("usage");
 
-		await taskUpdate(deps, 209, { lane: 2 });
-		await taskUpdate(deps, 207, { lane: 2 });
-		await taskUpdate(deps, 211, { lane: 2 });
-		await taskUpdate(deps, 201, { lane: 2 });
-		await taskUpdate(deps, 206, { lane: 2 });
-		await taskUpdate(deps, 198, { lane: 2 });
+		await new TaskEdits(deps).update(209, { lane: 2 });
+		await new TaskEdits(deps).update(207, { lane: 2 });
+		await new TaskEdits(deps).update(211, { lane: 2 });
+		await new TaskEdits(deps).update(201, { lane: 2 });
+		await new TaskEdits(deps).update(206, { lane: 2 });
+		await new TaskEdits(deps).update(198, { lane: 2 });
 		await deps.tasks.dropLane(3);
 		expect(await shape(deps)).toEqual([
 			[187, 191, 177, 196, 197, 184],
 			[200, 186, 208, 189, 209, 207, 211, 201, 206, 198],
 		]);
-		await taskUpdate(deps, 209, { lane: "new" });
+		await new TaskEdits(deps).update(209, { lane: "new" });
 		// Lane 3 is never handed out again.
 		expect((await deps.tasks.find(209)).lane).toBe(4);
 		await deps.tasks.dropLane(4);
@@ -197,7 +166,7 @@ describe("task links and lanes", () => {
 			[187, 191, 177, 196, 197, 184],
 			[200, 186, 208, 189, 207, 211, 201, 206, 198],
 		]);
-		await taskUpdate(deps, 197, { lane: "new" });
+		await new TaskEdits(deps).update(197, { lane: "new" });
 		expect((await deps.tasks.find(197)).lane).toBe(5);
 	});
 
@@ -220,7 +189,7 @@ describe("task links and lanes", () => {
 		await using deps = await Testing.open();
 		await seed(deps.tasks, sound2score());
 
-		await taskUpdate(deps, 197, { blockedBy: [184] });
+		await new TaskEdits(deps).update(197, { blockedBy: [184] });
 
 		expect((await shape(deps))[0]).toEqual([187, 191, 177, 196, 184, 197]);
 	});
@@ -232,8 +201,8 @@ describe("task links and lanes", () => {
 		deps.ps.cd(deps.root);
 		deps.log.clear();
 
-		await laneList(deps);
-		await laneShow(deps, 2);
+		await new LaneCommands(deps).list();
+		await new LaneCommands(deps).show(2);
 
 		const out = color.strip(deps.out());
 		expect(out).toMatch(
@@ -245,7 +214,7 @@ describe("task links and lanes", () => {
 		expect(out).toContain(
 			"next: `splates queue add 209 186 208 189` queues them",
 		);
-		await expect(laneShow(deps, 9)).toBail("not_found");
+		await expect(new LaneCommands(deps).show(9)).toBail("not_found");
 	});
 
 	it("goes on down the lane after a merge, waiting on another lane when it must", async () => {
@@ -273,8 +242,8 @@ describe("task links and lanes", () => {
 
 	it("says a lane is done once its last task lands, and the lane goes", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "only step", null, { lane: "new" });
-		await taskAdd(deps, "elsewhere", null);
+		await new TaskEdits(deps).add("only step", null, { lane: "new" });
+		await new TaskEdits(deps).add("elsewhere", null);
 		await add(deps, "only", { tasks: [1] });
 		deps.log.clear();
 
@@ -294,9 +263,9 @@ describe("task links and lanes", () => {
 
 	it("keeps the name of every lane there has been, as it was last called", async () => {
 		await using deps = await Testing.open();
-		await laneAdd(deps, "Licensing");
-		await laneAdd(deps, "Billing");
-		await laneUpdate(deps, 1, { name: "Licenses" });
+		await new LaneCommands(deps).add("Licensing");
+		await new LaneCommands(deps).add("Billing");
+		await new LaneCommands(deps).update(1, { name: "Licenses" });
 
 		await deps.tasks.dropLane(1);
 
@@ -313,10 +282,10 @@ describe("task links and lanes", () => {
 
 	it("keeps a lane whose last task is removed by hand, empty", async () => {
 		await using deps = await Testing.open();
-		await laneAdd(deps, "Licensing");
-		await taskAdd(deps, "only step", null, { lane: 1 });
+		await new LaneCommands(deps).add("Licensing");
+		await new TaskEdits(deps).add("only step", null, { lane: 1 });
 
-		await taskRemove(deps, 1);
+		await new TaskEdits(deps).remove(1);
 
 		expect(await deps.tasks.lanes()).toEqual([
 			{ id: 0, name: "Backlog", board: 1 },
@@ -326,19 +295,19 @@ describe("task links and lanes", () => {
 
 	it("ends a lane whose last task an agent took is removed, done or moot", async () => {
 		await using deps = await Testing.open();
-		await laneAdd(deps, "Licensing");
-		await taskAdd(deps, "first step", null, { lane: 1 });
-		await taskAdd(deps, "last step", null, { lane: 1 });
+		await new LaneCommands(deps).add("Licensing");
+		await new TaskEdits(deps).add("first step", null, { lane: 1 });
+		await new TaskEdits(deps).add("last step", null, { lane: 1 });
 		await add(deps, "first", { tasks: [1] });
 		await add(deps, "last", { tasks: [2] });
 
-		await taskRemove(deps, 1);
+		await new TaskEdits(deps).remove(1);
 		expect(await deps.tasks.lanes()).toEqual([
 			{ id: 0, name: "Backlog", board: 1 },
 			{ id: 1, name: "Licensing", board: 1 },
 		]);
 		deps.log.clear();
-		await taskRemove(deps, 2);
+		await new TaskEdits(deps).remove(2);
 
 		expect(await deps.tasks.lanes()).toEqual([
 			{ id: 0, name: "Backlog", board: 1 },
@@ -350,46 +319,48 @@ describe("task links and lanes", () => {
 
 	it("adds, renames and removes lanes, keeping an empty one, refusing a name in use", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "first", null);
+		await new TaskEdits(deps).add("first", null);
 
-		await laneAdd(deps, "  Licensing ");
-		await laneAdd(deps, "Editor");
-		await expect(laneAdd(deps, "licensing")).toBail("exists");
-		await expect(laneAdd(deps, " ")).toBail("usage");
-		await taskUpdate(deps, 1, { lane: 2 });
-		await laneUpdate(deps, 2, { name: "Score editor" });
-		await expect(laneUpdate(deps, 9, { name: "x" })).toBail("not_found");
+		await new LaneCommands(deps).add("  Licensing ");
+		await new LaneCommands(deps).add("Editor");
+		await expect(new LaneCommands(deps).add("licensing")).toBail("exists");
+		await expect(new LaneCommands(deps).add(" ")).toBail("usage");
+		await new TaskEdits(deps).update(1, { lane: 2 });
+		await new LaneCommands(deps).update(2, { name: "Score editor" });
+		await expect(new LaneCommands(deps).update(9, { name: "x" })).toBail(
+			"not_found",
+		);
 
 		expect(await deps.tasks.lanes()).toEqual([
 			{ id: 0, name: "Backlog", board: 1 },
 			{ id: 1, name: "Licensing", board: 1 },
 			{ id: 2, name: "Score editor", board: 1 },
 		]);
-		await laneRemove(deps, 2);
+		await new LaneCommands(deps).remove(2);
 		expect(await deps.tasks.all()).toEqual([]);
 		expect(color.strip(deps.out())).toContain("its 1 task, kept to restore");
-		await laneRemove(deps, 1);
+		await new LaneCommands(deps).remove(1);
 		// Numbers are never handed out again.
-		expect((await laneAdd(deps, "Again")).id).toBe(3);
+		expect((await new LaneCommands(deps).add("Again")).id).toBe(3);
 	});
 
 	it("moves a lane among the others, keeping its tasks", async () => {
 		await using deps = await Testing.open();
-		await laneAdd(deps, "Licensing");
-		await laneAdd(deps, "Editor");
-		await laneAdd(deps, "Docs");
-		await taskAdd(deps, "first", null, { lane: 3 });
+		await new LaneCommands(deps).add("Licensing");
+		await new LaneCommands(deps).add("Editor");
+		await new LaneCommands(deps).add("Docs");
+		await new TaskEdits(deps).add("first", null, { lane: 3 });
 		const order = async () => (await deps.tasks.lanes()).map((each) => each.id);
 
 		deps.log.clear();
-		await laneUpdate(deps, 3, { position: 1 });
+		await new LaneCommands(deps).update(3, { position: 1 });
 		expect(await order()).toEqual([0, 3, 1, 2]);
 		expect(color.strip(deps.out())).toContain(
 			"lanes in order: 0 Backlog, 3 Docs, 1 Licensing, 2 Editor",
 		);
-		await laneUpdate(deps, 3, { position: 99 });
+		await new LaneCommands(deps).update(3, { position: 99 });
 		expect(await order()).toEqual([0, 1, 2, 3]);
-		await laneUpdate(deps, 1, { name: "Licenses", position: 2 });
+		await new LaneCommands(deps).update(1, { name: "Licenses", position: 2 });
 		expect(await deps.tasks.lanes()).toEqual([
 			{ id: 0, name: "Backlog", board: 1 },
 			{ id: 1, name: "Licenses", board: 1 },
@@ -398,41 +369,47 @@ describe("task links and lanes", () => {
 		]);
 		expect((await deps.tasks.find(1)).lane).toBe(3);
 
-		await expect(laneUpdate(deps, 9, { position: 1 })).toBail("not_found");
-		await expect(laneUpdate(deps, 1, { position: 0 })).toBail("usage");
-		await expect(laneUpdate(deps, 0, { position: 2 })).toBail("usage");
-		await expect(laneUpdate(deps, 1)).toBail("usage");
+		await expect(new LaneCommands(deps).update(9, { position: 1 })).toBail(
+			"not_found",
+		);
+		await expect(new LaneCommands(deps).update(1, { position: 0 })).toBail(
+			"usage",
+		);
+		await expect(new LaneCommands(deps).update(0, { position: 2 })).toBail(
+			"usage",
+		);
+		await expect(new LaneCommands(deps).update(1)).toBail("usage");
 	});
 
 	it("says which agent should work a task in a lane, keeping it until cleared", async () => {
 		await using deps = await Testing.open();
-		await laneAdd(deps, "Licensing");
-		await taskAdd(deps, "first", null, {
+		await new LaneCommands(deps).add("Licensing");
+		await new TaskEdits(deps).add("first", null, {
 			lane: 1,
 			assignee: { agent: "codex" },
 		});
 		deps.log.clear();
-		await taskShow(deps, 1);
+		await new TaskListing(deps).show(1);
 		expect(color.strip(deps.out())).toContain("assignee:  codex");
 
-		await taskUpdate(deps, 1, { subject: "the first" });
+		await new TaskEdits(deps).update(1, { subject: "the first" });
 		expect((await deps.tasks.find(1)).state.assignee).toEqual({
 			agent: "codex",
 		});
-		await taskUpdate(deps, 1, { assignee: null });
+		await new TaskEdits(deps).update(1, { assignee: null });
 		expect((await deps.tasks.find(1)).state.assignee).toBeUndefined();
 	});
 
 	it("drops the agent a lane was once assigned, since lanes have none", async () => {
 		await using deps = await Testing.open();
-		await laneAdd(deps, "Licensing");
+		await new LaneCommands(deps).add("Licensing");
 		await deps.writeRecord(
 			"tasks/lanes",
 			JSON.stringify([
 				{ id: 1, name: "Licensing", assignee: { agent: "claude" } },
 			]),
 		);
-		await laneUpdate(deps, 1, { name: "Licenses" });
+		await new LaneCommands(deps).update(1, { name: "Licenses" });
 
 		expect(await deps.tasks.lanes()).toEqual([
 			{ id: 0, name: "Backlog", board: 1 },

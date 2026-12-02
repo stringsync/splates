@@ -112,15 +112,10 @@ describe("server-authored message lines", () => {
 		]);
 	});
 
-	it("words a completed wait as a finished wait with its outcome", () => {
-		expect(
-			words(
-				"[SPLATES WAIT COMPLETE]\n\nThe machine has stayed idle for 60000ms (sampled every 5 seconds).",
-			),
-		).toEqual([
-			"Wait finished: The machine has stayed idle for 60000ms (sampled every 5 seconds)",
+	it("shows a historical wait completion as a plain told line", () => {
+		expect(words("[SPLATES WAIT COMPLETE]")).toEqual([
+			"Told agent “[SPLATES WAIT COMPLETE]”",
 		]);
-		expect(words("[SPLATES WAIT COMPLETE]")).toEqual(["Wait finished"]);
 	});
 
 	it("gives an unrecognized server prompt a line rather than a user bubble", () => {

@@ -18,17 +18,11 @@ import {
 	type ConversationState,
 	JournalEvents,
 	NoopConversations,
-	SERVER_TOLD,
 } from "../conversations";
 import { CredRoutes, type ReapedCred } from "../creds";
 import { fail } from "../exit";
 import type { AgentPick } from "../models";
-import {
-	BLOCKERS_CLEARED,
-	needs,
-	taskNumberReference,
-	waitsOnYou,
-} from "../plans";
+import { needs, taskNumberReference, waitsOnYou } from "../plans";
 import {
 	AgentChainStore,
 	AgentQueueLedgerStore,
@@ -55,7 +49,6 @@ import {
 	ShipFixes,
 	ShipPlanRoutes,
 	ShipRunRoutes,
-	waitingIn,
 } from "../ship";
 import { BudgetRoutes } from "../stats";
 import type { Details } from "../tasks";
@@ -64,7 +57,6 @@ import { LOCAL_WORKER, Machine, OsSensors } from "../workers";
 import { Automations } from "./automations";
 import { BusyRunWatch } from "./busy-run-watch";
 import { ConflictWatch } from "./conflict-watch";
-import { EventWaitWatch } from "./event-wait-watch";
 import { heldFor } from "./held";
 import { MergeRoutes } from "./merge-routes";
 import type { DevContext, Project, Served } from "./project-types";
@@ -94,7 +86,7 @@ export async function serveProject(
 	const conversations = context.conversationsFor(project);
 	const listed = conversations ?? new NoopConversations();
 	const slug = () => context.everywhere.slug(project.service.git.root);
-	const conflicts = new ConflictWatch(project, listed);
+	const conflicts = new ConflictWatch(project);
 	await conflicts.start();
 	// A task `splates add --agent` handed to an agent starts it, whether or
 	// not a page listens, so its records are watched all along. One run at
@@ -152,25 +144,6 @@ export async function serveProject(
 					prompt,
 					held,
 				}),
-			resume: async (task) => {
-				if (task.takenBy === null || task.deferred?.notify !== true) {
-					return false;
-				}
-				const id = task.deferred.conversation;
-				const conversation = (await conversations.list()).find(
-					(each) => each.state.id === id,
-				);
-				if (conversation === undefined || conversation.state.archived) {
-					return false;
-				}
-				await (await project.tasks.find(task.id)).noticed();
-				void conversation
-					.prompt(BLOCKERS_CLEARED, [], undefined, { told: SERVER_TOLD })
-					.catch((error: unknown) =>
-						log.error(`could not resume task ${task.id}: ${String(error)}`),
-					);
-				return true;
-			},
 			held: heldFor(conversations, service, log),
 			paused: () => context.paused(),
 			...(context.slots === undefined
@@ -201,7 +174,6 @@ export async function serveProject(
 		watch.setQueueError(() => queueRunner?.error() ?? null);
 		const unwatch = context.onWorkerRoom(() => void queueRunner?.sweep());
 		const stopRuns = BusyRunWatch.begin(project, conversations, machine);
-		const stopWaits = EventWaitWatch.begin(project, conversations, machine);
 		const stopQuotaHandoff = QuotaHandoffWatch.beginForProject(
 			project,
 			conversations,
@@ -211,7 +183,6 @@ export async function serveProject(
 		unwatchRoom = () => {
 			unwatch();
 			stopRuns();
-			stopWaits();
 			stopQuotaHandoff();
 		};
 		events = await JournalEvents.follow({ journal, conversations, log });
@@ -682,7 +653,7 @@ export async function serveProject(
 				todos,
 			);
 		},
-		shipPrompts: async () => (await shipEngine.list()).flatMap(waitingIn),
+		shipStates: () => shipEngine.list(),
 		needing: async () => {
 			const { tasks, todos } = await watch.current();
 			return {

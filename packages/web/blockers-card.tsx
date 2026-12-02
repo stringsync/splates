@@ -9,9 +9,11 @@ import type { ConversationState } from "@splates/server/conversations";
 import {
 	CheckIcon,
 	ClockIcon,
+	ListEndIcon,
 	ListPlusIcon,
 	type LucideIcon,
 	MinusIcon,
+	SquareKanbanIcon,
 	TriangleAlertIcon,
 } from "lucide-react";
 import { type JSX, useContext } from "react";
@@ -29,55 +31,125 @@ import { Spinner } from "./pending";
 import { PulsingDot } from "./signal-card";
 
 /**
- * The card of a blocked task, whether it is queued on the board or set aside
- * in a conversation: its header says what it asks, and its body lists the
- * blockers.
+ * The card of a deferred or blocked task, whether it is queued on the board or
+ * set aside in a conversation: renders Back in queue, Back on board, Waiting on
+ * blockers, or Blocked depending on its blockers and stage.
  */
 export function BlockersCard({
 	task,
 	label,
 	chip,
+	note,
 }: {
 	task: TaskRecord;
 	label: string;
 	/** The splates task it names in its header, as a conversation's card does. */
 	chip?: string;
+	/** Fallback body text when the deferral recorded no `why`. */
+	note?: string;
 }): JSX.Element {
 	const board = useContext(Board);
-	const { Icon, tone, title } = blockersLook(
-		blockersOf(task, board.todos, board.elsewhere),
-		task,
-	);
+	const blockers = blockersOf(task, board.todos, board.elsewhere);
+	const unblockedDeferral =
+		task.deferred !== undefined && blockers.length === 0;
+	const { Icon, tone, title } = blockersLook(blockers, task);
 	return (
-		<CardShell label={label} Icon={Icon} title={title} tone={tone} task={chip}>
-			<DeferredBody task={task} />
+		<CardShell
+			label={label}
+			Icon={Icon}
+			title={title}
+			tone={tone}
+			task={unblockedDeferral ? undefined : chip}
+			aside={
+				unblockedDeferral ? (
+					<span className="font-mono text-muted-foreground text-xs tabular-nums">
+						#{task.id}
+					</span>
+				) : undefined
+			}
+		>
+			<DeferredBody task={task} note={note} />
 		</CardShell>
 	);
 }
 
 /**
- * The body of a blocked task's card, the same wherever the task is met: the
- * tasks it waits on, those that need the person first, with a button that
- * queues every blocker nobody has and a line on when the task starts by itself.
+ * The body of a deferred or blocked task's card, the same wherever the task is
+ * met: for unblocked deferrals, its reason and queue/board footer; for blocked
+ * tasks, the tasks it waits on and a button to queue unqueued blockers.
  */
 export function DeferredBody({
 	task,
+	note,
 }: {
 	task: TaskRecord;
+	/** Fallback body text when the deferral recorded no `why`. */
+	note?: string;
 }): JSX.Element | null {
 	const board = useContext(Board);
 	const { refusal, pending, act } = useActs();
 	const apply = useApplyFix();
 	const deferred = task.deferred;
 	const blockers = blockersOf(task, board.todos, board.elsewhere);
-	const legacy =
-		deferred === undefined
-			? []
-			: deferralBlockers(
-					task,
-					board.todos,
-					board.elsewhere?.blockers[task.id],
-				).filter((each) => each.kind !== "task");
+	if (deferred !== undefined && blockers.length === 0) {
+		const whyText = deferred.why !== "" ? deferred.why : (note ?? "");
+		const hasBody = whyText !== "";
+		const inQueue = isBackInQueue(task);
+		const ahead = inQueue ? queuedAheadCount(task, board.todos) : 0;
+		const statusNote =
+			task.takenBy !== null ? (
+				<>
+					Started in{" "}
+					<button
+						type="button"
+						className="underline"
+						onClick={() => board.openTask(task.takenBy as string)}
+					>
+						{task.takenBy}
+					</button>
+				</>
+			) : inQueue ? (
+				ahead === 0 ? (
+					"Next in queue"
+				) : (
+					`Queued behind ${ahead} ${ahead === 1 ? "task" : "tasks"}`
+				)
+			) : (
+				"Waits for you to queue"
+			);
+		return (
+			<div className="flex flex-1 flex-col text-sm">
+				{hasBody && (
+					<p className="px-4 py-3 leading-relaxed @max-md:py-2.5">{whyText}</p>
+				)}
+				<CardFooter
+					note={statusNote}
+					sheetNote={statusNote}
+					refusal={refusal}
+					className={!hasBody ? "border-t-0" : undefined}
+					actions={
+						!inQueue && task.takenBy === null && task.stage === "available"
+							? [
+									{
+										label: "Queue",
+										primary: true,
+										disabled: pending.has("queue"),
+										onClick: () =>
+											void act("queue", () => queueTodo(task.id, true)),
+									},
+								]
+							: [
+									{
+										label: "Open task",
+										tone: "outline",
+										onClick: () => board.open(task.id),
+									},
+								]
+					}
+				/>
+			</div>
+		);
+	}
 	const unqueued = blockers.filter(
 		(each) =>
 			each.project === undefined &&
@@ -146,32 +218,11 @@ export function DeferredBody({
 					rows("done")
 				)}
 			</ol>
-			{legacy.length > 0 && (
-				<ul
-					aria-label="older notes"
-					className={cn(
-						"flex flex-col gap-1 px-4 py-2.5 text-muted-foreground text-xs",
-						hasBody && "rule-t",
-					)}
-				>
-					{legacy.map((blocker) => (
-						<li
-							key={`${blocker.kind}:${blocker.kind === "question" ? blocker.text : blocker.kind === "outside" ? blocker.what : ""}`}
-						>
-							{blocker.kind === "question"
-								? blocker.text.split("\n")[0]
-								: blocker.kind === "outside"
-									? blocker.what
-									: ""}
-						</li>
-					))}
-				</ul>
-			)}
 			<CardFooter
 				note={statusNote}
 				sheetNote={statusNote}
 				refusal={refusal}
-				className={!hasBody && legacy.length === 0 ? "border-t-0" : undefined}
+				className={!hasBody ? "border-t-0" : undefined}
 				actions={
 					count > 0
 						? [
@@ -223,14 +274,20 @@ export function useBlockedNeedsYou(
 }
 
 /**
- * The look of a blocked task's card: what its header says and shows. A task
- * with a blocker nobody has queued asks for the person; once every blocker
- * is queued or landed, it waits with a pulsing blue dot on a neutral header.
+ * The look of a deferred or blocked task's card: what its header says and
+ * shows. Unblocked deferrals show Back in queue (info) or Back on board
+ * (neutral); blocked tasks show Waiting on blockers once every blocker is
+ * queued or landed, and Blocked while any blocker still needs queuing.
  */
 export function blockersLook(
-	blockers: readonly TaskBlocker[],
+	blockers: readonly DeferralBlocker[],
 	task: TaskRecord,
 ): { title: string; Icon: LucideIcon; tone: Tone } {
+	if (task.deferred !== undefined && blockers.length === 0) {
+		return isBackInQueue(task)
+			? { title: "Back in queue", Icon: ListEndIcon, tone: "info" }
+			: { title: "Back on board", Icon: SquareKanbanIcon, tone: "neutral" };
+	}
 	const open = blockers.filter((each) => !cleared(each));
 	const unqueued = open.filter((each) => groupOf(each) === "needs you");
 	if (task.takenBy === null && open.length > 0 && unqueued.length === 0) {
@@ -243,22 +300,46 @@ export function blockersLook(
 	return { title: "Blocked", Icon: TriangleAlertIcon, tone: "warning" };
 }
 
+/** Whether an unblocked deferred task is currently sitting in the queue. */
+function isBackInQueue(task: TaskRecord): boolean {
+	if (task.stage === "queued") {
+		return true;
+	}
+	if (task.stage === "available") {
+		return false;
+	}
+	return task.deferred?.destination === "queue";
+}
+
+/** How many other queued tasks sit ahead of `task` in queue order. */
+function queuedAheadCount(
+	task: TaskRecord,
+	todos: readonly TaskRecord[],
+): number {
+	return todos.filter(
+		(each) =>
+			each.id !== task.id &&
+			each.stage === "queued" &&
+			each.takenBy === null &&
+			(each.position < task.position ||
+				(each.position === task.position && each.id < task.id)),
+	).length;
+}
+
 /** The task blockers of `task`, from its deferral when it has one, else what it is linked to wait on. */
 export function blockersOf(
 	task: TaskRecord,
 	board: readonly TaskRecord[],
 	elsewhere?: ElsewhereOnBoard,
-): TaskBlocker[] {
+): DeferralBlocker[] {
 	if (task.deferred !== undefined) {
-		return deferralBlockers(task, board, elsewhere?.blockers[task.id]).filter(
-			(each): each is TaskBlocker => each.kind === "task",
-		);
+		return deferralBlockers(task, board, elsewhere?.blockers[task.id]);
 	}
 	return linkedBlockers(task, board);
 }
 
 /** One blocker's row: a mark for its state, its name, where it stands, and its status. */
-function BlockerRow({ blocker }: { blocker: TaskBlocker }): JSX.Element {
+function BlockerRow({ blocker }: { blocker: DeferralBlocker }): JSX.Element {
 	const board = useContext(Board);
 	const group = groupOf(blocker);
 	const status = blocker.status;
@@ -335,10 +416,10 @@ function BlockerRow({ blocker }: { blocker: TaskBlocker }): JSX.Element {
 /** How many cleared blockers a card lists before folding them into one line. */
 const DONE_LISTED = 3;
 
-type TaskBlocker = Extract<DeferralBlocker, { kind: "task" }>;
-
 /** Which group of the card a blocker sits in: what needs the person, what moves, what landed. */
-function groupOf(blocker: TaskBlocker): "needs you" | "in progress" | "done" {
+function groupOf(
+	blocker: DeferralBlocker,
+): "needs you" | "in progress" | "done" {
 	if (cleared(blocker)) {
 		return "done";
 	}

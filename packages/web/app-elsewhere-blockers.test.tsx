@@ -55,8 +55,6 @@ describe("App's blockers in other projects", () => {
 						at: "2026-10-27T10:00:00.000Z",
 						task: "locale-prices",
 						tasks: [LOCALE],
-						questions: [],
-						outside: [],
 					},
 				}),
 			],

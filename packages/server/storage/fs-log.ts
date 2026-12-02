@@ -2,7 +2,7 @@ import { dirname } from "node:path";
 import { UuidProvider } from "core/id";
 import type { Fs } from "core/system";
 import { SystemWallClock } from "core/time";
-import { readIfThere, replace } from "./atomic";
+import { AtomicFiles } from "./atomic-files";
 import { entriesOf, logLines } from "./json";
 import type { Log, Segment } from "./log";
 import type { Schema } from "./schema";
@@ -65,7 +65,7 @@ export class FsLog<T> implements Log<T> {
 		// A file has no transaction: an append from another process between
 		// the read and the rename is lost, which the one server writing a
 		// conversation's log never makes.
-		await replace(this.fs, this.path, logLines(merged));
+		await new AtomicFiles(this.fs).replace(this.path, logLines(merged));
 		this.torn = false;
 	}
 
@@ -91,7 +91,7 @@ export class FsLog<T> implements Log<T> {
 
 	async segments(): Promise<Segment[]> {
 		const files =
-			(await readIfThere(this.fs, this.segmentsDir, (dir) =>
+			(await new AtomicFiles(this.fs).readIfThere(this.segmentsDir, (dir) =>
 				this.fs.readdir(dir),
 			)) ?? [];
 		return files
@@ -119,7 +119,9 @@ export class FsLog<T> implements Log<T> {
 
 	private async read(path: string): Promise<string> {
 		return (
-			(await readIfThere(this.fs, path, (path) => this.fs.read(path))) ?? ""
+			(await new AtomicFiles(this.fs).readIfThere(path, (path) =>
+				this.fs.read(path),
+			)) ?? ""
 		);
 	}
 }

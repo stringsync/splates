@@ -126,6 +126,12 @@ describe("App's plan decision replies", () => {
 				messages: [message("agent", SMALL_PLAN)],
 			}),
 		]);
+		// The plan is a page of its own; its decision is the step after it.
+		await act(async () =>
+			fireEvent.click(
+				await view.findByRole("button", { name: "plan decision" }),
+			),
+		);
 		const approve = (await view.findByRole("checkbox", {
 			name: "Approve",
 		})) as HTMLInputElement;
@@ -175,6 +181,12 @@ describe("App's plan decision replies", () => {
 				messages: [message("agent", PLAN)],
 			}),
 		]);
+		// The plan is a page of its own; its decision is the step after it.
+		await act(async () =>
+			fireEvent.click(
+				await view.findByRole("button", { name: "plan decision" }),
+			),
+		);
 		const approve = (await view.findByRole("checkbox", {
 			name: "Approve",
 		})) as HTMLInputElement;
@@ -267,6 +279,12 @@ describe("App's plan decision replies", () => {
 				messages: [message("agent", SMALL_PLAN)],
 			}),
 		]);
+		// The plan is a page of its own; its decision is the step after it.
+		await act(async () =>
+			fireEvent.click(
+				await view.findByRole("button", { name: "plan decision" }),
+			),
+		);
 		// One tap on Review before merge checks Approve and Review while keeping Archive preselected.
 		await act(async () =>
 			fireEvent.click(
@@ -312,6 +330,12 @@ describe("App's plan decision replies", () => {
 				messages: [message("agent", INVASIVE_PLAN)],
 			}),
 		]);
+		// The plan is a page of its own; its decision is the step after it.
+		await act(async () =>
+			fireEvent.click(
+				await view.findByRole("button", { name: "plan decision" }),
+			),
+		);
 		const reviewBox = (await view.findByRole("checkbox", {
 			name: "Review before merge",
 		})) as HTMLInputElement;

@@ -12,7 +12,11 @@ import { PlanStore, Plans } from "../plans";
 import { SLOT, Slots } from "../ports";
 import { Projects, type Reach, reaches } from "../projects";
 import { RUNNING } from "../server/release";
-import { type PlacedLock, premergeLockOfProject } from "../server/shared";
+import {
+	type PlacedLock,
+	PREMERGE_HOLD_MS,
+	premergeLockOfProject,
+} from "../server/shared";
 import { Adherence, Outcomes } from "../stats";
 import { FsStorage, type Storage } from "../storage";
 import { WorktreeService } from "../tasks";
@@ -439,7 +443,15 @@ export async function openRepository(
 			plans: new PlanStore(fs, storage),
 		}),
 		slots: Slots.ofMachine({ fs, ps, log }),
-		premerge: premergeLockOfProject({ fs, ps, log, root }),
+		// A holder may keep it as long as the gate itself may run, however
+		// long the project gives that, and never less than the default hold.
+		premerge: premergeLockOfProject({
+			fs,
+			ps,
+			log,
+			root,
+			holdMs: Math.max(PREMERGE_HOLD_MS, config.preMergeTimeoutMs),
+		}),
 		creds,
 		dir,
 		dispose: () => home.dispose(),

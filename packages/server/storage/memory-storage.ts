@@ -2,7 +2,7 @@ import { Dispatcher } from "core/events";
 import { UuidProvider } from "core/id";
 import { type Fs, type Lock, MemoryLock } from "core/system";
 import { SystemWallClock } from "core/time";
-import { replace } from "./atomic";
+import { AtomicFiles } from "./atomic-files";
 import type { Collection } from "./collection";
 import type { Document, DocumentOptions } from "./document";
 import { documentText, entriesOf, logLines } from "./json";
@@ -242,7 +242,7 @@ export class MemoryStorage implements Storage {
 		if (held === undefined) {
 			await cache.fs.rm(path, { force: true });
 		} else {
-			await replace(cache.fs, path, held);
+			await new AtomicFiles(cache.fs).replace(path, held);
 		}
 		return path;
 	}

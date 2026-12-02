@@ -38,7 +38,7 @@ ask. A secret, such as an API token, is a cred to request instead (see
    as an inline image (see [showing.md](showing.md)). Ask first if producing it
    is expensive.
 2. Ask in your reply as [Reporting](reporting.md) says, and end your turn:
-   the page shows you waiting on the user. Do not `splates wait` or poll
+   the page shows you waiting on the user. Do not poll
    `SPLATES.md`: answers only come in chat. A new session resumes with
    `splates claim <task>`.
 

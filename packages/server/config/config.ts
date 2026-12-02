@@ -219,6 +219,13 @@ export interface Config {
 	 */
 	shared: string[];
 	/**
+	 * Path globs ignored by overlap checks (`splates merge`'s overlap gate,
+	 * `splates add`, `splates list`, and `splates show`), in addition to common
+	 * lockfiles (`bun.lock`, `bun.lockb`, `package-lock.json`, `pnpm-lock.yaml`,
+	 * `yarn.lock`), which are always ignored.
+	 */
+	overlapIgnore: string[];
+	/**
 	 * What the Rec page offers to record beside the page, as
 	 * `{ logs: [{ name: "api", command: "bin/logs api --since {since} --until {until}" }] }`:
 	 * each a log that lives somewhere rec cannot follow (a cloud service, a

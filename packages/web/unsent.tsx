@@ -3,7 +3,8 @@ import type { Message } from "@splates/server/conversations";
 import { leadingDirectives } from "@splates/server/plans/browser";
 import { Duration, SystemTimer, SystemWallClock } from "core/time";
 import {
-	CircleAlertIcon,
+	MessageSquareMoreIcon,
+	PaperclipIcon,
 	PencilIcon,
 	SendHorizontalIcon,
 	Trash2Icon,
@@ -16,11 +17,13 @@ import {
 	useState,
 } from "react";
 import { Button } from "#web/components/ui/button.tsx";
+import { Card } from "#web/components/ui/card.tsx";
 import { Kbd } from "#web/components/ui/kbd.tsx";
 import { useTouch } from "#web/hooks/use-touch.ts";
 import { conversationAttachment } from "./conversation-api";
 import { Directed, DirectiveChip } from "./directives";
 import { HeldFeed } from "./handed-out";
+import { InlineFailure } from "./inline-failure";
 import { useShowPending } from "./pending";
 import { SEND_TIMEOUT, type Sending, STILL_SENDING } from "./sending";
 import { plainWhy } from "./unsent-why";
@@ -95,83 +98,212 @@ export interface HeldEdits {
 }
 
 /**
- * Above the composer, the messages said to the conversation that have waited
- * past a few seconds without reaching the agent, in the order said, dimmed
- * with their Sending line: those its server has yet to record, those it holds
- * for the agent, which can be edited, discarded or sent now, and those it
- * refused. Before that they look sent, in the thread.
+ * Above the composer, the messages waiting to reach the agent in a floating
+ * bar matching Splates' other composer bars: those still in flight (with their
+ * Sending line beneath the bubble) and those held by the server for the next
+ * turn, which can be edited, discarded, or sent now.
  */
 export function PendingRow({
 	messages,
 	held = [],
 	edits = null,
+	running = false,
+	queues = false,
 }: {
 	messages: readonly Sending[];
 	held?: readonly Message[];
 	edits?: HeldEdits | null;
+	/** Whether the agent is mid-turn, so Enter and the header reflect waiting on the turn. */
+	running?: boolean;
+	/** Whether new sends to this conversation queue immediately rather than steering. */
+	queues?: boolean;
 }): JSX.Element | null {
-	// Enter sends what is held only with nothing typed.
+	// Enter sends what is held only with nothing typed while a turn runs.
 	const empty = useAuiState((state) => state.composer.isEmpty);
 	const touch = useTouch();
-	if (messages.length === 0 && held.length === 0) {
+	const total = messages.length + held.length;
+	if (total === 0) {
 		return null;
 	}
+	const queuedMode = held.length > 0 || queues;
+	const heading = queuedMode
+		? total === 1
+			? "Message queued"
+			: `${total} messages queued`
+		: total === 1
+			? "Sending message"
+			: `Sending ${total} messages`;
+	const aside = !queuedMode
+		? null
+		: running
+			? "· sends after this turn"
+			: edits?.onSendNow === null
+				? "· sends once ready"
+				: "· waiting to send";
+	const canSendNow =
+		held.length > 0 && edits !== null && edits.onSendNow !== null;
+	const showEnter = empty && !touch && running;
 	return (
-		<ul
-			aria-label="messages sending"
-			className="mb-2 flex flex-col gap-1 rounded-2xl border bg-muted/50 p-2 opacity-70"
+		<Card
+			render={<aside />}
+			aria-label={queuedMode ? "Queued messages" : "Messages sending"}
 		>
-			{messages.map((message) => (
-				<li key={message.id} className="flex flex-col gap-0.5 pr-1 pl-2">
-					<div className="flex items-start gap-2">
-						{message.images.map((image) => (
-							<img
-								key={image.name}
-								src={image.url}
-								alt=""
-								className="size-6 shrink-0 rounded object-cover ring-1 ring-foreground/10"
-							/>
-						))}
-						<span
-							data-slot="aui_user-message-pending-text"
-							className="min-w-0 flex-1 cursor-text select-text whitespace-pre-wrap break-words text-sm"
-						>
-							{message.text ||
-								[...message.images, ...message.files]
-									.map((each) => each.name)
-									.join(", ")}
-						</span>
-					</div>
-					<SendingLine since={message.at} />
-				</li>
-			))}
-			{held.map((message, index) => (
-				<HeldItem
-					// Only ever added at the end and taken from anywhere, but
-					// each one's words are what the person sees.
-					// biome-ignore lint/suspicious/noArrayIndexKey: see above
-					key={index}
-					message={message}
-					index={index}
-					edits={edits}
-					showEnter={empty && !touch && index === 0}
+			<div className="@container flex min-h-11 w-full min-w-0 items-center gap-2.5 border-b px-4 py-2 text-sm">
+				<MessageSquareMoreIcon
+					aria-hidden
+					className="size-4 shrink-0 text-info"
 				/>
-			))}
-		</ul>
+				<span className="flex min-w-0 flex-1 items-baseline gap-1.5">
+					<span className="shrink-0 font-medium text-[13.5px]">{heading}</span>
+					{aside !== null && (
+						<span className="hidden min-w-0 truncate text-muted-foreground text-xs @min-[26rem]:inline">
+							{aside}
+						</span>
+					)}
+				</span>
+				{canSendNow && edits.onSendNow !== null && (
+					<Button
+						type="button"
+						size="sm"
+						variant="secondary"
+						disabled={edits.busy}
+						onClick={edits.onSendNow}
+					>
+						<SendHorizontalIcon />
+						Send now
+						{showEnter && <Kbd className="-mr-1 h-4 bg-transparent">↵</Kbd>}
+					</Button>
+				)}
+			</div>
+			<ul
+				aria-label="messages sending"
+				className="flex flex-col gap-2 px-4 py-2.5"
+			>
+				{messages.map((message) => (
+					<SendingItem key={message.id} message={message} />
+				))}
+				{held.map((message, index) => (
+					<HeldItem
+						// Only ever added at the end and taken from anywhere, but
+						// each one's words are what the person sees.
+						// biome-ignore lint/suspicious/noArrayIndexKey: see above
+						key={index}
+						message={message}
+						index={index}
+						edits={edits}
+					/>
+				))}
+			</ul>
+		</Card>
 	);
 }
 
-/** A message the server holds for the agent: its words, a Sending line, and what can be done with it. */
+/** Shared user-message bubble look for both in-flight and queued items inside the floating bar. */
+function MessageBubble({
+	text,
+	images,
+	files,
+	pendingSlot = false,
+}: {
+	text: string;
+	images: readonly { name: string; src: string | undefined }[];
+	files: readonly { name: string; title: string }[];
+	pendingSlot?: boolean;
+}): JSX.Element {
+	const { directives, rest } = leadingDirectives(text);
+	const fallback =
+		text === "" && images.length === 0 && files.length === 0
+			? "Attachment"
+			: "";
+	return (
+		<div className="flex min-w-0 flex-1 flex-col gap-1.5 rounded-2xl rounded-br-xs bg-muted/75 px-3 py-2 dark:bg-muted/85 sm:rounded-lg sm:border sm:border-foreground/10 sm:bg-muted/70 sm:dark:bg-muted/80">
+			{(images.length > 0 || files.length > 0) && (
+				<div className="flex flex-wrap items-center gap-1.5">
+					{images.map((image) => (
+						<img
+							key={image.name}
+							src={image.src}
+							alt=""
+							className="size-7 shrink-0 rounded-md object-cover ring-1 ring-foreground/10"
+						/>
+					))}
+					{files.map((file) => (
+						<span
+							key={file.name}
+							title={file.title}
+							className="inline-flex h-6 max-w-full min-w-0 items-center gap-1 rounded-md border bg-card px-1.5 text-foreground/90 text-xs"
+						>
+							<PaperclipIcon
+								aria-hidden
+								className="size-3 shrink-0 text-muted-foreground"
+							/>
+							<span className="min-w-0 truncate">{file.title}</span>
+						</span>
+					))}
+				</div>
+			)}
+			{directives.length > 0 && (
+				<div className="flex flex-wrap items-center gap-1.5">
+					{directives.map((directive) => (
+						<DirectiveChip
+							key={directive}
+							directive={directive}
+							className="h-6 max-w-full bg-card"
+						/>
+					))}
+				</div>
+			)}
+			{(rest !== "" || fallback !== "") && (
+				<div
+					data-slot={pendingSlot ? "aui_user-message-pending-text" : undefined}
+					className="line-clamp-3 cursor-text select-text whitespace-pre-wrap break-words text-sm leading-snug"
+				>
+					{rest !== "" ? (
+						<Directed
+							text={rest}
+							chipClassName="h-[22px] max-w-full bg-card text-[11.5px]"
+						/>
+					) : (
+						fallback
+					)}
+				</div>
+			)}
+		</div>
+	);
+}
+
+/** An in-flight message still awaiting server confirmation, with its Sending countdown beneath. */
+function SendingItem({ message }: { message: Sending }): JSX.Element {
+	return (
+		<li className="flex flex-col gap-1">
+			<div className="flex items-start gap-2">
+				<MessageBubble
+					text={message.text}
+					images={message.images.map((image) => ({
+						name: image.name,
+						src: image.url,
+					}))}
+					files={message.files.map((file) => ({
+						name: file.name,
+						title: file.title,
+					}))}
+					pendingSlot
+				/>
+			</div>
+			<SendingLine since={message.at} />
+		</li>
+	);
+}
+
+/** A message the server holds for the agent: its bubble and quiet Edit/Discard controls. */
 function HeldItem({
 	message,
 	index,
 	edits,
-	showEnter,
 }: {
 	message: Message;
 	index: number;
 	edits: HeldEdits | null;
-	showEnter: boolean;
 }): JSX.Element {
 	const text = message.parts
 		.map((part) => (part.type === "text" ? part.text : ""))
@@ -182,7 +314,6 @@ function HeldItem({
 	const files = message.parts.flatMap((part) =>
 		part.type === "file" ? [part] : [],
 	);
-	const { directives, rest } = leadingDirectives(text);
 	const sent = images.length + files.length;
 	const label =
 		text ||
@@ -194,65 +325,48 @@ function HeldItem({
 				? (files[0]?.title ?? "a file")
 				: `${sent} files`);
 	return (
-		<li className="flex flex-col gap-0.5 pr-1 pl-2">
-			<div className="flex items-center gap-2">
-				{images.map((image) => (
-					<img
-						key={image.name}
-						src={
-							edits === null
-								? undefined
-								: conversationAttachment(edits.conversation, image)
-						}
-						alt=""
-						className="size-6 shrink-0 rounded object-cover ring-1 ring-foreground/10"
-					/>
-				))}
-				<div className="min-w-0 flex-1 overflow-hidden">
-					{directives.map((directive) => (
-						<DirectiveChip key={directive} directive={directive} />
-					))}
-					{rest !== "" && (
-						<div className="truncate text-sm">
-							<Directed text={rest} />
-						</div>
-					)}
+		<li className="flex items-start gap-2">
+			<MessageBubble
+				text={text}
+				images={images.map((image) => ({
+					name: image.name,
+					src:
+						edits === null
+							? undefined
+							: conversationAttachment(edits.conversation, image),
+				}))}
+				files={files.map((file) => ({
+					name: file.name,
+					title: file.title,
+				}))}
+			/>
+			{edits !== null && (
+				<div className="flex shrink-0 items-center gap-0.5 pt-0.5">
+					<Button
+						type="button"
+						size="icon-sm"
+						variant="ghost"
+						className="text-muted-foreground hover:text-foreground"
+						aria-label={`Edit ${label}`}
+						title="Edit message"
+						onClick={() => edits.onEdit(index, message)}
+					>
+						<PencilIcon />
+					</Button>
+					<Button
+						type="button"
+						size="icon-sm"
+						variant="ghost"
+						className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+						aria-label={`Discard ${label}`}
+						title="Discard message"
+						disabled={edits.busy}
+						onClick={() => edits.onDiscard(index)}
+					>
+						<Trash2Icon />
+					</Button>
 				</div>
-				{edits !== null && (
-					<>
-						{index === 0 && edits.onSendNow != null && (
-							<Button
-								size="sm"
-								variant="outline"
-								disabled={edits.busy}
-								onClick={edits.onSendNow}
-							>
-								<SendHorizontalIcon />
-								Send now
-								{showEnter && <Kbd className="-mr-1 h-4 bg-transparent">↵</Kbd>}
-							</Button>
-						)}
-						<Button
-							size="icon-sm"
-							variant="outline"
-							aria-label={`Edit ${label}`}
-							onClick={() => edits.onEdit(index, message)}
-						>
-							<PencilIcon />
-						</Button>
-						<Button
-							size="icon-sm"
-							variant="outline"
-							aria-label={`Discard ${label}`}
-							disabled={edits.busy}
-							onClick={() => edits.onDiscard(index)}
-						>
-							<Trash2Icon />
-						</Button>
-					</>
-				)}
-			</div>
-			<div className="text-muted-foreground text-xs">Sending…</div>
+			)}
 		</li>
 	);
 }
@@ -266,7 +380,7 @@ export interface UnsentActions {
 /** Provided by the thread, for the lines under its refused messages. */
 export const UnsentActionsContext = createContext<UnsentActions | null>(null);
 
-/** Directly under a refused message's bubble: that it was not sent and why, with a way to send it again or back to the composer. */
+/** Directly under a refused message's bubble: that it was not sent and why, with Retry, Edit, and an expandable copyable raw error drawer. */
 export function UnsentLine({
 	id,
 	why,
@@ -275,38 +389,36 @@ export function UnsentLine({
 	why: string;
 }): JSX.Element {
 	const actions = useContext(UnsentActionsContext);
-	const link =
-		"text-foreground font-medium underline-offset-2 hover:underline focus-visible:underline";
 	return (
-		<div
-			data-slot="aui_user-message-unsent"
-			className="text-muted-foreground flex flex-wrap items-center justify-end gap-1 px-2 text-end text-xs"
-		>
-			<span className="text-destructive flex items-center gap-1" title={why}>
-				<CircleAlertIcon className="size-3" aria-hidden />
-				Couldn't send
-			</span>
-			<span className="text-destructive">: {plainWhy(why)}</span>
-			{actions !== null && (
-				<>
-					<span aria-hidden>·</span>
-					<button
-						type="button"
-						className={link}
-						onClick={() => actions.retry(id)}
-					>
-						Retry
-					</button>
-					<span aria-hidden>·</span>
-					<button
-						type="button"
-						className={link}
-						onClick={() => actions.edit(id)}
-					>
-						Edit
-					</button>
-				</>
-			)}
-		</div>
+		<InlineFailure
+			slot="aui_user-message-unsent"
+			tone="destructive"
+			align="end"
+			label="Couldn't send"
+			aside={plainWhy(why)}
+			actions={
+				actions !== null ? (
+					<>
+						<Button
+							type="button"
+							size="xs"
+							variant="secondary"
+							onClick={() => actions.retry(id)}
+						>
+							Retry
+						</Button>
+						<Button
+							type="button"
+							size="xs"
+							variant="outline"
+							onClick={() => actions.edit(id)}
+						>
+							Edit
+						</Button>
+					</>
+				) : undefined
+			}
+			details={why}
+		/>
 	);
 }

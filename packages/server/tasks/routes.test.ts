@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
-import { serving } from "../server/testing";
+import { OpenPortProvider } from "core/system";
+import { FakeAgent } from "../agents/testing";
+import { Conversations } from "../conversations";
+import { dev, serving } from "../server/testing";
 import { Testing } from "../testing";
 import { add } from "./add";
 import type { FileDiff } from "./diff";
 import { remove } from "./remove";
+
+const FAKE_AGENT = { id: "fake", name: "Fake", argv: ["fake-acp"] };
 
 describe("dev tasks", () => {
 	let deps: Testing;
@@ -388,5 +393,84 @@ describe("dev tasks", () => {
 			});
 			expect(missing.status).toBe(404);
 		});
+	});
+
+	it("defers a started task via POST /api/tasks/:task/defer, stopping its conversation, keeping notes, and archiving when requested", async () => {
+		const boardTask = await deps.tasks.add("Retry on 413", null, {
+			text: "Keep original board notes.",
+		});
+		await add(deps, "alpha", { tasks: [boardTask.id] });
+		const tree = (await deps.service.find("alpha")).path;
+		const agent = new FakeAgent();
+		const conversations = new Conversations(
+			`${deps.dir}/conversations`,
+			[FAKE_AGENT],
+			{
+				storage: deps.storage.within("conversations"),
+				launch: agent.launch,
+			},
+		);
+		const server = await dev(deps, {
+			ports: OpenPortProvider.any(),
+			conversations: () => conversations,
+		});
+
+		try {
+			const origin = `http://127.0.0.1:${server.port}`;
+			const created = await fetch(`${origin}/api/conversations`, {
+				method: "POST",
+				headers: { "content-type": "application/json", origin },
+				body: JSON.stringify({ agent: "fake", task: "alpha" }),
+			});
+			expect(created.status).toBe(200);
+			const conv = (await created.json()) as { id: string };
+
+			const bad = await fetch(`${origin}/api/tasks/alpha/defer`, {
+				method: "POST",
+				headers: { "content-type": "application/json", origin },
+				body: JSON.stringify({ destination: "invalid" }),
+			});
+			expect(bad.status).toBe(400);
+
+			const response = await fetch(`${origin}/api/tasks/alpha/defer`, {
+				method: "POST",
+				headers: { "content-type": "application/json", origin },
+				body: JSON.stringify({
+					destination: "queue",
+					conversation: conv.id,
+					why: "Pause for now.",
+					archive: true,
+				}),
+			});
+			expect(response.status).toBe(200);
+			// Queue had nothing else waiting, so it falls back to the board.
+			expect(await response.json()).toEqual({
+				task: "alpha",
+				destination: "board",
+				fallback: true,
+				released: [{ id: boardTask.id, subject: "Retry on 413" }],
+			});
+
+			expect(await deps.fs.exists(tree)).toBe(false);
+			const saved = (await deps.tasks.find(boardTask.id)).state;
+			expect(saved).toMatchObject({
+				stage: "available",
+				takenBy: null,
+				text: "Keep original board notes.",
+				deferred: {
+					why: "Pause for now.",
+					task: "alpha",
+					conversation: conv.id,
+					destination: "board",
+					fallback: true,
+				},
+			});
+
+			const updated = (await conversations.find(conv.id)).state;
+			expect(updated.task).toBeNull();
+			expect(updated.archived).toBe(true);
+		} finally {
+			await server.disposeAsync();
+		}
 	});
 });

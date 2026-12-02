@@ -145,9 +145,11 @@ export function Mark({
 	const shows = need.kind === "idle";
 	const failedDisconnected =
 		disconnected && need.kind === "waiting" && need.why === "failed";
-	// A process failure can happen after the agent reports its final outcome.
+	// A disconnected agent that reported its final outcome shows that outcome
+	// ahead of the disconnected mark, whatever else is left over on its row.
+	const endedDisconnected = disconnected && need.kind !== "working";
 	if (
-		((shows && !signal) || failedDisconnected) &&
+		((shows && !signal) || failedDisconnected || endedDisconnected) &&
 		(!subagent || disconnected)
 	) {
 		if (reported === "merged" || reported === "done") {

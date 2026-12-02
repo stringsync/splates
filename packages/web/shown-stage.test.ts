@@ -43,6 +43,4 @@ const deferral = (tasks: number[]) => ({
 	at: "2026-11-01T00:00:00.000Z",
 	task: "a",
 	tasks: tasks.map((id) => ({ id, subject: "s" })),
-	questions: [],
-	outside: [],
 });

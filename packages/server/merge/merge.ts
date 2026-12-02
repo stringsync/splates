@@ -210,7 +210,13 @@ export async function merge(
 	const state = new MergeState(worktree);
 	const rebase = new BaseRebase(
 		{ git, branches, state },
-		{ task, base, remote, path: worktree.path },
+		{
+			task,
+			base,
+			remote,
+			path: worktree.path,
+			ignore: config.overlapIgnore,
+		},
 		facts,
 	);
 	const rebaseOntoBase = () => rebase.onto();
@@ -311,6 +317,7 @@ export async function merge(
 					base,
 					path: worktree.path,
 					ownHead,
+					ignore: config.overlapIgnore,
 					requireLease: () => state.requireLease(),
 					onStacked: async (head) => {
 						stacked = true;
@@ -432,6 +439,9 @@ export async function merge(
 			if (facts.retests) {
 				await enter("rebase");
 			}
+			// Each step of setup before the gate is bounded on its own, so the
+			// premerge hold starts over with it rather than running out across them.
+			runner.renew();
 			const rebasedOnto = await rebaseOntoBase();
 
 			// After the rebase, never before: a branch that passed against an older
@@ -445,7 +455,7 @@ export async function merge(
 			const testedHead = await git.head(worktree.path);
 			const members = alone
 				? []
-				: await line.form(task, base, testedHead, worker);
+				: await line.form(task, base, testedHead, worker, runner);
 			const stack: Member[] = [
 				{ task, onto: rebasedOnto, head: testedHead },
 				...members,
@@ -460,6 +470,7 @@ export async function merge(
 					`${color.green("gating")} in one batch with ${members.map((each) => each.task).join(", ")}`,
 				);
 				try {
+					runner.renew();
 					checkout = await runner.checkout(worktree.path, tip, "splates-batch");
 				} catch (error) {
 					log.error(

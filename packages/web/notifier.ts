@@ -3,10 +3,14 @@ import {
 	keyOf,
 	type Notice,
 	Notices,
+	type ShipNotice,
+	ShipNotices,
 	type Wants,
 } from "@splates/server/push/browser";
+import type { RunState } from "@splates/server/ship";
 import { Duration, SystemTimer } from "core/time";
 import { openedBy } from "./conversation-address";
+import { shipRunAddress } from "./page-address";
 import type { Settings } from "./settings";
 import type { Opening } from "./worker";
 
@@ -17,6 +21,7 @@ import type { Opening } from "./worker";
  */
 export class Notifier {
 	private readonly notices = new Notices();
+	private shipNotices = new ShipNotices();
 
 	/**
 	 * `inFront` tells whether the page is in front of the person; the
@@ -53,6 +58,41 @@ export class Notifier {
 			post(notice, open);
 		}
 		if (this.settings.get("notifications.sound")) {
+			chime();
+		}
+	}
+
+	/** What changed in `runs` since the last look; resets when `runs` is null (loading or project switched). */
+	lookShips(runs: readonly RunState[] | null): ShipNotice[] {
+		if (runs === null) {
+			this.shipNotices = new ShipNotices();
+			return [];
+		}
+		return this.shipNotices.look(runs);
+	}
+
+	/**
+	 * Shows ship `notices` as browser notifications while ship notifications are
+	 * on and away from the page (unless `notifications.ships.inFront` says
+	 * otherwise), chiming once when ship sound is on. When `pushed`, the server's
+	 * pushes show them, so this only chimes.
+	 */
+	showShips(
+		notices: ShipNotice[],
+		open: (runId: string) => void,
+		pushed = false,
+	): void {
+		if (
+			notices.length === 0 ||
+			!this.settings.get("notifications.ships.on") ||
+			(this.inFront() && !this.settings.get("notifications.ships.inFront"))
+		) {
+			return;
+		}
+		for (const notice of pushed ? [] : notices) {
+			postShip(notice, open);
+		}
+		if (this.settings.get("notifications.ships.sound")) {
 			chime();
 		}
 	}
@@ -99,6 +139,42 @@ function optionsOf(notice: Notice): NotificationOptions {
 		body: notice.body,
 		// One per row: a newer one replaces what it said before.
 		tag: keyOf(notice.row),
+	};
+}
+
+/** Shows ship `notice` through the page's service worker, or on its own without one. */
+function postShip(notice: ShipNotice, open: (runId: string) => void): void {
+	const workers = navigator.serviceWorker;
+	if (workers === undefined) {
+		aloneShip(notice, open);
+		return;
+	}
+	void workers.getRegistration().then((registration) => {
+		if (registration === undefined) {
+			aloneShip(notice, open);
+			return;
+		}
+		const data: Opening = {
+			key: notice.key,
+			url: `${location.origin}${location.pathname}${location.search}${shipRunAddress(notice.run)}`,
+		};
+		return registration.showNotification(notice.title, {
+			body: notice.body,
+			tag: notice.key,
+			data,
+		});
+	});
+}
+
+function aloneShip(notice: ShipNotice, open: (runId: string) => void): void {
+	const shown = new Notification(notice.title, {
+		body: notice.body,
+		tag: notice.key,
+	});
+	shown.onclick = () => {
+		window.focus();
+		open(notice.run);
+		shown.close();
 	};
 }
 

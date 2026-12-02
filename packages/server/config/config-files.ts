@@ -5,6 +5,7 @@ import type { ArtifactLimits } from "../artifacts";
 import { Git } from "../git";
 import { checkSignalFunctions } from "../signals/call";
 import type { Config } from "./config";
+import { checkOverlapIgnore } from "./overlap-ignore";
 import { recLogSources } from "./rec-logs";
 import { Scopes } from "./scopes";
 
@@ -116,6 +117,7 @@ function renamedSettings(
 	const { todoStalenessMs, ...rest } = found;
 	checkCommands(rest.ships, "ships", "ship", "bin/mdom ship");
 	checkCommands(rest.rigs, "rigs", "rig", "bin/vex rig");
+	checkOverlapIgnore(rest.overlapIgnore);
 	checkSignalFunctions(rest.signals);
 	checkPreMergeTimeout(rest.preMergeTimeoutMs);
 	checkPositiveNumber(
@@ -236,6 +238,7 @@ function defaults(root: string, trunk: string): Config {
 		ships: [],
 		rigs: [],
 		shared: [],
+		overlapIgnore: [],
 		rec: null,
 		signals: {},
 	};

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "bun:test";
-import { enqueued, taskAdd } from "../board";
+import { enqueued, TaskEdits } from "../board";
 import { type Conversations, NoopConversations } from "../conversations";
 import { Testing } from "../testing";
 import { AgentChainStore } from "./agent-chain-store";
@@ -108,11 +108,11 @@ describe("agent queue settings and authorization", () => {
 
 	it("enforces level and per-conversation cap, and propagates chain root across generations", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "Root task", null); // #1
-		await taskAdd(deps, "Child one", null); // #2
-		await taskAdd(deps, "Child two", null); // #3
-		await taskAdd(deps, "Child three", null); // #4
-		await taskAdd(deps, "Grandchild", null); // #5
+		await new TaskEdits(deps).add("Root task", null); // #1
+		await new TaskEdits(deps).add("Child one", null); // #2
+		await new TaskEdits(deps).add("Child two", null); // #3
+		await new TaskEdits(deps).add("Child three", null); // #4
+		await new TaskEdits(deps).add("Grandchild", null); // #5
 
 		// Root conversation works on task #1 ("root-slug")
 		await (await deps.tasks.find(1)).take("root-slug");
@@ -245,9 +245,9 @@ describe("agent queue settings and authorization", () => {
 
 	it("holds a chain once its tasks spent the budget, until the person adds more or stops it", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "Root task", null); // #1
-		await taskAdd(deps, "Child", null); // #2
-		await taskAdd(deps, "Next", null); // #3
+		await new TaskEdits(deps).add("Root task", null); // #1
+		await new TaskEdits(deps).add("Child", null); // #2
+		await new TaskEdits(deps).add("Next", null); // #3
 		await (await deps.tasks.find(1)).take("root-slug");
 		const settings = new AgentQueueSettingsStore(
 			deps.storage.document("agent-queue.json"),
@@ -338,9 +338,9 @@ describe("agent queue settings and authorization", () => {
 	});
 	it("reads a chain's tree from any conversation in it, and null from one outside", async () => {
 		await using deps = await Testing.open();
-		await taskAdd(deps, "Root task", null); // #1
-		await taskAdd(deps, "Child", null); // #2
-		await taskAdd(deps, "Grandchild", null); // #3
+		await new TaskEdits(deps).add("Root task", null); // #1
+		await new TaskEdits(deps).add("Child", null); // #2
+		await new TaskEdits(deps).add("Grandchild", null); // #3
 		await (await deps.tasks.find(1)).take("root-slug");
 		const settings = new AgentQueueSettingsStore(
 			deps.storage.document("agent-queue.json"),

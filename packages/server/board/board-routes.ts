@@ -12,11 +12,12 @@ import {
 	type ElsewhereBoards,
 	sameBlocker,
 } from "./elsewhere-standing";
-import { laneQueue, laneRemove, laneUpdated, recordLaneRemove } from "./lane";
+import { laneUpdated, recordLaneRemove } from "./lane";
+import { LaneCommands } from "./lane-commands";
 import type { LaneRecord } from "./lanes";
 import { NoopElsewhereBoards } from "./noop-elsewhere-boards";
 import { tasksNamed } from "./task";
-import { addedFacts } from "./task-edit";
+import { addedFacts } from "./task-edits";
 import { recordUpdate } from "./task-journal";
 
 /**
@@ -260,7 +261,7 @@ export class BoardRoutes {
 			);
 		}
 		if (queued !== undefined) {
-			await laneQueue(this.#project, id, queued === true);
+			await new LaneCommands(this.#project).queue(id, queued === true);
 		}
 		this.#watch.tick();
 		return Response.json(lane ?? { id });
@@ -327,7 +328,7 @@ export class BoardRoutes {
 		return Response.json((await this.#project.tasks.find(found.id)).state);
 	};
 
-	// Renames a board with `name`, or reorders it with `position`.
+	// One route serves both, since the page patches a board with whichever of `name` or `position` changed.
 	readonly updateBoard = async (request: Request): Promise<Response> => {
 		const { name } = await body(request.clone());
 		return name === undefined
@@ -348,7 +349,9 @@ export class BoardRoutes {
 			force: true,
 			drop: (lane) =>
 				recordLaneRemove(journal, tasks, lane, () =>
-					laneRemove({ tasks, log: this.#project.log }, lane),
+					new LaneCommands({ tasks, journal, log: this.#project.log }).remove(
+						lane,
+					),
 				),
 		});
 		this.#watch.tick();
@@ -363,7 +366,7 @@ export class BoardRoutes {
 		const id = laneAt(request);
 		protectBacklog(id);
 		await recordLaneRemove(journal, tasks, id, () =>
-			laneRemove({ tasks, log: this.#project.log }, id),
+			new LaneCommands({ tasks, journal, log: this.#project.log }).remove(id),
 		);
 		this.#watch.tick();
 		return Response.json({ lane: id });

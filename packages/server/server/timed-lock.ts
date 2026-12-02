@@ -5,6 +5,7 @@ import { FileLock, type Fs, type Ps } from "core/system";
 import { splatesHome } from "../config";
 import { MACHINE_HOME } from "../ports";
 import {
+	type LockHold,
 	type PlacedAcquireOptions,
 	type PlacedLock,
 	TicketedLock,
@@ -50,10 +51,11 @@ export const PREMERGE_HOLD_MS = 3 * 60 * 1000;
  * bounded step of work, with the step's own bound when that is longer.
  */
 export class TimedLock implements PlacedLock, Resource {
-	// A holder that never finishes must not keep it forever; its own `release`
-	// after it has let go does nothing. The wait passes through to `inner`, the
-	// place in line it tells and the signal included.
-	#timer: ReturnType<typeof setTimeout> | null = null;
+	// A holder that never finishes must not keep it forever. Each holding is
+	// its own, so one the lock let go of renews and releases nothing: by then
+	// a later holder may have the lock. The wait passes through to `inner`,
+	// the place in line it tells and the signal included.
+	#current: Holding | null = null;
 
 	constructor(
 		private readonly inner: PlacedLock,
@@ -66,8 +68,23 @@ export class TimedLock implements PlacedLock, Resource {
 		signal?: AbortSignal,
 		opts?: PlacedAcquireOptions,
 	): Promise<void> {
+		await this.hold(onPlace, signal, opts);
+	}
+
+	async hold(
+		onPlace?: (place: number) => void | Promise<void>,
+		signal?: AbortSignal,
+		opts?: PlacedAcquireOptions,
+	): Promise<LockHold> {
 		await this.inner.acquire(onPlace, signal, opts);
-		this.#hold();
+		stop(this.#current);
+		const holding: Holding = { timer: null };
+		this.#current = holding;
+		this.#arm(holding, this.holdMs);
+		return {
+			renew: (holdMs = this.holdMs) => this.#renew(holding, holdMs),
+			release: () => this.#release(holding),
+		};
 	}
 
 	bump(task: string): Promise<void> {
@@ -75,42 +92,68 @@ export class TimedLock implements PlacedLock, Resource {
 	}
 
 	renew(holdMs: number = this.holdMs): void {
-		if (this.#timer !== null) {
-			this.#stop();
-			this.#hold(holdMs);
+		if (this.#current !== null) {
+			this.#renew(this.#current, holdMs);
 		}
 	}
 
-	#hold(holdMs: number = this.holdMs): void {
-		this.#timer = setTimeout(() => {
-			this.#timer = null;
+	#renew(holding: Holding, holdMs: number): void {
+		if (this.#current === holding && holding.timer !== null) {
+			stop(holding);
+			this.#arm(holding, holdMs);
+		}
+	}
+
+	#arm(holding: Holding, holdMs: number): void {
+		holding.timer = setTimeout(() => {
+			holding.timer = null;
+			if (this.#current !== holding) {
+				return;
+			}
+			this.#current = null;
 			this.log.error(
 				`premerge lock held over ${Math.round(holdMs / 60000)} minutes: letting it go`,
 			);
 			void this.inner.release();
 		}, holdMs);
-		this.#timer.unref();
+		holding.timer.unref();
 	}
 
 	dispose(): void {
-		this.#stop();
+		stop(this.#current);
 	}
 
 	async release(): Promise<void> {
-		this.#stop();
+		if (this.#current !== null) {
+			await this.#release(this.#current);
+		}
+	}
+
+	async #release(holding: Holding): Promise<void> {
+		stop(holding);
+		if (this.#current !== holding) {
+			return;
+		}
+		this.#current = null;
 		await this.inner.release();
 	}
 
 	async releaseIfOurs(): Promise<void> {
-		this.#stop();
+		stop(this.#current);
+		this.#current = null;
 		await this.inner.releaseIfOurs();
 	}
+}
 
-	#stop(): void {
-		if (this.#timer !== null) {
-			clearTimeout(this.#timer);
-			this.#timer = null;
-		}
+/** One holding of a `TimedLock`, with the timer that lets it go. */
+interface Holding {
+	timer: ReturnType<typeof setTimeout> | null;
+}
+
+function stop(holding: Holding | null): void {
+	if (holding?.timer != null) {
+		clearTimeout(holding.timer);
+		holding.timer = null;
 	}
 }
 

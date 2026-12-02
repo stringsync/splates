@@ -11,6 +11,7 @@ A `tests_failed` or `timeout` leaves the worktree rebased onto the base commit t
 
 - **`review`:** the user approved the plan with Approve & review or the plan carries the One-way or Invasive tag: send the Ready to merge report and end your turn; merge after their `[SPLATES MERGE]`.
 - **`blocked` (unapproved plan):** a posted Plan card has no user approval yet: wait for the user to approve the Plan card before merging.
+- **`blocked` (overlapping landings):** `splates merge` rebased the branch onto its base, which landed commits touching files this task also changed (no merge attempt spent): review how those changes interact with yours, rerun scoped checks, and merge again.
 - **`timeout`:** the gate hit its deadline without spending an attempt, so merge again.
 - **`blocked` (`index.lock`):** wait for the live Git operation to finish and merge again; never delete a live lock.
 - **`conflict`:** resolve the conflict in the worktree, `git add`, `git rebase --continue`, and merge again right away. Conflicts are expected: say nothing of them in `SPLATES.md`, a report, or a task. (A failed rebase with no unmerged paths is `merge_failed`, not `conflict`.)
@@ -30,4 +31,4 @@ When `splates merge` stops on `budget_exhausted`, ask the user for more attempts
 - Rebasing once more onto the new upload client gets it through.
 ```
 
-`[SPLATES RETRIED]` means the user granted more attempts (from your card or the refused merge's Grant): merge again right away. `[SPLATES RUN DENIED]` means `splates remove <task> --reason redo` with a task added for the redo, unless the user's note says otherwise.
+`[SPLATES RETRIED]` means the user granted more attempts (from your card or the refused merge's Grant): merge again right away. `[SPLATES RUN DENIED]` means `splates defer <task> --board --why "..."` unless the user's note says otherwise.

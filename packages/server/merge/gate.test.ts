@@ -133,6 +133,42 @@ describe("MergeGate deadline", () => {
 	});
 });
 
+describe("MergeGate premerge hold", () => {
+	it("renews its own holding of the lock, never a later holder's", async () => {
+		let release = 0;
+		const renewed: (number | undefined)[] = [];
+		const holds = [
+			{
+				renew: (holdMs?: number) => void renewed.push(holdMs),
+				release: async () => void release++,
+			},
+		];
+		const premerge = Object.assign(new RenewedLock(), {
+			hold: async () => holds[0] as NonNullable<(typeof holds)[0]>,
+		});
+		const { gate } = await createSizedGate(2, { premerge });
+
+		await using _held = await gate.reserve();
+		gate.renew();
+		await gate.run("/repo", "task-a");
+
+		expect(renewed).toEqual([210_000, undefined]);
+		expect(premerge.renewals).toEqual([]);
+	});
+
+	it("gives the baseline's setup a hold of its own before it runs", async () => {
+		const premerge = new RenewedLock();
+		const { gate } = await createSizedGate(2, {
+			config: { postRewrite: "bun install" },
+			premerge,
+		});
+
+		await gate.run("/repo", "task-a", { files: ["a.test.ts"], at: "abc" });
+
+		expect(premerge.renewals.slice(0, 2)).toEqual([undefined, 210_000]);
+	});
+});
+
 describe("MergeGate sizing", () => {
 	it("sizes workers from the load average", async () => {
 		const { gate, shell } = await createSizedGate();

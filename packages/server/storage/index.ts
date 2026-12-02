@@ -1,4 +1,4 @@
-export { replace } from "./atomic";
+export { AtomicFiles } from "./atomic-files";
 export type { Collection } from "./collection";
 export type { Document } from "./document";
 export { FsStorage } from "./fs-storage";

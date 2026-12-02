@@ -25,7 +25,6 @@ export { goalLine } from "./plans";
 export {
 	APPROVE,
 	AUTO_ALLOWED,
-	BLOCKERS_CLEARED,
 	CHECKPOINT,
 	configChangeReference,
 	DIRECTIVES,

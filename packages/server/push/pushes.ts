@@ -16,42 +16,7 @@ import type { Handler, Served } from "../server/shared";
 import { body } from "../server/shared";
 import type { Document, Storage } from "../storage";
 import { keyOf, Notices } from "./notices";
-import { keyOfWaiting, ShipNotices } from "./ship-notices";
-
-/** How often the server looks for something worth pushing, while a device listens. */
-const PUSH_EVERY = Duration.secs(5);
-
-/** Who push services may reach about this server's pushes, as VAPID asks. */
-const SUBJECT = "https://github.com/stringsync/splates";
-
-const WANTS = z.object({
-	waiting: z.boolean(),
-	finished: z.boolean(),
-	quiet: z.boolean(),
-	quietAfter: z.number().positive(),
-	inFront: z.boolean(),
-});
-
-const SUBSCRIPTION = z.object({
-	endpoint: z.url(),
-	keys: z.object({ p256dh: z.string(), auth: z.string() }),
-});
-
-const DEVICE = z.object({ subscription: SUBSCRIPTION, wants: WANTS });
-
-/** A browser that asked to be pushed notices, and which it wants. */
-type Device = z.infer<typeof DEVICE>;
-
-const KEPT = z.object({
-	keys: z.object({ publicKey: z.string(), privateKey: z.string() }),
-	devices: z.array(DEVICE),
-});
-
-/** What `push.json` keeps. */
-type Kept = z.infer<typeof KEPT>;
-
-/** The devices alone, read again whatever keys the file keeps. */
-const DEVICES = KEPT.pick({ devices: true });
+import { ShipNotices } from "./ship-notices";
 
 /** What `Pushes` reads each served project through. */
 interface PushesDeps {
@@ -181,7 +146,7 @@ export class Pushes {
 				continue;
 			}
 			const { rows, lanes } = await project.needing();
-			const asking = await project.shipPrompts();
+			const runs = await project.shipStates();
 			const name = (row: Needing) =>
 				row.conversation !== null
 					? nameOf(row.conversation, lanes)
@@ -193,29 +158,33 @@ export class Pushes {
 					notices = new Notices();
 					this.notices.set(seen, notices);
 				}
-				for (const notice of notices.look(rows, name, now, device.wants)) {
-					const pushed: Pushed = {
-						title: notice.title,
-						body: notice.body,
-						key: keyOf(notice.row),
-						url: `?project=${encodeURIComponent(slug)}#conversations/${openedBy(notice.row)}`,
-						inFront: device.wants.inFront,
-					};
-					await this.push(device, pushed);
+				const agentNotices = notices.look(rows, name, now, device.wants);
+				if (device.wants.on) {
+					for (const notice of agentNotices) {
+						const pushed: Pushed = {
+							title: notice.title,
+							body: notice.body,
+							key: keyOf(notice.row),
+							url: `?project=${encodeURIComponent(slug)}#conversations/${openedBy(notice.row)}`,
+							inFront: device.wants.inFront,
+						};
+						await this.push(device, pushed);
+					}
 				}
 				let ships = this.shipNotices.get(seen);
 				if (ships === undefined) {
 					ships = new ShipNotices();
 					this.shipNotices.set(seen, ships);
 				}
-				for (const notice of ships.look(asking)) {
-					if (device.wants.waiting) {
+				const shipNotices = ships.look(runs);
+				if (device.wants.ships.on) {
+					for (const notice of shipNotices) {
 						await this.push(device, {
 							title: notice.title,
 							body: notice.body,
-							key: keyOfWaiting(notice.waiting),
-							url: `?project=${encodeURIComponent(slug)}#ships/${encodeURIComponent(notice.waiting.run)}`,
-							inFront: device.wants.inFront,
+							key: notice.key,
+							url: `?project=${encodeURIComponent(slug)}#ships/${encodeURIComponent(notice.run)}`,
+							inFront: device.wants.ships.inFront,
 						});
 					}
 				}
@@ -230,7 +199,10 @@ export class Pushes {
 	 */
 	async announce(notice: Omit<Pushed, "inFront">): Promise<void> {
 		for (const device of await this.kept()) {
-			await this.push(device, { ...notice, inFront: device.wants.inFront });
+			await this.push(device, {
+				...notice,
+				inFront: device.wants.inFront || device.wants.ships.inFront,
+			});
 		}
 	}
 
@@ -311,3 +283,45 @@ export interface Pushed {
 }
 
 const wallClock = new SystemWallClock();
+
+/** How often the server looks for something worth pushing, while a device listens. */
+const PUSH_EVERY = Duration.secs(5);
+
+/** Who push services may reach about this server's pushes, as VAPID asks. */
+const SUBJECT = "https://github.com/stringsync/splates";
+
+const SHIP_WANTS = z.object({
+	on: z.boolean(),
+	inFront: z.boolean(),
+});
+
+const WANTS = z.object({
+	on: z.boolean().default(true),
+	waiting: z.boolean(),
+	finished: z.boolean(),
+	quiet: z.boolean(),
+	quietAfter: z.number().positive(),
+	inFront: z.boolean(),
+	ships: SHIP_WANTS.default({ on: false, inFront: false }),
+});
+
+const SUBSCRIPTION = z.object({
+	endpoint: z.url(),
+	keys: z.object({ p256dh: z.string(), auth: z.string() }),
+});
+
+const DEVICE = z.object({ subscription: SUBSCRIPTION, wants: WANTS });
+
+/** A browser that asked to be pushed notices, and which it wants. */
+type Device = z.infer<typeof DEVICE>;
+
+const KEPT = z.object({
+	keys: z.object({ publicKey: z.string(), privateKey: z.string() }),
+	devices: z.array(DEVICE),
+});
+
+/** What `push.json` keeps. */
+type Kept = z.infer<typeof KEPT>;
+
+/** The devices alone, read again whatever keys the file keeps. */
+const DEVICES = KEPT.pick({ devices: true });

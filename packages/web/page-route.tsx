@@ -137,7 +137,13 @@ export const PAGES: {
 		scope: "everywhere",
 		primary: true,
 	},
-	{ value: "rigs", label: "Rigs", Icon: HardHatIcon, scope: "project" },
+	{
+		value: "rigs",
+		label: "Rigs",
+		Icon: HardHatIcon,
+		scope: "project",
+		primary: true,
+	},
 	{
 		value: "signals",
 		label: "Signals",

@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import type { RunState } from "@splates/server/ship";
 import { FakeWorkers } from "./fake-workers";
+import { SHIP_BUS } from "./ship-run-bus";
 import {
 	act,
 	cleanup,
@@ -112,5 +114,68 @@ describe("App's notifications through a service worker", () => {
 
 		expect(workers.shown).toEqual([]);
 		expect(FakeNotification.shown).toEqual([]);
+	});
+
+	it("shows a ship notice through the worker when only ship notifications are on, opening its run on click", async () => {
+		localStorage.setItem(
+			"splates.settings",
+			JSON.stringify({
+				"notifications.on": false,
+				"notifications.ships.on": true,
+				"notifications.ships.inFront": true,
+			}),
+		);
+		const workers = new FakeWorkers(true).install();
+		await open();
+		const step = {
+			id: "publish",
+			does: "Publish to npm",
+			dependencies: [],
+			status: "running" as const,
+			output: [],
+			prompts: [],
+		};
+		const target = {
+			name: "@stringsync/mdom",
+			command: "bin/mdom ship",
+			dependencies: [],
+			steps: [step],
+		};
+		const running: RunState = {
+			id: "r1",
+			started: 1,
+			status: "running",
+			notes: [],
+			targets: [target],
+		};
+		await act(async () =>
+			SHIP_BUS.dispatch("run", { id: "r1", state: running }),
+		);
+		const done: RunState = {
+			...running,
+			status: "done",
+			targets: [
+				{
+					...target,
+					released: "1.4.0",
+					steps: [{ ...step, status: "done" }],
+				},
+			],
+		};
+		await act(async () => SHIP_BUS.dispatch("run", { id: "r1", state: done }));
+
+		await waitFor(() =>
+			expect(workers.shown).toEqual([
+				{
+					title: "Shipped",
+					data: {
+						key: "ship r1 done",
+						url: `${location.origin}${location.pathname}${location.search}#ships/r1`,
+					},
+				},
+			]),
+		);
+		await act(async () => workers.clicked("ship r1 done"));
+		expect(location.hash).toBe("#ships/r1");
 	});
 });

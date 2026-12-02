@@ -1,3 +1,4 @@
+import type { DeferralDestination } from "../board";
 import type { Question } from "../plans";
 import type { FailedTest, MergeStep, RemoveReason } from "../tasks";
 
@@ -114,6 +115,16 @@ export interface Facts {
 		/** The `--reason` it gave, or null when it gave none. */
 		why: RemoveReason | null;
 		/** The tasks it put back on the list, by number and subject. */
+		released: { id: number; subject: string }[];
+	};
+	defer: {
+		/** Why the work was set aside, or empty when deferred from the page without a note. */
+		why: string;
+		/** Where the deferred task landed: `queue` or `board`. */
+		destination: DeferralDestination;
+		/** Whether `--queue` fell back to the board because nothing else was queued. */
+		fallback: boolean;
+		/** The tasks it put back on the board, by number and subject. */
 		released: { id: number; subject: string }[];
 	};
 	/** An escalation in an old journal, to show as its card. */
@@ -531,6 +542,7 @@ const FACTS = {
 		"batch",
 	],
 	remove: ["why", "released"],
+	defer: ["why", "destination", "fallback", "released"],
 	escalate: ["about", "review", "base", "questions"],
 	handoff: ["agent", "model"],
 	attach: ["stored", "removed"],

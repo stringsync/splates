@@ -57,6 +57,7 @@ describe("WorktreeService", () => {
 			dictationWords: [],
 			projects: null,
 			shared: [],
+			overlapIgnore: [],
 			rec: null,
 			signals: {},
 		};

@@ -591,8 +591,7 @@ export class Conversation
 		opts: PromptOptions,
 	): Promise<void> {
 		// What the person says takes the place of a reconnect still due.
-		this.reconnecting?.dispose();
-		this.reconnecting = null;
+		this.clearReconnect();
 		// And of a question kept from a session they no longer talk to.
 		this.unkeep();
 		const carry = this.carry;
@@ -1044,8 +1043,7 @@ export class Conversation
 
 	/** Stops the agent, leaving what it was told `unsaid` for the next run or not. */
 	private async halt(unsaid: boolean, idle = false): Promise<void> {
-		this.reconnecting?.dispose();
-		this.reconnecting = null;
+		this.clearReconnect();
 		this.unkeep();
 		await this.close(null, { unsaid, idle });
 	}
@@ -1083,8 +1081,7 @@ export class Conversation
 			this.slot({ kind: "slot-freed", reason: "disconnected" });
 		}
 		await this.close(null);
-		this.reconnecting?.dispose();
-		this.reconnecting = null;
+		this.clearReconnect();
 		this.connection.forgetSession();
 		if (busy && carry !== null) {
 			await this.turns.prompt(carry);
@@ -1507,6 +1504,16 @@ export class Conversation
 		);
 	}
 
+	/** Cancels any scheduled automatic reconnect and clears its state flag. */
+	private clearReconnect(): void {
+		this.reconnecting?.dispose();
+		this.reconnecting = null;
+		if (this.state.reconnecting) {
+			delete this.state.reconnecting;
+			this.changed();
+		}
+	}
+
 	/**
 	 * Carries on with the turn a lost connection cut short, as the page's
 	 * Reconnect button would, once `RECONNECT_WAIT` is up: a worker that comes
@@ -1530,11 +1537,12 @@ export class Conversation
 		}
 		this.reconnects += 1;
 		this.reconnecting = this.deps.timer.setTimeout(() => {
-			this.reconnecting = null;
+			this.clearReconnect();
 			if (due()) {
 				void this.turns.prompt(RECONNECT).catch(() => {});
 			}
 		}, RECONNECT_WAIT.multiply(this.reconnects));
+		this.set({ reconnecting: true });
 	}
 
 	/** Arms or clears archiving once the pending merge lands cleanly. */

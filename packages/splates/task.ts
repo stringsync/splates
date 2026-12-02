@@ -4,21 +4,17 @@ import {
 	closesOnFrom,
 	recordUpdate,
 	sinceNeedsSignal,
-	taskAdd,
-	taskList,
-	taskRemove,
-	taskShow,
+	TaskEdits,
+	TaskListing,
 	tasksNamed,
-	taskUpdate,
 } from "@splates/server/board";
 import { commaList } from "@splates/server/comma-list";
 import { pickScope } from "@splates/server/config";
 import { fail } from "@splates/server/exit";
 import { OpenBoards, repository } from "@splates/server/records";
 import type { SplatesDeps } from "@splates/server/server";
-import { DEFAULT_TIMEOUT, taskWait, untilAfter } from "@splates/server/tasks";
 import { cli } from "core/cmd";
-import { Duration, SystemWallClock } from "core/time";
+import { SystemWallClock } from "core/time";
 import { z } from "zod";
 import { blockerFlags } from "./blockers";
 import { assigneeIn, folderOf, here, laneIn, position } from "./flags";
@@ -172,7 +168,7 @@ splatesTask
 			"task add",
 			from,
 			() =>
-				taskAdd(ctx, opts.subject, from, {
+				new TaskEdits(ctx).add(opts.subject, from, {
 					slug: opts.slug,
 					text: opts.text,
 					position: opts.position,
@@ -216,14 +212,15 @@ splatesTask
 		description:
 			"only tasks free to start now: none has taken them, and nothing blocking them is still open",
 	})
-	.action(async (opts, ctx) =>
-		taskList(ctx, {
+	.action(async (opts, ctx) => {
+		const listing = new TaskListing(ctx);
+		await listing.list({
 			json: opts.json,
 			open: opts.open,
 			ready: opts.ready,
 			project: await projectFrom(ctx),
-		}),
-	);
+		});
+	});
 
 splatesTask
 	.command("show")
@@ -233,7 +230,7 @@ splatesTask
 	.option("json", z.boolean(), { default: false, description: "emit JSON" })
 	.action(async (opts, ctx) => {
 		using boards = new OpenBoards(ctx, ctx.projects);
-		await taskShow(ctx, opts.id, {
+		await new TaskListing(ctx).show(opts.id, {
 			json: opts.json,
 			project: await projectFrom(ctx),
 			others: (await ctx.projects.list())
@@ -324,7 +321,7 @@ splatesTask
 			removeBlockedBy: opts["remove-blocked-by"],
 		});
 		await recordUpdate(ctx.journal, ctx.tasks, opts.id, () =>
-			taskUpdate(ctx, opts.id, {
+			new TaskEdits(ctx).update(opts.id, {
 				subject: opts.subject,
 				slug: opts.slug,
 				text: opts.text,
@@ -365,33 +362,7 @@ splatesTask
 		await ctx.journal.record(
 			"task remove",
 			null,
-			() => taskRemove(ctx, opts.id),
+			() => new TaskEdits(ctx).remove(opts.id),
 			(removed) => ({ tasks: tasksNamed([removed]) }),
-		);
-	});
-
-splatesTask
-	.command("wait")
-	.use(repository({ needs: "read" }))
-	.description(
-		"block until a task leaves the queue, which it does when the task that took it merges: for a task blocked by one another lane is on; ends early when that task waits on a person to answer its questions, and gives up with `timeout`",
-	)
-	.arg("id", z.coerce.number().int().positive(), { description: "task number" })
-	.option("timeout-secs", z.coerce.number(), {
-		default: DEFAULT_TIMEOUT.secs,
-		description: "how long to wait before giving up",
-	})
-	.action(async (opts, ctx) => {
-		const timeout = Duration.secs(opts["timeout-secs"]);
-		const task = (await ctx.tasks.all()).find((each) => each.id === opts.id);
-		await ctx.journal.waiting(
-			"task wait",
-			null,
-			{
-				number: opts.id,
-				subject: task?.subject ?? null,
-				until: untilAfter(timeout),
-			},
-			() => taskWait(ctx, opts.id, { timeout }),
 		);
 	});

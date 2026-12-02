@@ -144,6 +144,7 @@ export function useThreadMessages(
 					said[index + 1]?.steered === true || index === resumed,
 					cardsIn[index],
 					waitBackground,
+					conversation.reconnecting === true && index === said.length - 1,
 				),
 			),
 		);
@@ -443,6 +444,7 @@ function convert(
 	cards: readonly string[] = [],
 	/** Whether a backgrounded splates wait command is still running in this conversation. */
 	waitBackground = false,
+	reconnecting = false,
 ): ThreadMessageLike {
 	const id = String(index);
 	if (message.role === "user") {
@@ -563,7 +565,10 @@ function convert(
 				: [
 						{
 							type: "data-interrupted" as const,
-							data: { at: message.interrupted },
+							data: {
+								at: message.interrupted,
+								...(reconnecting ? { reconnecting: true as const } : {}),
+							},
 						},
 					]),
 		],

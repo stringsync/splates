@@ -52,11 +52,13 @@ describe("syncPush", () => {
 						keys: { p256dh: "BKey", auth: "auth" },
 					},
 					wants: {
+						on: true,
 						waiting: true,
 						finished: true,
 						quiet: false,
 						quietAfter: 10,
 						inFront: false,
+						ships: { on: false, inFront: false },
 					},
 				},
 			},
@@ -85,6 +87,42 @@ describe("syncPush", () => {
 
 		expect(await syncPush(settings)).toBe(false);
 
+		expect(held?.unsubscribed).toBe(true);
+		expect(sent().at(-1)).toEqual({
+			method: "DELETE",
+			body: { endpoint: "https://push.example/1" },
+		});
+	});
+
+	it("stays subscribed while ship notifications are on even when agent notifications are off, and unsubscribes once both are off", async () => {
+		const workers = new FakeWorkers(true, true).install();
+		await settings.set("notifications.on", false);
+		await settings.set("notifications.ships.on", true);
+		await settings.set("notifications.ships.inFront", true);
+
+		expect(await syncPush(settings)).toBe(true);
+		expect(sent().at(-1)).toEqual({
+			method: "PUT",
+			body: {
+				subscription: {
+					endpoint: "https://push.example/1",
+					keys: { p256dh: "BKey", auth: "auth" },
+				},
+				wants: {
+					on: false,
+					waiting: true,
+					finished: true,
+					quiet: false,
+					quietAfter: 10,
+					inFront: false,
+					ships: { on: true, inFront: true },
+				},
+			},
+		});
+
+		const held = workers.subscription;
+		await settings.set("notifications.ships.on", false);
+		expect(await syncPush(settings)).toBe(false);
 		expect(held?.unsubscribed).toBe(true);
 		expect(sent().at(-1)).toEqual({
 			method: "DELETE",

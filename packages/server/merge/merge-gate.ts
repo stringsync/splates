@@ -10,6 +10,7 @@ import {
 	CHECKED_COMMIT,
 	GATE_DEADLINE,
 	GATE_PHASES,
+	type LockHold,
 	type PlacedAcquireOptions,
 	type PlacedLock,
 	PREMERGE_HELD,
@@ -79,6 +80,8 @@ export class MergeGate {
 	private readonly timeoutMs: number;
 	private readonly phasesEveryMs: number;
 	private readonly checkoutRemoveDelayMs: number;
+	/** This gate's holding of the premerge lock, from `reserve`, until it is disposed of. */
+	private held: LockHold | null = null;
 
 	constructor(
 		private readonly git: Git,
@@ -124,35 +127,66 @@ export class MergeGate {
 			telling = telling.then(() => onQueued(at));
 			return telling;
 		};
-		const acquired = this.premerge
-			.acquire(
-				(at) => {
-					place = at;
-					return queued ? tell(at) : undefined;
-				},
-				signal,
-				opts,
-			)
-			.then(() => true);
+		const onPlace = (at: number) => {
+			place = at;
+			return queued ? tell(at) : undefined;
+		};
+		const held: Promise<LockHold> =
+			this.premerge.hold?.(onPlace, signal, opts) ??
+			this.premerge.acquire(onPlace, signal, opts).then(() => ({
+				renew: (holdMs?: number) => this.premerge.renew?.(holdMs),
+				release: () => this.premerge.release(),
+			}));
 		// A `Lock` cannot be tried without waiting, so a lock not had soon is taken as held.
 		let timeout: Resource | undefined;
-		const soon = await Promise.race([
-			acquired,
-			new Promise<false>((resolve) => {
-				timeout = timer.setTimeout(
-					() => resolve(false),
-					Duration.ms(QUEUED_AFTER_MS),
-				);
-			}),
-		]);
-		timeout?.dispose();
-		if (!soon) {
+		let hold: LockHold | false;
+		try {
+			hold = await Promise.race([
+				held,
+				new Promise<false>((resolve) => {
+					timeout = timer.setTimeout(
+						() => resolve(false),
+						Duration.ms(QUEUED_AFTER_MS),
+					);
+				}),
+			]);
+		} finally {
+			timeout?.dispose();
+		}
+		if (hold === false) {
 			queued = true;
 			await tell(place);
-			await acquired;
+			hold = await held;
 			await telling;
 		}
-		return { [Symbol.asyncDispose]: () => this.premerge.release() };
+		const mine = hold;
+		this.held = mine;
+		return {
+			[Symbol.asyncDispose]: async () => {
+				if (this.held === mine) {
+					this.held = null;
+				}
+				await mine.release();
+			},
+		};
+	}
+
+	/**
+	 * Starts over the premerge hold before a bounded step of setup under it
+	 * (a rebase, stacking a batch's follower, checking its tip out), for as
+	 * long as such a step may run.
+	 */
+	renew(): void {
+		this.renewFor(SETUP_MS + HOLD_PAST_DEADLINE_MS);
+	}
+
+	/** Renews this gate's own holding when it has one, so a holding the lock let go of never renews a later holder's. */
+	private renewFor(holdMs?: number): void {
+		if (this.held !== null) {
+			this.held.renew(holdMs);
+		} else {
+			this.premerge.renew?.(holdMs);
+		}
 	}
 
 	/** The checks to run before the merge waits for the lock, or "". */
@@ -178,7 +212,7 @@ export class MergeGate {
 		await using printed = this.printed(output);
 		const run = await this.shell.run(command, cwd, {
 			env: { SPLATES_TASK: task, SPLATES_WORKTREE: cwd },
-			timeoutMs: 180_000,
+			timeoutMs: SETUP_MS,
 			...(printed === null ? {} : { watcher: printed.watcher }),
 		});
 		if (run.exitCode === 0) {
@@ -233,7 +267,7 @@ export class MergeGate {
 		using _time = this.timing.track("gateMs");
 		// Each run is bounded on its own, so the hold starts over with it: a
 		// batch's rounds and retests add up past one hold without any hanging.
-		this.premerge.renew?.();
+		this.renewFor();
 		try {
 			if (files === undefined ? !this.command : false) {
 				return { exitCode: 0, stdout: "", stderr: "", xml: "" };
@@ -269,6 +303,9 @@ export class MergeGate {
 		},
 	): Promise<GateRun> {
 		if (at !== undefined) {
+			// Making the baseline and installing its dependencies run before the
+			// tests renew the hold, so they have one of their own.
+			this.renew();
 			let scratch: Checkout;
 			try {
 				scratch = await this.checkout(cwd, at, "splates-attribution");
@@ -283,6 +320,7 @@ export class MergeGate {
 			let result: GateRun;
 			try {
 				// The baseline needs its own dependencies, never the task's node_modules.
+				this.renew();
 				const prepared = await this.prepare(scratch.path, task);
 				result =
 					prepared.exitCode === 0
@@ -429,7 +467,7 @@ export class MergeGate {
 		// A run given longer than the hold keeps the lock for all of it, and
 		// the kill and its reads after.
 		if (timeoutMs + HOLD_PAST_DEADLINE_MS > PREMERGE_HOLD_MS) {
-			this.premerge.renew?.(timeoutMs + HOLD_PAST_DEADLINE_MS);
+			this.renewFor(timeoutMs + HOLD_PAST_DEADLINE_MS);
 		}
 		const started = performance.now();
 		await using _watch = this.watchPhases(
@@ -548,7 +586,7 @@ export class MergeGate {
 		}
 		const run = await this.shell.run(this.config.postRewrite, cwd, {
 			env: { SPLATES_TASK: task, SPLATES_WORKTREE: cwd },
-			timeoutMs: 180_000,
+			timeoutMs: SETUP_MS,
 		});
 		return { ...run, xml: "" };
 	}
@@ -574,3 +612,6 @@ function isTransientRemoveError(error: unknown): boolean {
 	}
 	return isTransientRemoveMessage(messageOf(error));
 }
+
+/** How long a setup step may run: a `postRewrite` install, or the checks before the lock. */
+const SETUP_MS = 180_000;

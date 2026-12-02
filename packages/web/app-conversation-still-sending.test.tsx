@@ -98,9 +98,18 @@ describe("App's messages still sending", () => {
 			testing.timer.fireTimeouts();
 		});
 		expect(view.queryByText(/Sending…/)).toBeNull();
-		expect(view.getByText("Couldn't send").title).toBe("Sending timed out");
+		expect(view.getByText("Couldn't send")).toBeTruthy();
 		expect(view.getByRole("button", { name: "Retry" })).toBeTruthy();
 		expect(view.getByRole("button", { name: "Edit" })).toBeTruthy();
+		const unsentRow = thread.querySelector(
+			'[data-slot="aui_user-message-unsent"]',
+		) as HTMLElement;
+		await act(async () =>
+			fireEvent.click(
+				within(unsentRow).getByRole("button", { name: "Details" }),
+			),
+		);
+		expect(within(unsentRow).getByText("Sending timed out")).toBeTruthy();
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: "Retry" })),
 		);

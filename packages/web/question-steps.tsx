@@ -32,6 +32,7 @@ export function QuestionSteps({
 	states,
 	page,
 	ruled,
+	planned = false,
 	deciding = false,
 	reviewing = true,
 	onTurn,
@@ -43,6 +44,8 @@ export function QuestionSteps({
 	page: number;
 	/** Whether a rule sets it apart from what is above it. */
 	ruled: boolean;
+	/** Whether the plan is a step of its own ahead of the questions, at 0. */
+	planned?: boolean;
 	/** Whether a plan's decision follows the questions as a step of its own, at `states.length`. */
 	deciding?: boolean;
 	/** Whether a final Review & send step follows the questions (and decision, when present). */
@@ -51,8 +54,9 @@ export function QuestionSteps({
 	/** Desktop-only callback to expand every question down the card. */
 	onWhole?: () => void;
 }): JSX.Element {
-	const decisionPage = deciding ? states.length : null;
-	const reviewPage = deciding ? states.length + 1 : states.length;
+	const lead = planned ? 1 : 0;
+	const decisionPage = deciding ? lead + states.length : null;
+	const reviewPage = deciding ? lead + states.length + 1 : lead + states.length;
 	const rail = useRef<HTMLDivElement>(null);
 	const [fade, setFade] = useState<{ start: boolean; end: boolean }>({
 		start: false,
@@ -63,10 +67,11 @@ export function QuestionSteps({
 	// without scrolling any vertical ancestor container.
 	useEffect(() => {
 		const container = rail.current;
-		if (container === null || page < 0 || page >= states.length) {
+		const at = page - lead;
+		if (container === null || at < 0 || at >= states.length) {
 			return;
 		}
-		const pill = container.children[page];
+		const pill = container.children[at];
 		if (!(pill instanceof HTMLElement)) {
 			return;
 		}
@@ -81,7 +86,7 @@ export function QuestionSteps({
 		} else if (item.right > box.right - pad) {
 			container.scrollLeft += item.right - box.right + pad;
 		}
-	}, [page, states.length]);
+	}, [page, states.length, lead]);
 
 	// Show edge fades only on sides that actually overflow horizontally.
 	useEffect(() => {
@@ -127,6 +132,22 @@ export function QuestionSteps({
 				ruled && "rule-t",
 			)}
 		>
+			{planned && (
+				<button
+					type="button"
+					aria-current={page === 0 ? "step" : undefined}
+					aria-label="plan"
+					onClick={() => onTurn(0)}
+					className={cn(
+						"inline-flex h-6 shrink-0 cursor-pointer items-center rounded-full border px-2 font-medium text-[11px] outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/40",
+						page === 0
+							? "border-primary bg-primary text-primary-foreground"
+							: "border-border bg-muted text-foreground hover:bg-muted/70",
+					)}
+				>
+					Plan
+				</button>
+			)}
 			{states.length > 0 && (
 				<div
 					ref={rail}
@@ -139,7 +160,7 @@ export function QuestionSteps({
 					)}
 				>
 					{states.map((state, at) => {
-						const current = at === page;
+						const current = at + lead === page;
 						return (
 							<button
 								// biome-ignore lint/suspicious/noArrayIndexKey: a step is its position
@@ -148,7 +169,7 @@ export function QuestionSteps({
 								aria-current={current ? "step" : undefined}
 								aria-label={`question ${at + 1}, ${stateWords[state]}`}
 								data-state={state}
-								onClick={() => onTurn(at)}
+								onClick={() => onTurn(at + lead)}
 								className={cn(
 									"inline-flex h-6 min-w-6 shrink-0 cursor-pointer items-center justify-center rounded-full border px-1.5 font-semibold text-[11px] tabular-nums outline-none transition-colors focus-visible:ring-3 focus-visible:ring-ring/40",
 									current

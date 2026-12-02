@@ -221,9 +221,14 @@ describe("App's question card keys", () => {
 				],
 			}),
 		]);
+		// The plan is a page of its own, ahead of Q1.
+		await act(async () =>
+			fireEvent.click(await view.findByRole("button", { name: /^Next$/ })),
+		);
 		const first = await waitFor(() =>
 			within(card(view, "1")).getByRole("button", { name: /Todos/ }),
 		);
+		await act(async () => first.focus());
 		await waitFor(() => expect(document.activeElement === first).toBe(true));
 
 		// Q1 -> Decide -> approve -> Review -> submit, all with Enter.

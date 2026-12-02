@@ -14,18 +14,17 @@ import { identity, type MachineStatus } from "./api";
 import { useWide } from "./app-nav";
 import { CheckpointItem, useCheckpoint } from "./checkpoint";
 import { FullscreenItem } from "./fullscreen";
-import { MachineStats, useMachine } from "./machine";
+import { useMachine } from "./machine";
 import { type Update, update } from "./release";
 
 /**
  * What the page can do as a whole, at the foot of every bar's kebab: who
- * Cloudflare Access signed in, if anyone, and Sign out, and how hard the
- * machine is working; Power, to checkpoint, restart, shut down or any of
- * them together; Fullscreen; Reload, for an app on a home screen, which has
- * no browser's reload button; Settings; and on a phone, whose bar leaves it
- * out, the version running. `dot` marks the kebab, and its
- * Power too, once a restart would update. The machine's reading, asked once
- * here, is for the server's badges too.
+ * Cloudflare Access signed in, if anyone, and Sign out; Power, to checkpoint,
+ * restart, shut down or any of them together; Fullscreen; Reload, for an app on
+ * a home screen, which has no browser's reload button; Settings; and on a
+ * phone, whose bar leaves it out, the version running. `dot` marks the kebab,
+ * and its Power too, once a restart would update. The machine's reading, asked
+ * once here, is for the header's system status.
  */
 export function usePageMenu({
 	snapshot,
@@ -58,7 +57,6 @@ export function usePageMenu({
 		items: (
 			<PageMenuItems
 				email={email}
-				machine={offline ? null : machine}
 				release={dot ? (snapshot?.release ?? null) : null}
 				behind={dot ? (snapshot?.behind ?? null) : null}
 				onSettings={onSettings}
@@ -83,14 +81,12 @@ export interface PageMenu {
 /** The page menu's items. */
 function PageMenuItems({
 	email,
-	machine,
 	release,
 	behind,
 	onSettings,
 }: Update & {
 	/** Who Cloudflare Access signed in, from `useSignedIn`. */
 	email: string | null;
-	machine: MachineStatus | null;
 	onSettings: () => void;
 }): JSX.Element {
 	const why = update(release, behind);
@@ -113,12 +109,6 @@ function PageMenuItems({
 							Sign out
 						</DropdownMenuItem>
 					</DropdownMenuGroup>
-					<DropdownMenuSeparator />
-				</>
-			)}
-			{machine !== null && (
-				<>
-					<MachineStats reading={machine} className="px-1.5 py-1" />
 					<DropdownMenuSeparator />
 				</>
 			)}

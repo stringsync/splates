@@ -5,6 +5,7 @@ const timer = new SystemTimer();
 
 import type { Git } from "../git";
 import type { MergeLine, Settled } from "./merge-line";
+import { overlappingLandings } from "./overlap-gate";
 
 /** What following came to: the lock, to lead, or a batch's result. */
 export type Followed =
@@ -39,6 +40,7 @@ export async function follow(
 		base,
 		path,
 		ownHead,
+		ignore = [],
 		requireLease,
 		onStacked,
 		onUnstacked,
@@ -51,6 +53,8 @@ export async function follow(
 		path: string;
 		/** The branch's tip rebased on the base alone, which every stacking starts from. */
 		ownHead: string;
+		/** Extra path globs ignored by the overlap gate, beyond default lockfiles. */
+		ignore?: readonly string[];
 		requireLease: () => Promise<unknown>;
 		/** Called once the branch is on a batch's stack at `head`, whose gate is this merge's. */
 		onStacked: (head: string) => Promise<void>;
@@ -78,6 +82,13 @@ export async function follow(
 	const stack = async (onto: string): Promise<string | null> => {
 		await requireLease();
 		await git.resetHard(path, ownHead);
+		const overlaps = await overlappingLandings(git, path, onto, ignore);
+		if (overlaps.length > 0) {
+			log.info(
+				`${color.yellow("not gating")} in a batch: overlaps with its stack ${onto.slice(0, 8)}`,
+			);
+			return null;
+		}
 		const rebased = await git.rebase(path, onto);
 		if (rebased.code !== 0) {
 			await git.run(path, "rebase", "--abort");

@@ -390,15 +390,7 @@ export function App({
 				terminals={terminals}
 			/>
 		);
-	const header = (
-		<AppHeader
-			snapshot={snapshot}
-			name={name}
-			outdated={outdated}
-			offline={offline}
-			machine={pageMenu.machine}
-		/>
-	);
+	const header = <AppHeader name={name} offline={offline} />;
 
 	return (
 		<FinishedReferencesProvider
@@ -537,6 +529,7 @@ export function App({
 																														go={go}
 																														name={name}
 																														header={header}
+																														outdated={outdated}
 																														offline={offline}
 																														body={
 																															bodies ===

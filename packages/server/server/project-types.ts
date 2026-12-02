@@ -17,7 +17,7 @@ import type { Everywhere, Projects } from "../projects";
 import type { Format, Journal, Repository } from "../records";
 import type { ReplicaStatus } from "../replica";
 import type { RigSlots } from "../rigs";
-import type { Waiting } from "../ship";
+import type { RunState } from "../ship";
 import type { SignalFunction, SignalRaise } from "../signals";
 import type { AgentSlots } from "../slots";
 import type { Snapshot } from "../tasks";
@@ -172,8 +172,8 @@ export interface Served extends AsyncResource {
 	waiting: () => Promise<number>;
 	/** What each of its agents needs, and the lanes that name an orchestrator. */
 	needing: () => Promise<{ rows: Needing[]; lanes: LaneRecord[] }>;
-	/** Every prompt its ship runs have open, waiting on the person. */
-	shipPrompts: () => Promise<Waiting[]>;
+	/** Every ship run kept for the project, newest first. */
+	shipStates: () => Promise<RunState[]>;
 	/** Every lane there has been, to name an orchestrator after. */
 	lanes: () => Promise<LaneRecord[]>;
 	/** Its tasks' worktrees and agents, whose processes' ports are the tasks'. */
@@ -206,6 +206,7 @@ export interface Served extends AsyncResource {
 	/** Forgets a merge's end, once its `splates merge` has read it. */
 	doneMerge: Handler;
 	removeTask: Handler;
+	deferTask: Handler;
 	addQueued: Handler;
 	updateQueued: Handler;
 	moveQueued: Handler;

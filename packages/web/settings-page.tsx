@@ -445,6 +445,14 @@ function CategoryContent({
 	const otherKeys = hasTheme
 		? keys.filter((key) => key !== "appearance.theme")
 		: keys;
+	const agentNotificationKeys =
+		category === "Notifications"
+			? otherKeys.filter((key) => !key.startsWith("notifications.ships."))
+			: [];
+	const shipNotificationKeys =
+		category === "Notifications"
+			? otherKeys.filter((key) => key.startsWith("notifications.ships."))
+			: [];
 
 	return (
 		<div id={sectionId(category)} className="flex flex-col gap-6">
@@ -453,6 +461,25 @@ function CategoryContent({
 			</h1>
 			{category === "Agents" ? (
 				<AgentSettings project={project} />
+			) : category === "Notifications" ? (
+				<div className="flex flex-col gap-6">
+					{agentNotificationKeys.length > 0 && (
+						<SettingsGroup
+							heading="Agents"
+							settings={settings}
+							keys={agentNotificationKeys}
+							query={query}
+						/>
+					)}
+					{shipNotificationKeys.length > 0 && (
+						<SettingsGroup
+							heading="Ships"
+							settings={settings}
+							keys={shipNotificationKeys}
+							query={query}
+						/>
+					)}
+				</div>
 			) : (
 				<div className="flex flex-col gap-6">
 					{hasTheme && <ThemeCardPicker settings={settings} query={query} />}

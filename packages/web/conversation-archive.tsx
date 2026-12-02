@@ -1,5 +1,5 @@
 import type { ConversationState } from "@splates/server/conversations";
-import { SquareTerminalIcon } from "lucide-react";
+import { SquareTerminalIcon, Undo2Icon } from "lucide-react";
 import { type JSX, useContext, useRef, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import {
@@ -14,6 +14,7 @@ import {
 import { removeTask } from "./api";
 import { taskRemoved } from "./board-expectations";
 import { archiveConversation } from "./conversation-api";
+import { usePutBack } from "./conversation-defer";
 import { useNameOf } from "./conversation-names";
 import { useConversationProject } from "./conversation-project";
 import { Dispatching } from "./dispatching";
@@ -41,6 +42,11 @@ export function useArchive(
 	file: (then?: () => void, failed?: () => void) => void;
 	/** Whether `file` would ask first, were it called now. */
 	asks: () => boolean;
+	/** Opens the Put back confirmation sheet when this conversation owns an active task. */
+	putBack: {
+		available: boolean;
+		open: (then?: () => void, failed?: () => void) => void;
+	};
 	confirm: JSX.Element;
 } {
 	const [asking, setAsking] = useState(false);
@@ -54,6 +60,7 @@ export function useArchive(
 	const nameOf = useNameOf();
 	const expect = useExpect();
 	const expectSnapshot = useExpectSnapshot();
+	const putBack = usePutBack(conversation, refuse);
 	const { id, archived } = conversation;
 	const row = useRowRefusal(id);
 	// One handed on to another agent is that agent's to remove.
@@ -138,85 +145,109 @@ export function useArchive(
 	// Read while it asks, which renders it.
 	const shell = asking && project === null && shellRunning(id);
 	const confirm = (
-		<Dialog open={asking} onOpenChange={setAsking}>
-			<DialogContent showCloseButton={false} className="sm:max-w-xl">
-				<DialogHeader>
-					<DialogTitle>Archive {nameOf(conversation)}?</DialogTitle>
-					{task !== null && (
-						<DialogDescription>
-							{!task.unmerged
-								? `Archiving removes its task, ${task.task}, which has nothing unmerged.`
-								: task.ahead !== null && task.ahead > 0
-									? `${task.task} has unmerged changes. Archiving removes it, discarding its ${task.ahead} commit${task.ahead === 1 ? "" : "s"} not on ${task.base} and any uncommitted changes.`
-									: task.ahead === 0
-										? `${task.task} has uncommitted changes. Archiving removes it, discarding them.`
-										: `${task.task} may have unmerged changes. Archiving removes it, discarding its worktree, branch and any uncommitted changes.`}
-						</DialogDescription>
-					)}
-					{waiting !== null && (
-						<DialogDescription>
-							It is waiting on {waiting.name}. Archiving stops the wait, and the
-							agent never hears the signal.
-						</DialogDescription>
-					)}
-					{(working || live.length > 0 || shell || project !== null) && (
-						<DialogDescription>
-							{project !== null && !working && live.length === 0
-								? "Archiving stops its agent and closes its terminal."
-								: working
-									? "The agent is still running. Archiving stops it and closes its terminal."
-									: live.length > 0
-										? "Archiving stops its agent."
-										: conversation.status === "idle"
-											? "Its terminal is still open. Archiving closes it, and stops the idle agent."
-											: "Its terminal is still open. Archiving closes it."}
-						</DialogDescription>
-					)}
-					{along.length > 0 && (
-						<DialogDescription>
-							It takes the agents it handed tasks to or started with it,
-							stopping any at work, and unarchiving it brings them back:{" "}
-							{along
-								.map(
-									(each) =>
-										`${nameOf(each)}${each.status === "starting" ? " (waiting for agent to start)" : each.status === "running" ? " (working)" : ""}`,
-								)
-								.join(", ")}
-							.
-						</DialogDescription>
-					)}
-				</DialogHeader>
-				<DialogFooter className="sm:flex-wrap">
-					{/* Only its shell stands in the way: show it, to stop what runs
+		<>
+			<Dialog open={asking} onOpenChange={setAsking}>
+				<DialogContent showCloseButton={false} className="sm:max-w-xl">
+					<DialogHeader>
+						<DialogTitle>Archive {nameOf(conversation)}?</DialogTitle>
+						{task !== null && (
+							<DialogDescription>
+								{!task.unmerged
+									? `Archiving removes its task, ${task.task}, which has nothing unmerged.`
+									: task.ahead !== null && task.ahead > 0
+										? `${task.task} has unmerged changes. Archiving removes it, discarding its ${task.ahead} commit${task.ahead === 1 ? "" : "s"} not on ${task.base} and any uncommitted changes.`
+										: task.ahead === 0
+											? `${task.task} has uncommitted changes. Archiving removes it, discarding them.`
+											: `${task.task} may have unmerged changes. Archiving removes it, discarding its worktree, branch and any uncommitted changes.`}
+							</DialogDescription>
+						)}
+						{waiting !== null && (
+							<DialogDescription>
+								It is waiting on {waiting.name}. Archiving stops the wait, and
+								the agent never hears the signal.
+							</DialogDescription>
+						)}
+						{(working || live.length > 0 || shell || project !== null) && (
+							<DialogDescription>
+								{project !== null && !working && live.length === 0
+									? "Archiving stops its agent and closes its terminal."
+									: working
+										? "The agent is still running. Archiving stops it and closes its terminal."
+										: live.length > 0
+											? "Archiving stops its agent."
+											: conversation.status === "idle"
+												? "Its terminal is still open. Archiving closes it, and stops the idle agent."
+												: "Its terminal is still open. Archiving closes it."}
+							</DialogDescription>
+						)}
+						{along.length > 0 && (
+							<DialogDescription>
+								It takes the agents it handed tasks to or started with it,
+								stopping any at work, and unarchiving it brings them back:{" "}
+								{along
+									.map(
+										(each) =>
+											`${nameOf(each)}${each.status === "starting" ? " (waiting for agent to start)" : each.status === "running" ? " (working)" : ""}`,
+									)
+									.join(", ")}
+								.
+							</DialogDescription>
+						)}
+					</DialogHeader>
+					<DialogFooter className="sm:flex-wrap">
+						{putBack.available && (
+							<Button
+								variant="ghost"
+								className="sm:mr-auto"
+								onClick={() => {
+									setAsking(false);
+									putBack.open(after.current, failure.current);
+								}}
+							>
+								<Undo2Icon />
+								Put back instead
+							</Button>
+						)}
+						{/* Only its shell stands in the way: show it, to stop what runs
 					    there or see that nothing does. */}
-					{!working && live.length === 0 && shell && showTerminal !== null && (
+						{!working &&
+							live.length === 0 &&
+							shell &&
+							showTerminal !== null && (
+								<Button
+									variant="outline"
+									className={putBack.available ? undefined : "sm:mr-auto"}
+									onClick={() => {
+										setAsking(false);
+										showTerminal(id);
+									}}
+								>
+									<SquareTerminalIcon />
+									Show the terminal
+								</Button>
+							)}
+						<DialogClose render={<Button variant="outline" />}>
+							Cancel
+						</DialogClose>
 						<Button
-							variant="outline"
-							className="sm:mr-auto"
+							variant="destructive"
 							onClick={() => {
 								setAsking(false);
-								showTerminal(id);
+								put();
 							}}
 						>
-							<SquareTerminalIcon />
-							Show the terminal
+							{task === null ? "Archive" : "Archive & remove task"}
 						</Button>
-					)}
-					<DialogClose render={<Button variant="outline" />}>
-						Cancel
-					</DialogClose>
-					<Button
-						variant="destructive"
-						onClick={() => {
-							setAsking(false);
-							put();
-						}}
-					>
-						{task === null ? "Archive" : "Archive & remove task"}
-					</Button>
-				</DialogFooter>
-			</DialogContent>
-		</Dialog>
+					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+			{putBack.confirm}
+		</>
 	);
-	return { file, asks, confirm };
+	return {
+		file,
+		asks,
+		putBack: { available: putBack.available, open: putBack.open },
+		confirm,
+	};
 }

@@ -1,27 +1,13 @@
 import type { QueueSpot } from "@splates/server/conversations";
-import type { QueueListing } from "@splates/server/workers";
 import { Duration } from "core/time";
-import {
-	ArrowUpIcon,
-	ArrowUpToLineIcon,
-	HourglassIcon,
-	ListTodoIcon,
-	RotateCwIcon,
-	ServerIcon,
-} from "lucide-react";
+import { ChevronRightIcon, CircleAlertIcon, HourglassIcon } from "lucide-react";
 import { type JSX, useContext, useState } from "react";
-import { Button, buttonVariants } from "#web/components/ui/button.tsx";
-import {
-	Popover,
-	PopoverContent,
-	PopoverTrigger,
-} from "#web/components/ui/popover.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { ApiError, moveQueued, retryQueuedStart } from "./api";
 import { Board } from "./board";
 import { useNow } from "./hooks/use-now";
 import { usePendingWrites } from "./pending";
-import { STATUS_PILL } from "./status-pill";
+import { ThreadBar } from "./thread-bar";
 
 /** `place` as a place in line: 1st, 2nd, 3rd, 4th. */
 export function ordinal(place: number): string {
@@ -149,123 +135,210 @@ function lateSays(spot: QueueSpot, held: number | null): string | null {
 		: null;
 }
 
+/** Compact elapsed duration for single-line queue bars, or null under a minute. */
+function waitedShort(since: string, now: number): string | null {
+	const mins = Math.max(0, Math.floor((now - Date.parse(since)) / 60_000));
+	if (mins < 1) {
+		return null;
+	}
+	return mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h ${mins % 60}m`;
+}
+
+/** Short label for a routine wait reason in the single-line `QueueBar`. */
+function routineReasonLabel(reason: string): string {
+	if (reason === "paused") {
+		return "queue paused";
+	}
+	return reason;
+}
+
 /**
- * Under a conversation's header while its agent waits to start on a
- * worker, or is held for a queued task until the queue starts it, across the
- * pane's padding to its edges: where it is in line, how long it has waited
- * and why, so the person does not take the wait for a hang. Past
- * `QUEUE_LATE`, or at once when only the person can move it, it says what to
- * try and offers it: the Queue page, the task in the way, or a retry.
+ * Above a conversation's composer while its agent waits to start on a worker
+ * or is held for a queued task: a single-line `ThreadBar` for routine waits
+ * and removed blockers, and an expandable detail tray with Retry for start
+ * failures.
  */
-export function QueueBanner({
+export function QueueBar({
 	id,
 	spot,
 	held,
-	phone,
 }: {
 	id: string;
 	spot: QueueSpot;
 	/** The queued task it is held for, or null for one in line to start. */
 	held: number | null;
-	phone: boolean;
 }): JSX.Element {
 	const now = useNow();
 	const board = useContext(Board);
 	const { move, moving, error: moveError } = useMove();
 	const { retry, retrying, error: retryError } = useRetry();
+	const [expanded, setExpanded] = useState(false);
 	const error = moveError ?? retryError;
 	const wants = queueWantsYou(spot, now);
 	const late = wants ? lateSays(spot, held) : null;
 	const { reason } = spot;
 	const [blocker] = numbersIn(reason);
 	const says = waitSays(spot, held, waited(spot.since, now));
-	return (
-		<div
-			role="status"
-			data-slot="queue-banner"
-			className={cn(
-				phone ? "-mx-1" : "-mx-4",
-				"flex shrink-0 flex-col gap-2 border-y bg-muted px-4 py-2 text-muted-foreground text-sm",
-			)}
-		>
-			<div className="flex items-center gap-2">
-				<HourglassIcon
-					className={cn("size-4 shrink-0", wants && "text-warning")}
-				/>
-				<span className="min-w-0 flex-1">
-					<span className="font-medium text-foreground">
-						{held === null
-							? `Waiting to start, ${ordinal(spot.position)} of ${spot.of} in line.`
-							: `Queued, ${ordinal(spot.position)} of ${spot.of} to start.`}
-					</span>{" "}
-					{says}
-					{late !== null && <span data-slot="queue-late"> {late}</span>}
-					{error !== null && (
-						<span className="block text-destructive">{error}</span>
-					)}
-				</span>
-				{held === null && spot.position > 1 && (
-					<Button
-						variant="outline"
-						size="sm"
-						className="shrink-0"
-						disabled={moving(id)}
-						onClick={() => move(id, 1)}
-					>
-						<ArrowUpToLineIcon />
-						Start next
-					</Button>
-				)}
-				{held !== null && reason.startsWith(REFUSED) && (
-					<Button
-						variant="outline"
-						size="sm"
-						className="shrink-0"
-						disabled={retrying}
-						onClick={() => retry(held)}
-					>
-						<RotateCwIcon />
-						Retry
-					</Button>
-				)}
-				{held !== null && reason.startsWith("needs you") && board.linked && (
-					<Button
-						variant="outline"
-						size="sm"
-						className="shrink-0"
-						onClick={() => board.open(held)}
-					>
-						<ListTodoIcon />
-						Open #{held}
-					</Button>
-				)}
-				{reason.startsWith("waits on") &&
-					blocker !== undefined &&
-					board.linked && (
-						<Button
-							variant="ghost"
-							size="sm"
-							className="shrink-0"
-							onClick={() => board.open(blocker)}
-						>
-							<ListTodoIcon />
-							Open #{blocker}
-						</Button>
-					)}
-			</div>
-			{wants && reason !== "starting" && (
-				<a
-					href="#tasks"
-					className={cn(
-						buttonVariants({ variant: "outline", size: "sm" }),
-						"self-start",
-					)}
+	const tooltip = late !== null ? `${says} ${late}` : says;
+
+	if (reason.startsWith(REFUSED)) {
+		const rawError = reason.slice(REFUSED.length).trim();
+		const shortReason = rawError.split(/\r?\n/, 1)[0]?.trim() ?? "";
+		return (
+			<aside aria-label="Start queue" data-slot="queue-bar">
+				<ThreadBar
+					Icon={CircleAlertIcon}
+					iconTone="destructive"
+					title={tooltip}
+					cta={expanded ? "Hide" : "Details"}
+					ctaKind="toggle"
+					expanded={expanded}
+					onPress={() => setExpanded((was) => !was)}
+					trailingAction={
+						held !== null
+							? {
+									label: "Retry",
+									disabled: retrying,
+									onPress: () => retry(held),
+								}
+							: undefined
+					}
+					label={
+						<span className="flex min-w-0 items-baseline gap-1.5">
+							<span className="shrink-0 font-medium">Could not start</span>
+							{shortReason !== "" && (
+								<span className="min-w-0 truncate text-muted-foreground text-xs">
+									· {shortReason}
+								</span>
+							)}
+						</span>
+					}
 				>
-					<ServerIcon />
-					Open Queue
-				</a>
+					<div className="flex flex-col gap-2.5 px-4 py-3 text-xs">
+						<pre className="m-0 overflow-x-auto whitespace-pre-wrap break-words rounded-lg bg-muted/75 px-3 py-2 font-mono text-foreground select-text">
+							{rawError}
+						</pre>
+						<div className="flex items-center justify-between gap-3">
+							<span className="min-w-0 text-muted-foreground">
+								Fix what that says, then retry.
+							</span>
+							<a
+								href="#tasks"
+								className="inline-flex shrink-0 items-center gap-0.5 font-medium text-foreground hover:underline"
+							>
+								Open Queue
+								<ChevronRightIcon aria-hidden className="size-3.5" />
+							</a>
+						</div>
+					</div>
+				</ThreadBar>
+				{error !== null && (
+					<p className="mt-1 px-2 text-destructive text-xs">{error}</p>
+				)}
+			</aside>
+		);
+	}
+
+	if (reason.startsWith("needs you")) {
+		const removedIds = numbersIn(reason)
+			.map((removed) => `#${removed}`)
+			.join(", ");
+		const openTask = held !== null && board.linked;
+		return (
+			<aside aria-label="Start queue" data-slot="queue-bar">
+				<ThreadBar
+					Icon={CircleAlertIcon}
+					iconTone="destructive"
+					title={tooltip}
+					label={
+						<span className="flex min-w-0 items-baseline gap-1.5">
+							<span className="shrink-0 font-medium">
+								{removedIds !== ""
+									? `Blocked by removed ${removedIds}`
+									: "Blocked by removed task"}
+							</span>
+							<span className="hidden min-w-0 truncate text-muted-foreground text-xs @min-[28rem]:inline">
+								· unlink or restore to start
+							</span>
+						</span>
+					}
+					cta={openTask ? `Open #${held}` : "Open Queue"}
+					ctaKind="navigation"
+					onPress={openTask ? () => board.open(held) : undefined}
+					href={openTask ? undefined : "#tasks"}
+				/>
+			</aside>
+		);
+	}
+
+	const isWarningWait =
+		wants ||
+		reason === "paused" ||
+		reason === "worker draining" ||
+		reason === "no worker up";
+	const elapsed = reason.startsWith("waits on")
+		? null
+		: waitedShort(spot.since, now);
+	const canStartNext = held === null && spot.position > 1;
+	const canOpenBlocker =
+		!canStartNext &&
+		reason.startsWith("waits on") &&
+		blocker !== undefined &&
+		board.linked;
+	const canOpenQueue =
+		!canStartNext &&
+		!canOpenBlocker &&
+		((wants && reason !== "starting") ||
+			reason === "paused" ||
+			reason === "worker draining" ||
+			reason === "no worker up");
+
+	return (
+		<aside aria-label="Start queue" data-slot="queue-bar">
+			<ThreadBar
+				Icon={HourglassIcon}
+				iconTone={isWarningWait ? "warning" : "info"}
+				title={tooltip}
+				label={
+					<span className="flex min-w-0 items-baseline gap-1.5">
+						<span className="shrink-0 font-medium">Waiting to start</span>
+						<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
+							· {ordinal(spot.position)} of {spot.of}
+						</span>
+						<span className="min-w-0 truncate text-muted-foreground text-xs">
+							· {routineReasonLabel(reason)}
+						</span>
+						{elapsed !== null && (
+							<span className="hidden shrink-0 text-muted-foreground text-xs tabular-nums @min-[26rem]:inline">
+								· {elapsed}
+							</span>
+						)}
+					</span>
+				}
+				cta={
+					canStartNext
+						? "Start next"
+						: canOpenBlocker
+							? `Open #${blocker}`
+							: canOpenQueue
+								? "Open Queue"
+								: undefined
+				}
+				ctaKind={canStartNext ? "action" : "navigation"}
+				disabled={canStartNext ? moving(id) : undefined}
+				onPress={
+					canStartNext
+						? () => move(id, 1)
+						: canOpenBlocker
+							? () => board.open(blocker)
+							: undefined
+				}
+				href={canOpenQueue ? "#tasks" : undefined}
+			/>
+			{error !== null && (
+				<p className="mt-1 px-2 text-destructive text-xs">{error}</p>
 			)}
-		</div>
+		</aside>
 	);
 }
 
@@ -318,93 +391,4 @@ export function QueueMark({ spot }: { spot: QueueSpot }): JSX.Element {
 			{spot.position}
 		</span>
 	);
-}
-
-/**
- * In the header while any agent waits to start on a worker: how many, and,
- * opened, the queue first in line first, each with a way to move it up.
- */
-export function QueueBadge({
-	queue,
-	nameOf,
-}: {
-	queue: QueueListing[];
-	/** What to call the conversation `id`, when the page holds it. */
-	nameOf?: (id: string) => string | null;
-}): JSX.Element | null {
-	if (queue.length === 0) {
-		return null;
-	}
-	return (
-		<Popover>
-			<PopoverTrigger
-				role="status"
-				title="Agents waiting to start"
-				className={`${STATUS_PILL} bg-muted text-muted-foreground`}
-			>
-				<HourglassIcon />
-				{queue.length} queued
-			</PopoverTrigger>
-			<PopoverContent align="start" className="w-80">
-				<QueueDetails queue={queue} nameOf={nameOf} />
-			</PopoverContent>
-		</Popover>
-	);
-}
-
-/** The waiting-to-start list and reorder controls shown inside a status popover. */
-function QueueDetails({
-	queue,
-	nameOf,
-}: {
-	queue: QueueListing[];
-	/** What to call the conversation `id`, when the page holds it. */
-	nameOf?: (id: string) => string | null;
-}): JSX.Element {
-	const now = useNow(queue.length > 0);
-	const { move, moving, error } = useMove();
-	return (
-		<>
-			<p className="font-medium text-sm">Waiting to start</p>
-			<p className="text-muted-foreground text-xs">
-				First come, first served; each starts once the queue resumes or the
-				worker is up.
-			</p>
-			<ol aria-label="Queue" className="flex flex-col gap-1">
-				{queue.map((entry) => (
-					<li key={entry.id} className="flex items-center gap-2 text-sm">
-						<span className="w-5 shrink-0 text-right text-muted-foreground tabular-nums">
-							{entry.position}
-						</span>
-						<span className="min-w-0 flex-1">
-							<span className="block truncate">
-								{entry.task ?? nameOf?.(entry.id) ?? "a conversation"}
-							</span>
-							<span className="block truncate text-muted-foreground text-xs">
-								{basename(entry.project)} · {waited(entry.since, now)} ·{" "}
-								{entry.reason}
-							</span>
-						</span>
-						{entry.position > 1 && (
-							<Button
-								variant="ghost"
-								size="icon"
-								aria-label={`Move ${entry.task ?? "it"} up`}
-								title="Move up"
-								disabled={moving(entry.id)}
-								onClick={() => move(entry.id, entry.position - 1)}
-							>
-								<ArrowUpIcon />
-							</Button>
-						)}
-					</li>
-				))}
-			</ol>
-			{error !== null && <p className="text-destructive text-xs">{error}</p>}
-		</>
-	);
-}
-
-function basename(path: string): string {
-	return path.slice(path.lastIndexOf("/") + 1);
 }

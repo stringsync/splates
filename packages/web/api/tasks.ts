@@ -102,6 +102,35 @@ export async function removeTask(
 	});
 }
 
+export interface DeferTaskResult {
+	task: string;
+	destination: "queue" | "board";
+	fallback: boolean;
+	released: { id: number; subject: string }[];
+}
+
+/**
+ * Defers `task` immediately from the page: stops any active agent, discards
+ * the worktree, returns the board task to queue (with empty-queue fallback) or
+ * board, and optionally archives the conversation.
+ */
+export async function deferTask(
+	task: string,
+	body: {
+		destination: "queue" | "board";
+		conversation?: string;
+		why?: string;
+		archive?: boolean;
+	},
+	project?: string,
+): Promise<DeferTaskResult> {
+	return (await sendJson(
+		scoped(`/api/tasks/${encodeURIComponent(task)}/defer`, project),
+		"POST",
+		body,
+	)) as DeferTaskResult;
+}
+
 /**
  * How tasks ended across every project, summed for the Stats page over
  * `period`, narrowed to the main tree `project` when given.

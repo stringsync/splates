@@ -36,4 +36,52 @@ export class QueueMoves {
 		// moves up one: what was at `target` is then one higher.
 		await this.tasks.move(id, task.position < target ? target - 1 : target);
 	}
+
+	/**
+	 * Moves queued task `id` to the back of the queue (behind other queued
+	 * tasks), without crossing any task in its own lane that depends on it.
+	 */
+	async moveToBack(id: number): Promise<void> {
+		const all = (await this.tasks.all()).map((task) => task.state);
+		const task = all.find((each) => each.id === id);
+		if (task?.stage !== "queued" || task.takenBy !== null) {
+			return;
+		}
+		const order = queueOrder(all).filter((each) => each.id !== id);
+		const last = order.at(-1);
+		if (last === undefined) {
+			return;
+		}
+		let target = last.position + 1;
+		if (task.lane !== null) {
+			const dependents = new Set<number>([id]);
+			let added = true;
+			while (added) {
+				added = false;
+				for (const other of all) {
+					if (
+						other.lane === task.lane &&
+						!dependents.has(other.id) &&
+						other.blockedBy.some((dep) => dependents.has(dep))
+					) {
+						dependents.add(other.id);
+						added = true;
+					}
+				}
+			}
+			for (const other of all) {
+				if (
+					other.id !== id &&
+					dependents.has(other.id) &&
+					other.position < target
+				) {
+					target = other.position;
+				}
+			}
+		}
+		const dest = task.position < target ? target - 1 : target;
+		if (dest > task.position) {
+			await this.tasks.move(id, dest);
+		}
+	}
 }

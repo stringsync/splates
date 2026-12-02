@@ -1,6 +1,7 @@
 /**
- * What `ConflictWatch` tells a task's working agent, the page drawing each as
- * an event line rather than a message: `words` under a line naming the task.
+ * Legacy early-warning message format once sent by `ConflictWatch`, kept so
+ * web tests can verify historical conversation threads still render as event
+ * lines.
  */
 export function earlyWarning(task: string, words: string): string {
 	return `Splates early warning for ${task}:\n\n${words}`;

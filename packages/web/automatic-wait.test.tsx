@@ -5,8 +5,8 @@ import { cleanup, conversation, message, render } from "./testing";
 
 afterEach(cleanup);
 
-it("keeps task waits active when idle or idle-stopped until the server replies", () => {
-	const waiting = conversation({
+it("no longer treats a trailing wait directive as an automatic wait", () => {
+	const old = conversation({
 		messages: [
 			message(
 				"agent",
@@ -14,23 +14,8 @@ it("keeps task waits active when idle or idle-stopped until the server replies",
 			),
 		],
 	});
-	expect(automaticWait(waiting)).toBe("Waiting for dependency");
-	expect(automaticWait({ ...waiting, status: "stopped" })).toBe(
-		"Waiting for dependency",
-	);
-	expect(automaticWait({ ...waiting, status: "failed" })).toBeNull();
-	expect(
-		automaticWait({ ...waiting, status: "stopped", checkpoint: "done" }),
-	).toBeNull();
-	expect(
-		automaticWait({
-			...waiting,
-			messages: [
-				...waiting.messages,
-				message("user", "[SPLATES WAIT COMPLETE]"),
-			],
-		}),
-	).toBeNull();
+	expect(automaticWait(old)).toBeNull();
+	expect(automaticWait({ ...old, status: "stopped" })).toBeNull();
 });
 
 it("gives questions priority over an automatic wait and completion", () => {

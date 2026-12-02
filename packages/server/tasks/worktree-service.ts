@@ -19,7 +19,7 @@ import {
 } from "../stats";
 import { type Collection, FsStorage, type Log, type Storage } from "../storage";
 import { Finished } from "./finished";
-import { preReadPlanMedia } from "./plan-media";
+import { preReadPlanMedia } from "./pre-read-plan-media";
 import { StartedRecords } from "./started-records";
 import {
 	type DiffSize,

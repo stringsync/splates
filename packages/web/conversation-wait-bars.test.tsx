@@ -1,14 +1,17 @@
 import "./register-dom";
 import { afterEach, describe, expect, it } from "bun:test";
 import { WatchBackground } from "./background";
+import { activeBlockedTask } from "./blocker-wait-bar";
 import type { BoardContext } from "./board";
 import { boardOfTask } from "./board-chip";
 import { BackgroundWaitBar, MergeWaitBar } from "./conversation-wait-bars";
+import { DirectiveLine } from "./directives";
 import {
 	cleanup,
 	conversation,
 	details,
 	fireEvent,
+	message,
 	render,
 	todo,
 } from "./testing";
@@ -77,8 +80,6 @@ describe("conversation wait bars", () => {
 						at: "2026-11-29T02:40:00.000Z",
 						task: "governor-validate-and-tune",
 						tasks: [{ id: 4889, subject: "Trial timer" }],
-						questions: [],
-						outside: [],
 					},
 				}),
 			],
@@ -89,5 +90,55 @@ describe("conversation wait bars", () => {
 			id: 3,
 			name: "splates",
 		});
+	});
+
+	it("ignores live taken tasks in activeBlockedTask and only tracks deferred ones", () => {
+		const blocker = todo({ id: 2, subject: "Build client", stage: "queued" });
+		const live = todo({
+			id: 1,
+			subject: "Retry on 413",
+			takenBy: "alpha",
+			blockedBy: [2],
+		});
+		const deferred = todo({
+			id: 3,
+			subject: "Upload retry",
+			takenBy: null,
+			blockedBy: [2],
+			deferred: {
+				why: "Needs the client.",
+				at: "2026-12-02T00:00:00.000Z",
+				task: "beta",
+				tasks: [{ id: 2, subject: "Build client" }],
+			},
+		});
+		const board = { todos: [live, blocker, deferred], elsewhere: undefined };
+
+		expect(
+			activeBlockedTask(conversation({ task: "alpha", messages: [] }), board),
+		).toBeNull();
+		expect(
+			activeBlockedTask(
+				conversation({
+					task: null,
+					messages: [
+						message(
+							"agent",
+							"## ⏸ Blocked beta: waiting on #2\n\nNeeds the client.",
+						),
+					],
+				}),
+				board,
+			)?.id,
+		).toBe(3);
+	});
+
+	it("renders historical [SPLATES BLOCKERS CLEARED] directives cleanly", () => {
+		const view = render(
+			<DirectiveLine directive="[SPLATES BLOCKERS CLEARED]" />,
+		);
+		expect(view.container.textContent).toContain(
+			"Blockers cleared: merge is open again",
+		);
 	});
 });

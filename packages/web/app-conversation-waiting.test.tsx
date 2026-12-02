@@ -240,8 +240,6 @@ Cap upload retries
 							at: "2026-10-27T10:00:00.000Z",
 							task: "upload-retry",
 							tasks: [],
-							questions: [{ text: "Keep the retry for old clients?" }],
-							outside: [],
 						},
 					}),
 				],

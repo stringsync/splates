@@ -2,7 +2,6 @@ import type { ThreadMessageLike } from "@assistant-ui/react";
 import { SERVER_TOLD } from "@splates/server/conversations/browser";
 import {
 	APPROVE,
-	BLOCKERS_CLEARED,
 	DIRECTIVES,
 	MERGE,
 	RUN_ALLOWED,
@@ -37,6 +36,9 @@ export function useShownDirectives(directives: readonly string[]): string[] {
 /** The hash format for opening a directive's details. */
 const DIRECTIVE_LINK = /^#directive=(.+)$/;
 
+/** Kept so historical transcripts with `[SPLATES BLOCKERS CLEARED]` still render cleanly. */
+const LEGACY_BLOCKERS_CLEARED = "[SPLATES BLOCKERS CLEARED]";
+
 /** Makes directives in message text open their details when selected. */
 export function linkDirectives(text: string): string {
 	return outsideCode(text, (prose) =>
@@ -56,15 +58,26 @@ export function directiveIn(href: string | undefined): string | null {
 }
 
 /** Plain `text` with each directive in it an inline `DirectiveChip`. */
-export function Directed({ text }: { text: string }): JSX.Element {
+export function Directed({
+	text,
+	chipClassName,
+}: {
+	text: string;
+	chipClassName?: string;
+}): JSX.Element {
 	// Split on a group around the directive, so the odd parts are directives.
 	const parts = text.split(new RegExp(`(${DIRECTIVES.source})`));
 	return (
 		<>
 			{parts.map((part, i) =>
 				i % 2 === 1 ? (
-					// biome-ignore lint/suspicious/noArrayIndexKey: the parts never move
-					<DirectiveChip key={i} directive={part} inline />
+					<DirectiveChip
+						// biome-ignore lint/suspicious/noArrayIndexKey: the parts never move
+						key={i}
+						directive={part}
+						inline
+						className={chipClassName}
+					/>
 				) : (
 					part
 				),
@@ -170,10 +183,12 @@ export function DirectiveChip({
 	directive,
 	opens = false,
 	inline = false,
+	className,
 }: {
 	directive: string;
 	opens?: boolean;
 	inline?: boolean;
+	className?: string;
 }): JSX.Element {
 	const board = useContext(Board);
 	const { kind, name, open, missing } = about(
@@ -194,6 +209,7 @@ export function DirectiveChip({
 			missing={missing}
 			open={opens && board.linked ? open : undefined}
 			inline={inline}
+			className={className}
 		/>
 	);
 }
@@ -316,7 +332,7 @@ export function DirectiveLine({
 		<SplatesEvent
 			event={{
 				mark:
-					APPROVALS.has(directive) || directive === BLOCKERS_CLEARED
+					APPROVALS.has(directive) || directive === LEGACY_BLOCKERS_CLEARED
 						? "approved"
 						: null,
 				words,
@@ -340,7 +356,7 @@ function wordsOf(
 		// The run-command card it answers folds to an event line saying it.
 		return null;
 	}
-	if (directive === BLOCKERS_CLEARED) {
+	if (directive === LEGACY_BLOCKERS_CLEARED) {
 		return ["Blockers cleared: merge is open again"];
 	}
 	const bare = BARE_DIRECTIVES.find((each) => each.directive === directive);

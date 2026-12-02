@@ -125,12 +125,6 @@ export function isUpdate(text: string): boolean {
 }
 
 /**
- * What tells an agent the last task its work was blocked on has ended, so its
- * merge is open again: the splates skill says what it means.
- */
-export const BLOCKERS_CLEARED = "[SPLATES BLOCKERS CLEARED]";
-
-/**
  * What asks an agent to bring its `SPLATES.md` up to date and stop, as before a
  * restart: the splates skill says what it means.
  */

@@ -12,6 +12,7 @@ export {
 	refuseAgentQueue,
 	sayUnqueuedBlockers,
 } from "./commands";
+export { queueOrder } from "./order";
 export { QueueMoves } from "./queue-moves";
 export type {
 	HeldConversations,

@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { view } from "core/ship";
-import { stampSkill } from "./dev/stamp";
+import { stampSkill } from "core/skills";
 import { splatesShip } from "./ship";
 
 test("splates ships to npm through its mirror, at the bump asked for", () => {

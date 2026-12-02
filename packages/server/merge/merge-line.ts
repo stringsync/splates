@@ -110,13 +110,15 @@ export class MergeLine {
 	 * Forms `leader`'s batch: stacks the merges waiting on the same `worker` to
 	 * land on `base`, oldest first and up to the cap, each onto the tip the one
 	 * before it made, and returns those that stacked. One that conflicts is left
-	 * out of this leader's batches.
+	 * out of this leader's batches. `hold`, the leader's lock, is renewed
+	 * before each one stacks, as stacking rebases and installs.
 	 */
 	async form(
 		leader: string,
 		base: string,
 		tip: string,
 		worker?: string,
+		hold?: { renew(): void },
 	): Promise<Member[]> {
 		const members: Member[] = [];
 		const group = mergeWorkerGroup(worker);
@@ -139,6 +141,7 @@ export class MergeLine {
 			}
 			const onto = members.at(-1)?.head ?? tip;
 			let head: string | null;
+			hold?.renew();
 			try {
 				head = await waiter.stack(onto);
 			} catch (error) {

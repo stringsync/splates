@@ -17,6 +17,7 @@ export function ReferenceChip({
 	open,
 	inline = false,
 	missing = false,
+	className,
 }: {
 	Icon: LucideIcon;
 	kind: string;
@@ -26,6 +27,7 @@ export function ReferenceChip({
 	inline?: boolean;
 	/** Whether what it names is gone, so it is struck through and dimmed. */
 	missing?: boolean;
+	className?: string;
 }): JSX.Element {
 	const inside = (
 		<>
@@ -37,9 +39,10 @@ export function ReferenceChip({
 		</>
 	);
 	const look = cn(
-		"max-w-80 min-w-0 shrink-0 items-center gap-1 rounded-md border px-1.5 text-foreground/90 text-xs",
+		"max-w-[min(20rem,100%)] min-w-0 shrink-0 items-center gap-1 rounded-md border px-1.5 text-foreground/90 text-xs",
 		inline ? "inline-flex h-6 align-middle" : "flex h-7",
 		missing && "line-through opacity-60",
+		className,
 	);
 	if (open !== undefined) {
 		return (

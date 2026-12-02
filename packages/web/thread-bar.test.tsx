@@ -100,4 +100,39 @@ describe("ThreadBar", () => {
 		expect(bar).not.toBeNull();
 		expect(bar?.getAttribute("title")).toBe("Idle wait");
 	});
+
+	it("renders a toggle bar with an independent trailing action button and expandable tray", () => {
+		let toggled = 0;
+		let retried = 0;
+		const { getByRole, getByText } = render(
+			<ThreadBar
+				Icon={RadioIcon}
+				iconTone="destructive"
+				label="Could not start"
+				cta="Hide"
+				ctaKind="toggle"
+				expanded
+				onPress={() => {
+					toggled += 1;
+				}}
+				trailingAction={{
+					label: "Retry",
+					onPress: () => {
+						retried += 1;
+					},
+				}}
+			>
+				<div>Error details</div>
+			</ThreadBar>,
+		);
+
+		expect(getByText("Error details")).toBeTruthy();
+		fireEvent.click(getByRole("button", { name: /Hide/ }));
+		expect(toggled).toBe(1);
+		expect(retried).toBe(0);
+
+		fireEvent.click(getByRole("button", { name: "Retry" }));
+		expect(retried).toBe(1);
+		expect(toggled).toBe(1);
+	});
 });

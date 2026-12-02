@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { ConversationState } from "@splates/server/conversations";
 import type { SlotsSnapshot } from "@splates/server/slots";
 import { AgentSettings, matchesAgentSettings } from "./agent-settings";
-import { SlotBoostStrip, SlotPill } from "./agent-slots";
+import { SlotBoostStrip } from "./agent-slots";
 import type { MachineStatus } from "./api";
 import { SlotEventLine } from "./event-lines";
 import { OpenSettingsContext } from "./settings-open";
@@ -19,75 +19,6 @@ describe("Agent slots UI", () => {
 	afterEach(() => {
 		cleanup();
 		globalThis.fetch = originalFetch;
-	});
-
-	it("renders SlotPill and opens the desktop popover to step base limit and boost +4", async () => {
-		const calls: { url: string; method: string; body?: string }[] = [];
-		globalThis.fetch = (async (
-			input: RequestInfo | URL,
-			init?: RequestInit,
-		) => {
-			const url = String(input);
-			const method = init?.method ?? "GET";
-			const body = typeof init?.body === "string" ? init.body : undefined;
-			calls.push({ url, method, body });
-			if (url.endsWith("/api/slots") && method === "PATCH") {
-				return Response.json(snapshot({ baseLimit: 9, effectiveLimit: 9 }));
-			}
-			if (url.endsWith("/api/slots/boost")) {
-				return Response.json(
-					snapshot({ active: 8, baseLimit: 8, effectiveLimit: 12, boost: 4 }),
-				);
-			}
-			return Response.json(snapshot());
-		}) as typeof fetch;
-
-		const view = render(
-			<SlotPill
-				machine={machineWith(
-					snapshot({
-						active: 8,
-						waiting: 14,
-						nudge: { suggestedLimit: 12, cpu: 0.34, memory: 0.58 },
-					}),
-				)}
-			/>,
-		);
-
-		const pill = view.getByRole("button", { name: /Agent slots: 8 of 8/ });
-		expect(pill.textContent).toContain("8/8");
-		await act(async () => fireEvent.click(pill));
-
-		expect(await waitFor(() => view.getByText("Base limit"))).toBeTruthy();
-		expect(view.getByText("Headroom available")).toBeTruthy();
-
-		await act(async () =>
-			fireEvent.click(
-				view.getByRole("button", { name: "Increase base slot limit" }),
-			),
-		);
-		expect(
-			calls.some(
-				(call) =>
-					call.url.endsWith("/api/slots") &&
-					call.method === "PATCH" &&
-					call.body === JSON.stringify({ baseLimit: 9 }),
-			),
-		).toBe(true);
-
-		await act(async () =>
-			fireEvent.click(
-				view.getByRole("button", {
-					name: "Boost to 12 until queue drains",
-				}),
-			),
-		);
-		expect(
-			calls.some(
-				(call) =>
-					call.url.endsWith("/api/slots/boost") && call.method === "POST",
-			),
-		).toBe(true);
 	});
 
 	it("renders SlotBoostStrip for headroom nudge and active boost", async () => {

@@ -1,5 +1,6 @@
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import type { ConversationState } from "@splates/server/conversations";
+import { IDLE_STOP } from "@splates/server/conversations/browser";
 import type { Details } from "@splates/server/tasks";
 import { useReactive } from "core/react";
 import { Duration, SystemTimer } from "core/time";
@@ -21,7 +22,6 @@ import { useWidgets, WIDGETS_ROOM, Widgets } from "./actions";
 import { useAged } from "./aged";
 import { FailedUI } from "./agent-failed";
 import { AgentQueuedUI } from "./agent-queued-card";
-import { AgentWaitBar } from "./agent-wait-bar";
 import { ArchiveAfterMergeBanner } from "./archive-after-merge-banner";
 import {
 	ArchiveBar,
@@ -68,7 +68,6 @@ import { EvalRuns, EvalRunUI } from "./eval-live-card";
 import { EventUI, SlotEventUI } from "./event-lines";
 import { useHeldConversations } from "./handed-out";
 import { useTouch } from "./hooks/use-touch";
-import { IdleBanner } from "./idle-banner";
 import {
 	ImagePreviewsContext,
 	useConversationImagePreviews,
@@ -94,7 +93,7 @@ import { ReportUI } from "./report-cards";
 import { ReviewUI } from "./review-panel";
 import { heldAfter, queuesNow } from "./sending";
 import { SignalUI, SignalWaits } from "./signal-card";
-import { QueueBanner } from "./start-queue";
+import { QueueBar } from "./start-queue";
 import { StepsConversation, StepsUI } from "./steps-card";
 import { Task } from "./task-dialog";
 import { useThreadActions } from "./thread-actions";
@@ -103,6 +102,11 @@ import { ThreadHeader, useWhereAction } from "./thread-header";
 import { useThreadHistory } from "./thread-history";
 import { useThreadMessages } from "./thread-messages";
 import { useThreadRuntime } from "./thread-runtime";
+import {
+	BudgetPauseBar,
+	PossiblyStuckBar,
+	SlowPauseBar,
+} from "./thread-status-bars";
 import { PendingRow, UnsentActionsContext } from "./unsent";
 import { WaitBar, WaitSight } from "./wait-bar";
 import {
@@ -267,7 +271,7 @@ function Conversation({
 		busy: queueBusy,
 	} = useQueueEdits(id, runtime, section, refused);
 	const touch = useTouch();
-	const { actions, archive } = useThreadActions(
+	const { actions, archive, pause } = useThreadActions(
 		conversation,
 		task,
 		refused,
@@ -415,20 +419,6 @@ function Conversation({
 						{details && <Task task={task} />}
 					</Dialog>
 				)}
-				{!archived &&
-					conversation.queue === null &&
-					conversation.status === "stopped" &&
-					conversation.stoppedIdle !== null && (
-						<IdleBanner phone={onBack !== null} />
-					)}
-				{conversation.queue !== null && (
-					<QueueBanner
-						id={conversation.id}
-						spot={conversation.queue}
-						held={conversation.heldForTask}
-						phone={onBack !== null}
-					/>
-				)}
 				<ImagePreviewsContext value={imagePreviews.expanded}>
 					<Composing.Provider value={runtime.thread.composer}>
 						<ArtifactViewer
@@ -526,7 +516,14 @@ function Conversation({
 																									placeholder={
 																										archived
 																											? "Send a message to unarchive and continue"
-																											: undefined
+																											: conversation.queue ===
+																														null &&
+																													conversation.status ===
+																														"stopped" &&
+																													conversation.stoppedIdle !==
+																														null
+																												? `Stopped after ${IDLE_STOP.mins}m idle. Send a message to continue.`
+																												: undefined
 																									}
 																									welcome={
 																										queuedTask.todoId === null
@@ -576,47 +573,89 @@ function Conversation({
 																									}
 																									above={
 																										<>
-																											{queuedTask.signal}
-																											<NeedsYouBar />
-																											<WaitBar />
-																											<AgentWaitBar />
-																											{queuedTask.todoId ===
-																												null && (
-																												<BlockerWaitBar
+																											<div className="flex flex-col gap-2 empty:hidden">
+																												{queuedTask.signal}
+																												<NeedsYouBar />
+																												<WaitBar />
+																												{queuedTask.todoId ===
+																													null && (
+																													<BlockerWaitBar
+																														conversation={
+																															conversation
+																														}
+																													/>
+																												)}
+																												<BackgroundWaitBar
 																													conversation={
 																														conversation
 																													}
 																												/>
-																											)}
-																											<BackgroundWaitBar
-																												conversation={
-																													conversation
-																												}
-																											/>
-																											<MergeWaitBar
-																												task={task}
-																											/>
+																												<MergeWaitBar
+																													task={task}
+																												/>
+																												{conversation.queue !==
+																													null && (
+																													<QueueBar
+																														id={conversation.id}
+																														spot={
+																															conversation.queue
+																														}
+																														held={
+																															conversation.heldForTask
+																														}
+																													/>
+																												)}
+																												<SlowPauseBar
+																													conversation={
+																														conversation
+																													}
+																												/>
+																												<PossiblyStuckBar
+																													conversation={
+																														conversation
+																													}
+																													refused={refused}
+																												/>
+																												<BudgetPauseBar
+																													conversation={
+																														conversation
+																													}
+																													resuming={
+																														pause.resuming
+																													}
+																													onResume={
+																														pause.resume
+																													}
+																												/>
+																												{offer !== null &&
+																													barred && (
+																														<ArchiveBar
+																															offer={offer}
+																														/>
+																													)}
+																												<QuotaHandoffBar
+																													conversation={
+																														conversation
+																													}
+																													agent={agent}
+																													feed={feed}
+																													refused={refused}
+																												/>
+																											</div>
 																											<Refusal
 																												refusal={refusal}
 																												className="px-2"
 																											/>
-																											{offer !== null &&
-																												barred && (
-																													<ArchiveBar
-																														offer={offer}
-																													/>
-																												)}
-																											<QuotaHandoffBar
-																												conversation={
-																													conversation
-																												}
-																												agent={agent}
-																												feed={feed}
-																												refused={refused}
-																											/>
 																											<PendingRow
 																												messages={agedSending}
 																												held={queued}
+																												running={
+																													conversation.status ===
+																													"running"
+																												}
+																												queues={queuesNow(
+																													conversation,
+																												)}
 																												edits={heldEdits(
 																													conversation,
 																													{
