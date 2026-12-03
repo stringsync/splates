@@ -4,6 +4,7 @@ import type { Fs, Lock } from "core/system";
 import type { Timer, WallClock } from "core/time";
 import type { Agent, Launch, Launcher, Watch } from "../agents";
 import type { ArtifactLimits } from "../artifacts";
+import type { JudgeFor } from "../autopick";
 import type { Health } from "../autopick/health";
 import type { Limits, Offered } from "../models";
 import type { Prices } from "../prices";
@@ -88,6 +89,8 @@ export interface ConversationsOptions {
 	ownsMedia?: (path: string) => boolean;
 	/** Whether `task` has an active merge under way (rebase, checks, gate, or landing). */
 	isMerging?: (task: string) => Promise<boolean>;
+	/** Decision model for checking outgoing Plan and Question cards; none skips the check. */
+	judge?: JudgeFor | null;
 	/** Where background worker or watch failures are recorded; none by default. */
 	log?: Logger;
 }

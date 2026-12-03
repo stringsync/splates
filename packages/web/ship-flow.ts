@@ -1,4 +1,5 @@
 import type {
+	Bump,
 	Composed,
 	Currents,
 	Listing,
@@ -6,6 +7,8 @@ import type {
 	Pick,
 	RunState,
 	Shippables,
+	SuggestedRelease,
+	Suggestions,
 	Supervise,
 	Unshipped,
 } from "@splates/server/ship";
@@ -29,10 +32,13 @@ export type ShipFlowState = {
 	unshipped: Unshipped;
 	counting: boolean;
 	readingVersion: boolean;
+	readingSuggestions: boolean;
 	/** Each target's current version, as far as read yet. */
 	current: Currents;
 	/** The versions each target may ship, as far as read yet. */
 	shippable: Shippables;
+	/** Each target's suggested bump and release notes, as far as read yet. */
+	suggestions: Suggestions;
 	picks: Picks;
 	/** The targets added on the Needed first screen, each with its bump. */
 	added: Picks;
@@ -70,8 +76,10 @@ export class ShipFlow implements Eventful<ShipFlowEvents> {
 		unshipped: {},
 		counting: true,
 		readingVersion: true,
+		readingSuggestions: true,
 		current: {},
 		shippable: {},
+		suggestions: {},
 		picks: new Map(),
 		added: new Map(),
 		stage: { at: "pick" },
@@ -85,6 +93,12 @@ export class ShipFlow implements Eventful<ShipFlowEvents> {
 
 	/** Bumped by every run the stream pushes, so a read begun before it is stale. */
 	private pushed = 0;
+
+	/** Monotonic counter so an older Review re-plan never overwrites a newer one. */
+	private planSeq = 0;
+
+	/** Target names whose bump the user explicitly overrode, so late suggestions do not overwrite them. */
+	private readonly overridden = new Set<string>();
 
 	constructor(private readonly planner: Planner) {}
 
@@ -122,6 +136,41 @@ export class ShipFlow implements Eventful<ShipFlowEvents> {
 	/** The versions each target may ship, once they come back. */
 	shippables(shippable: Shippables): void {
 		this.set({ shippable });
+	}
+
+	/** The bump suggestions, once they come back; upgrades any unoverridden default picks. */
+	suggested(suggestions: Suggestions): void {
+		const { listing, picks, added } = this.state;
+		const served = new Map(
+			(listing?.targets ?? []).map((each) => [each.plan.name, each]),
+		);
+		const upgrade = (map: Picks): Picks => {
+			let changed = false;
+			const next = new Map(map);
+			for (const [name, choice] of map) {
+				const suggestion = suggestions[name];
+				const target = served.get(name);
+				if (
+					suggestion !== undefined &&
+					target !== undefined &&
+					!this.overridden.has(name) &&
+					choice === firstChoice(target)
+				) {
+					const suggestedChoice = firstChoice(target, suggestion);
+					if (suggestedChoice !== choice) {
+						next.set(name, suggestedChoice);
+						changed = true;
+					}
+				}
+			}
+			return changed ? next : map;
+		};
+		this.set({
+			suggestions,
+			readingSuggestions: false,
+			picks: upgrade(picks),
+			added: upgrade(added),
+		});
 	}
 
 	unlisted(error: unknown): void {
@@ -177,16 +226,26 @@ export class ShipFlow implements Eventful<ShipFlowEvents> {
 	}
 
 	pick(picks: Picks): void {
+		for (const name of this.overridden) {
+			if (!picks.has(name) && !this.state.added.has(name)) {
+				this.overridden.delete(name);
+			}
+		}
 		this.set({ picks });
 	}
 
 	add(added: Picks): void {
+		for (const name of this.overridden) {
+			if (!added.has(name) && !this.state.picks.has(name)) {
+				this.overridden.delete(name);
+			}
+		}
 		this.set({ added });
 	}
 
 	/** Next on the pick: Needed first when the picks depend on others, or Review. */
 	async next(): Promise<void> {
-		const { stage, picks, added, listing } = this.state;
+		const { stage, picks, added, listing, suggestions } = this.state;
 		if (stage.at === "pick") {
 			const plan = await this.compose(picks);
 			if (plan === null) {
@@ -207,7 +266,12 @@ export class ShipFlow implements Eventful<ShipFlowEvents> {
 						const target = served.get(offer.name);
 						return target === undefined
 							? []
-							: [[offer.name, firstChoice(target)] as const];
+							: [
+									[
+										offer.name,
+										firstChoice(target, suggestions[offer.name]),
+									] as const,
+								];
 					}),
 				),
 				stage: { at: "needed", offered: plan.offered },
@@ -225,6 +289,90 @@ export class ShipFlow implements Eventful<ShipFlowEvents> {
 					},
 				});
 			}
+		}
+	}
+
+	/**
+	 * Populates `picks` with a suggested release bundle's targets and suggested
+	 * bumps and jumps straight to Review, where the user still approves the ship.
+	 */
+	async reviewSuggested(bundle: SuggestedRelease): Promise<void> {
+		const { listing, suggestions } = this.state;
+		if (listing === null || bundle.targets.length === 0) {
+			return;
+		}
+		const served = new Map(
+			listing.targets.map((each) => [each.plan.name, each]),
+		);
+		const mergedSuggestions: Suggestions = { ...suggestions };
+		const bundlePicks = new Map<string, ReturnType<typeof firstChoice>>();
+		for (const entry of bundle.targets) {
+			const target = served.get(entry.name);
+			if (target === undefined) {
+				continue;
+			}
+			const suggestion = entry.suggestion ?? suggestions[entry.name];
+			if (
+				suggestion !== undefined &&
+				mergedSuggestions[entry.name] === undefined
+			) {
+				mergedSuggestions[entry.name] = suggestion;
+			}
+			bundlePicks.set(entry.name, firstChoice(target, suggestion));
+		}
+		if (bundlePicks.size === 0) {
+			return;
+		}
+		this.overridden.clear();
+		this.set({
+			picks: bundlePicks,
+			added: new Map(),
+			suggestions: mergedSuggestions,
+		});
+		const plan = await this.compose(bundlePicks);
+		if (plan !== null) {
+			this.set({
+				stage: {
+					at: "review",
+					plan,
+					offered: [],
+					picks: picksOf(bundlePicks),
+				},
+			});
+		}
+	}
+
+	/** Overrides (or resets) one target's bump on Review and re-plans in place. */
+	async overrideBump(name: string, bump: Bump): Promise<void> {
+		const { stage, picks, added, suggestions } = this.state;
+		if (stage.at !== "review") {
+			return;
+		}
+		const suggestion = suggestions[name];
+		if (suggestion !== undefined && bump === suggestion.bump) {
+			this.overridden.delete(name);
+		} else {
+			this.overridden.add(name);
+		}
+		const nextPicks = picks.has(name) ? new Map(picks).set(name, bump) : picks;
+		const nextAdded = added.has(name) ? new Map(added).set(name, bump) : added;
+		const all = new Map([...nextAdded, ...nextPicks]);
+		this.set({ picks: nextPicks, added: nextAdded });
+		const seq = ++this.planSeq;
+		const plan = await this.compose(all);
+		if (
+			plan !== null &&
+			seq === this.planSeq &&
+			this.state.stage.at === "review"
+		) {
+			this.set({
+				stage: {
+					at: "review",
+					plan,
+					offered: this.state.stage.offered,
+					picks: picksOf(all),
+				},
+			});
 		}
 	}
 
@@ -250,6 +398,7 @@ export class ShipFlow implements Eventful<ShipFlowEvents> {
 				on ? { budget } : undefined,
 				this.state.autoApprove,
 			);
+			this.overridden.clear();
 			this.set({
 				active: run.status === "running" ? run : this.state.active,
 				starting: false,

@@ -500,6 +500,22 @@ describe("task", () => {
 		expect(await order(deps)).toEqual(["chart data"]);
 	});
 
+	it("keeps and unblocks dependents when removed with keepDependents", async () => {
+		await using deps = await Testing.open();
+		await new TaskEdits(deps).add("Design: dark mode", null);
+		await new TaskEdits(deps).add("Build dark mode", null, { blockedBy: [1] });
+
+		await (await deps.tasks.find(1)).remove(undefined, {
+			keepDependents: true,
+		});
+
+		expect(await order(deps)).toEqual(["Build dark mode"]);
+		expect((await deps.tasks.find(2)).state).toMatchObject({
+			blockedBy: [],
+			blockersLost: [{ id: 1, subject: "Design: dark mode" }],
+		});
+	});
+
 	it("recommends the highest open task, and sets stale ones aside", async () => {
 		await using deps = await Testing.open();
 		await new TaskEdits(deps).add("taken", null);

@@ -22,5 +22,6 @@ export {
 } from "./cells";
 export { CLARITIES, DEPTHS, KINDS } from "./classes";
 export { DEFAULT_RULES } from "./defaults";
+export { planningHint } from "./hint";
 
 export type { ReserveHold } from "./reserve";

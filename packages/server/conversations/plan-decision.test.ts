@@ -1,5 +1,9 @@
 import { describe, expect, it } from "bun:test";
-import { planPending, reviewHold } from "./plan-decision";
+import {
+	refuseStalePlanDecision,
+	reviewHold,
+	unapprovedPlan,
+} from "./plan-decision";
 import { type Message, SERVER_TOLD } from "./state";
 import { planApproved, planDecision, reviewPending } from "./testing";
 
@@ -97,33 +101,101 @@ describe("planApproved", () => {
 	});
 });
 
-describe("planPending", () => {
-	const pending = (...messages: Message[]) => planPending({ messages });
+describe("unapprovedPlan", () => {
+	const state = (...messages: Message[]) => unapprovedPlan({ messages });
 
-	it("is false when no plan was posted, and true until the person approves the latest plan", () => {
-		expect(pending(said("user", "fix typo"), said("agent", "Fixed."))).toBe(
-			false,
-		);
-		expect(pending(said("agent", PLAN))).toBe(true);
+	it("returns null without a plan or after approval, and distinguishes current from earlier turns", () => {
+		expect(state(said("user", "fix typo"), said("agent", "Fixed."))).toBeNull();
+		expect(state(said("agent", PLAN))).toBe("current");
+		// Splates internal updates do not move the live plan card to an earlier turn.
 		expect(
-			pending(said("agent", PLAN), said("user", "Not yet: Limit upload size")),
-		).toBe(true);
+			state(
+				said("agent", PLAN),
+				said("user", "[SPLATES TASK DONE #12]", { told: SERVER_TOLD }),
+			),
+		).toBe("current");
 		expect(
-			pending(
+			state(said("agent", PLAN), said("user", "Not yet: Limit upload size")),
+		).toBe("earlier");
+		expect(
+			state(
+				said("agent", PLAN),
+				said("user", "Not yet: Limit upload size\n\nWhat about 50MB?"),
+				said("agent", "50MB is rejected too."),
+			),
+		).toBe("earlier");
+		expect(
+			state(
 				said("agent", PLAN),
 				said("user", "Approve: Limit upload size", { told: SERVER_TOLD }),
 			),
-		).toBe(true);
+		).toBe("earlier");
 		expect(
-			pending(said("agent", PLAN), said("user", "Approve: Limit upload size")),
-		).toBe(false);
+			state(said("agent", PLAN), said("user", "Approve: Limit upload size")),
+		).toBeNull();
 		expect(
-			pending(
+			state(
 				said("agent", PLAN),
 				said("user", "Approve: Limit upload size"),
 				said("agent", PLAN.replace("Limit upload size", "Limit upload count")),
 			),
-		).toBe(true);
+		).toBe("current");
+		// Re-posting a revised plan makes it current again.
+		expect(
+			state(
+				said("agent", PLAN),
+				said("user", "Not yet: Limit upload size\n\nMake it 200 bytes."),
+				said(
+					"agent",
+					PLAN.replace("Limit upload size", "Limit upload to 200B"),
+				),
+			),
+		).toBe("current");
+	});
+});
+
+describe("refuseStalePlanDecision", () => {
+	const check = (text: string, ...messages: Message[]) =>
+		refuseStalePlanDecision(text, { messages } as Parameters<
+			typeof refuseStalePlanDecision
+		>[1]);
+
+	it("accepts approving the plan in the previous turn", () => {
+		expect(() =>
+			check(
+				"Approve: Limit upload size\nPlan from 2026-12-03T10:00:00Z",
+				said("agent", PLAN, { at: "2026-12-03T10:00:00Z" }),
+			),
+		).not.toThrow();
+	});
+
+	it("refuses approving a plan once follow-up turns have happened, or once approved or superseded", () => {
+		expect(() =>
+			check(
+				"Approve: Limit upload size\nPlan from 2026-12-03T10:00:00Z",
+				said("agent", PLAN, { at: "2026-12-03T10:00:00Z" }),
+				said("user", "Not yet: Limit upload size\n\nWhat about 50MB?"),
+				said("agent", "50MB is rejected too."),
+			),
+		).toThrow("no longer pending");
+		expect(() =>
+			check(
+				"Approve: Limit upload size\nPlan from 2026-12-03T10:00:00Z",
+				said("agent", PLAN, { at: "2026-12-03T10:00:00Z" }),
+				said(
+					"user",
+					"Approve: Limit upload size\nPlan from 2026-12-03T10:00:00Z",
+				),
+			),
+		).toThrow("no longer pending");
+		expect(() =>
+			check(
+				"Approve: Limit upload size\nPlan from 2026-12-03T10:00:00Z",
+				said("agent", PLAN, { at: "2026-12-03T10:00:00Z" }),
+				said("user", "Not yet: Limit upload size\n\nMake it 200 bytes."),
+				said("agent", PLAN, { at: "2026-12-03T10:05:00Z" }),
+			),
+		).toThrow("no longer pending");
 	});
 });
 

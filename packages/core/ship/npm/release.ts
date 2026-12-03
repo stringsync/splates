@@ -1,13 +1,22 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
+import { isStampedOnRemote, stampOnMain } from "../changelog";
 import type { Ctx } from "../ctx";
 import { type Step, step } from "../step";
 import type { Bump } from "../target";
 import { releaseTag } from "../unshipped";
 import type { Fold } from "./package-files";
+import {
+	type ChangelogState,
+	mirrorOmitsForChangelog,
+	prepareReleaseChangelog,
+	type ReleaseChangelogOptions,
+} from "./release-changelog";
 import { isSemver, next } from "./version";
 import { WORKFLOW_FILE, WORKFLOW_PATH, workflow } from "./workflow";
+
+export type { ReleaseChangelogOptions } from "./release-changelog";
 
 /**
  * The steps of releasing `package` to npm through its public mirror, to spread
@@ -194,10 +203,18 @@ export function release(opts: ReleaseOptions): Step[] {
 		((await view(ctx, opts.package, "_npmUser")) ?? "").includes(
 			"npm-oidc-no-reply",
 		);
+	const stampEnabled =
+		opts.changelog !== undefined && opts.changelog.stamp !== false;
+	const cleanupState = async () => {
+		await rm(statePath, { force: true });
+		if (legacyStatePath && legacyStatePath !== statePath) {
+			await rm(legacyStatePath, { force: true });
+		}
+	};
 
 	// First, so the one step that needs the user comes while they are still
 	// at the screen, not after the tests and the mirror have run.
-	return [
+	const plan: Step[] = [
 		step({
 			id: "login",
 			does: "Sign in to npm, unless this machine already is",
@@ -305,9 +322,46 @@ export function release(opts: ReleaseOptions): Step[] {
 						)
 					: undefined;
 				const hasPins = pins !== undefined && Object.keys(pins).length > 0;
-				await ctx.sh(
-					`bun core/packages/core/ship/npm/cli.ts mirror ${quote(state.dir)} ${quote(checkout)} ${quote(state.version)}${(opts.keep ?? []).map((glob) => ` ${quote(glob)}`).join("")}${opts.omit ? ` --omit ${quote(JSON.stringify(opts.omit))}` : ""}${hasPins ? ` --pins ${quote(JSON.stringify(pins))}` : ""}${opts.fold ? ` --fold ${quote(JSON.stringify(opts.fold))}` : ""}${opts.scope === "package" ? " --package-only" : ""}`,
+				const mirrorBaseDir =
+					opts.scope === "package"
+						? state.dir
+						: (state.dir.split("/")[0] as string);
+				const effectiveOmit = mirrorOmitsForChangelog(
+					opts.omit,
+					opts.changelog?.dir,
+					mirrorBaseDir,
 				);
+				const monoSha = (await ctx.sh("git rev-parse HEAD"))
+					.trim()
+					.split("\n")
+					.pop() as string;
+
+				let changelogState: ChangelogState | undefined;
+				let stitchedChangelog: string | undefined;
+				if (opts.changelog) {
+					const prepared = await prepareReleaseChangelog(ctx, {
+						changelog: opts.changelog,
+						packageName: opts.package,
+						repository: opts.repository,
+						version: state.version,
+						monoSha,
+						mirrorBaseDir,
+					});
+					changelogState = prepared.state;
+					stitchedChangelog = prepared.stitched;
+				}
+
+				await ctx.sh(
+					`bun core/packages/core/ship/npm/cli.ts mirror ${quote(state.dir)} ${quote(checkout)} ${quote(state.version)}${(opts.keep ?? []).map((glob) => ` ${quote(glob)}`).join("")}${effectiveOmit ? ` --omit ${quote(JSON.stringify(effectiveOmit))}` : ""}${hasPins ? ` --pins ${quote(JSON.stringify(pins))}` : ""}${opts.fold ? ` --fold ${quote(JSON.stringify(opts.fold))}` : ""}${opts.scope === "package" ? " --package-only" : ""}`,
+				);
+				if (stitchedChangelog !== undefined) {
+					await mkdir(checkout, { recursive: true });
+					await writeFile(
+						join(checkout, "CHANGELOG.md"),
+						stitchedChangelog,
+						"utf8",
+					);
+				}
 				for (const [name, version] of Object.entries(pins ?? {})) {
 					if (!(await waitForVersion(ctx, name, version))) {
 						throw new Error(
@@ -336,10 +390,6 @@ export function release(opts: ReleaseOptions): Step[] {
 				if (opts.mirrorTest) {
 					await hook(opts.mirrorTest);
 				}
-				const monoSha = (await ctx.sh("git rev-parse HEAD"))
-					.trim()
-					.split("\n")
-					.pop();
 				await ctx.sh(
 					`cd ${quote(checkout)} && git rm -r -q --cached --ignore-unmatch . && git add -A && (git diff --cached --quiet || git commit -m ${quote(`Release v${state.version}`)} -m ${quote(`Mirrored-from: ${monoSha}`)}) && git push origin HEAD`,
 				);
@@ -347,7 +397,12 @@ export function release(opts: ReleaseOptions): Step[] {
 					.trim()
 					.split("\n")
 					.pop() as string;
-				await write({ ...state, sha, monoSha });
+				await write({
+					...state,
+					sha,
+					monoSha,
+					...(changelogState && { changelog: changelogState }),
+				});
 				ctx.update(`Mirror at ${sha.slice(0, 7)}`);
 			},
 		}),
@@ -472,16 +527,29 @@ export function release(opts: ReleaseOptions): Step[] {
 				);
 			},
 			run: async (ctx) => {
-				const { sha, version, monoSha } = await read();
+				const { sha, version, monoSha, changelog } = await read();
 				if (
 					!(await ok(
 						ctx,
 						`gh release view v${version} -R ${quote(opts.repository)}`,
 					))
 				) {
-					await ctx.sh(
-						`gh release create v${version} -R ${quote(opts.repository)} --target ${quote(sha as string)} --title v${version} --generate-notes`,
-					);
+					if (changelog?.githubNotes !== undefined) {
+						const notesPath = join(cacheDir, `${slug}-notes.md`);
+						await mkdir(cacheDir, { recursive: true });
+						await writeFile(notesPath, changelog.githubNotes, "utf8");
+						try {
+							await ctx.sh(
+								`gh release create v${version} -R ${quote(opts.repository)} --target ${quote(sha as string)} --title v${version} --notes-file ${quote(notesPath)}`,
+							);
+						} finally {
+							await rm(notesPath, { force: true });
+						}
+					} else {
+						await ctx.sh(
+							`gh release create v${version} -R ${quote(opts.repository)} --target ${quote(sha as string)} --title v${version} --generate-notes`,
+						);
+					}
 				}
 				// The mono tag marks what the release carries, so the target's
 				// unshipped count starts from it; a state from before the mirror
@@ -492,20 +560,74 @@ export function release(opts: ReleaseOptions): Step[] {
 						`(git rev-parse -q --verify ${ref} >/dev/null || git tag -a ${quote(releaseTag(opts.package, version))} ${quote(monoSha)} -m ${quote(`Release ${opts.package} ${version}`)}) && git push origin ${ref}`,
 					);
 				}
-				await rm(statePath, { force: true });
-				if (legacyStatePath && legacyStatePath !== statePath) {
-					await rm(legacyStatePath, { force: true });
+				if (!stampEnabled) {
+					await cleanupState();
 				}
 				ctx.update(`Released ${opts.package}@${version}`);
 			},
 		}),
 	];
+
+	if (stampEnabled && opts.changelog) {
+		const cfg = opts.changelog;
+		const branch = cfg.branch ?? "main";
+		plan.push(
+			step({
+				id: "stamp",
+				does: `Stamp changelog for ${opts.package} onto ${branch}`,
+				dependencies: ["tag"],
+				done: async (ctx) => {
+					if (!(await exists())) {
+						return true;
+					}
+					const { version, changelog } = await read();
+					if (!changelog) {
+						return true;
+					}
+					return isStampedOnRemote(ctx, {
+						dir: cfg.dir,
+						version,
+						entryPaths: changelog.entryPaths,
+						releaseContent: changelog.releaseContent,
+						internalContent: changelog.internalContent,
+						remote: cfg.remote,
+						branch: cfg.branch,
+					});
+				},
+				run: async (ctx) => {
+					const { version, changelog } = await read();
+					if (changelog) {
+						await stampOnMain(ctx, {
+							dir: cfg.dir,
+							version,
+							label: opts.package,
+							entryPaths: changelog.entryPaths,
+							releaseContent: changelog.releaseContent,
+							internalContent: changelog.internalContent,
+							remote: cfg.remote,
+							branch: cfg.branch,
+						});
+					}
+					await cleanupState();
+					ctx.update(`Stamped changelog for ${opts.package}@${version}`);
+				},
+			}),
+		);
+	}
+
+	return plan;
 }
 
 // What the steps of one release share, kept while it is under way: the
-// version, the package's folder, the mirror's release commit, and the mono
-// commit the mirror was written from.
-type State = { version: string; dir: string; sha?: string; monoSha?: string };
+// version, the package's folder, the mirror's release commit, the mono
+// commit the mirror was written from, and any compiled changelog snapshot.
+type State = {
+	version: string;
+	dir: string;
+	sha?: string;
+	monoSha?: string;
+	changelog?: ChangelogState;
+};
 
 interface ReleaseBaseOptions {
 	/** The package's name on npm, as `@stringsync/mdom`. */
@@ -556,6 +678,8 @@ interface ReleaseBaseOptions {
 	waitAttempts?: number;
 	/** Where the mirror checkout and in-progress state live (default: `$XDG_CACHE_HOME/core-ship/npm`, `~/Library/Caches/core-ship/npm` on macOS, or `~/.local/state/core-ship/npm`). */
 	cacheDir?: string;
+	/** Opt-in directory-based changelog stitching, GitHub Release notes, and post-tag `main` stamping. */
+	changelog?: ReleaseChangelogOptions;
 }
 
 export type ReleaseOptions = ReleaseBaseOptions &

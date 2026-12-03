@@ -17,6 +17,8 @@ import {
 import { listContainers } from "./docker";
 import { writeMoments } from "./moments-files";
 import type { SessionDirs } from "./other-pages";
+import { ProcessedCallback } from "./processed-callback";
+import { ProcessingQueue } from "./processing-queue";
 import { RecClient, serverFile } from "./rec-client";
 import { RecorderServer, type Routes } from "./recorder-server";
 import { DEFAULT_MAX_FPS } from "./screencast";
@@ -94,6 +96,7 @@ interface OpenSessionOptions {
 	fps?: number;
 	noScreencast?: boolean;
 	name?: string;
+	randomNames?: boolean;
 	usedNames?: ReadonlySet<string>;
 	/** Gives up opening, closing the Chrome it started, and rejects. */
 	signal?: AbortSignal;
@@ -111,7 +114,9 @@ async function openSession(
 	const server = new RecorderServer(deps, dir, {
 		routes: opts.routes,
 		baseName: opts.name,
+		randomNames: opts.randomNames,
 		usedNames: opts.usedNames,
+		sources: { docker: opts.docker, tails: opts.tails, logs: opts.logs },
 		micFile: `${home(deps)}/mic.json`,
 		processing: opts.processing,
 	});
@@ -171,6 +176,10 @@ rec
 	.option("name", sessionName.optional(), {
 		description: "session name: lowercase words joined by hyphens",
 	})
+	.option("random-names", z.boolean().default(false), {
+		description:
+			"pick a fresh unused random name after each clip even when --name sets the first clip's name",
+	})
 	.option("names", z.string().default(""), {
 		description:
 			"comma-separated project names for the transcript's prompt, besides the folder's own",
@@ -196,6 +205,25 @@ rec
 		description:
 			"the most frames per second sent to the control window; a high-refresh display paints more than a recording needs",
 	})
+	.option(
+		"on-processed-url",
+		z
+			.string()
+			.url()
+			.refine((value) => {
+				const protocol = new URL(value).protocol;
+				return protocol === "http:" || protocol === "https:";
+			}, "must be an http:// or https:// URL")
+			.optional(),
+		{
+			description:
+				"POST { name, dir } to this http(s) URL after each clip recorded in this launch finishes processing",
+		},
+	)
+	.option("on-processed-token", z.string().optional(), {
+		description:
+			"optional bearer token sent as Authorization: Bearer <token> with --on-processed-url",
+	})
 	.action(async (opts, deps) => {
 		const names = new SessionNames(deps.fs);
 		const used = await names.available(
@@ -204,49 +232,48 @@ rec
 		);
 		const logs = parseLogsSpecs(opts.logs);
 		const name = await names.choose(used, opts.name, opts.out);
+		const randomNames = opts["random-names"] || opts.name === undefined;
 		const key = opts["no-mic"]
 			? ""
 			: ((await (await recCredentials()).get(KEY_NAME)) ?? "");
-		const jobs = new Set<Promise<void>>();
 		const store = new SessionStore(deps.fs, deps.log, `${home(deps)}/sessions`);
-		let finishing = Promise.resolve();
-		/** Folders still to transcribe and rank, by session name. */
-		const pending = new Map<string, string>();
-		const finish = async (dir: string) => {
-			await names.remember(home(deps), dir);
-			deps.log.info(`saved ${dir}; processing`);
-			try {
-				await fetchCommandLogs(deps, dir);
-				await transcribeSession(deps, dir, {
-					key,
-					names: opts.names,
-					reuse: true,
-				});
-				deps.log.info(`wrote ${dir}/timeline.md`);
-				await rankSession(deps, dir);
-				await markProcessed(deps, dir);
-			} catch (error) {
-				deps.log.error(`${dir} was saved but not processed: ${error}`);
-				await markProcessed(deps, dir, error);
-			}
-			if (!opts.out) {
-				await store.prune(dir, new Set(pending.keys()));
-			}
-		};
-		const enqueue = (dir: string, sessionName: string) => {
-			pending.set(dir, sessionName);
-			const job = finishing
-				.then(() => finish(dir))
-				.catch((error: unknown) => {
-					deps.log.error(`could not finish session ${dir}: ${error}`);
+		const notifier = opts["on-processed-url"]
+			? new ProcessedCallback(opts["on-processed-url"], deps.log, {
+					token: opts["on-processed-token"],
 				})
-				.finally(() => {
-					jobs.delete(job);
-					pending.delete(dir);
-				});
-			finishing = job;
-			jobs.add(job);
-		};
+			: undefined;
+		const queue = new ProcessingQueue(
+			{
+				process: async (dir, activeDirs) => {
+					await names.remember(home(deps), dir);
+					deps.log.info(`saved ${dir}; processing`);
+					let outcome: { ok: true } | { ok: false; reason: string } = {
+						ok: true,
+					};
+					try {
+						await fetchCommandLogs(deps, dir);
+						await transcribeSession(deps, dir, {
+							key,
+							names: opts.names,
+							reuse: true,
+						});
+						deps.log.info(`wrote ${dir}/timeline.md`);
+						await rankSession(deps, dir);
+						await markProcessed(deps, dir);
+					} catch (error) {
+						deps.log.error(`${dir} was saved but not processed: ${error}`);
+						await markProcessed(deps, dir, error);
+						outcome = { ok: false, reason: messageOf(error) };
+					}
+					if (!opts.out) {
+						await store.prune(dir, activeDirs);
+					}
+					return outcome;
+				},
+			},
+			deps.log,
+			{ notifier },
+		);
 		// An earlier rec that was killed before it finished leaves its sessions for this one; one still running finishes its own.
 		const earlier = (await client(deps).status()).running
 			? []
@@ -255,7 +282,7 @@ rec
 			deps.log.info(
 				`finishing ${left.name}, which an earlier rec saved but did not process`,
 			);
-			enqueue(left.dir, left.name);
+			queue.enqueue(left.dir, left.name, { notify: false });
 		}
 		const interrupted = new AbortController();
 		const sigint = Promise.withResolvers<void>();
@@ -287,6 +314,7 @@ rec
 				signal: interrupted.signal,
 				fakeMedia: false,
 				name,
+				randomNames,
 				usedNames: used,
 				docker: opts.docker,
 				tails: opts.tail,
@@ -295,7 +323,7 @@ rec
 				noMic: opts["no-mic"],
 				liveKey: key === "" ? undefined : key,
 				fps: opts.fps,
-				processing: () => [...pending.values()],
+				processing: () => queue.names(),
 			},
 		).catch((error: unknown) => {
 			signal.dispose();
@@ -309,8 +337,16 @@ rec
 			return;
 		}
 		const { chrome, server } = session;
+		const processingListeners = [
+			queue.events.on("processed", ({ name: clipName, dir }) => {
+				server.reportProcessed(clipName, dir);
+			}),
+			queue.events.on("failed", ({ name: clipName, dir, reason }) => {
+				server.reportProcessFailed(clipName, dir, reason);
+			}),
+		];
 		server.events.on("saved", ({ dir, manifest }) => {
-			enqueue(dir, manifest.name ?? dir.split("/").pop() ?? dir);
+			queue.enqueue(dir, manifest.name ?? dir.split("/").pop() ?? dir);
 		});
 		try {
 			deps.log.info(
@@ -338,28 +374,31 @@ rec
 				server
 					.interrupt()
 					.then(() => {
-						if (pending.size > 0) {
+						if (queue.size > 0) {
 							deps.log.info(
-								`finishing ${[...pending.values()].join(", ")} before rec ends; press Ctrl-C again to quit now and finish them on the next start`,
+								`finishing ${queue.names().join(", ")} before rec ends; press Ctrl-C again to quit now and finish them on the next start`,
 							);
 						}
-						return Promise.all(jobs);
+						return queue.drain();
 					})
 					.then(() => "done" as const),
 				forced.promise,
 			]);
 			if (how === "forced") {
 				deps.log.info(
-					`quit before finishing ${[...pending.values()].join(", ") || "the recording"}; the next rec start finishes what was saved`,
+					`quit before finishing ${queue.names().join(", ") || "the recording"}; the next rec start finishes what was saved`,
 				);
 			}
 		} finally {
+			for (const unlisten of processingListeners) {
+				unlisten();
+			}
 			signal.dispose();
 			await chrome.close();
 			server.dispose();
 			await deps.fs.rm(serverFile(home(deps)), { force: true });
 		}
-		if (pending.size > 0) {
+		if (queue.size > 0) {
 			deps.ps.exit(130);
 		}
 	});

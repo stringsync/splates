@@ -8,6 +8,8 @@ export interface TerminalShip {
 	bump?: Bump;
 	version?: string;
 	upstream: (name: string) => Upstream;
+	/** Suggestion that chose the default bump when neither `--bump` nor `--version` was passed. */
+	suggested?: { bump: Bump; reason: string };
 }
 
 /**
@@ -46,8 +48,9 @@ export async function shipInTerminal(
 	});
 	const at = reviewed.bump;
 	const shownVersion = reviewed.version ?? followed;
+	const note = ship.suggested ? ` (suggested: ${ship.suggested.reason})` : "";
 	terminal.print(
-		`${ship.target.name}${shownVersion ? ` at ${shownVersion}` : at ? ` at the next ${at}` : ""}:`,
+		`${ship.target.name}${shownVersion ? ` at ${shownVersion}` : at ? ` at the next ${at}` : ""}${note}:`,
 	);
 	for (const each of planned) {
 		terminal.print(`  ${each.id}: ${each.does}`);

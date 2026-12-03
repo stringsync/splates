@@ -1,6 +1,7 @@
 import type { CommandLogSpec } from "./command-logs";
 import type { Routes } from "./run";
 import type { Scrubber } from "./scrubber";
+import type { ConfiguredSources } from "./session-sources";
 
 /** What the control window is opened with. */
 export interface OpenOptions {
@@ -27,9 +28,15 @@ export interface OpenOptions {
 export interface RecorderServerOptions {
 	routes?: Routes;
 	baseName?: string;
+	/** Pick a fresh unused random name after each clip instead of incrementing `baseName-2`, `baseName-3`. */
+	randomNames?: boolean;
 	/** How long a closed control panel may take to come back before rec ends; defaults to `PANEL_RECONNECT_GRACE_MS`. */
 	panelGraceMs?: number;
 	usedNames?: ReadonlySet<string>;
+	/** Optional name picker used when re-randomizing or rerolling; defaults to `suggestName`. */
+	pickName?: (used: ReadonlySet<string>) => string;
+	/** Configured extra log sources, shown in the panel's Next Recording context. */
+	sources?: ConfiguredSources;
 	/** The file holding the mic the person chose; without it the choice is not remembered. */
 	micFile?: string;
 	/** The names of saved sessions whose transcript and moments are still being written, for `rec status`. */

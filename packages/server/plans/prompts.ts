@@ -170,6 +170,13 @@ export const RETRIED = "[SPLATES RETRIED]";
 /** Tells an agent the person answered Yes to its approval question. */
 export const APPROVE = "[SPLATES APPROVE]";
 
+/**
+ * One-shot coaching bounce-back sent by the server when an outgoing Plan or
+ * Question card has a clear quality defect (missing visuals on a visual
+ * question, a non-visual rubber-stamp question, or an overcomplicated plan).
+ */
+export const CARD_CHECK = "[SPLATES CARD CHECK]";
+
 /** Appended to a dictated message for the agent alone, warning it of misheard words. */
 export const DICTATED =
 	"(Dictated by voice: words that sound alike may be swapped, and names in this project misspelled. Read a near miss as the closest name in the project, and ask before acting on a reading that changes what you do.)";

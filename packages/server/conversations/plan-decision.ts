@@ -1,5 +1,6 @@
 import { fail } from "../exit";
 import {
+	isUpdate,
 	MERGE,
 	type PlanCard,
 	planHasInvasiveTag,
@@ -14,9 +15,13 @@ export { planDecision } from "./decision";
 /** Why a conversation holds its merge for review: Approve & review, a One-way plan, or an Invasive plan. */
 type ReviewHold = "review" | "one-way" | "invasive";
 
-/** Refuses the person's decision on a plan that is no longer the latest. A
+/** Where an unapproved Plan card sits in the thread: still the latest turn, or followed by later turns. */
+type UnapprovedPlan = "current" | "earlier";
+
+/** Refuses the person's decision on a plan that is no longer the latest turn. A
  * card includes its title and timestamp so a reply from another tab cannot
- * approve a revision the person has yet to see. */
+ * approve a revision the person has yet to see, and folded plans from earlier
+ * turns must be re-posted with updated text before they can be approved. */
 export function refuseStalePlanDecision(
 	text: string,
 	state: ConversationState,
@@ -66,18 +71,29 @@ export function planApproved(
 
 /**
  * Whether the conversation posted a Plan card whose latest revision has not
- * yet been approved by the person. False when no Plan card was posted.
+ * yet been approved by the person, and whether it is still the latest turn
+ * (`current`) or has been followed by later turns (`earlier`). Null when no
+ * Plan card was posted or the latest one was approved.
  */
-export function planPending(
+export function unapprovedPlan(
 	state: Pick<ConversationState, "messages">,
-): boolean {
+): UnapprovedPlan | null {
 	const planned = state.messages.findLastIndex(
 		(message) => message.role === "agent" && postsPlan(message),
 	);
-	return (
-		planned !== -1 &&
-		!state.messages.slice(planned + 1).some((message) => approves(message))
+	if (planned === -1) {
+		return null;
+	}
+	const after = state.messages.slice(planned + 1);
+	if (after.some((message) => approves(message))) {
+		return null;
+	}
+	const followed = after.some(
+		(message) =>
+			(message.role === "user" && !isUpdate(said(message))) ||
+			message.role === "agent",
 	);
+	return followed ? "earlier" : "current";
 }
 
 /** Whether `message` posts a Plan card. */

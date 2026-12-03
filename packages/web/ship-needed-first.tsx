@@ -1,4 +1,11 @@
-import type { Listed, Offered } from "@splates/server/ship";
+import type {
+	Currents,
+	Listed,
+	Offered,
+	Shippables,
+	Suggestions,
+	Unshipped,
+} from "@splates/server/ship";
 import type { JSX } from "react";
 import { type Picks, ShipPickList } from "./ship-pick-list";
 
@@ -11,11 +18,19 @@ import { type Picks, ShipPickList } from "./ship-pick-list";
 export function ShipNeededFirst({
 	offered,
 	targets,
+	unshipped = {},
+	current = {},
+	shippable = {},
+	suggestions = {},
 	added,
 	onAdded,
 }: {
 	offered: readonly Offered[];
 	targets: readonly Listed[];
+	unshipped?: Unshipped;
+	current?: Currents;
+	shippable?: Shippables;
+	suggestions?: Suggestions;
 	added: Picks;
 	onAdded: (added: Picks) => void;
 }): JSX.Element {
@@ -26,7 +41,15 @@ export function ShipNeededFirst({
 	});
 	return (
 		<div className="flex flex-col gap-3">
-			<ShipPickList targets={shown} picks={added} onPicks={onAdded} />
+			<ShipPickList
+				targets={shown}
+				unshipped={unshipped}
+				current={current}
+				shippable={shippable}
+				suggestions={suggestions}
+				picks={added}
+				onPicks={onAdded}
+			/>
 			<ul className="flex flex-col gap-1 text-muted-foreground text-xs">
 				{offered.map((offer) => (
 					<li key={offer.name}>

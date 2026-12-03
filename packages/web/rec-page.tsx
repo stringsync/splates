@@ -1,3 +1,4 @@
+import { recPrompt } from "@splates/server/rec/browser";
 import { useDisposerEffect, useReactive, useResource } from "core/react";
 import { ChevronRightIcon, Circle, DicesIcon, HistoryIcon } from "lucide-react";
 import {
@@ -22,6 +23,7 @@ import type { ConversationFeed } from "./conversation-feed";
 import { Dispatching } from "./dispatching";
 import { GalleryCard } from "./gallery-card";
 import { PageSection } from "./page-section";
+import { RecAutoSendRow } from "./rec-auto-send-row";
 import { RecCloudLogs } from "./rec-cloud-logs";
 import { groupSources } from "./rec-groups";
 import { RecHistory } from "./rec-history";
@@ -113,11 +115,6 @@ function useRoute(): string | null {
 	return route === null ? null : decodeURIComponent(route);
 }
 
-/** The recording handoff, reviewed in the composer before sending. */
-function recPrompt(name: string): string {
-	return `Look into the rec session #rec:${name} with the rec skill and tell me what you see. Don't act on it yet: no tasks, lanes or code changes until I answer. Suggest what to do next, and ask how to move forward as numbered splates questions with your pick marked.`;
-}
-
 /** What `#rec/history` opens: every saved session. */
 const HISTORY = "history";
 
@@ -139,6 +136,10 @@ function RecStart(): JSX.Element {
 		outcome,
 		summary,
 		followed,
+		autoSendEnabled,
+		autoSendAgent,
+		autoSendCancelled,
+		autoSendDispatched,
 	} = useReactive(
 		controller,
 		(each) => ({
@@ -151,9 +152,24 @@ function RecStart(): JSX.Element {
 			outcome: each.outcome,
 			summary: each.summary,
 			followed: each.followedSources(),
+			autoSendEnabled: each.autoSendEnabled,
+			autoSendAgent: each.autoSendAgent,
+			autoSendCancelled: each.autoSendCancelled,
+			autoSendDispatched: each.autoSendDispatched,
 		}),
 		["changed"],
 	);
+
+	const autoSend = {
+		enabled: autoSendEnabled,
+		agent: autoSendAgent,
+		cancelled: autoSendCancelled,
+		dispatched: autoSendDispatched,
+		onToggle: (enabled: boolean) => controller.setAutoSendEnabled(enabled),
+		onPickAgent: (agent: typeof autoSendAgent) =>
+			controller.setAutoSendAgent(agent),
+		onCancelClip: (clipName: string) => controller.cancelAutoSend(clipName),
+	};
 
 	const available = state?.available === true;
 	const groups = groupSources(state?.sources ?? [], state?.project);
@@ -199,6 +215,7 @@ function RecStart(): JSX.Element {
 						status={state.status}
 						host={state.host}
 						onClosed={() => controller.refreshState()}
+						autoSend={autoSend}
 					/>
 				) : (
 					<PageSection title="New session">
@@ -364,6 +381,7 @@ function RecStart(): JSX.Element {
 									whatever their name.
 								</CollapsibleContent>
 							</Collapsible>
+							<RecAutoSendRow {...autoSend} />
 							<div className="flex items-center gap-3 border-t pt-4">
 								<span className="flex min-w-0 flex-1 flex-col gap-0.5 text-muted-foreground text-xs">
 									<span>

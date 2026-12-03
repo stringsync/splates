@@ -3,6 +3,7 @@ export type { AutopickAgent, AutopickRulesView } from "./autopick-rules-routes";
 export { AutopickRulesRoutes } from "./autopick-rules-routes";
 export { AutopickStore } from "./autopick-store";
 export type { LineupColor, RouteDepth, RouteKind } from "./cells";
+export type { Classification } from "./classify";
 export type { DecideContext } from "./decide";
 export { ExhaustedPlans } from "./exhausted-plans";
 export { wordsSoFar } from "./follow-up";
@@ -32,4 +33,5 @@ export {
 	startAutopick,
 	wordsOf,
 } from "./start";
+export type { Noul } from "./system-one";
 export type { AutopickTrial } from "./trial";

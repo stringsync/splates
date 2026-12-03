@@ -124,6 +124,16 @@ function useWaitingEverywhere({
 }
 
 /**
+ * How many agents wait on you, here and in every other project, as the
+ * sidebar's waiting line counts them.
+ */
+export function useWaitingAnywhere(
+	given: Waiting & { todos: readonly TaskRecord[] },
+): number {
+	return useWaitingEverywhere(given).waiting;
+}
+
+/**
  * How many agents wait on the person: conversations alone, as an agent
  * outside the page asks in its own session.
  */

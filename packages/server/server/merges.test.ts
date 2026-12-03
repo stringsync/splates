@@ -161,12 +161,14 @@ describe("unapprovedWhy", () => {
 		"## 📝 Plan: Limit upload size\n\n**Goal:** Uploads exhaust storage.\n**After:** Big ones are refused.\n**Approach:** Check the size.";
 
 	it("blocks a merge when a posted Plan card has no user approval", () => {
-		expect(unapprovedWhy([talk(["agent", plan])])).toContain("Plan card");
-		expect(
-			unapprovedWhy([
-				talk(["agent", plan], ["user", "Not yet: Limit upload size"]),
-			]),
-		).toContain("Plan card");
+		const current = unapprovedWhy([talk(["agent", plan])]);
+		expect(current).toContain("Plan card");
+		expect(current).toContain("wait for their approval");
+		const earlier = unapprovedWhy([
+			talk(["agent", plan], ["user", "Not yet: Limit upload size"]),
+		]);
+		expect(earlier).toContain("Plan card");
+		expect(earlier).toContain("re-post the full, updated Plan card");
 	});
 
 	it("allows a merge when no Plan card was posted or the latest one was approved", () => {

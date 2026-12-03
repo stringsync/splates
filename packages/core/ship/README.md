@@ -85,10 +85,20 @@ A target may declare `current(ctx)`, returning the version it is at now;
 `{ "<name>": "<version>" }` for every target that declares one, leaving out
 the rest and any that throw (the error goes to stderr).
 
+A target may also declare `suggest(ctx)`, returning `{ bump, reason, entries?, notes?, ready? }`
+(or `undefined` when nothing is suggested), and `changelog`, pointing at its
+project-relative changelog directory (such as `"vexml/changelog"`). `ship suggest`
+prints `{ "<name>": <suggestion> }` for every target that answers with one, and
+terminal `ship` defaults to the suggested bump when `--bump` is omitted.
+When backed by `changelog.suggest`, `ready` conservatively signals `{ recommend, reason?, oldestAt? }`
+from pending entry severity, git landing age, and count (staying silent for internal-only churn
+or fresh small changes), and `changelog.suggestedReleaseBundle(targets)` expands recommended targets
+with any unshipped upstream dependencies in wave order.
+
 ## Serving a target
 
 splates never imports a target. The project's CLI hands its targets to
-`serve`, which answers four requests, and runs a whole ship for someone at
+`serve`, which answers ship requests, and runs a whole ship for someone at
 a terminal when given none:
 
 ```ts
@@ -104,14 +114,17 @@ bin/mdom ship plan --bump minor      # the plan as JSON, as view() returns it
 bin/mdom ship unshipped             # { "@stringsync/mdom": 3 }
 bin/mdom ship current              # { "@stringsync/mdom": "1.2.0" }
 bin/mdom ship versions             # { "prod": [{ "version": "1.2.0", "note": "staging now" }] }
+bin/mdom ship suggest              # { "@stringsync/mdom": { "bump": "minor", "reason": "2 added, 1 fixed", ... } }
+bin/mdom ship changelog            # bounded recent view (unreleased + latest 3 releases)
+bin/mdom ship changelog --list     # compact one-line-per-release index
 bin/mdom ship done publish           # true or false
 bin/mdom ship run publish            # runs one step, writing JSON lines
 bin/mdom ship --bump minor           # shows the plan, asks, ships it all here
 ```
 
-Every request takes `--target <name>`, and all but `unshipped`, `current` and `versions` take
-`--version` or `--bump`, and `--upstream <name>=<version>`, once for each target it depends
-on. A target declaring `version: { follows: "<dep>" }` can run `done`, `run`, or a terminal
+Every request takes `--target <name>`, and all but `unshipped`, `current`,
+`versions`, `suggest`, and `changelog` take `--version` or `--bump`, and
+`--upstream <name>=<version>`, once for each target it depends on. A target declaring `version: { follows: "<dep>" }` can run `done`, `run`, or a terminal
 ship with `--upstream <dep>=<version>` in place of `--version` or `--bump`. With several targets,
 `plan` with no `--target` prints an array of plans, and the rest need one.
 `plan` shows an upstream it was not given as "the version <name> releases";
@@ -339,9 +352,66 @@ export const mdom = target({
   `npm trust list` itself needs a one-time password) (it needs npm 11.15 or later and the account's second factor).
 - **publish** runs the workflow on the release commit and waits until npm
   has the version, failing when the run fails.
-- **tag** creates the GitHub release, tagging `v<version>` with its notes,
-  and tags mono's commit the mirror was written from `<package>@<version>`,
-  pushed to origin, so `commitsSince`'s `release` marker counts from it.
+- **tag** creates the GitHub release, tagging `v<version>` with its notes
+  (using `--notes-file` with compiled changelog notes and raw GitHub media URLs
+  when `changelog` is configured, or `"Internal maintenance release."` when no
+  user-facing entries exist; otherwise `--generate-notes`), and tags mono's
+  commit the mirror was written from `<package>@<version>`, pushed to origin,
+  so `commitsSince`'s `release` marker counts from it.
+- **stamp** (added when `changelog` is passed and `stamp !== false`) writes
+  `<dir>/releases/<version>.md` (when user-facing entries exist) and mono-only
+  `<dir>/internal/<version>.md` (auto-logged shipped commits), deletes ONLY the
+  exact `<dir>/unreleased/*.md` files present at the shipped `monoSha`, and
+  pushes back onto `main` through an isolated detached worktree with push-race
+  retries so concurrent entries merged to `main` are never lost or conflicted.
+
+## Changelogs and bump suggestions
+
+`changelog` keeps every file in mono small and bounded (no monolithic
+`CHANGELOG.md` in mono) using four folders under a project's `changelog/`
+directory:
+
+- `unreleased/<slug>.md`: author-time per-change entries with YAML frontmatter
+  (`bump: patch | minor | major`, `category: breaking | added | changed | fixed`,
+  optional `highlight: true`, optional `targets:` / `scope:`) and a Markdown
+  body supporting code blocks and relative media (`../media/...`).
+- `releases/<version>.md`: stamped user-facing notes, one small file per
+  user-facing release (stitched newest-first into `CHANGELOG.md` only in public
+  mirrors).
+- `internal/<version>.md`: mono-only auto-logged shipped commits per release
+  (never mirrored).
+- `media/`: optional images/GIFs carried into public mirrors and rewritten to
+  raw GitHub URLs on GitHub Releases.
+
+```ts
+import { changelog, commitsSince, npm, target } from "core/ship";
+
+export const mdom = target({
+	name: "@stringsync/mdom",
+	bump: "patch",
+	changelog: "mdom/changelog",
+	unshipped: (ctx) => commitsSince(ctx, { release: "@stringsync/mdom", paths }),
+	suggest: changelog.suggest({
+		dir: "mdom/changelog",
+		unshipped: { release: "@stringsync/mdom", paths },
+	}),
+	plan: ({ bump = "patch" }) =>
+		npm.release({
+			package: "@stringsync/mdom",
+			bump,
+			repository: "stringsync/mdom",
+			test: "bin/mono test @stringsync/mdom",
+			changelog: { dir: "mdom/changelog", paths },
+		}),
+});
+```
+
+`ship changelog` protects context by defaulting to unreleased entries plus the
+latest 3 releases (with a footer noting omitted older releases), and supports
+`--last <n>`, `--version <ver>`, `--from <ver>`, `--to <ver>`,
+`--since <YYYY-MM-DD>`, `--until <YYYY-MM-DD>`, `--unreleased`, `--internal`,
+`--list`, and `--json`. Deploy targets that do not use `npm.release` can call
+`changelog.stampOnMain(ctx, ...)` directly after verification succeeds.
 
 The login, first-publish and trust steps run npm under a pseudo-terminal
 (`script`), since npm starts its web sign-in and one-time-password flow only

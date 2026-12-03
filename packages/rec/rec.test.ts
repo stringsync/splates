@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { MemoryLogger } from "core/log";
 import { FakeFs, FakePs } from "core/system/testing";
 import { Duration, sleep } from "core/time";
 import { parsePackets, summarize } from "./bench";
@@ -151,3 +152,39 @@ test.each(["SIGINT", "SIGTERM", "SIGHUP"])(
 		expect(await fs.exists("/home/u/.rec/server.json")).toBe(false);
 	},
 );
+
+test("rejects a non-http --on-processed-url", async () => {
+	const ps = new FakePs();
+	ps.setEnv({ HOME: "/home/u" });
+	const fs = new FakeFs();
+	const log = new MemoryLogger();
+	await rec.run({ ps, fs, log, wall: { now: () => 0 } } as never, [
+		"record",
+		"--on-processed-url",
+		"file:///tmp/hook",
+	]);
+	expect(ps.isExited()).toBe(true);
+	expect(ps.getExitCode()).toBe(1);
+	expect(ps.getChildren()).toEqual([]);
+	expect(log.entries[0]?.level).toBe("error");
+	expect(String(log.entries[0]?.message)).toContain("http:// or https://");
+});
+
+test("accepts --random-names alongside --name", async () => {
+	const ps = new FakePs();
+	ps.setEnv({ HOME: "/home/u" });
+	const fs = new FakeFs();
+	const running = rec.run({ ps, fs, wall: { now: () => 0 } } as never, [
+		"record",
+		"--no-mic",
+		"--name",
+		"brave-copper-otter",
+		"--random-names",
+	]);
+	await chromeStarted(ps);
+	expect(JSON.parse(await fs.read("/home/u/.rec/server.json"))).toMatchObject({
+		name: "brave-copper-otter",
+	});
+	ps.dispatch("SIGINT");
+	await running;
+});

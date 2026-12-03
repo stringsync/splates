@@ -3,6 +3,7 @@
 
 /* Tailwind emits only the utilities it finds in these files. */
 @source "./*.tsx";
+@source "./*.ts";
 @source "./components/ui";
 
 @custom-variant dark (&:is(.dark *));

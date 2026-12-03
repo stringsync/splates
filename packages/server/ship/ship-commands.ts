@@ -140,6 +140,32 @@ export class ShipCommands {
 		return Object.assign({}, ...answers);
 	}
 
+	/** Each target's suggested bump and release-note preview, by name, for those that can say. */
+	async suggestions(): Promise<Suggestions> {
+		const commands = await this.registered();
+		const answers = await Promise.all(
+			commands.map(async (command): Promise<Suggestions> => {
+				const result = await this.ps
+					.spawnCapture(["sh", "-c", `${command} suggest`], {
+						cwd: this.root,
+						stdin: "",
+						timeoutMs: CURRENT_TIMEOUT.ms,
+					})
+					.catch(() => null);
+				if (result === null || result.exitCode !== 0) {
+					return {};
+				}
+				try {
+					const parsed = SUGGESTIONS.safeParse(JSON.parse(result.stdout));
+					return parsed.success ? parsed.data : {};
+				} catch {
+					return {};
+				}
+			}),
+		);
+		return Object.assign({}, ...answers);
+	}
+
 	/** The plan of `target`, served by `command`, at the `version`, `bump` and `upstream` versions given. */
 	async plan(
 		command: string,
@@ -255,3 +281,42 @@ const SHIPPABLES = z.record(
 		z.object({ version: z.string().min(1), note: z.string().optional() }),
 	),
 );
+
+const BUMP_VALUE = z.enum(["patch", "minor", "major"]);
+
+const SUGGESTION_ENTRY = z.object({
+	file: z.string().min(1),
+	bump: BUMP_VALUE,
+	category: z.enum(["breaking", "added", "changed", "fixed"]),
+	highlight: z.boolean().optional(),
+	summary: z.string().min(1),
+	body: z.string(),
+});
+
+/** One pending change summarized inside a target's bump suggestion. */
+export type SuggestionEntry = z.infer<typeof SUGGESTION_ENTRY>;
+
+const RELEASE_READINESS = z.object({
+	recommend: z.boolean(),
+	reason: z.string().optional(),
+	oldestAt: z.string().optional(),
+});
+
+/** Conservative signal saying whether pending changes warrant cutting a release. */
+export type ReleaseReadiness = z.infer<typeof RELEASE_READINESS>;
+
+const SUGGESTION = z.object({
+	bump: BUMP_VALUE,
+	reason: z.string(),
+	entries: z.array(SUGGESTION_ENTRY).optional(),
+	notes: z.string().optional(),
+	ready: RELEASE_READINESS.optional(),
+});
+
+/** A target's suggested semantic bump with its reason and optional release notes. */
+export type Suggestion = z.infer<typeof SUGGESTION>;
+
+/** Each target's suggested bump, by name, for those that can say. */
+export type Suggestions = Record<string, Suggestion>;
+
+const SUGGESTIONS = z.record(z.string(), SUGGESTION);

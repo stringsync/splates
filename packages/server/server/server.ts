@@ -8,7 +8,7 @@ import { SYSTEM_STORES } from "../creds";
 import { D2Renderer, DiagramRoutes } from "../diagrams";
 import { Dictations, transcriberFor } from "../dictate";
 import { fail } from "../exit";
-import { Limits, splatesHome } from "../models";
+import { Limits, pickSettings, splatesHome } from "../models";
 import {
 	claimedFirst,
 	DevTaskPorts,
@@ -543,6 +543,47 @@ export async function dev(
 				return { root, rec: (await configFiles.read(root)).rec };
 			},
 		},
+		dispatchConversation: async (projectSlug, pick, prompt) => {
+			const project = await projectNamed(projectSlug);
+			const conversations = project.conversations;
+			if (conversations === null) {
+				throw new Error("conversations are off");
+			}
+			const response =
+				pick === null
+					? await project.startAutopick(
+							new Request("http://localhost/start", {
+								method: "POST",
+								body: JSON.stringify({ words: prompt }),
+							}),
+						)
+					: await project.startConversation(
+							new Request("http://localhost/start", {
+								method: "POST",
+								body: JSON.stringify({
+									agent: pick.agent,
+									...(pick.model === undefined ? {} : { model: pick.model }),
+									settings: pickSettings(
+										pick.effort,
+										(await conversations.settings())[pick.agent] ?? [],
+									),
+									assigned: true,
+								}),
+							}),
+						);
+			const { id } = (await response.json()) as { id: string };
+			const conversation = (await conversations.list()).find(
+				(each) => each.state.id === id,
+			);
+			if (conversation === undefined) {
+				throw new Error("rec auto-send conversation was not created");
+			}
+			void conversation
+				.prompt(prompt, [])
+				.catch((error: unknown) =>
+					log.error(`rec auto-send prompt failed: ${String(error)}`),
+				);
+		},
 	});
 	const pushes = await Pushes.start({
 		storage: FsStorage.ofMachine({ fs, ps, log }),
@@ -1050,6 +1091,11 @@ export async function dev(
 					"/api/rec/name": guarded(rec.name),
 					"/api/rec/open": { POST: talk(guarded(rec.start)) },
 					"/api/rec/close": { POST: talk(guarded(rec.stop)) },
+					"/api/rec/auto-send": { PUT: talk(guarded(rec.setAutoSend)) },
+					"/api/rec/auto-send/cancel": {
+						POST: talk(guarded(rec.cancelAutoSend)),
+					},
+					"/api/rec/processed": { POST: local(rec.processed) },
 					// A recording can show anything on the person's screen, so these
 					// get the same guard as the rest; changes go as far as a conversation.
 					"/api/rec/sessions": guarded(rec.list),
@@ -1151,6 +1197,15 @@ export async function dev(
 					},
 					"/api/ship/versions": {
 						GET: scoped((project) => project.shipVersions),
+					},
+					"/api/ship/suggestions": {
+						GET: scoped((project) => project.shipSuggestions),
+					},
+					"/api/ship/suggested-release": {
+						GET: scoped((project) => project.shipSuggestedRelease),
+					},
+					"/api/ship/suggested-release/dismiss": {
+						POST: scoped((project) => project.shipSuggestedReleaseDismiss),
 					},
 					"/api/ship/plan": { POST: scoped((project) => project.shipPlan) },
 					"/api/ship/runs": {

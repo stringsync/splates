@@ -118,7 +118,7 @@ describe("remove", () => {
 			await expect(remove(deps, "alpha", { reason: "unknown" })).toBail(
 				"usage",
 				{
-					message: "nothing, moot, superseded",
+					message: "done, nothing, moot, superseded",
 				},
 			);
 
@@ -230,6 +230,33 @@ describe("remove", () => {
 			{ id: second.id, subject: second.subject },
 		]);
 	});
+
+	it.each(["done", "nothing"] as const)(
+		"keeps and unblocks dependent tasks and their lane when closed with --reason %s",
+		async (reason) => {
+			const lane = await deps.tasks.addLane(`Design ${reason}`);
+			const design = await deps.tasks.add(`Design: ${reason}`, null, {
+				lane: lane.id,
+			});
+			const build = await deps.tasks.add(`Build: ${reason}`, null, {
+				lane: lane.id,
+				blockedBy: [design.id],
+			});
+			await add(deps, `design-${reason}`, { tasks: [design.id] });
+
+			await remove(deps, `design-${reason}`, { reason });
+
+			const remaining = await deps.tasks.find(build.id);
+			expect(remaining.state).toMatchObject({
+				id: build.id,
+				blockedBy: [],
+				blockersLost: [{ id: design.id, subject: design.subject }],
+			});
+			expect(
+				(await deps.tasks.lanes()).some((each) => each.id === lane.id),
+			).toBe(true);
+		},
+	);
 
 	it("tells 'already removed' apart from 'never existed'", async () => {
 		await add(deps, "alpha");

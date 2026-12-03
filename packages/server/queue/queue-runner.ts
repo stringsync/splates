@@ -3,6 +3,8 @@ import { messageOf } from "core/error";
 import { Dispatcher, type Events } from "core/events";
 import { color, type Logger } from "core/log";
 import { Duration, SystemTimer, SystemWallClock, type Timer } from "core/time";
+import type { Classification } from "../autopick";
+import { planningHint } from "../autopick/browser";
 import type { ReserveHold } from "../autopick/reserve";
 import { type TaskRecord, ungroomed } from "../board";
 import type { QueueSpot } from "../conversations";
@@ -222,15 +224,18 @@ export class QueueRunner implements Resource {
 			this.#starting.add(queued.id);
 			const existing = held.get(queued.id);
 			const live = existing?.live === true;
+			const decided = picks.decided.get(queued.id);
+			const classification =
+				decided !== undefined
+					? (decided.classification ?? null)
+					: (queued.autoPick?.classified?.classification ?? null);
 			starts.push({
 				queued,
 				task,
 				pick: live ? { agent: existing.agent } : picks.of(queued),
-				prompt: queuePrompt(queued),
+				prompt: queuePrompt(queued, classification),
 				...(existing === undefined ? {} : { held: existing.id }),
-				...(!live && picks.decided.has(queued.id)
-					? { decided: picks.decided.get(queued.id) }
-					: {}),
+				...(!live && decided !== undefined ? { decided } : {}),
 			});
 		}
 		// Each add readies a worktree, an install included, so neither another
@@ -557,6 +562,8 @@ export interface QueuePicked {
 	pick: AgentPick;
 	/** Logs the decision in conversation `id`, the one that works the task. */
 	tell(id: string): Promise<void>;
+	/** What the judge said of the task when a classification ran; null for none. */
+	classification?: Classification | null;
 }
 
 /** A conversation held for a queued task, as `HeldConversations` lists it. */
@@ -593,7 +600,11 @@ export interface HeldConversations {
  * queue started it, the commit each task it was blocked by landed as,
  * which it builds on, and to groom it first when it is still ungroomed in Backlog.
  */
-export function queuePrompt(queued: TaskRecord): string {
+export function queuePrompt(
+	queued: TaskRecord,
+	classification: Classification | null = queued.autoPick?.classified
+		?.classification ?? null,
+): string {
 	// The page reads a lane's words back as an event line (`queueStartOf` in
 	// the web package's `queue-start.ts`).
 	const lane =
@@ -602,6 +613,7 @@ export function queuePrompt(queued: TaskRecord): string {
 			: queued.queuedBy?.by === "ship"
 				? `, which the ship of ${queued.queuedBy.project} queued`
 				: "";
+	const hint = planningHint(classification);
 	return [
 		`splates server started this task for queued task #${queued.id} from the queue${lane}: nothing it is blocked by is left open.`,
 		...(queued.blockersLanded ?? []).map((landed) =>
@@ -618,6 +630,7 @@ export function queuePrompt(queued: TaskRecord): string {
 			: [
 					"Groom it first, since it is still ungroomed in Backlog, as the splates skill's `references/queue.md` says under Grooming.",
 				]),
+		...(hint === null ? [] : [hint]),
 		"Work it as the splates skill says, ending in `splates merge` or `splates remove`, or in questions for the user.",
 	].join("\n");
 }

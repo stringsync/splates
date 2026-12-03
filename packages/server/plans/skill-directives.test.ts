@@ -2,6 +2,7 @@ import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 import {
 	APPROVE,
+	CARD_CHECK,
 	CHECKPOINT,
 	MERGE,
 	RECONNECT,
@@ -29,6 +30,7 @@ describe("the splates skill's Directives table", () => {
 				RUN_ALLOWED,
 				RUN_DENIED,
 				RETRIED,
+				CARD_CHECK,
 				"[SPLATES SIGNAL <name>]",
 				"[SPLATES EVAL CANCELLED <eval>]",
 			].toSorted(),

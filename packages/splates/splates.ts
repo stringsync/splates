@@ -29,6 +29,7 @@ import {
 	ConversationFollower,
 	checkpoint,
 	claim,
+	type DiscardReason,
 	defer,
 	list,
 	path,
@@ -515,7 +516,7 @@ splates
 	})
 	.option("reason", z.optional(z.string()), {
 		description:
-			"why, for the Stats page: nothing (nothing to change), moot (no longer needed), superseded (done some other way)",
+			"why, for the Stats page: done (completed without code; keeps dependents), nothing (nothing to change; keeps dependents), moot (no longer needed), superseded (done some other way)",
 	})
 	.action(async (opts, ctx) => {
 		await ctx.journal.record(
@@ -527,14 +528,14 @@ splates
 					reason: opts.reason,
 				}),
 			({ released }) => ({
-				why: (opts.reason as "nothing" | "moot" | "superseded") ?? null,
+				why: (opts.reason as DiscardReason) ?? null,
 				released,
 			}),
 		);
 		await new ConversationFollower(ctx).follow(null, {
 			from: opts.task,
 			ended: "removed",
-			reason: opts.reason as "nothing" | "moot" | "superseded" | undefined,
+			reason: opts.reason as DiscardReason | undefined,
 		});
 	});
 

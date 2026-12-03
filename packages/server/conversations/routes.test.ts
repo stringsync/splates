@@ -302,6 +302,56 @@ describe("dev conversations", () => {
 		},
 	);
 
+	it("refuses approving an earlier unapproved plan after follow-up turns", async () => {
+		const { id, conversation } = await opened();
+		conversation.set({
+			messages: [
+				{
+					role: "agent",
+					plan: null,
+					at: "2026-11-26T03:00:00Z",
+					until: null,
+					parts: [
+						{
+							type: "text",
+							text: "## 📝 Plan: Retry uploads\n\nRetry once.",
+						},
+					],
+				},
+				{
+					role: "user",
+					plan: null,
+					at: "2026-11-26T03:01:00Z",
+					until: null,
+					parts: [
+						{
+							type: "text",
+							text: "Not yet: Retry uploads\nPlan from 2026-11-26T03:00:00Z\n\nWhat about 413?",
+						},
+					],
+				},
+				{
+					role: "agent",
+					plan: null,
+					at: "2026-11-26T03:02:00Z",
+					until: null,
+					parts: [{ type: "text", text: "413 stops retrying immediately." }],
+				},
+			],
+		});
+		const url = new URL(
+			`http://127.0.0.1:${port}/api/conversations/${id}/prompt`,
+		);
+		const body = new FormData();
+		body.set("text", "Approve: Retry uploads\nPlan from 2026-11-26T03:00:00Z");
+		const result = await fetch(url, {
+			method: "POST",
+			headers: { origin: url.origin },
+			body,
+		});
+		expect(result.status).toBe(400);
+	});
+
 	it("pins one, and stops it when archived", async () => {
 		const { id } = await opened();
 

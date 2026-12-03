@@ -22,6 +22,7 @@ export { show, TaskDetails } from "./task-details";
 export { TaskRoutes } from "./task-routes";
 export type {
 	DiffSize,
+	DiscardReason,
 	FailedTest,
 	GateFailure,
 	LivePhase,

@@ -1,3 +1,4 @@
+import type { Classification } from "../autopick";
 import type { TaskRecord } from "../board";
 import type { AgentPick } from "../models";
 import type { QueuePicked, QueuePicker } from "./queue-runner";
@@ -8,6 +9,8 @@ import type { QueuePicked, QueuePicker } from "./queue-runner";
  */
 export class FakePicker implements QueuePicker {
 	decides: AgentPick = { agent: "claude" };
+	/** Optional classification returned from `decide`; undefined leaves it unset. */
+	classification?: Classification | null;
 	/** Runs as it decides: set it to write the task's record, as Autopick keeps its decision there. */
 	keeps: (queued: TaskRecord) => Promise<void> = async () => {};
 	/** Each task it was asked to judge ahead, by id, once per check. */
@@ -33,6 +36,9 @@ export class FakePicker implements QueuePicker {
 		await this.keeps(queued);
 		return {
 			pick: this.decides,
+			...(this.classification === undefined
+				? {}
+				: { classification: this.classification }),
 			tell: async (conversation) => {
 				this.told.push({ queued: queued.id, conversation });
 			},

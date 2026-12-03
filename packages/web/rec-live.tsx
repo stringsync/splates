@@ -7,6 +7,7 @@ import { Card, CardContent, CardHeader } from "#web/components/ui/card.tsx";
 import { closeRec } from "./api";
 import { PageSection } from "./page-section";
 import { Spinner } from "./pending";
+import { type RecAutoSendControls, RecAutoSendRow } from "./rec-auto-send-row";
 
 const systemTimer = new SystemTimer();
 
@@ -17,10 +18,12 @@ export function Live({
 	status,
 	host,
 	onClosed,
+	autoSend,
 }: {
 	status: RecState["status"];
 	host: string;
 	onClosed: () => void;
+	autoSend?: RecAutoSendControls;
 }): JSX.Element {
 	const [closing, setClosing] = useState(false);
 	const [frozenElapsed, setFrozenElapsed] = useState<number | null>(null);
@@ -138,6 +141,11 @@ export function Live({
 							</div>
 						)}
 					</div>
+					{autoSend !== undefined && (
+						<div className="border-t pt-3">
+							<RecAutoSendRow {...autoSend} processing={processing} />
+						</div>
+					)}
 					<div className="flex flex-col gap-3">
 						<div className="flex h-10 items-center sm:h-5">
 							<p

@@ -1,8 +1,21 @@
-import type { RecSessions, RecState } from "@splates/server/rec/browser";
+import type { AgentPick } from "@splates/server/models";
+import type {
+	RecAutoSend,
+	RecSessions,
+	RecState,
+} from "@splates/server/rec/browser";
 import { Disposer, type Resource } from "core/disposable";
 import { Dispatcher, type Eventful } from "core/events";
 import { Duration, SystemTimer, type Timer } from "core/time";
-import { closeRec, openRec, recName, recSessions, recState } from "./api";
+import {
+	cancelRecAutoSend,
+	closeRec,
+	openRec,
+	recName,
+	recSessions,
+	recState,
+	updateRecAutoSend,
+} from "./api";
 import { bytesText } from "./rec-format";
 import type { LastOutcome } from "./rec-saved-row";
 
@@ -29,6 +42,7 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 
 	state: RecState | undefined = undefined;
 	name = "";
+	nameCustomized = false;
 	chosen: Record<string, boolean> = {};
 	files: string[] = [];
 	adding: string | undefined = undefined;
@@ -36,11 +50,17 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 	problem: string | undefined = undefined;
 	outcome: LastOutcome | undefined = undefined;
 	summary: string | undefined = undefined;
+	autoSendEnabled = false;
+	autoSendAgent: AgentPick | null = null;
+	autoSendCancelled: string[] = [];
+	autoSendDispatched: string[] = [];
 
 	private disposed = false;
 	private wasRunning: string | undefined = undefined;
 	private lastSavedName: string | undefined = undefined;
 	private pollDisposer: Disposer | undefined = undefined;
+	private autoSendPending = 0;
+	private suggestSeq = 0;
 
 	constructor(private readonly timer: Timer = DEFAULT_TIMER) {}
 
@@ -83,12 +103,14 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 
 	/** Requests a fresh random session name from the server. */
 	suggest(): void {
+		const request = ++this.suggestSeq;
 		void recName().then(
 			(next) => {
-				if (this.disposed) {
+				if (this.disposed || request !== this.suggestSeq) {
 					return;
 				}
 				this.name = next;
+				this.nameCustomized = false;
 				this.dispatcher.dispatch("changed");
 			},
 			() => {},
@@ -97,7 +119,9 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 
 	/** Sets the session name input, requesting a new suggestion if cleared while available. */
 	setName(name: string): void {
+		this.suggestSeq++;
 		this.name = name;
+		this.nameCustomized = name !== "";
 		this.dispatcher.dispatch("changed");
 		if (this.state?.available === true && name === "") {
 			this.suggest();
@@ -149,10 +173,40 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 					return;
 				}
 				this.state = next;
+				if (next.autoSend !== undefined && this.autoSendPending === 0) {
+					this.applyAutoSend(next.autoSend);
+				}
 				this.dispatcher.dispatch("changed");
 			},
 			() => {},
 		);
+	}
+
+	/** Toggles auto-send on or off and syncs the choice to the server. */
+	setAutoSendEnabled(enabled: boolean): void {
+		this.autoSendEnabled = enabled;
+		this.dispatcher.dispatch("changed");
+		this.syncAutoSend(() =>
+			updateRecAutoSend({ enabled, agent: this.autoSendAgent }),
+		);
+	}
+
+	/** Picks which agent (or null for Autopick) receives auto-sent clips. */
+	setAutoSendAgent(agent: AgentPick | null): void {
+		this.autoSendAgent = agent;
+		this.dispatcher.dispatch("changed");
+		this.syncAutoSend(() =>
+			updateRecAutoSend({ enabled: this.autoSendEnabled, agent }),
+		);
+	}
+
+	/** Cancels auto-send for a clip currently processing while still saving it to History. */
+	cancelAutoSend(name: string): void {
+		if (!this.autoSendCancelled.includes(name)) {
+			this.autoSendCancelled = [...this.autoSendCancelled, name];
+			this.dispatcher.dispatch("changed");
+		}
+		this.syncAutoSend(() => cancelRecAutoSend(name));
 	}
 
 	/** Closes any stuck Rec session and reloads state. */
@@ -189,18 +243,26 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 					.map((each) => each.name);
 			await openRec({
 				name: this.name,
+				randomNames: !this.nameCustomized,
 				url: "about:blank",
 				docker: on("docker"),
 				tails: on("file"),
 				logs: (this.state?.logs ?? [])
 					.filter((each) => this.chosen[`logs:${each.name}`] ?? false)
 					.map((each) => each.name),
+				autoSend: {
+					enabled: this.autoSendEnabled,
+					agent: this.autoSendAgent,
+				},
 			});
 			const next = await recState();
 			if (this.disposed) {
 				return;
 			}
 			this.state = next;
+			if (next.autoSend !== undefined && this.autoSendPending === 0) {
+				this.applyAutoSend(next.autoSend);
+			}
 		} catch (error) {
 			if (this.disposed) {
 				return;
@@ -238,6 +300,9 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 	private applyState(next: RecState, isLive: () => boolean): void {
 		const wasAvailable = this.state?.available === true;
 		this.state = next;
+		if (next.autoSend !== undefined && this.autoSendPending === 0) {
+			this.applyAutoSend(next.autoSend);
+		}
 		// Rec forgets its outcome when it exits, so keep the last one seen.
 		if (next.status.lastOutcome !== undefined) {
 			this.recordOutcome(next.status.lastOutcome);
@@ -278,6 +343,32 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 			this.lastSavedName = next.name;
 			this.suggest();
 		}
+	}
+
+	private applyAutoSend(next: RecAutoSend): void {
+		this.autoSendEnabled = next.enabled;
+		this.autoSendAgent = next.agent;
+		this.autoSendCancelled = next.cancelled;
+		this.autoSendDispatched = next.dispatched;
+	}
+
+	private syncAutoSend(request: () => Promise<RecAutoSend>): void {
+		this.autoSendPending++;
+		void request().then(
+			(synced) => {
+				this.autoSendPending = Math.max(0, this.autoSendPending - 1);
+				if (this.disposed) {
+					return;
+				}
+				if (this.autoSendPending === 0) {
+					this.applyAutoSend(synced);
+					this.dispatcher.dispatch("changed");
+				}
+			},
+			() => {
+				this.autoSendPending = Math.max(0, this.autoSendPending - 1);
+			},
+		);
 	}
 }
 

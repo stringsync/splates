@@ -228,11 +228,13 @@ export function useKept(
  * Focuses what `first` finds as a card comes up to be answered, which the
  * composer leaves to it, and scrolls the card to its top, unless the person
  * is typing elsewhere, as in a composer holding a draft, or is in a dialog,
- * such as the open questions'.
+ * such as the open questions'. With `focus` false it only scrolls, and the
+ * focus stays wherever it is.
  */
 export function useArrival(
 	live: boolean,
 	first: () => HTMLElement | null | undefined,
+	{ focus = true }: { focus?: boolean } = {},
 ): void {
 	const arrive = useEffectEvent(() => {
 		const typing = document.activeElement;
@@ -261,7 +263,9 @@ export function useArrival(
 		) {
 			return;
 		}
-		focusStop(stop, { preventScroll: true });
+		if (focus) {
+			focusStop(stop, { preventScroll: true });
+		}
 		const card = stop?.closest<HTMLElement>("[data-card]");
 		if (card != null) {
 			toCardTop(card);

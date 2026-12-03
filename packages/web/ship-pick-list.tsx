@@ -5,6 +5,8 @@ import type {
 	Pick,
 	Shippable,
 	Shippables,
+	Suggestion,
+	Suggestions,
 	Unshipped,
 } from "@splates/server/ship";
 import { GlobeIcon, PackageIcon, RocketIcon, Undo2Icon } from "lucide-react";
@@ -22,6 +24,7 @@ import { GalleryGrid, IconBadge, type IconBadgeTone } from "./gallery-card";
 import { cn } from "./lib/utils";
 import { PageSection } from "./page-section";
 import { BumpToggle } from "./ship-bump-toggle";
+import { isBumpOverridden, nextVersion } from "./ship-version";
 
 /**
  * What a picked target ships at: a bump, an exact `version` for a target
@@ -49,6 +52,7 @@ export function ShipPickList({
 	unshipped = {},
 	current = {},
 	shippable = {},
+	suggestions = {},
 	loadingDetails = false,
 	picks,
 	onPicks,
@@ -57,6 +61,7 @@ export function ShipPickList({
 	unshipped?: Unshipped;
 	current?: Currents;
 	shippable?: Shippables;
+	suggestions?: Suggestions;
 	loadingDetails?: boolean;
 	picks: Picks;
 	onPicks: (picks: Picks) => void;
@@ -82,7 +87,10 @@ export function ShipPickList({
 				break;
 			}
 			if (!next.has(dependency.plan.name)) {
-				const depChoice = firstChoice(dependency);
+				const depChoice = firstChoice(
+					dependency,
+					suggestions[dependency.plan.name],
+				);
 				next.set(dependency.plan.name, depChoice);
 				currentChoice = depChoice;
 			} else {
@@ -109,7 +117,7 @@ export function ShipPickList({
 				}
 			}
 		} else {
-			const choice = firstChoice(target);
+			const choice = firstChoice(target, suggestions[name]);
 			next.set(name, choice);
 			withFollowed(next, choice, name);
 		}
@@ -148,6 +156,19 @@ export function ShipPickList({
 							const now = current[name];
 							const follows = target.plan.follows;
 							const versions = shippable[name] ?? [];
+							const suggestion =
+								follows === undefined && !deploy
+									? suggestions[name]
+									: undefined;
+							const activeBump =
+								suggestion !== undefined
+									? typeof choice === "string"
+										? choice
+										: suggestion.bump
+									: undefined;
+							const overridden = picked && isBumpOverridden(choice, suggestion);
+							const nextVer = nextVersion(now, activeBump);
+							const suggestedVer = nextVersion(now, suggestion?.bump);
 							const own = picked
 								? ownNotes({
 										choice,
@@ -169,32 +190,34 @@ export function ShipPickList({
 							].filter((note) => note !== undefined);
 							const face = faceOf(target);
 							const control =
-								follows !== undefined
-									? picked && (
-											<FollowChoice
-												target={target}
-												choice={choice}
-												versions={versions}
-												onChoice={(to) => choose(name, to)}
-											/>
-										)
-									: versioned
+								suggestion !== undefined
+									? null
+									: follows !== undefined
 										? picked && (
-												<VersionChoice
+												<FollowChoice
 													target={target}
 													choice={choice}
+													versions={versions}
 													onChoice={(to) => choose(name, to)}
 												/>
 											)
-										: !deploy &&
-											picked &&
-											typeof choice === "string" && (
-												<BumpToggle
-													name={name}
-													bump={choice}
-													onBump={(to) => choose(name, to)}
-												/>
-											);
+										: versioned
+											? picked && (
+													<VersionChoice
+														target={target}
+														choice={choice}
+														onChoice={(to) => choose(name, to)}
+													/>
+												)
+											: !deploy &&
+												picked &&
+												typeof choice === "string" && (
+													<BumpToggle
+														name={name}
+														bump={choice}
+														onBump={(to) => choose(name, to)}
+													/>
+												);
 							return (
 								<Card
 									key={name}
@@ -218,36 +241,98 @@ export function ShipPickList({
 											className="flex min-w-0 flex-1 cursor-pointer select-none items-center gap-3 self-stretch py-3"
 										>
 											<IconBadge tone={face.tone}>{face.icon}</IconBadge>
-											<span className="flex min-w-0 flex-col gap-0.5">
-												<span className="flex min-w-0 items-center gap-2">
-													<span
-														className={cn(
-															"truncate text-[14px] leading-[1.3]",
-															picked ? "font-semibold" : "font-medium",
-														)}
-													>
-														{name}
+											<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+												<span className="flex min-w-0 items-center justify-between gap-2">
+													<span className="flex min-w-0 items-center gap-2">
+														<span
+															className={cn(
+																"truncate text-[14px] leading-[1.3]",
+																picked ? "font-semibold" : "font-medium",
+															)}
+														>
+															{name}
+														</span>
+														{picked &&
+															typeof choice === "object" &&
+															choice !== null &&
+															"follow" in choice && (
+																<Badge variant="secondary">
+																	follows {follows}
+																</Badge>
+															)}
 													</span>
-													{picked &&
-														typeof choice === "object" &&
-														choice !== null &&
-														"follow" in choice && (
-															<Badge variant="secondary">
-																follows {follows}
-															</Badge>
-														)}
+													{picked && suggestion !== undefined && (
+														<span
+															className={cn(
+																"shrink-0 rounded-full px-2 py-0.5 font-medium text-[11px] leading-[1.2]",
+																overridden
+																	? "bg-amber-500/15 text-amber-700 dark:text-amber-400"
+																	: "bg-muted text-muted-foreground",
+															)}
+														>
+															{overridden ? "Overridden" : "• Suggested"}
+														</span>
+													)}
 												</span>
 												{/* Always a line high, so a count or version coming in never moves the cards. */}
-												<span
-													className={cn(
-														"min-h-[17px] truncate text-[12.5px] leading-[1.35]",
-														count !== undefined && count > 100
-															? "text-warning"
-															: "text-muted-foreground",
-													)}
-												>
-													{notes.join(" · ")}
-												</span>
+												{suggestion !== undefined ? (
+													<span className="min-h-[17px] truncate text-[12.5px] text-muted-foreground leading-[1.35]">
+														{now !== undefined && nextVer !== undefined ? (
+															<>
+																<span
+																	className={cn(
+																		"tabular-nums",
+																		picked && "font-medium text-foreground",
+																	)}
+																>
+																	{now} → {nextVer}
+																</span>
+																{overridden ? (
+																	<>
+																		{" · "}
+																		suggested {suggestedVer ?? suggestion.bump}
+																	</>
+																) : picked ? (
+																	suggestion.reason ? (
+																		<> · {suggestion.reason}</>
+																	) : null
+																) : (
+																	<>
+																		{" · "}Suggested
+																		{suggestion.reason
+																			? ` · ${suggestion.reason}`
+																			: ""}
+																	</>
+																)}
+															</>
+														) : (
+															[
+																overridden
+																	? `${activeBump} · suggested ${suggestion.bump}`
+																	: picked
+																		? activeBump
+																		: `Suggested ${suggestion.bump}`,
+																!overridden && suggestion.reason
+																	? suggestion.reason
+																	: undefined,
+																loadingDetails ? "loading" : undefined,
+															]
+																.filter((part) => part !== undefined)
+																.join(" · ")
+														)}
+													</span>
+												) : (
+													<span
+														className={cn(
+															"min-h-[17px] truncate text-[12.5px] leading-[1.35]",
+															count !== undefined && count > 100
+																? "text-warning"
+																: "text-muted-foreground",
+														)}
+													>
+														{notes.join(" · ")}
+													</span>
+												)}
 											</span>
 										</span>
 									</div>
@@ -295,7 +380,10 @@ export function ShipPickLoading(): JSX.Element {
 }
 
 /** A target's icon and tint: a package for a release, a rocket for a deploy, an undo arrow for a rollback. */
-function faceOf({ plan }: Listed): { icon: JSX.Element; tone: IconBadgeTone } {
+export function faceOf({ plan }: Listed): {
+	icon: JSX.Element;
+	tone: IconBadgeTone;
+} {
 	if (/rollback/i.test(plan.name)) {
 		return { icon: <Undo2Icon />, tone: "amber" };
 	}
@@ -308,12 +396,16 @@ function faceOf({ plan }: Listed): { icon: JSX.Element; tone: IconBadgeTone } {
 }
 
 /**
- * The choice a target is picked at first: its own bump or default, or an
- * empty version for a versioned target that resolves none by itself.
+ * The choice a target is picked at first: its suggested bump when one is
+ * known, its own bump or default, or an empty version for a versioned target
+ * that resolves none by itself.
  */
-export function firstChoice({ plan }: Listed): Choice {
+export function firstChoice({ plan }: Listed, suggestion?: Suggestion): Choice {
 	if (plan.follows !== undefined) {
 		return { follow: true };
+	}
+	if (suggestion !== undefined && (plan.bump !== undefined || plan.versioned)) {
+		return suggestion.bump;
 	}
 	if (plan.versioned && plan.version === undefined && !plan.bump) {
 		return { version: "" };

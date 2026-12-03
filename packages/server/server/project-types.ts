@@ -259,6 +259,12 @@ export interface Served extends AsyncResource {
 	shipCurrent: Handler;
 	/** The versions each target may ship, read apart from the targets. */
 	shipVersions: Handler;
+	/** Each target's suggested bump and release-note preview, read apart from the targets. */
+	shipSuggestions: Handler;
+	/** Ready release bundle expanded with unshipped upstream dependencies and dismissal state. */
+	shipSuggestedRelease: Handler;
+	/** Dismisses the current suggested release bundle until pending entries change. */
+	shipSuggestedReleaseDismiss: Handler;
 	/** Composes picked targets of the `ships` commands into one plan. */
 	shipPlan: Handler;
 	/** Every ship run, or, posted from the page, a new one started. */

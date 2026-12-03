@@ -221,10 +221,6 @@ describe("App's question card keys", () => {
 				],
 			}),
 		]);
-		// The plan is a page of its own, ahead of Q1.
-		await act(async () =>
-			fireEvent.click(await view.findByRole("button", { name: /^Next$/ })),
-		);
 		const first = await waitFor(() =>
 			within(card(view, "1")).getByRole("button", { name: /Todos/ }),
 		);
@@ -277,6 +273,29 @@ describe("App's question card keys", () => {
 				body: { text: "> **Which pages need it?**\n\n- (a) Todos" },
 			},
 		]);
+	});
+
+	it("never takes the focus for a plan card, as it arrives or turns to review", async () => {
+		const view = await testing.openConversations([
+			conversation({
+				title: "Header",
+				messages: [
+					message("user", "fix the header"),
+					message(
+						"agent",
+						"## 📝 Plan: wrap the header\n\n**Goal:** The header overflows.",
+					),
+				],
+			}),
+		]);
+		const review = await waitFor(() =>
+			view.getByRole("button", { name: "review and send" }),
+		);
+		expect(document.activeElement === document.body).toBe(true);
+
+		await act(async () => fireEvent.click(review));
+		const more = view.getByRole("textbox", { name: "Anything else" });
+		expect(document.activeElement === more).toBe(false);
 	});
 
 	it("keeps a note that starts like a choice as typed, picking nothing", async () => {

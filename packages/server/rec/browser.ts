@@ -1,3 +1,10 @@
+import type { AgentPick } from "../models";
+
+/** The read-only review prompt for a saved rec session. */
+export function recPrompt(name: string): string {
+	return `Look into the rec session #rec:${name} with the rec skill and tell me what you see. Don't act on it yet: no tasks, lanes or code changes until I answer. Suggest what to do next, and ask how to move forward as numbered splates questions with your pick marked.`;
+}
+
 /** One thing rec can follow besides the page: a running container or a log file. */
 export interface RecSource {
 	kind: "docker" | "file";
@@ -43,6 +50,20 @@ export interface RecState {
 	logs?: RecLogChoice[];
 	/** Why the project's `rec.logs` could not be read. */
 	logsError?: string;
+	/** Server-synced auto-send setting for the current or next recording launch. */
+	autoSend?: RecAutoSend;
+}
+
+/** Server-synced opt-in auto-send state for saved rec clips. */
+export interface RecAutoSend {
+	/** Whether clips automatically start an agent review conversation once processed. */
+	enabled: boolean;
+	/** Which agent/model/effort to start, or null for Autopick. */
+	agent: AgentPick | null;
+	/** Clip names whose auto-send was cancelled while processing. */
+	cancelled: string[];
+	/** Clip names for which an auto-send conversation was already started. */
+	dispatched: string[];
 }
 
 /** A log source a project declares, as the Rec page offers it. */
@@ -57,6 +78,8 @@ export interface RecLogChoice {
 /** What opening rec asks for. */
 export interface RecOpen {
 	name: string;
+	/** Pick a fresh unused random name after each clip instead of incrementing `name-2`, `name-3`. */
+	randomNames?: boolean;
 	url: string;
 	/** Container names to follow. */
 	docker: string[];
@@ -64,6 +87,8 @@ export interface RecOpen {
 	tails: string[];
 	/** Names of the project's declared log sources to fetch at Stop. */
 	logs?: string[];
+	/** Initial auto-send toggle and agent choice when opening rec. */
+	autoSend?: { enabled: boolean; agent: AgentPick | null };
 }
 
 /** One saved session, as the history lists it. */

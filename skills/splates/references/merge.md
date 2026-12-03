@@ -10,7 +10,7 @@ SKILL.md (step 6). This guide is for when it refuses.
 A `tests_failed` or `timeout` leaves the worktree rebased onto the base commit the gate ran on. When the base moved, `tests_failed` lists the newly landed commits touching the failing files first: read those before the test, reproduce locally (`bun test <paths>`), fix, commit, and merge again. On a batch `tests_failed`, the refusal names the stack commit if the failure only reproduces with the batch. If `splates server` restarts mid-merge, keep waiting for it to reconnect rather than merging again.
 
 - **`review`:** the user approved the plan with Approve & review or the plan carries the One-way or Invasive tag: send the Ready to merge report and end your turn; merge after their `[SPLATES MERGE]`.
-- **`blocked` (unapproved plan):** a posted Plan card has no user approval yet: wait for the user to approve the Plan card before merging.
+- **`blocked` (unapproved plan):** a posted Plan card has no user approval yet: if it is no longer in the previous turn, re-post the full, updated Plan card reflecting the conversation so far and wait for approval; otherwise wait for the user to approve the Plan card (Approve or Approve & review) before merging.
 - **`blocked` (overlapping landings):** `splates merge` rebased the branch onto its base, which landed commits touching files this task also changed (no merge attempt spent): review how those changes interact with yours, rerun scoped checks, and merge again.
 - **`timeout`:** the gate hit its deadline without spending an attempt, so merge again.
 - **`blocked` (`index.lock`):** wait for the live Git operation to finish and merge again; never delete a live lock.

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import { WAITING_ICON } from "./tab-icon";
 import {
 	act,
 	agentList,
@@ -387,6 +388,10 @@ Cap upload retries
 	});
 
 	it("counts the agents waiting on you in the title, as the sidebar does, an external agent's ask never", async () => {
+		const icon = document.createElement("link");
+		icon.rel = "icon";
+		icon.href = "data:image/svg+xml,awake";
+		document.head.append(icon);
 		const view = await testing.openConversations(
 			[conversation({ id: "c1", title: "Asks", status: "running", ask })],
 			null,
@@ -409,6 +414,11 @@ Cap upload retries
 			}),
 		).toBeTruthy();
 		expect(document.title).toBe("(1) wren");
+		expect(icon.href).toBe(WAITING_ICON);
+
+		view.unmount();
+		expect(icon.href).toBe("data:image/svg+xml,awake");
+		icon.remove();
 	});
 
 	it("marks stopped and failed agents with a gray unplugged icon in the sidebar and inbox", async () => {

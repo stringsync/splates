@@ -130,4 +130,42 @@ describe("Live", () => {
 			within(view.container).getByRole("button", { name: "Finalize session" }),
 		).toBeTruthy();
 	});
+
+	test("shows auto-send checkbox and Cancel send row while a clip is processing", () => {
+		const cancelled: string[] = [];
+		const toggled: boolean[] = [];
+		const view = render(
+			<Live
+				status={{
+					...STATUS,
+					recording: false,
+					processing: ["brave-copper-otter"],
+				}}
+				host="studio"
+				onClosed={() => {}}
+				autoSend={{
+					enabled: true,
+					agent: null,
+					cancelled: [],
+					dispatched: [],
+					onToggle: (next) => toggled.push(next),
+					onPickAgent: () => {},
+					onCancelClip: (name) => cancelled.push(name),
+				}}
+			/>,
+		);
+		const page = within(view.container);
+
+		const checkbox = page.getByRole("checkbox", {
+			name: "Send to an agent when saved",
+		});
+		expect(checkbox.getAttribute("aria-checked")).toBe("true");
+		expect(page.getByText(/will send when saved/)).toBeTruthy();
+
+		fireEvent.click(page.getByRole("button", { name: "Cancel send" }));
+		expect(cancelled).toEqual(["brave-copper-otter"]);
+
+		fireEvent.click(checkbox);
+		expect(toggled).toEqual([false]);
+	});
 });

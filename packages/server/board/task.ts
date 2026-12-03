@@ -262,12 +262,17 @@ export class Task {
 
 	/**
 	 * Removes it for good. `landed` is the commit it merged as, or the firing
-	 * it closed on, written on each task it blocked; without one, it was dropped unmerged, so every
-	 * task that declared it a blocker goes too, and the tasks blocked by those
-	 * in turn.
+	 * it closed on, written on each task it blocked; without one, it was dropped
+	 * unmerged, so every task that declared it a blocker goes too (and the tasks
+	 * blocked by those in turn), unless `keepDependents` is set, as when a
+	 * non-code task finishes (`done` / `nothing`) and its dependents should
+	 * remain and unblock with a note.
 	 */
-	async remove(landed?: Landed): Promise<void> {
-		if (landed === undefined) {
+	async remove(
+		landed?: Landed,
+		{ keepDependents = false }: { keepDependents?: boolean } = {},
+	): Promise<void> {
+		if (landed === undefined && !keepDependents) {
 			const dependents = (await this.tasks.all()).filter((other) =>
 				other.blockedBy.includes(this.id),
 			);

@@ -92,6 +92,7 @@ export class ConversationFiles {
 	async content(
 		messages: Message[],
 		sees = false,
+		extra?: string | null,
 	): Promise<acp.ContentBlock[]> {
 		// Uploads queued before initialization are files until capabilities are
 		// known. Image-capable agents still receive those as image blocks.
@@ -131,7 +132,7 @@ export class ConversationFiles {
 			.join("\n\n");
 		// The thread shows a mic; the agent needs the dictation instruction.
 		const dictated = messages.some((each) => each.dictated) ? DICTATED : "";
-		const text = [said, await this.namedIn(said), dictated]
+		const text = [said, await this.namedIn(said), dictated, extra ?? ""]
 			.filter((each) => each !== "")
 			.join("\n\n");
 		return [

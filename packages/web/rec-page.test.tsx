@@ -328,4 +328,75 @@ describe("RecPage", () => {
 		expect(link.getAttribute("href")).toBe("#rec/brave-otter");
 		expect(page.queryByRole("button", { name: "Finalize session" })).toBeNull();
 	}, 10_000);
+
+	test("auto-send starts unchecked, discloses Autopick picker when checked, and syncs to server", async () => {
+		const updates: unknown[] = [];
+		globalThis.fetch = (async (url: string, init?: RequestInit) => {
+			if (String(url).includes("creds")) {
+				return Response.json({ kept: [] });
+			}
+			if (String(url).includes("rec/name")) {
+				return Response.json({ name: "next-name" });
+			}
+			if (String(url).includes("rec/sessions")) {
+				return Response.json({
+					sessions: [],
+					totalSize: 0,
+					limit: 1,
+					policy: "",
+				});
+			}
+			if (String(url).includes("rec/auto-send")) {
+				const body = JSON.parse(String(init?.body)) as {
+					enabled?: boolean;
+					agent?: unknown;
+				};
+				updates.push(body);
+				return Response.json({
+					enabled: body.enabled ?? false,
+					agent: body.agent ?? null,
+					cancelled: [],
+					dispatched: [],
+				});
+			}
+			return Response.json({
+				available: true,
+				host: "studio",
+				here: true,
+				status: { running: false },
+				sources: [],
+				autoSend: {
+					enabled: false,
+					agent: null,
+					cancelled: [],
+					dispatched: [],
+				},
+			});
+		}) as unknown as typeof fetch;
+
+		const feed = new ConversationFeed();
+		const drafts = new Drafts();
+		const dispatch = new Dispatch(drafts, feed, "shop", [], [], []);
+		const view = render(
+			<Dispatching.Provider value={{ dispatch, open: () => {} }}>
+				<RecPage feed={feed} />
+			</Dispatching.Provider>,
+		);
+		const page = within(view.container);
+
+		const checkbox = await page.findByRole("checkbox", {
+			name: "Send to an agent when saved",
+		});
+		expect(checkbox.getAttribute("aria-checked")).toBe("false");
+		expect(page.queryByRole("button", { name: "Assignee" })).toBeNull();
+
+		fireEvent.click(checkbox);
+
+		expect(checkbox.getAttribute("aria-checked")).toBe("true");
+		const picker = await page.findByRole("button", { name: "Assignee" });
+		expect(picker.textContent).toContain("Autopick");
+		await waitFor(() =>
+			expect(updates).toEqual([{ enabled: true, agent: null }]),
+		);
+	});
 });

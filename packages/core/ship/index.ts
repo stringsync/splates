@@ -1,4 +1,21 @@
 export * as aws from "./aws";
+export type {
+	AssessReadinessOptions,
+	ChangelogCategory,
+	ChangelogEntry,
+	ChangelogQuery,
+	ChangelogQueryResult,
+	InternalCommit,
+	InternalCommitsOptions,
+	ReadinessThresholds,
+	ReleaseBundleTarget,
+	ReleaseRecord,
+	StampOnMainOptions,
+	SuggestedReleaseBundle,
+	SuggestedReleaseEntry,
+	SuggestOptions,
+} from "./changelog";
+export * as changelog from "./changelog";
 export type { Ctx, PromptOptions, ShOptions } from "./ctx";
 export * as npm from "./npm";
 export * as placeholder from "./placeholder";
@@ -15,7 +32,10 @@ export {
 	type Bump,
 	type PlanInput,
 	type PlanView,
+	type ReleaseReadiness,
 	type StepView,
+	type Suggestion,
+	type SuggestionEntry,
 	steps,
 	type Target,
 	target,

@@ -148,6 +148,7 @@ export class QueueAutopick implements QueuePicker {
 			});
 			return {
 				pick: judged.decision.pick,
+				classification: judged.classification,
 				tell: (id) =>
 					announce(
 						this.#project,
@@ -160,7 +161,11 @@ export class QueueAutopick implements QueuePicker {
 			this.#project.log.error(
 				`Autopick could not decide for task ${queued.id}: ${String(error)}`,
 			);
-			return { pick: firstOf(context), tell: async () => {} };
+			return {
+				pick: firstOf(context),
+				classification: null,
+				tell: async () => {},
+			};
 		}
 	}
 

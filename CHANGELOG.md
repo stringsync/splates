@@ -1,0 +1,29 @@
+# Changelog
+
+## 2.2.0 (2026-12-03)
+
+### Added
+
+- `splates server` now checks outgoing Plan and standalone Question cards with Jev (or Clef fallback) before pausing for the user and bounces back at most once per round with `[SPLATES CARD CHECK]` when a visual question is missing a screenshot/mockup, a non-visual question is a rubber-stamp default, or a plan is overcomplicated relative to the opening ask.
+
+- Add an opt-in **Send to an agent when saved** toggle on the Rec page (defaulting to Autopick, with an inline Cancel send control while a clip processes) that starts a read-only agent review conversation server-side once processing finishes.
+
+- Show suggested version bumps on the Ships Pick screen and move changelog previews and version overrides onto Review.
+
+- Show a Suggested release tray on the Ships page when targets are ready to release (with one-tap jump to Review and quiet dismissal) alongside a muted Ships nav count badge.
+
+- Queued and Autopick-started tasks now include a one-line planning hint derived from confident Jev `clarity`, `stakes`, and `verification` scores, nudging unresolved asks to align early, visual asks to prepare mockups, and settled routine automatically checkable asks to build directly when appropriate.
+
+- The tab icon shows a yellow dot while agents wait on you, and the tab title's count now includes every project, matching the sidebar's waiting line.
+
+### Changed
+
+- A Plan card opens on the plan with its first question under it again, instead of showing the plan alone on its own step.
+
+- Pass `--random-names` to `rec record` when the Rec session name was left as an untouched suggestion so subsequent clips pick fresh random names, while custom-typed names continue to increment (`-2`, `-3`).
+
+- The splates skill now lets agents build directly on settled, reversible, precedented non-UI tasks (including child tasks carrying `Settled:` choices from an approved lane plan), trims permission-seeking and padded questions, and documents `[SPLATES CARD CHECK]` bounce-backs.
+
+### Fixed
+
+- Add `splates remove --reason done` for completed non-code tasks (such as `Design:` tasks) and keep and unblock downstream dependent tasks when closing with `--reason done` or `--reason nothing`, instead of cascading and deleting them. Discarding a task with `--reason moot`, `--reason superseded`, or removing it from the board continues to remove its dependents.

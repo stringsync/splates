@@ -3,9 +3,11 @@ import { useReactive } from "core/react";
 import { CheckIcon, HistoryIcon } from "lucide-react";
 import { type JSX, useCallback, useEffect, useRef, useState } from "react";
 import {
+	dismissSuggestedRelease,
 	shipCurrent,
 	shipPlan,
 	shipRuns,
+	shipSuggestions,
 	shipTargets,
 	shipUnshipped,
 	shipVersions,
@@ -31,6 +33,7 @@ import { ShipReview } from "./ship-review";
 import { SHIP_BUS } from "./ship-run-bus";
 import { ShipRunScreen } from "./ship-run-screen";
 import { useSpawnedOf } from "./ship-spawned-of";
+import { ShipSuggestedTray } from "./ship-suggested-tray";
 import { ShipSupervise } from "./ship-supervise";
 import { TopBar } from "./top-bar";
 import {
@@ -38,6 +41,11 @@ import {
 	knownShippedActive,
 	knownShipRuns,
 } from "./use-ships-waiting";
+import {
+	markSuggestedReleaseDismissed,
+	refreshSuggestedRelease,
+	useSuggestedRelease,
+} from "./use-suggested-release";
 
 const TITLES = {
 	pick: "Ships",
@@ -85,8 +93,10 @@ export function ShipsPage({
 		unshipped,
 		current,
 		shippable,
+		suggestions,
 		counting,
 		readingVersion,
+		readingSuggestions,
 		picks,
 		added,
 		stage,
@@ -98,6 +108,8 @@ export function ShipsPage({
 		autoApprove,
 	} = useReactive(flow, (flow) => flow.state, ["changed"]);
 	const spawnedOf = useSpawnedOf(snapshot, talk);
+	const suggestedRelease = useSuggestedRelease();
+	const [dismissingSuggested, setDismissingSuggested] = useState(false);
 	const depth = shipDepth(stage);
 	// A failed ship stays shown, but only one under way holds the next back.
 	const holding = active?.status === "running";
@@ -239,6 +251,10 @@ export function ShipsPage({
 		shipVersions().then(
 			(versions) => flow.shippables(versions),
 			() => flow.shippables({}),
+		);
+		shipSuggestions().then(
+			(found) => flow.suggested(found),
+			() => flow.suggested({}),
 		);
 		if (!readRuns.current) {
 			readUnderWay(false);
@@ -383,13 +399,48 @@ export function ShipsPage({
 							listing.targets.length > 0 && (
 								<PageSection title="Targets" as="h3" className="gap-0" />
 							)}
+						{!holding &&
+							listing !== null &&
+							listing.targets.length > 0 &&
+							suggestedRelease !== null &&
+							!suggestedRelease.dismissed &&
+							suggestedRelease.targets.length > 0 && (
+								<ShipSuggestedTray
+									bundle={suggestedRelease}
+									targets={listing.targets}
+									current={current}
+									suggestions={suggestions}
+									planning={planning}
+									dismissing={dismissingSuggested}
+									onReview={() => {
+										void flow.reviewSuggested(suggestedRelease);
+									}}
+									onDismiss={() => {
+										if (dismissingSuggested || suggestedRelease.key === "") {
+											return;
+										}
+										setDismissingSuggested(true);
+										markSuggestedReleaseDismissed(suggestedRelease.key);
+										void dismissSuggestedRelease(suggestedRelease.key)
+											.catch(() => refreshSuggestedRelease())
+											.finally(() => {
+												if (mounted.current) {
+													setDismissingSuggested(false);
+												}
+											});
+									}}
+								/>
+							)}
 						{listing !== null && listing.targets.length > 0 && (
 							<ShipPickList
 								targets={listing.targets}
 								unshipped={unshipped}
-								loadingDetails={counting || readingVersion}
+								loadingDetails={
+									counting || readingVersion || readingSuggestions
+								}
 								current={current}
 								shippable={shippable}
+								suggestions={suggestions}
 								picks={picks}
 								onPicks={(picks) => flow.pick(picks)}
 							/>
@@ -405,11 +456,25 @@ export function ShipsPage({
 					<ShipNeededFirst
 						offered={stage.offered}
 						targets={listing.targets}
+						unshipped={unshipped}
+						current={current}
+						shippable={shippable}
+						suggestions={suggestions}
 						added={added}
 						onAdded={(added) => flow.add(added)}
 					/>
 				)}
-				{stage.at === "review" && <ShipReview plan={stage.plan} />}
+				{stage.at === "review" && (
+					<ShipReview
+						plan={stage.plan}
+						current={current}
+						suggestions={suggestions}
+						planning={planning}
+						onOverride={(name, bump) => {
+							void flow.overrideBump(name, bump);
+						}}
+					/>
+				)}
 				{stage.at === "review" && (
 					<ShipSupervise
 						on={supervise.on}
@@ -460,11 +525,15 @@ export function ShipsPage({
 								className="gap-1.5 bg-emerald-600 text-white hover:bg-emerald-600/90 dark:bg-emerald-600 dark:hover:bg-emerald-600/90"
 								disabled={
 									starting ||
+									planning ||
 									holding ||
 									stage.plan.targets.some((each) => each.error !== undefined)
 								}
 								onClick={async () => {
 									const started = await flow.ship();
+									if (started !== null) {
+										void refreshSuggestedRelease();
+									}
 									if (
 										started !== null &&
 										mounted.current &&

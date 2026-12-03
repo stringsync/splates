@@ -2,8 +2,8 @@
 
 Plan substantial changes while they are easy to revise. Write `## Before`
 and `## After` in `SPLATES.md` first, then use a `## 📝 Plan: <title>` card
-with its ordinary questions at the bottom. The card adds its own decision question, so never ask for approval in the plan's questions. **Approve** accepts the answers. **Approve & review** does the same and asks to see the result before it lands: add `- [ ] Show the user before merging` under `## Next`, build, then ask for a review as SKILL.md (step 6) says; `splates merge` refuses with `review` until the user approves it. **Not yet** (sent as `Not yet:`; older cards sent `Request changes:`) holds the plan back for a question, a change or a discussion: read the reply before starting, and when it carries no words, ask what the user is waiting for rather than guessing.
-This applies to queue-started tasks too.
+with its ordinary questions at the bottom. The card adds its own decision question, so never ask for approval in the plan's questions. **Approve** accepts the answers. **Approve & review** does the same and asks to see the result before it lands: add `- [ ] Show the user before merging` under `## Next`, build, then ask for a review as SKILL.md (step 6) says; `splates merge` refuses with `review` until the user approves it. **Not yet** (sent as `Not yet:`; older cards sent `Request changes:`) holds the plan back for a question, a change or a discussion: answer without building yet, and when it carries no words, ask what the user is waiting for rather than guessing. Only a Plan card in the previous turn can be approved; older folded plans cannot. Whenever a plan still needs approval and is not already in the previous turn, re-post the full, updated Plan card reflecting everything settled in the discussion (in the same reply once you answer, whenever nothing else is open to ask), then end your turn and wait for approval (Approve or Approve & review) before editing.
+This applies to queue-started tasks too unless the task qualifies for the skip-plan Exception in SKILL.md, step 2 (including a child task whose choices are recorded in a `Settled:` block from an approved lane plan or prior Q&A, which builds directly unless code inspection reveals a visual choice, cleanup/one-way risk, or unexpected tradeoff not covered by `Settled:`).
 
 ## Building on the plan
 
@@ -59,8 +59,9 @@ what changed, not how. The example below shows the shape.
 
 Put ordinary questions in the plan card, using the picks and waiting rules in
 [Questions](questions.md). Ask a decision that changes the whole plan first
-in its own turn, then plan from the answer. Which trivial changes skip the
-plan is the Exception in SKILL.md, step 2.
+in its own turn, then plan from the answer. Which settled, reversible,
+non-visual, bounded changes skip the plan (and which tags still require one) is
+the Exception in SKILL.md, step 2.
 
 **Before you write one, decide whether it needs a picture.** Any visible
 frontend change, and any backend change across several services, tables or

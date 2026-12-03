@@ -3,7 +3,7 @@
 // and rec are private, so the build folds them in.
 // `bin/splates dev ship` serves it.
 
-import { commitsSince, npm, target } from "core/ship";
+import { changelog, commitsSince, npm, target } from "core/ship";
 
 // What a release carries: the package, the server and the page it serves, the
 // skill it keeps, and what the build folds or bundles in (rec, core).
@@ -16,10 +16,13 @@ const SHIPPED_PATHS = [
 	"core/packages/core",
 ];
 
+const CHANGELOG_DIR = "splates/changelog";
+
 export const splatesShip = target({
 	name: "@stringsync/splates",
 	bump: "patch",
 	dependencies: [],
+	changelog: CHANGELOG_DIR,
 	// `npm.release` tags the mono commit it built from as
 	// `@stringsync/splates@<version>`; the newest such tag marks the last ship.
 	unshipped: (ctx) =>
@@ -27,6 +30,13 @@ export const splatesShip = target({
 			release: "@stringsync/splates",
 			paths: SHIPPED_PATHS,
 		}),
+	suggest: changelog.suggest({
+		dir: CHANGELOG_DIR,
+		unshipped: {
+			release: "@stringsync/splates",
+			paths: SHIPPED_PATHS,
+		},
+	}),
 	plan: ({ bump = "patch" }) =>
 		npm.release({
 			package: "@stringsync/splates",
@@ -38,6 +48,10 @@ export const splatesShip = target({
 			// `splates init` installs the skill from the release's tag. Its
 			// `evals/` stay private: they grade the skill and import mono's evals.
 			keep: ["skills/splates/*.md", "skills/splates/references/**"],
+			changelog: {
+				dir: CHANGELOG_DIR,
+				paths: SHIPPED_PATHS,
+			},
 			fold: {
 				// What rec reads from beside its code when it runs: its extension,
 				// its skill, and the control page `prepare` builds ahead.

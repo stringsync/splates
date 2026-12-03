@@ -97,6 +97,53 @@ describe("ShipCommands", () => {
 		});
 	});
 
+	it("reads every command's bump suggestions, and none from one that fails or prints invalid suggestions", async () => {
+		const ps = new FakeShipPs({
+			"bin/lib ship suggest": {
+				"@x/lib": {
+					bump: "minor",
+					reason: "2 added, 1 fixed",
+					entries: [
+						{
+							file: "feat.md",
+							bump: "minor",
+							category: "added",
+							summary: "Add feature",
+							body: "Add feature",
+						},
+					],
+					notes: "### Added\n\n- Add feature",
+				},
+			},
+			"bin/bad ship suggest": { exitCode: 1, stderr: "boom" },
+			"bin/odd ship suggest": { stdout: "hello" },
+			"bin/wrong ship suggest": {
+				"@x/wrong": { bump: "huge", reason: "nope" },
+			},
+		});
+		const suggestions = await new ShipCommands(
+			["bin/lib ship", "bin/bad ship", "bin/odd ship", "bin/wrong ship"],
+			ps,
+			"/repo",
+		).suggestions();
+		expect(suggestions).toEqual({
+			"@x/lib": {
+				bump: "minor",
+				reason: "2 added, 1 fixed",
+				entries: [
+					{
+						file: "feat.md",
+						bump: "minor",
+						category: "added",
+						summary: "Add feature",
+						body: "Add feature",
+					},
+				],
+				notes: "### Added\n\n- Add feature",
+			},
+		});
+	});
+
 	it("gives no counts for a command that fails, lacks the subcommand or prints no counts", async () => {
 		const ps = new FakeShipPs({
 			"bin/lib ship unshipped": { "@x/lib": 1 },

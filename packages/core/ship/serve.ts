@@ -4,6 +4,7 @@ import { messageOf } from "core/error";
 import { NodePs } from "core/system";
 import { z } from "zod";
 import type { Quiet } from "./answering-sh";
+import { formatChangelogQuery, queryChangelog } from "./changelog";
 import type { Ctx } from "./ctx";
 import { PromptChannel } from "./prompt-channel";
 import { type AnswerInput, noPrompts } from "./prompts";
@@ -24,6 +25,8 @@ export type ServeDeps = Deps & {
 	input: AnswerInput;
 	/** How long a prompting command stays quiet before it is read as asking. */
 	quiet: Partial<Quiet>;
+	/** Repository root for resolving target changelog directories (default `process.cwd()`). */
+	root: string;
 };
 
 /** What a `done` or `run` request names. */
@@ -49,6 +52,11 @@ const bump = z.enum(["patch", "minor", "major"]).optional();
  *   by target name, leaving out targets that cannot tell.
  * - `versions` prints the versions each target may ship, newest first, as
  *   JSON keyed by target name, leaving out targets that cannot tell.
+ * - `suggest` prints each target's suggested bump, reason, and release notes
+ *   as JSON keyed by target name, leaving out targets with no suggestion.
+ * - `changelog` prints a bounded view of a target's changelog directory
+ *   (defaulting to recent history with version, date, unreleased, internal,
+ *   and compact list filters).
  * - `done <step>` prints `true` or `false`: whether the step already happened.
  * - `run <step>` runs one step, writing JSON lines as it goes, and on failure
  *   an error line last and exit 1.
@@ -110,7 +118,7 @@ export async function serve(
 		description: string,
 		read: (
 			target: Target,
-		) => ((ctx: Pick<Ctx, "sh">) => Promise<T>) | undefined,
+		) => ((ctx: Pick<Ctx, "sh">) => Promise<T | undefined>) | undefined,
 	) =>
 		ship
 			.command(command)
@@ -129,7 +137,8 @@ export async function serve(
 							return undefined;
 						}
 						try {
-							return [each.name, await reader(ctx)];
+							const value = await reader(ctx);
+							return value === undefined ? undefined : [each.name, value];
 						} catch (error) {
 							log.error(
 								JSON.stringify({
@@ -164,6 +173,55 @@ export async function serve(
 		"print the versions each target may ship as JSON",
 		(each) => each.versions,
 	);
+	perTarget(
+		"suggest",
+		"print each target's suggested semantic bump and release notes as JSON",
+		(each) => each.suggest,
+	);
+
+	ship
+		.command("changelog")
+		.description("inspect a target's changelog with bounded filters")
+		.option("target", z.string().optional())
+		.option("last", z.coerce.number().int().positive().optional())
+		.option("version", z.string().optional())
+		.option("from", z.string().optional())
+		.option("to", z.string().optional())
+		.option("since", z.string().optional())
+		.option("until", z.string().optional())
+		.option("unreleased", z.boolean(), { default: false })
+		.option("internal", z.boolean(), { default: false })
+		.option("list", z.boolean(), { default: false })
+		.option("json", z.boolean(), { default: false })
+		.action(async (opts, { log }) => {
+			const chosen = pick(list, opts.target);
+			if (!chosen.changelog) {
+				throw new Error(
+					`The target "${chosen.name}" declares no changelog directory`,
+				);
+			}
+			const result = await queryChangelog({
+				dir: chosen.changelog,
+				root: deps.root,
+				...(opts.last !== undefined && { last: opts.last }),
+				...(opts.version !== undefined && { version: opts.version }),
+				...(opts.from !== undefined && { from: opts.from }),
+				...(opts.to !== undefined && { to: opts.to }),
+				...(opts.since !== undefined && { since: opts.since }),
+				...(opts.until !== undefined && { until: opts.until }),
+				...(opts.unreleased && { unreleased: true }),
+				...(opts.internal && { internal: true }),
+				...(opts.list && { list: true }),
+			});
+			log.info(
+				opts.json
+					? JSON.stringify(result)
+					: formatChangelogQuery(result, {
+							list: opts.list,
+							unreleasedOnly: opts.unreleased,
+						}),
+			);
+		});
 
 	ship
 		.command("done")
@@ -218,12 +276,32 @@ export async function serve(
 		.option("target", z.string().optional())
 		.repeated("upstream", z.string())
 		.action(async (opts, { log }) => {
+			const chosen = pick(list, opts.target);
+			let resolvedBump = opts.bump;
+			let suggested: { bump: Bump; reason: string } | undefined;
+			if (
+				resolvedBump === undefined &&
+				opts.version === undefined &&
+				chosen.suggest &&
+				(chosen.bump !== undefined || chosen.version?.current !== undefined)
+			) {
+				const ctx = ctxs.stream(
+					{ send: (line) => log.error(JSON.stringify(line)) },
+					noPrompts,
+				);
+				const suggestion = await chosen.suggest(ctx);
+				if (suggestion) {
+					resolvedBump = suggestion.bump;
+					suggested = { bump: suggestion.bump, reason: suggestion.reason };
+				}
+			}
 			await shipInTerminal(
 				{
-					target: pick(list, opts.target),
-					bump: opts.bump,
+					target: chosen,
+					bump: resolvedBump,
 					version: opts.version,
 					upstream: parseUpstream(opts.upstream),
+					...(suggested && { suggested }),
 				},
 				deps.terminal ?? new StdTerminal(log),
 				ctxs,

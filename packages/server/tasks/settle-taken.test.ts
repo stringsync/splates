@@ -63,6 +63,35 @@ describe("settleTaken", () => {
 		);
 	});
 
+	it.each(["done", "nothing"] as const)(
+		"keeps and unblocks dependents when settling a task removed with reason %s",
+		async (reason) => {
+			const lane = await deps.tasks.addLane(`Design ${reason}`);
+			const design = await deps.tasks.add(`Design: ${reason}`, null, {
+				lane: lane.id,
+			});
+			const build = await deps.tasks.add(`Build: ${reason}`, null, {
+				lane: lane.id,
+				blockedBy: [design.id],
+			});
+			await add(deps, `design-${reason}`, { tasks: [design.id] });
+			const worktree = await deps.service.find(`design-${reason}`);
+
+			const discarded = await worktree.discard("removed", { reason });
+			expect(discarded.code).toBe(0);
+
+			expect(await settleTaken(deps.tasks, deps.service)).toBe(1);
+
+			expect((await deps.tasks.find(build.id)).state).toMatchObject({
+				blockedBy: [],
+				blockersLost: [{ id: design.id, subject: design.subject }],
+			});
+			expect(
+				(await deps.tasks.lanes()).some((each) => each.id === lane.id),
+			).toBe(true);
+		},
+	);
+
 	it("leaves live, in-flight, and blocked-deferred tasks alone", async () => {
 		const live = await deps.tasks.add("Live work", null);
 		await add(deps, "live-work", { tasks: [live.id] });

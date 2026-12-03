@@ -70,10 +70,14 @@ export type ToServer =
 	/** The person typed a remark in the panel instead of saying it. */
 	| { type: "remark"; text: string }
 	/** A slice of the mic's audio while recording: 24 kHz mono 16-bit PCM, base64, for the live transcript. */
-	| { type: "audio"; pcm: string };
+	| { type: "audio"; pcm: string }
+	/** The reroll button was clicked while idle: pick a fresh unused random name for the next clip. */
+	| { type: "reroll-name" };
 
 export type ToControl =
 	| { type: "name"; name: string }
+	/** What sources the next recording will follow, shown in the panel's zero state. */
+	| { type: "context"; following: string[] }
 	/** The mic chosen last time, by label, sent when the panel connects. */
 	| { type: "mic-choice"; label: string }
 	| { type: "stop" }
@@ -81,10 +85,20 @@ export type ToControl =
 	| { type: "status"; dropped: number }
 	/** Option or Option+Command changed in the working tab, drawing an arrow or box (or off). */
 	| { type: "laser"; on: boolean; shape?: LaserShape }
-	/** A session was saved to this folder. */
-	| { type: "saved"; dir: string }
+	/** A session was saved to this folder and is now being processed. */
+	| {
+			type: "saved";
+			name: string;
+			dir: string;
+			startedAt: number;
+			stoppedAt: number;
+	  }
 	/** The session could not be saved. */
-	| { type: "save-failed"; message: string }
+	| { type: "save-failed"; name?: string; message: string }
+	/** Post-recording processing finished for a clip recorded in this launch. */
+	| { type: "processed"; name: string; dir: string }
+	/** Post-recording processing failed for a clip recorded in this launch. */
+	| { type: "process-failed"; name: string; dir: string; reason: string }
 	/** Something worth a look happened in the working tab: a row for the panel's list. */
 	| {
 			type: "signal";

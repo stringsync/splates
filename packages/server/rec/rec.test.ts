@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import { FakePs } from "core/system/testing";
+import { recPrompt } from "./browser";
 import { Rec } from "./rec";
 import { onThisMachine } from "./testing";
 
@@ -45,6 +46,48 @@ describe("Rec", () => {
 
 		expect(ps.getCalls()).toEqual([
 			"rec record --name brave-otter --url http://localhost:3000 --docker=web-1,db-1 --tail /tmp/dev.log",
+		]);
+	});
+
+	it("passes --random-names only when randomNames is true", async () => {
+		const ps = new FakePs();
+		ps.setCaptureOutput(JSON.stringify({ running: false }), "");
+		const rec = new Rec(ps);
+
+		const suggested = await rec.start(
+			new Request("http://x/api/rec/open", {
+				method: "POST",
+				body: JSON.stringify({
+					name: "brave-otter",
+					randomNames: true,
+					url: "about:blank",
+					docker: [],
+					tails: [],
+				}),
+			}),
+		);
+		expect(suggested.status).toBe(204);
+
+		const custom = await rec.start(
+			new Request("http://x/api/rec/open", {
+				method: "POST",
+				body: JSON.stringify({
+					name: "checkout-bug",
+					randomNames: false,
+					url: "about:blank",
+					docker: [],
+					tails: [],
+				}),
+			}),
+		);
+		expect(custom.status).toBe(204);
+
+		const recordCalls = ps
+			.getCalls()
+			.filter((call) => call.startsWith("rec record"));
+		expect(recordCalls).toEqual([
+			"rec record --name brave-otter --url about:blank --random-names",
+			"rec record --name checkout-bug --url about:blank",
 		]);
 	});
 
@@ -260,5 +303,195 @@ describe("Rec", () => {
 		expect(onThisMachine("https://s.dev/a", over("s.dev"), null)).toBe(
 			"https://s.dev/a",
 		);
+	});
+
+	it("passes --on-processed-url and a per-run token when localOrigin is known", () => {
+		const ps = new FakePs();
+		new Rec(ps, { localOrigin: () => LOCAL }).open({
+			name: "brave-otter",
+			url: "about:blank",
+			docker: [],
+			tails: [],
+		});
+
+		const call = ps.getCalls()[0] ?? "";
+		expect(call).toContain(`--on-processed-url ${LOCAL}/api/rec/processed`);
+		const match = call.match(/--on-processed-token (\S+)/);
+		expect(match?.[1]?.length).toBeGreaterThan(20);
+	});
+
+	it("rejects processed callbacks with missing or wrong bearer tokens", async () => {
+		const ps = new FakePs();
+		const dispatched: unknown[] = [];
+		const rec = new Rec(ps, {
+			localOrigin: () => LOCAL,
+			dispatchConversation: async (...args) => {
+				dispatched.push(args);
+			},
+		});
+		rec.open({
+			name: "clip-1",
+			url: "about:blank",
+			docker: [],
+			tails: [],
+			autoSend: { enabled: true, agent: null },
+		});
+
+		const missing = await rec.processed(
+			new Request(`${LOCAL}/api/rec/processed`, {
+				method: "POST",
+				body: JSON.stringify({ name: "clip-1", dir: "/tmp/clip-1" }),
+			}),
+		);
+		expect(missing.status).toBe(401);
+
+		const wrong = await rec.processed(
+			new Request(`${LOCAL}/api/rec/processed`, {
+				method: "POST",
+				headers: { authorization: "Bearer wrong-token" },
+				body: JSON.stringify({ name: "clip-1", dir: "/tmp/clip-1" }),
+			}),
+		);
+		expect(wrong.status).toBe(401);
+		expect(dispatched).toEqual([]);
+	});
+
+	it("dispatches an Autopick or chosen-agent conversation once per clip and stays sticky across clips", async () => {
+		const ps = new FakePs();
+		ps.setCaptureOutput(JSON.stringify({ running: false }), "");
+		const dispatched: {
+			project: string;
+			agent: unknown;
+			prompt: string;
+		}[] = [];
+		const rec = new Rec(ps, {
+			localOrigin: () => LOCAL,
+			dispatchConversation: async (project, agent, prompt) => {
+				dispatched.push({ project, agent, prompt });
+			},
+		});
+
+		// Default is unchecked.
+		expect(rec.autoSendState().enabled).toBe(false);
+		expect(rec.autoSendState().agent).toBeNull();
+
+		await rec.start(
+			new Request(`${LOCAL}/api/rec/open?project=shop`, {
+				method: "POST",
+				body: JSON.stringify({
+					name: "clip-1",
+					url: "about:blank",
+					docker: [],
+					tails: [],
+					autoSend: { enabled: true, agent: null },
+				}),
+			}),
+		);
+
+		const call = ps.getCalls().find((each) => each.startsWith("rec record"));
+		const token = call?.match(/--on-processed-token (\S+)/)?.[1] ?? "";
+		expect(token).not.toBe("");
+
+		const postProcessed = (name: string) =>
+			rec.processed(
+				new Request(`${LOCAL}/api/rec/processed`, {
+					method: "POST",
+					headers: { authorization: `Bearer ${token}` },
+					body: JSON.stringify({ name, dir: `/tmp/${name}` }),
+				}),
+			);
+
+		// First clip dispatches via Autopick (null) with the read-only review prompt.
+		const first = await postProcessed("clip-1");
+		expect(first.status).toBe(200);
+		expect(await first.json()).toEqual({ dispatched: true });
+		expect(dispatched).toEqual([
+			{ project: "shop", agent: null, prompt: recPrompt("clip-1") },
+		]);
+
+		// Duplicate callback for the same clip is deduplicated.
+		const dup = await postProcessed("clip-1");
+		expect(dup.status).toBe(200);
+		expect(await dup.json()).toEqual({ dispatched: false });
+		expect(dispatched).toHaveLength(1);
+
+		// Auto-send stays sticky (enabled) for a second clip in the same launch,
+		// and switching to a specific agent/model/effort takes effect immediately.
+		expect(rec.autoSendState().enabled).toBe(true);
+		const picked = { agent: "claude", model: "sonnet", effort: "high" };
+		const updated = await rec.setAutoSend(
+			new Request(`${LOCAL}/api/rec/auto-send?project=shop`, {
+				method: "PUT",
+				body: JSON.stringify({ agent: picked }),
+			}),
+		);
+		expect(updated.status).toBe(200);
+
+		const second = await postProcessed("clip-2");
+		expect(second.status).toBe(200);
+		expect(await second.json()).toEqual({ dispatched: true });
+		expect(dispatched).toHaveLength(2);
+		expect(dispatched[1]).toEqual({
+			project: "shop",
+			agent: picked,
+			prompt: recPrompt("clip-2"),
+		});
+	});
+
+	it("skips dispatch when cancelled for a processing clip or when unchecked", async () => {
+		const ps = new FakePs();
+		const dispatched: string[] = [];
+		const rec = new Rec(ps, {
+			localOrigin: () => LOCAL,
+			dispatchConversation: async (_project, _agent, prompt) => {
+				dispatched.push(prompt);
+			},
+		});
+		rec.open({
+			name: "clip-1",
+			url: "about:blank",
+			docker: [],
+			tails: [],
+			autoSend: { enabled: true, agent: null },
+		});
+		const token =
+			ps.getCalls()[0]?.match(/--on-processed-token (\S+)/)?.[1] ?? "";
+
+		const cancelled = await rec.cancelAutoSend(
+			new Request(`${LOCAL}/api/rec/auto-send/cancel`, {
+				method: "POST",
+				body: JSON.stringify({ name: "clip-1" }),
+			}),
+		);
+		expect(cancelled.status).toBe(200);
+		expect((await cancelled.json()).cancelled).toEqual(["clip-1"]);
+
+		const res = await rec.processed(
+			new Request(`${LOCAL}/api/rec/processed`, {
+				method: "POST",
+				headers: { authorization: `Bearer ${token}` },
+				body: JSON.stringify({ name: "clip-1", dir: "/tmp/clip-1" }),
+			}),
+		);
+		expect(res.status).toBe(200);
+		expect(await res.json()).toEqual({ dispatched: false });
+		expect(dispatched).toEqual([]);
+
+		// Unchecking disables dispatch for subsequent clips too.
+		await rec.setAutoSend(
+			new Request(`${LOCAL}/api/rec/auto-send`, {
+				method: "PUT",
+				body: JSON.stringify({ enabled: false }),
+			}),
+		);
+		const res2 = await rec.processed(
+			new Request(`${LOCAL}/api/rec/processed`, {
+				method: "POST",
+				headers: { authorization: `Bearer ${token}` },
+				body: JSON.stringify({ name: "clip-2", dir: "/tmp/clip-2" }),
+			}),
+		);
+		expect(await res2.json()).toEqual({ dispatched: false });
+		expect(dispatched).toEqual([]);
 	});
 });

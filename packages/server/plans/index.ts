@@ -22,6 +22,7 @@ export {
 } from "./plans";
 export {
 	AUTO_ALLOWED,
+	CARD_CHECK,
 	CHECKPOINT,
 	continuedReference,
 	conversationHandOffReference,
@@ -29,6 +30,7 @@ export {
 	directive,
 	eventReference,
 	handOffReference,
+	isUpdate,
 	leadingDirectives,
 	MERGE,
 	quotaHandOffReference,

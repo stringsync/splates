@@ -110,6 +110,8 @@ export class Conversation
 	private readonly leftRunning: LeftRunning;
 	/** Under way while the agent starts or comes back, for a prompt to wait on. */
 	opening: Promise<void> | null = null;
+	/** One-shot planning hint settled by Autopick, consumed by the first prompt sent to the agent. */
+	private pendingHint: string | null = null;
 	/** Non-zero while `close` flushes and tears down the process, preventing `ended` races. */
 	private closing = 0;
 	/** Stops the agent once it has sat idle `IDLE_STOP`; null while it works. */
@@ -748,6 +750,13 @@ export class Conversation
 	autopicked(pick: AutopickSet): void {
 		this.log.write({ kind: "auto-pick", pick, at: this.now() });
 		this.set({ autoPick: { ...pick, overridden: false } });
+	}
+
+	/** Consumes a one-shot planning hint settled at start, or returns null when none is pending. */
+	takeOpeningHint(): string | null {
+		const hint = this.pendingHint;
+		this.pendingHint = null;
+		return hint;
 	}
 
 	/**
@@ -1813,10 +1822,13 @@ export class Conversation
 		started: Omit<Picked, "agent">,
 	): Promise<void> {
 		const picked = await picking.catch(() => null);
-		const { agent, model, settings } = picked ?? {
+		const { agent, model, settings, hint } = picked ?? {
 			...started,
 			agent: this.ran as Agent,
 		};
+		if (hint !== undefined && hint !== "") {
+			this.pendingHint = hint;
+		}
 		if (agent.id !== this.state.agent) {
 			this.ran = agent;
 			runOn(this.state, agent.id);
@@ -2021,6 +2033,8 @@ export interface Picked<A = Agent> {
 	model?: string;
 	/** Values to set, by setting id, once the session offers them. */
 	settings: Record<string, string>;
+	/** Optional one-line planning hint derived from Jev classification for the first prompt. */
+	hint?: string;
 }
 
 /** What a conversation starts from, beyond its state: what its log or its caller said. */

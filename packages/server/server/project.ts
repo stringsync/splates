@@ -7,6 +7,7 @@ import {
 	contextOf,
 	ExhaustedPlans,
 	lifting,
+	projectJudge,
 	QueueAutopick,
 	reserveHold,
 } from "../autopick";
@@ -189,6 +190,7 @@ export async function serveProject(
 		await automations.start(conversations, journal);
 		conversations.url = context.url;
 		conversations.lift = lifting(project, conversations, { slug });
+		conversations.setJudge((who) => projectJudge(project, slug, who));
 		const startAll = (): void => {
 			starting = starting
 				.then(() => startDispatched({ service, conversations, log }))
@@ -529,7 +531,10 @@ export async function serveProject(
 		...new CredRoutes(project, watch, raiseCredSignal),
 		...new BudgetRoutes(project),
 		...automations.routes,
-		...new ShipPlanRoutes(shipCommands),
+		...new ShipPlanRoutes(
+			shipCommands,
+			storage.document("ship-suggested-dismissed.json"),
+		),
 		...new ShipRunRoutes(shipEngine, shipComposer, shipFixes),
 		rigs: rigRoutes.rigs,
 		rigStart: rigRoutes.start,

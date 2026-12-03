@@ -1,7 +1,6 @@
 import { Disposer, disposables, type Resource } from "core/disposable";
-import { Dispatcher, type Eventful } from "core/events";
+import type { Eventful } from "core/events";
 import { Duration, SystemTimer, SystemWallClock } from "core/time";
-import type { LaserMode } from "../pointer-events";
 import {
 	type RecorderStats,
 	type ToControl,
@@ -9,6 +8,24 @@ import {
 	unpackFrame,
 } from "../protocol";
 import { listMics, openMicInput } from "./mic-input";
+import {
+	type ClipEvent,
+	type ClipStatus,
+	type PanelState,
+	PanelStore,
+	type Phase,
+	type RecordedClip,
+	type SignalItem,
+} from "./panel-store";
+
+export type {
+	ClipEvent,
+	ClipStatus,
+	PanelState,
+	Phase,
+	RecordedClip,
+	SignalItem,
+};
 
 /** How long the tab may paint nothing before the last frame is drawn again, so the video keeps time. */
 const REPEAT = Duration.ms(500);
@@ -18,65 +35,24 @@ const FALLBACK = { width: 1280, height: 720 };
 /** How long to wait for the server to name the mic chosen last time. */
 const CHOICE_WAIT = Duration.secs(1);
 
-/** Where the panel is in a session's life. */
-export type Phase = "staged" | "starting" | "recording" | "saving";
-
-/** What the control panel shows. */
-/** One row of the panel's list: a signal and a small picture of the page then. */
-export type SignalItem = Omit<
-	Extract<ToControl, { type: "signal" }>,
-	"type" | "thumbnail"
-> & { id: number; thumbnail?: string };
-
-export interface PanelState {
-	phase: Phase;
-	name?: string;
-	/** When the recorder started, in wall-clock ms; 0 before it has. */
-	startedAt: number;
-	/** Whether the mic is open: `unknown` until the first try settles. */
-	mic: "unknown" | "on" | "off" | "none" | "muted";
-	/** The mic's level, 0 to 1. */
-	level: number;
-	/** The microphones Chrome lists, by label; empty until the mic has been allowed. */
-	devices: string[];
-	/** The label of the mic in use, when it is open. */
-	device?: string;
-	/** Whether Option or Option+Command is held in the working tab, drawing an arrow or box. */
-	laser: LaserMode;
-	/** What rec noticed while recording, newest first. */
-	signals: SignalItem[];
-	/** The words being said right now, so far (empty until the first arrive); null when nobody is speaking. */
-	speaking: string | null;
-	/** A line for the person: where a session was saved, what failed, what to allow. */
-	status?: string;
-	/** The folder the last session was saved to, until the next Start. */
-	saved?: string;
-	/** Why the last session could not be saved, until the next Start. */
-	saveFailed?: string;
-}
-
 /**
  * Records the working tab and the mic from the control panel. Read `state`
  * and listen for `change` to show it; call `start` and `stop` for each
- * session and `openMicSettings` when the mic is off.
+ * session, `rerollName` when idle, and `openMicSettings` when the mic is off.
  */
 // The screencast is painted onto a canvas the person never sees, which
 // `MediaRecorder` records with the mic, handing the chunks to the server.
 export class Capture implements Eventful<{ change: PanelState }>, Resource {
 	private readonly disposer = new Disposer();
-	private readonly dispatcher = new Dispatcher<{ change: PanelState }>();
-	readonly events = this.dispatcher.events;
-	state: PanelState = {
+	private readonly store = new PanelStore({
 		phase: location.hash.includes("staged") ? "staged" : "starting",
-		startedAt: 0,
 		mic: location.hash.includes("nomic") ? "none" : "unknown",
-		level: 0,
-		devices: [],
-		laser: "off",
-		signals: [],
-		speaking: null,
-	};
-	private signalIds = 0;
+	});
+	readonly events = this.store.events;
+
+	get state(): PanelState {
+		return this.store.state;
+	}
 
 	private readonly wall = new SystemWallClock();
 	private readonly timer = new SystemTimer();
@@ -200,12 +176,7 @@ export class Capture implements Eventful<{ change: PanelState }>, Resource {
 
 	/** Starts recording, from the staged panel or as soon as it opens. */
 	start(): void {
-		this.set({
-			phase: "starting",
-			status: undefined,
-			saved: undefined,
-			saveFailed: undefined,
-		});
+		this.store.beginStart();
 		this.begin().catch((error: unknown) => {
 			this.say({ type: "failed", message: String(error) });
 			this.recorder = undefined;
@@ -229,15 +200,29 @@ export class Capture implements Eventful<{ change: PanelState }>, Resource {
 			for (const track of active?.stream.getVideoTracks() ?? []) {
 				track.stop();
 			}
+			const stoppedAt = this.wall.now();
 			this.say({
 				type: "stopped",
-				at: this.wall.now(),
+				at: stoppedAt,
 				stats: { ...this.stats, latency: percentiles(this.latencies) },
 			});
 			this.recorder = undefined;
-			this.set({ phase: "saving", laser: "off", status: "Saving…" });
+			this.store.beginSaving(stoppedAt);
 		})();
 		return this.stopping;
+	}
+
+	/** Asks the server for a fresh unused random name for the next clip; only while idle. */
+	rerollName(): void {
+		if (this.state.phase !== "staged") {
+			return;
+		}
+		this.say({ type: "reroll-name" });
+	}
+
+	/** Expands or collapses a clip row in the inline session history. */
+	toggleClip(id: number): void {
+		this.store.toggleClip(id);
 	}
 
 	/** Sends a remark the person typed; it lands in the session as typed, not spoken. */
@@ -283,19 +268,15 @@ export class Capture implements Eventful<{ change: PanelState }>, Resource {
 	private async addSignal(
 		message: Extract<ToControl, { type: "signal" }>,
 	): Promise<void> {
-		const { type: _type, thumbnail, ...rest } = message;
-		const small = thumbnail ? await shrink(thumbnail) : undefined;
-		this.set({
-			signals: [
-				{ ...rest, id: ++this.signalIds, thumbnail: small },
-				...this.state.signals,
-			].slice(0, MAX_SIGNALS),
-		});
+		const epoch = this.store.epoch;
+		const small = message.thumbnail
+			? await shrink(message.thumbnail)
+			: undefined;
+		this.store.appendSignal(message, epoch, small);
 	}
 
 	private set(change: Partial<PanelState>): void {
-		this.state = { ...this.state, ...change };
-		this.dispatcher.dispatch("change", this.state);
+		this.store.set(change);
 	}
 
 	private say(message: ToServer): void {
@@ -305,33 +286,15 @@ export class Capture implements Eventful<{ change: PanelState }>, Resource {
 	private receive(data: unknown): void {
 		if (typeof data === "string") {
 			const message = JSON.parse(data) as ToControl;
-			if (message.type === "name") {
-				this.set({ name: message.name });
-			} else if (message.type === "mic-choice") {
+			if (message.type === "mic-choice") {
 				this.chosen = message.label;
 				this.choiceHeard();
-			} else if (message.type === "saved") {
-				this.set({ phase: "staged", status: undefined, saved: message.dir });
-			} else if (message.type === "save-failed") {
-				this.set({
-					phase: "staged",
-					status: undefined,
-					saveFailed: message.message,
-				});
 			} else if (message.type === "stop") {
 				void this.stop();
-			} else if (message.type === "laser") {
-				this.set({
-					laser: message.on ? (message.shape ?? "arrow") : "off",
-				});
-			} else if (message.type === "speech-live") {
-				this.set({ speaking: message.text });
 			} else if (message.type === "signal") {
 				void this.addSignal(message);
-			} else if (message.type === "mic-settings") {
-				this.set({
-					status: "Allow the microphone in the new tab, then come back here",
-				});
+			} else if (message.type !== "status") {
+				this.store.apply(message);
 			}
 			return;
 		}
@@ -487,13 +450,7 @@ export class Capture implements Eventful<{ change: PanelState }>, Resource {
 				height: canvas.height,
 				mic: this.audio?.getAudioTracks()[0]?.label,
 			});
-			this.set({
-				phase: "recording",
-				startedAt,
-				status: undefined,
-				signals: [],
-				speaking: null,
-			});
+			this.store.beginRecording(startedAt);
 		});
 		recorder.start(1000);
 	}
@@ -522,8 +479,6 @@ function percentiles(values: number[]): RecorderStats["latency"] {
 	return { p50: at(0.5), p95: at(0.95), max: Math.round(sorted.at(-1) ?? 0) };
 }
 
-/** Rows kept in the list. */
-const MAX_SIGNALS = 100;
 /** A thumbnail's width in pixels, twice what it shows at. */
 const THUMB_WIDTH = 160;
 

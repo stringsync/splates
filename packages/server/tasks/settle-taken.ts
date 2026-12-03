@@ -1,4 +1,5 @@
 import type { Tasks } from "../board";
+import { keepsDependents } from "./worktree";
 import type { WorktreeService } from "./worktree-service";
 
 /**
@@ -40,7 +41,9 @@ export async function settleTaken(
 			}
 			settled += 1;
 		} else if (ended.ended === "removed" && ended.reason !== "blocked") {
-			await each.remove();
+			await each.remove(undefined, {
+				keepDependents: keepsDependents(ended.reason),
+			});
 			if (each.lane !== null) {
 				lanes.add(each.lane);
 			}

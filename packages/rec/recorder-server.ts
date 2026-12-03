@@ -38,7 +38,8 @@ import type { RecorderDeps, Routes, Run } from "./run";
 import { Screencast } from "./screencast";
 import { Scrubber } from "./scrubber";
 import { type Manifest, SessionFolder } from "./session-folder";
-import { manifestSources } from "./session-sources";
+import { suggestName } from "./session-names";
+import { followingLabels, manifestSources } from "./session-sources";
 import { MOMENTS_JSONL } from "./signal-detector";
 import { writeSignals } from "./write-signals";
 
@@ -59,8 +60,13 @@ export class RecorderServer {
 	private readonly dispatcher = new Dispatcher<RecorderEvents>();
 	/** Raised with each session's folder once it is saved. */
 	readonly events: Events<RecorderEvents> = this.dispatcher.events;
-	private readonly baseName: string | undefined;
-	private readonly usedNames: ReadonlySet<string>;
+	private readonly incrementBase: string;
+	private incrementIndex = 1;
+	private nextName: string;
+	private randomNames: boolean;
+	private readonly usedNames: Set<string>;
+	private readonly pickName: (used: ReadonlySet<string>) => string;
+	private following: string[];
 	private readonly server: ReturnType<typeof Bun.serve>;
 	private socket: ServerWebSocket<unknown> | undefined;
 	private screencast: Screencast | undefined;
@@ -102,8 +108,12 @@ export class RecorderServer {
 		opts: RecorderServerOptions = {},
 	) {
 		const { routes = {}, micFile, processing = () => [] } = opts;
-		this.baseName = opts.baseName;
-		this.usedNames = opts.usedNames ?? new Set();
+		this.incrementBase = opts.baseName ?? "session";
+		this.nextName = this.incrementBase;
+		this.randomNames = opts.randomNames ?? false;
+		this.usedNames = new Set(opts.usedNames ?? []);
+		this.pickName = opts.pickName ?? suggestName;
+		this.following = followingLabels(opts.sources);
 		this.micChoice = micFile ? new MicChoice(deps.fs, micFile) : undefined;
 		this.server = Bun.serve({
 			port: 0,
@@ -154,6 +164,7 @@ export class RecorderServer {
 					this.socket = socket;
 					this.closeTimer?.dispose();
 					this.say({ type: "name", name: this.currentName });
+					this.say({ type: "context", following: this.following });
 					void this.micChoice?.read().then((label) => {
 						if (label !== undefined) {
 							this.say({ type: "mic-choice", label });
@@ -175,11 +186,58 @@ export class RecorderServer {
 		});
 	}
 
-	private sessionCount = 0;
-
 	private get currentName(): string {
-		const base = this.baseName ?? "session";
-		return this.sessionCount > 1 ? `${base}-${this.sessionCount}` : base;
+		return this.run?.name ?? this.nextName;
+	}
+
+	/** Pushes a live processing completion update to the connected control panel. */
+	reportProcessed(name: string, dir: string): void {
+		this.say({ type: "processed", name, dir });
+	}
+
+	/** Pushes a live processing failure update to the connected control panel. */
+	reportProcessFailed(name: string, dir: string, reason: string): void {
+		this.say({ type: "process-failed", name, dir, reason });
+	}
+
+	private nextIncrementName(): string {
+		let candidate: string;
+		do {
+			this.incrementIndex++;
+			candidate = `${this.incrementBase}-${this.incrementIndex}`;
+		} while (this.usedNames.has(candidate));
+		return candidate;
+	}
+
+	private nextRandomName(avoid?: string): string {
+		if (avoid !== undefined) {
+			try {
+				return this.pickName(new Set([...this.usedNames, avoid]));
+			} catch {
+				// Fall back to allowing `avoid` if it is the last unused name in the vocabulary.
+			}
+		}
+		try {
+			return this.pickName(this.usedNames);
+		} catch {
+			return this.nextIncrementName();
+		}
+	}
+
+	private advanceName(savedName: string): void {
+		this.usedNames.add(savedName);
+		this.nextName = this.randomNames
+			? this.nextRandomName()
+			: this.nextIncrementName();
+	}
+
+	private rerollName(): void {
+		if (this.run) {
+			return;
+		}
+		this.randomNames = true;
+		this.nextName = this.nextRandomName(this.nextName);
+		this.say({ type: "name", name: this.nextName });
 	}
 
 	/** The session being recorded, else the last one. */
@@ -233,6 +291,8 @@ export class RecorderServer {
 		const skip = new OtherPages(origin);
 		this.cdp = cdp;
 		this.capture = opts;
+		this.following = followingLabels(opts);
+		this.say({ type: "context", following: this.following });
 		this.staged = opts.staged ?? false;
 		this.noMic = opts.noMic ?? false;
 		const { id } = await cdp.send<{ id: string }>("Extensions.loadUnpacked", {
@@ -363,15 +423,27 @@ export class RecorderServer {
 					this.laserMode = "off";
 				}
 				const manifest = await this.finalize(run, stats).catch((why) => {
-					this.say({ type: "save-failed", message: String(why) });
+					this.say({
+						type: "save-failed",
+						name: run.name,
+						message: String(why),
+					});
 					throw why;
 				});
 				this.last = run.session;
-				this.say({ type: "saved", dir: run.session.dir });
+				this.advanceName(run.name);
+				this.say({
+					type: "saved",
+					name: run.name,
+					dir: run.session.dir,
+					startedAt: manifest.startedAt,
+					stoppedAt: manifest.stoppedAt,
+				});
+				this.say({ type: "name", name: this.nextName });
 				this.dispatcher.dispatch("saved", { dir: run.session.dir, manifest });
 				return manifest;
 			},
-			() => this.currentName,
+			() => run.name,
 		);
 		return run.saved;
 	}
@@ -488,7 +560,14 @@ export class RecorderServer {
 				);
 				// A failure nobody awaits yet must not crash rec.
 				done.catch(() => {});
+				if (this.usedNames.has(this.nextName)) {
+					this.nextName = this.randomNames
+						? this.nextRandomName()
+						: this.nextIncrementName();
+				}
+				const clipName = this.nextName;
 				const fresh: Run = {
+					name: clipName,
 					started: said,
 					writing: Promise.resolve(),
 					session: undefined as unknown as SessionFolder,
@@ -499,20 +578,13 @@ export class RecorderServer {
 					failed,
 					done,
 				};
-				do {
-					this.sessionCount++;
-				} while (this.usedNames.has(this.currentName));
-				this.say({ type: "name", name: this.currentName });
+				this.say({ type: "name", name: clipName });
 				this.run = fresh;
 				this.began(said);
 				fresh.writing = (async () => {
 					const dir =
 						typeof this.dir === "string" ? this.dir : await this.dir.next();
-					fresh.session = new SessionFolder(
-						this.deps.fs,
-						dir,
-						this.currentName,
-					);
+					fresh.session = new SessionFolder(this.deps.fs, dir, clipName);
 					await fresh.session.begin(said.mimeType);
 					await this.beginCapture(fresh);
 				})();
@@ -553,6 +625,9 @@ export class RecorderServer {
 				return;
 			case "open-mic-settings":
 				void this.openMicSettings();
+				return;
+			case "reroll-name":
+				this.rerollName();
 				return;
 			case "failed": {
 				const error = new Error(`the control window failed: ${said.message}`);

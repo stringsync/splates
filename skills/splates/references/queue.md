@@ -83,7 +83,12 @@ know it:
 - **What done looks like and how to check it**: the test, render or command
   that proves it.
 - **Calls already made**: what the user chose and where, so the agent does
-  not ask again or pick differently.
+  not ask again or pick differently. When queueing tasks after an approved
+  `## 📝 Plan: lane <name>` card or user Q&A, write a `Settled:` section in
+  each child task's detail recording the approved choices so the worker taking
+  it builds directly without re-planning unless code inspection reveals a
+  visual choice, cleanup/one-way risk, or unexpected tradeoff not covered by
+  `Settled:`.
 - **The edges**: what is out of scope, and related tasks by number.
 
 A detail that only restates the subject fails, however long. A good one:
@@ -190,9 +195,10 @@ When a task cannot start before another merges, link it: `splates task add
 `--remove-blocked-by 12`), never only in its detail. Link only for a real
 order (it needs the other's code or data, or changes its files, even in the
 same lane), never for priority. splates warns whoever takes it early and
-drops the link when 12 merges; `task show 14` then names the commit. If 12 is
-removed unmerged, the link drops with a note that its work is not on the
-base: check 14 still makes sense.
+drops the link when 12 merges; `task show 14` then names the commit. If 12
+closes with `--reason done` or `--reason nothing`, the link drops with a note
+that its work is not on the base so 14 stays open and unblocks; if 12 is
+discarded (`moot`, `superseded`, or `task remove`), 14 is removed too.
 
 Another project's task links with its slug: `--blocked-by wren#404`. It must
 be open there; `splates --project wren task add` it first when there is none
@@ -279,8 +285,10 @@ their approved work implies; otherwise card the whole lane, naming the
 failing task and criterion. A lane you may not queue yourself, or of more
 than 5 tasks, is proposed first in a `## 📝 Plan: lane <name>` card listing
 its tasks one line each under Details, ending your turn;
-approval lets you create it (if you already started a task, remove it
-`--reason superseded` once they are added). A task added to a lane already
+approval lets you create it, carrying the approved choices into a `Settled:`
+section in each child task's detail so follow-on workers build directly unless
+surprised (if you already started a task, remove it `--reason superseded` once
+they are added). A task added to a lane already
 queued is not queued with it: queue or card it.
 
 **Say it**, one heading and a one-sentence `Why:` per task or lane you

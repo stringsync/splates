@@ -1,6 +1,10 @@
 import { SystemWallClock } from "core/time";
 import type { Conversation, Conversations } from "../conversations";
-import { NoopConversations, planPending, reviewHold } from "../conversations";
+import {
+	NoopConversations,
+	reviewHold,
+	unapprovedPlan,
+} from "../conversations";
 import type { ReapedCred } from "../creds";
 import type { DiagramRenderer } from "../diagrams";
 import { fail } from "../exit";
@@ -170,8 +174,14 @@ function servedMerge(
  * since. Null when no Plan card was posted or the latest one was approved.
  */
 export function unapprovedWhy(talks: readonly Conversation[]): string | null {
-	if (!talks.some((each) => planPending(each.state))) {
+	const states = talks
+		.map((each) => unapprovedPlan(each.state))
+		.filter((each): each is "current" | "earlier" => each !== null);
+	if (states.length === 0) {
 		return null;
+	}
+	if (states.includes("earlier")) {
+		return "This task has an unapproved Plan card from an earlier turn: re-post the full, updated Plan card reflecting everything settled in the conversation, then wait for the user to approve it (Approve or Approve & review) before merging.";
 	}
 	return "This task has a Plan card the user has not approved yet: wait for their approval on the Plan card (Approve or Approve & review) before merging.";
 }

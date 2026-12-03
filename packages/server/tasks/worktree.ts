@@ -396,11 +396,23 @@ export interface DiffSize {
 	removed: number;
 }
 
-/** Why a task can be discarded with `splates remove --reason`. */
-export const DISCARD_REASONS = ["nothing", "moot", "superseded"] as const;
+/** Why a task can be closed without merging via `splates remove --reason`. */
+export const DISCARD_REASONS = [
+	"done",
+	"nothing",
+	"moot",
+	"superseded",
+] as const;
 
-/** Why a task was discarded with `splates remove --reason`. */
+/** Why a task was closed without merging via `splates remove --reason`. */
 export type DiscardReason = (typeof DISCARD_REASONS)[number];
+
+/** True when removing a task with `reason` keeps and unblocks downstream tasks instead of cascading. */
+export function keepsDependents(
+	reason: RemoveReason | null | undefined,
+): boolean {
+	return reason === "done" || reason === "nothing";
+}
 
 /** Why a task can be removed rather than merged (including historical `redo` and `blocked`). */
 export const REMOVE_REASONS = [...DISCARD_REASONS, "redo", "blocked"] as const;
@@ -640,7 +652,7 @@ export interface Dispatched {
  * Everything a name can turn out to be. The record's own status when the
  * task is intact, and otherwise the way in which it is not.
  */
-export type WorktreeStatus =
+type WorktreeStatus =
 	| RecordStatus
 	| "absent" // nothing under this name, and no memory of one
 	| "removed" // discarded earlier; still remembered

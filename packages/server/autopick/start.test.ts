@@ -252,4 +252,24 @@ describe("startAutopick", () => {
 			expect.objectContaining({ name: "TYPESAFE_API_KEY", asked: true }),
 		]);
 	});
+
+	it("attaches a planning hint from Jev classification to the first prompt without delaying start", async () => {
+		judge = new FakeJudge({
+			...LIGHT_EDIT,
+			"clarity:settled": 0.9,
+			"clarity:unresolved": 0.1,
+			"stakes:routine": 0.9,
+			"stakes:sensitive": 0.1,
+			"verification:automated": 0.9,
+			"verification:visual": 0.1,
+		});
+		const conversation = await start();
+		await conversation.prompt("[SPLATES TASK #1]");
+		await eventually(() => agent.prompts.length === 1);
+		const first = agent.prompts[0]?.[0];
+		expect(first?.type).toBe("text");
+		expect(first?.type === "text" ? first.text : "").toContain(
+			"skip a Plan card and build directly",
+		);
+	});
 });

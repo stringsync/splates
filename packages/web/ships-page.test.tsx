@@ -857,6 +857,7 @@ describe("ShipsPage", () => {
 			expect(asked).not.toContain("/api/ship/current");
 			expect(asked).not.toContain("/api/ship/unshipped");
 			expect(asked).not.toContain("/api/ship/versions");
+			expect(asked).not.toContain("/api/ship/suggestions");
 			// No duplicate /api/ship/runs fetches from StepRail estimates either.
 			expect(asked.filter((path) => path === "/api/ship/runs")).toEqual([]);
 
@@ -1032,5 +1033,201 @@ describe("ShipsPage", () => {
 		await new Promise((resolve) => setTimeout(resolve, 20));
 		expect(opened).toEqual([]);
 		expect(location.hash).toBe("#conversations/conv-2");
+	});
+
+	test("uses suggested bumps on Pick and Needed first, and supports changelog disclosure, Override, and Reset on Review", async () => {
+		const planRequests: unknown[] = [];
+		const suggestions = {
+			"@stringsync/vexml": {
+				bump: "minor",
+				reason: "1 added, 1 fixed",
+				entries: [
+					{
+						file: "feat.md",
+						bump: "minor",
+						category: "added",
+						summary: "Retroactive visual changelog",
+						body: "Retroactive visual changelog",
+					},
+					{
+						file: "fix.md",
+						bump: "patch",
+						category: "fixed",
+						summary: "Slur endpoints across system breaks",
+						body: "Slur endpoints across system breaks",
+					},
+				],
+			},
+			"@stringsync/mdom": {
+				bump: "minor",
+				reason: "1 added",
+				entries: [
+					{
+						file: "mdom-feat.md",
+						bump: "minor",
+						category: "added",
+						summary: "Support new attribute",
+						body: "Support new attribute",
+					},
+				],
+			},
+		};
+		const targetsWithDeps = {
+			targets: [
+				{
+					command: "bin/mdom ship",
+					plan: {
+						name: "@stringsync/mdom",
+						bump: "patch",
+						dependencies: [],
+						steps: [{ id: "publish", does: "Publish mdom" }],
+					},
+				},
+				{
+					command: "bin/vexml ship",
+					plan: {
+						name: "@stringsync/vexml",
+						bump: "patch",
+						dependencies: ["@stringsync/mdom"],
+						steps: [{ id: "publish", does: "Publish vexml" }],
+					},
+				},
+			],
+			errors: [],
+		};
+		const nextFor = (name: string, bump: string | undefined) => {
+			const [major, minor, patch] =
+				name === "@stringsync/vexml"
+					? ([2, 0, 5] as const)
+					: ([1, 4, 2] as const);
+			if (bump === "major") {
+				return `${major + 1}.0.0`;
+			}
+			if (bump === "minor") {
+				return `${major}.${minor + 1}.0`;
+			}
+			return `${major}.${minor}.${patch + 1}`;
+		};
+		globalThis.fetch = (async (url: string, init?: RequestInit) => {
+			const path = String(url);
+			if (path.startsWith("/api/ship/targets")) {
+				return Response.json(targetsWithDeps);
+			}
+			if (path === "/api/ship/current") {
+				return Response.json({
+					"@stringsync/vexml": "2.0.5",
+					"@stringsync/mdom": "1.4.2",
+				});
+			}
+			if (path === "/api/ship/suggestions") {
+				return Response.json(suggestions);
+			}
+			if (path === "/api/ship/unshipped") {
+				return Response.json({
+					"@stringsync/vexml": 3,
+					"@stringsync/mdom": 2,
+				});
+			}
+			if (path === "/api/ship/versions") {
+				return Response.json({});
+			}
+			if (path === "/api/ship/plan") {
+				const body = JSON.parse(String(init?.body)) as {
+					picks: { name: string; bump?: string }[];
+				};
+				planRequests.push(body.picks);
+				const hasMdom = body.picks.some(
+					(each) => each.name === "@stringsync/mdom",
+				);
+				return Response.json({
+					waves: hasMdom
+						? [["@stringsync/mdom"], ["@stringsync/vexml"]]
+						: [["@stringsync/vexml"]],
+					targets: body.picks.map((pick) => ({
+						name: pick.name,
+						bump: pick.bump,
+						version: nextFor(pick.name, pick.bump),
+						dependencies:
+							pick.name === "@stringsync/vexml" ? ["@stringsync/mdom"] : [],
+						steps: [],
+					})),
+					offered: hasMdom
+						? []
+						: [{ name: "@stringsync/mdom", for: ["@stringsync/vexml"] }],
+				});
+			}
+			return Response.json({ runs: [] });
+		}) as unknown as typeof fetch;
+
+		const view = render(<ShipsPage />);
+		const vexmlBox = await view.findByRole("checkbox", {
+			name: "@stringsync/vexml",
+		});
+		// Wait for current + suggestions to land on the Pick card.
+		await view.findByText(/2\.0\.5 → 2\.1\.0/);
+		// Pick vexml: calm Pick card shows Suggested pill and NO bump dropdown.
+		fireEvent.click(vexmlBox);
+		expect(view.queryByLabelText("@stringsync/vexml's bump")).toBeNull();
+		expect(view.getByText("• Suggested")).toBeTruthy();
+
+		// Next -> Needed first pulls in mdom pre-selected at its suggested minor bump.
+		fireEvent.click(view.getByRole("button", { name: "Next" }));
+		await view.findByText("Ship these first?");
+		expect(planRequests[0]).toEqual([
+			{ name: "@stringsync/vexml", bump: "minor" },
+		]);
+		expect(view.getByText(/1\.4\.2 → 1\.5\.0/)).toBeTruthy();
+
+		// Next -> Review with both targets at their suggested minor bumps.
+		fireEvent.click(view.getByRole("button", { name: "Next" }));
+		await view.findByText("Ready to ship 2 targets");
+		expect(planRequests[1]).toEqual([
+			{ name: "@stringsync/mdom", bump: "minor" },
+			{ name: "@stringsync/vexml", bump: "minor" },
+		]);
+
+		// Changelog preview starts collapsed behind a shadcn Collapsible trigger.
+		const trigger = view.getByRole("button", { name: /2 changelog entries/ });
+		expect(view.queryByText("Retroactive visual changelog")).toBeNull();
+		fireEvent.click(trigger);
+		expect(await view.findByText("Retroactive visual changelog")).toBeTruthy();
+		expect(view.getByText("Slur endpoints across system breaks")).toBeTruthy();
+
+		// Quiet Override button reveals patch / minor / major and re-plans on major.
+		const vexmlCard = view.getByRole("article", { name: "@stringsync/vexml" });
+		const overrideButton = Array.from(
+			vexmlCard.querySelectorAll("button"),
+		).find((each) => each.textContent?.trim() === "Override");
+		expect(overrideButton).toBeTruthy();
+		fireEvent.click(overrideButton as HTMLButtonElement);
+		const majorButton = Array.from(vexmlCard.querySelectorAll("button")).find(
+			(each) => each.textContent?.includes("3.0.0 major"),
+		);
+		expect(majorButton).toBeTruthy();
+		fireEvent.click(majorButton as HTMLButtonElement);
+
+		await waitFor(() =>
+			expect(planRequests[2]).toEqual([
+				{ name: "@stringsync/mdom", bump: "minor" },
+				{ name: "@stringsync/vexml", bump: "major" },
+			]),
+		);
+		expect(vexmlCard.textContent).toContain("Overridden");
+		expect(vexmlCard.textContent).toContain("2.0.5");
+		expect(vexmlCard.textContent).toContain("3.0.0");
+
+		// Reset restores the suggested minor bump and re-plans.
+		const resetButton = Array.from(vexmlCard.querySelectorAll("button")).find(
+			(each) => each.textContent?.includes("Reset to 2.1.0"),
+		);
+		expect(resetButton).toBeTruthy();
+		fireEvent.click(resetButton as HTMLButtonElement);
+		await waitFor(() =>
+			expect(planRequests[3]).toEqual([
+				{ name: "@stringsync/mdom", bump: "minor" },
+				{ name: "@stringsync/vexml", bump: "minor" },
+			]),
+		);
+		expect(vexmlCard.textContent).toContain("• Suggested");
 	});
 });

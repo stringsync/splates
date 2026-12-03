@@ -13,6 +13,7 @@ import {
 	useShipsRunning,
 	useShipsWaiting,
 } from "./use-ships-waiting";
+import { useSuggestedRelease } from "./use-suggested-release";
 
 /** Status decoration attached to a navigation item's leading icon. */
 export type NavIconStatus =
@@ -50,6 +51,11 @@ export function useNavStatuses(
 	const shipsRunning = useShipsRunning();
 	const shipFailed = useShipFailed();
 	const shipRecapReady = useShipRecapReady();
+	const suggestedRelease = useSuggestedRelease();
+	const suggestedCount =
+		suggestedRelease !== null && !suggestedRelease.dismissed
+			? suggestedRelease.targets.length
+			: 0;
 
 	const statuses: Partial<Record<Page, NavPageStatus>> = {};
 
@@ -89,7 +95,13 @@ export function useNavStatuses(
 					tone: "warning",
 					label: `${asking} waiting on you`,
 				}
-			: undefined;
+			: shipIcon === undefined && suggestedCount > 0
+				? {
+						count: suggestedCount,
+						tone: "muted",
+						label: `${suggestedCount} suggested ${suggestedCount === 1 ? "release" : "releases"}`,
+					}
+				: undefined;
 
 	if (shipIcon !== undefined || shipBadge !== undefined) {
 		statuses.ships = { icon: shipIcon, badge: shipBadge };

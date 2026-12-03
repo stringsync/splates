@@ -15,13 +15,14 @@ import type { Project } from "../server/shared";
 import { FsStorage } from "../storage";
 import { AutopickStore } from "./autopick-store";
 import { DEPTHS, KINDS, type TaskClass } from "./classes";
-import type { AttachmentInfo } from "./classify";
+import type { AttachmentInfo, Classification } from "./classify";
 import {
 	type AutopickDecision,
 	type DecideContext,
 	decide,
 	decideWithout,
 } from "./decide";
+import { planningHint } from "./hint";
 import { JUDGE_CREDS, type JudgeFor, projectJudge } from "./judge";
 import { autopicked, cachedFor, decideFor } from "./judged";
 import { classificationKey } from "./key";
@@ -120,12 +121,19 @@ export async function startAutopick({
 		context,
 		...(record === null ? {} : { task: record.id }),
 	});
-	const opened = ({ pick }: AutopickDecision): Picked<string> => ({
-		agent: pick.agent,
-		...(pick.model === undefined ? {} : { model: pick.model }),
-		settings: pickSettings(pick.effort, offered[pick.agent] ?? []),
-	});
-	const starting = opened(fallback);
+	const opened = (
+		{ pick }: AutopickDecision,
+		classification: Classification | null = null,
+	): Picked<string> => {
+		const hint = planningHint(classification);
+		return {
+			agent: pick.agent,
+			...(pick.model === undefined ? {} : { model: pick.model }),
+			settings: pickSettings(pick.effort, offered[pick.agent] ?? []),
+			...(hint === null ? {} : { hint }),
+		};
+	};
+	const starting = opened(fallback, cached);
 	const conversation = start(starting.agent, {
 		...starting,
 		// Kept and logged before the agent opens on it, so its line leads what it says.
@@ -138,7 +146,7 @@ export async function startAutopick({
 							conversation,
 							judged: judged.judged,
 						}));
-				return opened(judged.decision);
+				return opened(judged.decision, judged.classification);
 			},
 			(error: unknown) => {
 				project.log.error(`Autopick could not decide: ${String(error)}`);

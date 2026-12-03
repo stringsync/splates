@@ -4,19 +4,25 @@ import type { AgentConnection } from "../agents";
 import { agentTurn, requestError, tally } from "../agents";
 import { fail } from "../exit";
 import { CHECKPOINT } from "../plans";
+import {
+	type CardCandidate,
+	cardCandidateOf,
+	checkCardCandidate,
+} from "./card-check";
 import type { ConversationFiles } from "./conversation-files";
 import { lifted } from "./heard";
 import type { ConversationDeps, ConversationHost } from "./host";
 import { delivered, said, shown, takeBack, textOf } from "./messages";
-import type {
-	Attached,
-	Checkpoint,
-	Device,
-	Message,
-	Sent,
-	Status,
-	Taking,
-	Upload,
+import {
+	type Attached,
+	type Checkpoint,
+	type Device,
+	type Message,
+	SERVER_TOLD,
+	type Sent,
+	type Status,
+	type Taking,
+	type Upload,
 } from "./state";
 
 /** How long an agent has to answer a checkpoint before it is unanswered. */
@@ -71,6 +77,8 @@ export class ConversationTurns {
 	private waiting: Resource | null = null;
 	/** Whether a checkpoint is cancelling the turn, whose end is not its own. */
 	private interrupting = false;
+	/** Aborts an in-flight outgoing card quality check if the user intervenes. */
+	private checking: AbortController | null = null;
 
 	constructor(
 		private readonly host: ConversationHost,
@@ -156,9 +164,11 @@ export class ConversationTurns {
 			if (
 				!connection.canSteer ||
 				waited ||
+				this.checking !== null ||
 				state.messages.some((each) => each.queued)
 			) {
 				this.queue(words, kept, from, marks);
+				this.checking?.abort();
 				return;
 			}
 			// Said into the turn first, so only what it took shows as steered.
@@ -297,9 +307,83 @@ export class ConversationTurns {
 	/**
 	 * Back to idle once a turn ends, then on to what was queued meanwhile,
 	 * unless the person cancelled the turn: that holds the queue until they
-	 * say something.
+	 * say something. For an eligible outgoing Plan or Question card, runs a
+	 * bounded one-shot quality check before transitioning to idle so the
+	 * conversation never flashes as needing the user when it bounces back.
 	 */
 	ended(error: string | null): void {
+		const { host } = this;
+		const { state } = host;
+		if (state.status !== "running" || !this.connection.connected) {
+			return;
+		}
+		if (this.checking !== null) {
+			return;
+		}
+		const judge = this.deps.judge;
+		if (
+			error === null &&
+			judge != null &&
+			!this.held &&
+			state.checkpoint !== "asked" &&
+			!this.interrupting &&
+			state.ask === null &&
+			!state.messages.some((each) => each.queued)
+		) {
+			const candidate = cardCandidateOf(state);
+			if (candidate !== null) {
+				const controller = new AbortController();
+				this.checking = controller;
+				void this.checkAndEnd(candidate, judge, controller);
+				return;
+			}
+		}
+		this.finishEnded(error);
+	}
+
+	/** Runs the bounded card check, bouncing once on a clear defect or finishing the turn. */
+	private async checkAndEnd(
+		candidate: CardCandidate,
+		judge: NonNullable<ConversationDeps["judge"]>,
+		controller: AbortController,
+	): Promise<void> {
+		const { host } = this;
+		const { state } = host;
+		let bounce: string | null = null;
+		try {
+			bounce = await checkCardCandidate(candidate, state, judge, {
+				timer: this.deps.timer,
+				signal: controller.signal,
+			});
+		} finally {
+			if (this.checking === controller) {
+				this.checking = null;
+			}
+		}
+		if (state.status !== "running" || !this.connection.connected) {
+			return;
+		}
+		if (
+			bounce !== null &&
+			!controller.signal.aborted &&
+			!this.held &&
+			state.checkpoint !== "asked" &&
+			!this.interrupting &&
+			state.ask === null &&
+			!state.messages.some((each) => each.queued)
+		) {
+			const at = host.now();
+			const message: Message = { ...said(bounce, at), told: SERVER_TOLD };
+			host.log.write({ kind: "prompt", text: bounce, at, told: SERVER_TOLD });
+			state.messages.push(message);
+			this.send([message]);
+			return;
+		}
+		this.finishEnded(null);
+	}
+
+	/** Transitions the finished turn to idle and dispatches any queued messages or checkpoint. */
+	private finishEnded(error: string | null): void {
 		const { host } = this;
 		const { state } = host;
 		if (state.status !== "running" || !this.connection.connected) {
@@ -620,8 +704,8 @@ export class ConversationTurns {
 
 	/** What `messages` say, as one prompt, for the tree the agent runs in. */
 	private async content(messages: Message[]) {
-		const content = await this.files.content(messages, this.connection.sees);
-		return content;
+		const hint = this.host.takeOpeningHint();
+		return this.files.content(messages, this.connection.sees, hint);
 	}
 
 	/** Settles once no turn is running, or the checkpoint has given up. */
@@ -644,6 +728,7 @@ export class ConversationTurns {
 	/** Stops the agent's turn, holding what is queued for the next prompt. */
 	private async halt(): Promise<void> {
 		this.held = true;
+		this.checking?.abort();
 		if (this.connection.asking) {
 			this.connection.answer(this.host.state.ask?.id ?? "", {
 				type: "dismiss",

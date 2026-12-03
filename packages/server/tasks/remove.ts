@@ -7,6 +7,7 @@ import { freedLine, type Slots } from "../ports";
 import {
 	DISCARD_REASONS,
 	type DiscardReason,
+	keepsDependents,
 	type RemoveReason,
 } from "./worktree";
 import type { WorktreeService } from "./worktree-service";
@@ -96,8 +97,9 @@ export async function remove(
 	// Settle board tasks right after discard, before remote branch cleanup that
 	// could be interrupted and leave them soft-locked as taken.
 	const taken = await queue.takenBy(task);
+	const keepDependents = keepsDependents(checkedReason);
 	for (const each of taken) {
-		await each.remove();
+		await each.remove(undefined, { keepDependents });
 	}
 	await queue.endLanes(
 		taken.flatMap(({ lane }) => (lane === null ? [] : [lane])),

@@ -13,6 +13,8 @@ export function target(spec: {
 	unshipped?: (ctx: Pick<Ctx, "sh">) => Promise<number>;
 	current?: (ctx: Pick<Ctx, "sh">) => Promise<string>;
 	versions?: (ctx: Pick<Ctx, "sh">) => Promise<readonly VersionChoice[]>;
+	suggest?: (ctx: Pick<Ctx, "sh">) => Promise<Suggestion | undefined>;
+	changelog?: string;
 }): Target {
 	if (!spec.name.trim()) {
 		throw new Error("A target needs a name");
@@ -45,6 +47,8 @@ export function target(spec: {
 		...(spec.unshipped && { unshipped: spec.unshipped }),
 		...(spec.current && { current: spec.current }),
 		...(spec.versions && { versions: spec.versions }),
+		...(spec.suggest && { suggest: spec.suggest }),
+		...(spec.changelog !== undefined && { changelog: spec.changelog }),
 	});
 }
 
@@ -72,6 +76,39 @@ export type VersionChoice = {
 	readonly version: string;
 	/** A short note beside it, such as "staging now" or a date. */
 	readonly note?: string;
+};
+
+/** One pending change summarized inside a target's bump suggestion. */
+export type SuggestionEntry = {
+	readonly file: string;
+	readonly bump: Bump;
+	readonly category: "breaking" | "added" | "changed" | "fixed";
+	readonly highlight?: boolean;
+	/** First-line summary for compact UI lists. */
+	readonly summary: string;
+	/** Full Markdown body of the entry. */
+	readonly body: string;
+};
+
+/** Conservative signal saying whether pending changes warrant cutting a release. */
+export type ReleaseReadiness = {
+	readonly recommend: boolean;
+	/** Short human-readable why when `recommend` is true, e.g. "1 bug fix waiting 4 days, 2 new features". */
+	readonly reason?: string;
+	/** ISO-8601 UTC timestamp of the oldest pending user-facing entry, when known. */
+	readonly oldestAt?: string;
+};
+
+/** A target's suggested semantic bump with its reason and optional release notes. */
+export type Suggestion = {
+	readonly bump: Bump;
+	/** Short explanation, such as "2 added, 1 fixed" or "internal changes only". */
+	readonly reason: string;
+	readonly entries?: readonly SuggestionEntry[];
+	/** Compiled Markdown release notes preview, when present. */
+	readonly notes?: string;
+	/** Conservative release-readiness signal derived from pending entries and their age. */
+	readonly ready?: ReleaseReadiness;
 };
 
 /** A target's artifact versions: what it runs now, and what it may follow. */
@@ -104,6 +141,10 @@ export type Target = {
 	readonly versions?: (
 		ctx: Pick<Ctx, "sh">,
 	) => Promise<readonly VersionChoice[]>;
+	/** The suggested semantic bump, reason, and release notes, when the target can tell. */
+	readonly suggest?: (ctx: Pick<Ctx, "sh">) => Promise<Suggestion | undefined>;
+	/** Project-relative changelog directory for bounded `ship changelog` inspection. */
+	readonly changelog?: string;
 };
 
 /** A step as the review screen shows it: plain data, without `done` or `run`. */

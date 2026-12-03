@@ -26,6 +26,13 @@ as a `Decision:` bullet under `## Timeline`, e.g. `- retry limit 3; 5 is the alt
 needs to know it was a choice. Note any other call there only when whoever
 resumes would need it.
 
+Never ask **permission-seeking questions** whose answer is already implied by
+the ask or repo conventions (such as whether to fix a failing typecheck or
+follow standard layout rules). Never **pad** one genuine product or visual
+question with minor companion implementation questions whose defaults belong in
+`SPLATES.md`: ask only the real call and record the minor defaults in
+`SPLATES.md`.
+
 Questions also orient the user. When an idea needs explaining, disclose it a
 chunk at a time by asking about it, so the choices themselves give bearings
 ("Is the problem the retry or the timeout?", each choice saying what it

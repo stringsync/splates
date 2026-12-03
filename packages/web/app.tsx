@@ -40,9 +40,8 @@ import { type DraftFiles, IndexedDraftFiles } from "./indexed-draft-files";
 import { WatchMerge } from "./merge-card";
 import { MigrationFailed } from "./migration-failed";
 import { NavigationContext, useShownProject } from "./navigation";
-import { useWaiting } from "./next-waiting";
+import { useWaiting, useWaitingAnywhere } from "./next-waiting";
 import { Notifications } from "./notifications";
-import { useOfflineIcon } from "./offline-icon";
 import { OpenerContext, openerOf } from "./openers";
 import { usePageMenu } from "./page-menu";
 import { PageReadings, PageReadingsContext } from "./page-readings";
@@ -70,6 +69,7 @@ import { NestedPanesContext, useSidePanes } from "./side-panes";
 import { StatsReport } from "./stats-report";
 import { StepsPopOutHost } from "./steps-pop-host";
 import { sendStuckToAgent } from "./stuck-update";
+import { useTabIcon } from "./tab-icon";
 import {
 	OpenTerminalPage,
 	ShellRunning,
@@ -139,7 +139,6 @@ export function App({
 		}),
 		["changed"],
 	);
-	useOfflineIcon(offline);
 	useDisposerEffect(
 		(disposer) => {
 			talk.start();
@@ -290,9 +289,22 @@ export function App({
 
 	const waiting = useWaiting(talk, tasks, snapshot?.todos);
 	const counted = available && waiting > 0;
+	// The tab counts every project's agents, as the sidebar's waiting line does.
+	const anywhere = useWaitingAnywhere({
+		feed: talk,
+		tasks,
+		todos: snapshot?.todos ?? NO_TODOS,
+		here: {
+			root: snapshot?.root ?? "",
+			repo: snapshot?.repo ?? "",
+			trunk: snapshot?.trunk ?? null,
+		},
+	});
+	const tabbed = available && snapshot !== null && anywhere > 0;
 	useEffect(() => {
-		document.title = counted ? `(${waiting}) ${name}` : name;
-	}, [name, counted, waiting]);
+		document.title = tabbed ? `(${anywhere}) ${name}` : name;
+	}, [name, tabbed, anywhere]);
+	useTabIcon({ offline, waiting: tabbed });
 
 	const wide = useWide();
 	const {

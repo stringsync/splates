@@ -1,7 +1,7 @@
+import type { Eventful } from "core/events";
 import { ReactiveExternalStore, useExternalStore } from "core/react";
 import { Duration, SystemTimer, SystemWallClock } from "core/time";
 import {
-	AlertTriangle,
 	Check,
 	ChevronUp,
 	Circle,
@@ -9,18 +9,13 @@ import {
 	Highlighter,
 	Mic,
 	MicOff,
-	MousePointerClick,
 	MoveUpRight,
-	RotateCw,
+	RefreshCw,
 	Square,
-	StickyNote,
-	Timer,
 	type Wifi,
-	WifiOff,
-	X,
 } from "lucide-react";
-import { Fragment, useEffect, useMemo, useState } from "react";
-import type { Capture, PanelState, SignalItem } from "./capture";
+import { useEffect, useMemo, useState } from "react";
+import type { PanelState, SignalItem } from "./capture";
 import { Button } from "./components/ui/button";
 import {
 	DropdownMenu,
@@ -40,12 +35,33 @@ import {
 } from "./components/ui/tooltip";
 import { LevelMeter } from "./level-meter";
 import { cn } from "./lib/utils";
+import { SIGNAL_KINDS, SIGNAL_TONES, type SignalTone } from "./signal-tones";
+import { type CopyFn, ZeroState } from "./zero-state";
 
 const wall = new SystemWallClock();
 const timer = new SystemTimer();
 
-/** The control panel: events above, and the timer, mic, laser and Start or Stop in a bar along the bottom. */
-export function App({ capture }: { capture: Capture }) {
+/** Control surface the panel UI subscribes to and drives. */
+export interface PanelCapture extends Eventful<{ change: PanelState }> {
+	readonly state: PanelState;
+	start(): void;
+	stop(): Promise<void>;
+	remark(text: string): void;
+	setMicEnabled(enabled: boolean): void;
+	chooseMic(label: string): void;
+	openMicSettings(): void;
+	rerollName(): void;
+	toggleClip(id: number): void;
+}
+
+/** The control panel: zero state or live events above, and the timer, mic, laser and Start or Stop along the bottom. */
+export function App({
+	capture,
+	copy = copyText,
+}: {
+	capture: PanelCapture;
+	copy?: CopyFn;
+}) {
 	const store = useMemo(
 		() =>
 			new ReactiveExternalStore(capture, (source) => source.state, ["change"]),
@@ -53,6 +69,7 @@ export function App({ capture }: { capture: Capture }) {
 	);
 	const state = useExternalStore(store);
 	const recording = state.phase === "recording";
+	const staged = state.phase === "staged";
 	return (
 		<TooltipProvider>
 			<div className="flex h-full flex-col">
@@ -63,9 +80,18 @@ export function App({ capture }: { capture: Capture }) {
 					>
 						{state.name ?? "Connecting…"}
 					</span>
-					{state.name ? <CopyNameButton name={state.name} /> : null}
+					{staged && state.name ? (
+						<RerollNameButton onReroll={() => capture.rerollName()} />
+					) : null}
+					{state.name ? <CopyNameButton name={state.name} copy={copy} /> : null}
 				</div>
-				{state.signals.length > 0 || state.speaking !== null ? (
+				{staged ? (
+					<ZeroState
+						state={state}
+						onToggleClip={(id) => capture.toggleClip(id)}
+						copy={copy}
+					/>
+				) : state.signals.length > 0 || state.speaking !== null ? (
 					<ul className="flex-1 divide-y overflow-y-auto">
 						{state.speaking !== null && <SpeakingRow text={state.speaking} />}
 						{state.signals.map((item) => (
@@ -80,14 +106,14 @@ export function App({ capture }: { capture: Capture }) {
 					<Empty className="flex-1">
 						<EmptyHeader>
 							<EmptyDescription>
-								{recording
-									? "Events will show up here as rec notices them."
-									: "Events will show up here while you record."}
+								{state.phase === "saving"
+									? "Saving…"
+									: "Events will show up here as rec notices them."}
 							</EmptyDescription>
 						</EmptyHeader>
 					</Empty>
 				)}
-				{state.status && (
+				{state.status && state.phase !== "saving" && (
 					<p
 						className="truncate px-4 pb-2 text-xs text-muted-foreground"
 						title={state.status}
@@ -95,7 +121,6 @@ export function App({ capture }: { capture: Capture }) {
 						{state.status}
 					</p>
 				)}
-				<SaveResult state={state} />
 				{recording && <RemarkInput capture={capture} />}
 				<AnnotationStrip state={state} />
 				<div className="border-t">
@@ -105,7 +130,9 @@ export function App({ capture }: { capture: Capture }) {
 					<div className="flex items-center gap-2 px-3 py-3">
 						<Clock state={state} />
 						<MicIndicator state={state} capture={capture} />
-						{recording || state.phase === "starting" ? (
+						{recording ||
+						state.phase === "starting" ||
+						state.phase === "saving" ? (
 							<Button
 								className="ml-auto rounded-full"
 								variant="secondary"
@@ -133,7 +160,7 @@ export function App({ capture }: { capture: Capture }) {
 }
 
 /** A line to type a remark into while recording; Enter sends it, marked as typed. */
-function RemarkInput({ capture }: { capture: Capture }) {
+function RemarkInput({ capture }: { capture: PanelCapture }) {
 	const [text, setText] = useState("");
 	return (
 		<form
@@ -174,8 +201,27 @@ async function copyText(text: string): Promise<void> {
 	}
 }
 
+/** Asks the server for a fresh unused random name while idle. */
+function RerollNameButton({ onReroll }: { onReroll: () => void }) {
+	return (
+		<Tooltip>
+			<TooltipTrigger asChild>
+				<Button
+					size="icon-sm"
+					variant="ghost"
+					aria-label="New random name"
+					onClick={onReroll}
+				>
+					<RefreshCw className="text-muted-foreground" />
+				</Button>
+			</TooltipTrigger>
+			<TooltipContent>New random name</TooltipContent>
+		</Tooltip>
+	);
+}
+
 /** Copies the recording's name to the clipboard, showing a check for a moment. */
-function CopyNameButton({ name }: { name: string }) {
+function CopyNameButton({ name, copy }: { name: string; copy: CopyFn }) {
 	const [copied, setCopied] = useState(false);
 	useEffect(() => {
 		if (!copied) {
@@ -192,60 +238,18 @@ function CopyNameButton({ name }: { name: string }) {
 					variant="ghost"
 					aria-label="Copy name"
 					onClick={() => {
-						void copyText(name).then(() => setCopied(true));
+						void copy(name).then(() => setCopied(true));
 					}}
 				>
-					{copied ? <Check /> : <Copy />}
+					{copied ? (
+						<Check className="text-success" />
+					) : (
+						<Copy className="text-muted-foreground" />
+					)}
 				</Button>
 			</TooltipTrigger>
 			<TooltipContent>{copied ? "Copied" : "Copy name"}</TooltipContent>
 		</Tooltip>
-	);
-}
-
-/** Where the last recording was saved, or why it was not, each with a way to copy it. */
-function SaveResult({ state }: { state: PanelState }) {
-	const [copied, setCopied] = useState(false);
-	const failed = state.saveFailed !== undefined;
-	const text = state.saveFailed ?? state.saved;
-	if (text === undefined) {
-		return null;
-	}
-	return (
-		<div className="mx-3 mb-3 rounded-md bg-secondary px-3 py-2 text-xs">
-			<div className="flex items-center gap-2">
-				{failed ? (
-					<X className="size-4 shrink-0 text-destructive" />
-				) : (
-					<Check className="size-4 shrink-0 text-success" />
-				)}
-				<span className="flex-1 font-medium">
-					{failed ? "Not saved" : "Saved"}
-				</span>
-				<Button
-					size="sm"
-					variant="ghost"
-					onClick={() => {
-						void copyText(text).then(() => {
-							setCopied(true);
-							timer.setTimeout(() => setCopied(false), Duration.ms(2000));
-						});
-					}}
-				>
-					{copied ? <Check /> : <Copy />}
-					{copied ? "Copied" : "Copy"}
-				</Button>
-			</div>
-			{/* A break opportunity after each slash keeps a path from splitting mid-word. */}
-			<p className="break-words font-mono text-muted-foreground">
-				{text.split(/(?<=\/)/).map((part, index) => (
-					<Fragment key={index}>
-						{index > 0 && <wbr />}
-						{part}
-					</Fragment>
-				))}
-			</p>
-		</div>
 	);
 }
 
@@ -290,7 +294,7 @@ function MicIndicator({
 	capture,
 }: {
 	state: PanelState;
-	capture: Capture;
+	capture: PanelCapture;
 }) {
 	if (state.mic === "none") {
 		return (
@@ -446,31 +450,6 @@ function AnnotationStrip({ state }: { state: PanelState }) {
 	);
 }
 
-const TONES = {
-	error: { dot: "bg-destructive", icon: WifiOff },
-	warn: { dot: "bg-amber-500", icon: AlertTriangle },
-	info: { dot: "bg-primary", icon: Highlighter },
-	ink: { dot: "bg-[#ff1f8f]", icon: MoveUpRight },
-} as const;
-
-const KINDS: Record<
-	SignalItem["kind"],
-	{ tone: keyof typeof TONES; icon: typeof Wifi }
-> = {
-	speech: { tone: "info", icon: Mic },
-	mark: { tone: "info", icon: StickyNote },
-	highlight: { tone: "ink", icon: Highlighter },
-	"console-error": { tone: "error", icon: AlertTriangle },
-	exception: { tone: "error", icon: AlertTriangle },
-	"request-failed": { tone: "error", icon: WifiOff },
-	"request-slow": { tone: "warn", icon: Timer },
-	"log-error": { tone: "error", icon: AlertTriangle },
-	"rage-click": { tone: "warn", icon: MousePointerClick },
-	"dead-click": { tone: "warn", icon: MousePointerClick },
-	retry: { tone: "warn", icon: RotateCw },
-	"page-error": { tone: "error", icon: AlertTriangle },
-};
-
 /** One event: its thumbnail, or its icon, with the time over a corner, then a dot and title and the detail. */
 function SignalRow({
 	item,
@@ -479,7 +458,7 @@ function SignalRow({
 	item: SignalItem;
 	startedAt: number;
 }) {
-	const { tone } = KINDS[item.kind];
+	const { tone } = SIGNAL_KINDS[item.kind];
 	const icon =
 		item.kind === "highlight"
 			? item.shape === "box"
@@ -487,7 +466,7 @@ function SignalRow({
 				: item.shape === "arrow"
 					? MoveUpRight
 					: Highlighter
-			: KINDS[item.kind].icon;
+			: SIGNAL_KINDS[item.kind].icon;
 	const secs = Math.max(0, Math.floor((item.at - startedAt) / 1000));
 	return (
 		<EventRow
@@ -529,7 +508,7 @@ function EventRow({
 	live,
 }: {
 	icon: typeof Wifi;
-	tone: keyof typeof TONES;
+	tone: SignalTone;
 	title: string;
 	detail: string;
 	thumbnail?: string;
@@ -560,7 +539,7 @@ function EventRow({
 					<span
 						className={cn(
 							"size-2 shrink-0 rounded-full",
-							TONES[tone].dot,
+							SIGNAL_TONES[tone].dot,
 							live && "animate-pulse",
 						)}
 					/>

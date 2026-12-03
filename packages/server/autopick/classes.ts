@@ -142,7 +142,7 @@ const VERIFICATIONS = [
 	),
 ] as const;
 
-/** Context judgments are recorded and explained; none of them routes. */
+/** Context judgments are recorded, explained, and used for task-start planning hints; none of them routes. */
 export const CONTEXT_CLASSES = {
 	breadth: BREADTHS,
 	clarity: CLARITIES,

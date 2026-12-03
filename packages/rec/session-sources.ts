@@ -1,6 +1,43 @@
 import type { CommandLogSpec } from "./command-logs";
 import type { Source } from "./session-folder";
 
+/** Configured extra log sources attached to a recording launch. */
+export interface ConfiguredSources {
+	docker?: string;
+	tails?: string[];
+	logs?: CommandLogSpec[];
+}
+
+/** Short display labels for what the next recording will follow in the control panel. */
+export function followingLabels(sources?: ConfiguredSources): string[] {
+	const labels: string[] = ["Console", "network"];
+	const add = (label: string) => {
+		if (label !== "" && !labels.includes(label)) {
+			labels.push(label);
+		}
+	};
+	if (sources?.docker !== undefined) {
+		if (sources.docker === "true" || sources.docker === "") {
+			add("docker");
+		} else {
+			for (const entry of sources.docker
+				.split(",")
+				.map((part) => part.trim())
+				.filter(Boolean)) {
+				add(`docker:${entry}`);
+			}
+		}
+	}
+	for (const tail of sources?.tails ?? []) {
+		const path = tail.replace(/@-\d+[smh]$/, "");
+		add(path.split("/").pop() || path);
+	}
+	for (const log of sources?.logs ?? []) {
+		add(log.name);
+	}
+	return labels;
+}
+
 /** The sources a session's manifest lists: what recorded it, from the mic's label and the log options. */
 export function manifestSources(
 	mic: string | undefined,

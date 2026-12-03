@@ -1,4 +1,6 @@
+import type { AgentPick } from "@splates/server/models";
 import type {
+	RecAutoSend,
 	RecOpen,
 	RecSessionDetail,
 	RecSessionMatch,
@@ -33,6 +35,21 @@ export async function openRec(what: RecOpen): Promise<void> {
 /** Ends the rec the server started, for when Chrome never shows or answers. */
 export async function closeRec(): Promise<void> {
 	await send("/api/rec/close", {});
+}
+
+/** Updates server-synced auto-send settings for saved clips. */
+export async function updateRecAutoSend(what: {
+	enabled?: boolean;
+	agent?: AgentPick | null;
+}): Promise<RecAutoSend> {
+	return (await sendJson("/api/rec/auto-send", "PUT", what)) as RecAutoSend;
+}
+
+/** Cancels auto-send for a clip currently processing while still saving it to History. */
+export async function cancelRecAutoSend(name: string): Promise<RecAutoSend> {
+	return (await sendJson("/api/rec/auto-send/cancel", "POST", {
+		name,
+	})) as RecAutoSend;
 }
 
 const sessionPath = (name: string) =>

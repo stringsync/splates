@@ -30,6 +30,13 @@ describe("ShipPlanRoutes", () => {
 		expect(await response.json()).toEqual({ net: 3 });
 	});
 
+	it("reads bump suggestions", async () => {
+		const response = await routes().shipSuggestions();
+		expect(await response.json()).toEqual({
+			net: { bump: "minor", reason: "1 added" },
+		});
+	});
+
 	it("composes a pick", async () => {
 		const response = await routes().shipPlan(
 			post({ picks: [{ name: "net" }] }),
@@ -64,6 +71,7 @@ const routes = () =>
 				"bin/net ship plan": net,
 				"bin/net ship plan --target net": net,
 				"bin/net ship unshipped": { net: 3 },
+				"bin/net ship suggest": { net: { bump: "minor", reason: "1 added" } },
 			}),
 			"/r",
 		),

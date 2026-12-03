@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required for every conversation in a splates repository (code or not): covers the splates CLI (git worktrees, tasks, merging without PRs, lanes, signals) and required reply card formats. Read it before replying whenever asking the user to do anything by hand or in another app, dashboard, or console (use a Steps card), asking a question, proposing a plan or answering what you think of an idea, comparing options or showing screenshots, recordings, diagrams, or HTML artifacts, investigating or changing code, running tests, heavy, destructive, or paid commands (even when asked), waiting on or scheduling anything outside the conversation (deploys, releases, timers, spare quota), or handling [SPLATES ...], #rec:<name>, or #<project>.<name> directives."
-version: 2.1.9
+version: 2.2.0
 ---
 
 # Using splates
@@ -90,11 +90,23 @@ The agent that starts each task handles its implementation plan.
    - **Post it, then end your turn and wait** for approval before editing:
      building on your own picks risks work the user would not want, and
      `splates merge` refuses while a posted Plan card has no user approval.
-   - **Exception:** a trivial, unambiguous change with no design or API choice
-     (a typo, a localized bug fix, a compiler-checked rename) skips the plan:
-     fill in `SPLATES.md`, say so in one line (`Small and easy to revert:
-     building directly.`), and build. A change to a schema or to how records
-     are interpreted, kept or removed is never trivial.
+   - **Exception:** build directly (fill in `SPLATES.md`, state a one-line
+     heads-up such as `Settled and reversible: building directly.` or `Small
+     and easy to revert: building directly.`, and build) whenever all four
+     hold:
+     1. **Reversible:** `git revert` undoes everything (no schema, stored
+        state, record interpretation/retention change, or external side
+        effect).
+     2. **Settled and precedented:** the ask or a `Settled:` block in the task
+        detail settles behavior, or the change copies an established repo
+        pattern (including typos, localized bug fixes, and compiler-checked
+        renames).
+     3. **Non-visual:** no UI layout, styling, copy, or UX feel (UI work still
+        gets mockups and a Plan card).
+     4. **Bounded and automatically checkable:** `Targeted` or `Self-contained`
+        inside one project, verified by automated tests or typecheck.
+     Changes carrying `Cleanup`, `One-way`, `Invasive`, `Complex`, `Breaking`,
+     `Security`, `Paid`, or any UI/visual choice still require a Plan card.
    - **Visuals:** for any UI change or visual choice, build mockups eagerly
      and show them inline, mobile first, good at phone and desktop widths
      ([references/showing.md](references/showing.md)).
@@ -160,9 +172,12 @@ The agent that starts each task handles its implementation plan.
    main tree it prints once it finishes. It removes the worktree, so chain
    nothing after it. When it refuses, read
    [references/merge.md](references/merge.md).
-   Never leave a task behind: when there is nothing to change, or the work is
-   moot or superseded, `cd "$(splates path)"` and run
-   `splates remove <task> --reason <nothing|moot|superseded>`. To set work
+   Never leave a task behind: when a non-code task finishes (such as a `Design:`
+   task), when there is nothing to change, or when the work is moot or
+   superseded, `cd "$(splates path)"` and run
+   `splates remove <task> --reason <done|nothing|moot|superseded>` (`done` and
+   `nothing` keep and unblock downstream tasks; `moot` and `superseded` remove
+   them too). To set work
    aside and return it to the queue or board (blocked or to redo later), run
    `splates defer <task> --why "<reason>"` with `--blocked-by <ids>`,
    `--queue`, or `--board`.
@@ -377,6 +392,7 @@ was removed, or was blocked.
 | `[SPLATES TASK <task>]` | Run `splates claim <task>`, read `SPLATES.md`, and continue from where it stands. |
 | `[SPLATES MERGE]` | Record merge review approval, then land ([references/merge.md](references/merge.md)). |
 | `[SPLATES APPROVE]` | Read as feedback on the plan. |
+| `[SPLATES CARD CHECK]` | One-shot coaching bounce-back on a Plan or Question card you just posted: attach missing mockups on a visual question, drop a rubber-stamp non-visual question in favor of its `(chosen)` default recorded in `SPLATES.md`, or revise/add a simpler option on an overcomplicated plan, then re-post cleanly. |
 | `[SPLATES RUN ALLOWED]` | Run the command your run-command card asked for, then carry on. |
 | `[SPLATES RUN DENIED]` | Skip that command; carry on without it or ask what to do instead. |
 | `[SPLATES RETRIED]` | Merge again ([references/merge.md](references/merge.md), When a merge fails). |

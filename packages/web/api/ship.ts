@@ -1,10 +1,17 @@
 import type {
+	Bump,
 	Composed,
 	Currents,
 	Listing,
 	Pick,
+	ReleaseReadiness,
 	RunState,
 	Shippables,
+	SuggestedRelease,
+	SuggestedReleaseTarget,
+	Suggestion,
+	SuggestionEntry,
+	Suggestions,
 	Supervise,
 	Unshipped,
 	Waiting,
@@ -95,6 +102,189 @@ export async function shipUnshipped(): Promise<Unshipped> {
 			(entry): entry is [string, number] => typeof entry[1] === "number",
 		),
 	);
+}
+
+/** Each target's suggested bump and release-note preview, by name, for those that can say. */
+export async function shipSuggestions(): Promise<Suggestions> {
+	const response = await answered(scoped("/api/ship/suggestions"), {
+		within: Duration.mins(1),
+	});
+	if (!response.ok) {
+		throw new ApiError("error", `/api/ship/suggestions: ${response.status}`);
+	}
+	const body: unknown = await response.json();
+	if (typeof body !== "object" || body === null) {
+		return {};
+	}
+	return Object.fromEntries(
+		Object.entries(body).flatMap(([name, value]): [string, Suggestion][] => {
+			if (!isSuggestion(value)) {
+				return [];
+			}
+			return [[name, value]];
+		}),
+	);
+}
+
+const VALID_BUMPS = new Set<string>(["patch", "minor", "major"]);
+const VALID_CATEGORIES = new Set<string>([
+	"breaking",
+	"added",
+	"changed",
+	"fixed",
+]);
+
+function isBump(value: unknown): value is Bump {
+	return typeof value === "string" && VALID_BUMPS.has(value);
+}
+
+function isSuggestionEntry(value: unknown): value is SuggestionEntry {
+	if (typeof value !== "object" || value === null) {
+		return false;
+	}
+	const entry = value as Record<string, unknown>;
+	return (
+		typeof entry.file === "string" &&
+		isBump(entry.bump) &&
+		typeof entry.category === "string" &&
+		VALID_CATEGORIES.has(entry.category) &&
+		typeof entry.summary === "string" &&
+		typeof entry.body === "string"
+	);
+}
+
+function isReleaseReadiness(value: unknown): value is ReleaseReadiness {
+	if (typeof value !== "object" || value === null) {
+		return false;
+	}
+	const item = value as Record<string, unknown>;
+	if (typeof item.recommend !== "boolean") {
+		return false;
+	}
+	if (item.reason !== undefined && typeof item.reason !== "string") {
+		return false;
+	}
+	if (item.oldestAt !== undefined && typeof item.oldestAt !== "string") {
+		return false;
+	}
+	return true;
+}
+
+function isSuggestion(value: unknown): value is Suggestion {
+	if (typeof value !== "object" || value === null) {
+		return false;
+	}
+	const item = value as Record<string, unknown>;
+	if (!isBump(item.bump) || typeof item.reason !== "string") {
+		return false;
+	}
+	if (
+		item.entries !== undefined &&
+		(!Array.isArray(item.entries) || !item.entries.every(isSuggestionEntry))
+	) {
+		return false;
+	}
+	if (item.notes !== undefined && typeof item.notes !== "string") {
+		return false;
+	}
+	if (item.ready !== undefined && !isReleaseReadiness(item.ready)) {
+		return false;
+	}
+	return true;
+}
+
+const EMPTY_SUGGESTED: SuggestedRelease = {
+	waves: [],
+	targets: [],
+	key: "",
+	dismissed: false,
+};
+
+function isSuggestedReleaseTarget(
+	value: unknown,
+): value is SuggestedReleaseTarget {
+	if (typeof value !== "object" || value === null) {
+		return false;
+	}
+	const item = value as Record<string, unknown>;
+	if (
+		typeof item.name !== "string" ||
+		(item.reason !== "ready" && item.reason !== "dependency")
+	) {
+		return false;
+	}
+	if (
+		item.requiredBy !== undefined &&
+		(!Array.isArray(item.requiredBy) ||
+			!item.requiredBy.every((each) => typeof each === "string"))
+	) {
+		return false;
+	}
+	if (item.suggestion !== undefined && !isSuggestion(item.suggestion)) {
+		return false;
+	}
+	if (item.unshipped !== undefined && typeof item.unshipped !== "number") {
+		return false;
+	}
+	return true;
+}
+
+/** Wave-ordered suggested release bundle and whether its current fingerprint is dismissed. */
+export async function shipSuggestedRelease(): Promise<SuggestedRelease> {
+	const response = await answered(scoped("/api/ship/suggested-release"), {
+		within: Duration.mins(1),
+	});
+	if (!response.ok) {
+		throw new ApiError(
+			"error",
+			`/api/ship/suggested-release: ${response.status}`,
+		);
+	}
+	const body: unknown = await response.json();
+	if (typeof body !== "object" || body === null) {
+		return EMPTY_SUGGESTED;
+	}
+	const item = body as Record<string, unknown>;
+	if (
+		!Array.isArray(item.waves) ||
+		!item.waves.every(
+			(wave) =>
+				Array.isArray(wave) && wave.every((name) => typeof name === "string"),
+		) ||
+		!Array.isArray(item.targets) ||
+		!item.targets.every(isSuggestedReleaseTarget) ||
+		typeof item.key !== "string" ||
+		typeof item.dismissed !== "boolean"
+	) {
+		return EMPTY_SUGGESTED;
+	}
+	return {
+		waves: item.waves,
+		targets: item.targets,
+		key: item.key,
+		dismissed: item.dismissed,
+	};
+}
+
+/** Dismisses the current suggested release bundle until pending entries change. */
+export async function dismissSuggestedRelease(key: string): Promise<void> {
+	const response = await answered(
+		scoped("/api/ship/suggested-release/dismiss"),
+		{
+			method: "POST",
+			headers: { "content-type": "application/json" },
+			body: JSON.stringify({ key }),
+		},
+	);
+	if (!response.ok) {
+		const body = (await response.json().catch(() => ({}))) as {
+			error?: string;
+		};
+		throw new ApiError(
+			"error",
+			body.error ?? `/api/ship/suggested-release/dismiss: ${response.status}`,
+		);
+	}
 }
 
 /** One plan of `picks`: the steps in order, and the dependencies left unpicked. */

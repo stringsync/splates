@@ -254,61 +254,45 @@ export function QuestionCards({
 			? evalQuestionOf(listed[0]?.body ?? "")
 			: null;
 	const hasReview = answer === null && lone === null;
+	// Answered, every question shows, as on any other card.
+	const sheet = paged && live && (listed.length > 0 || decidePlan);
 	// Every question down the card, as asked for from the steps.
 	const [whole, setWhole] = useState(false);
-	// A plan's body gets a step of its own ahead of its questions, so the
-	// question that approves it is never on the same screen, where it is easy
-	// to miss on a phone.
-	const lead =
-		planned !== null &&
-		planned.body !== "" &&
-		live &&
-		(paged || (stepped && !whole))
-			? 1
-			: 0;
-	// Answered, every question shows, as on any other card.
-	const sheet =
-		paged && live && (listed.length > 0 || decidePlan || lead === 1);
 	// A plan's decision and review each get a step of their own; ordinary cards
 	// step when there are two or more questions.
 	const steppable =
-		!paged &&
-		stepped &&
-		live &&
-		(listed.length > 1 || decidePlan || lead === 1);
+		!paged && stepped && live && (listed.length > 1 || decidePlan);
 	// One step at a time in place, as on a desktop.
 	const stepping = steppable && !whole;
 	const paging = sheet || stepping;
 	// Step layout shared by mobile sheets and desktop stepped cards:
-	//   0 (when a plan has a body): the plan alone
-	//   each question
+	//   0..N-1: each question
 	//   decisionPage (when decidePlan): dedicated Decide step
 	//   reviewPage (when hasReview): shared Review & send step
 	const [page, setPage] = useState(0);
-	const decisionPage = decidePlan ? lead + listed.length : null;
+	const decisionPage = decidePlan ? listed.length : null;
 	const reviewPage = hasReview
 		? decidePlan
-			? lead + listed.length + 1
-			: lead + listed.length
-		: Math.max(0, lead + listed.length - 1);
-	// The question the page shows, by position; negative on the plan's page.
-	const shownAt = page - lead;
+			? listed.length + 1
+			: listed.length
+		: Math.max(0, listed.length - 1);
 	const sending = page >= reviewPage;
 	// The questions turned to, whose answers have been seen.
-	const [seen, setSeen] = useState<ReadonlySet<number>>(
-		() => new Set(lead === 1 ? [] : [0]),
-	);
+	const [seen, setSeen] = useState<ReadonlySet<number>>(() => new Set([0]));
 	// Whether the page turned to takes the focus, and raises the keyboard
 	// even on a touch screen, as when Enter turned it from a field; null when
 	// the focus stays where it is, as on the button that turned it. Turning to
-	// the review page always lands on its stop (quietly on touch) because Next
+	// the review page lands on its stop (quietly on touch) because Next
 	// unmounts into Send and the Review pill would otherwise swallow Enter.
+	// A plan card never takes the focus unasked: only Enter moves it there.
 	const landing = useRef<{ typing: boolean } | null>(null);
 	const turn = (to: number, land: { typing: boolean } | null = null) => {
 		const move = () => {
-			landing.current = land ?? (to === reviewPage ? { typing: false } : null);
+			landing.current =
+				land ??
+				(to === reviewPage && planned === null ? { typing: false } : null);
 			setPage(to);
-			setSeen((before) => new Set(before).add(to - lead));
+			setSeen((before) => new Set(before).add(to));
 			panel.current?.closest("[data-sheet]")?.scrollTo({ top: 0 });
 			if (stepping) {
 				panel.current
@@ -325,9 +309,7 @@ export function QuestionCards({
 	const next = (number: string) => {
 		const at = listed.findIndex((asked) => asked.number === number);
 		if (paging) {
-			turn(at + lead + 1, {
-				typing: raises(document.activeElement),
-			});
+			turn(at + 1, { typing: raises(document.activeElement) });
 			return;
 		}
 		const all = stops();
@@ -380,8 +362,10 @@ export function QuestionCards({
 		}
 		toEnd(stop);
 	}, [page]);
-	useArrival(live, () =>
-		panel.current?.querySelector<HTMLElement>("[data-stop]"),
+	useArrival(
+		live,
+		() => panel.current?.querySelector<HTMLElement>("[data-stop]"),
+		{ focus: planned === null },
 	);
 	// Ending an escalation, they are its card: headed as it, what it says first.
 	const reported = escalation === null ? "" : reportText(escalation);
@@ -401,12 +385,8 @@ export function QuestionCards({
 	// start; null when every other one is answered.
 	const unanswered =
 		[...listed.keys()]
-			.map(
-				(offset) =>
-					(((shownAt + 1 + offset) % listed.length) + listed.length) %
-					listed.length,
-			)
-			.find((at) => at !== shownAt && listedAnswers[at] == null) ?? null;
+			.map((offset) => (page + 1 + offset) % listed.length)
+			.find((at) => at !== page && listedAnswers[at] == null) ?? null;
 	// Paging, the decision sits on its own dedicated Decide step; in Show all
 	// mode down the card, it sits flat at the bottom above Send under a hairline.
 	const decisionPanel = decidePlan &&
@@ -450,8 +430,7 @@ export function QuestionCards({
 		return evaled === null ? [] : [{ number: asked.number, ...evaled }];
 	});
 	const showSteps =
-		paging &&
-		(listed.length > 1 || decidePlan || lead === 1 || (sheet && hasReview));
+		paging && (listed.length > 1 || decidePlan || (sheet && hasReview));
 	const inside = (
 		<div
 			ref={panel}
@@ -465,18 +444,6 @@ export function QuestionCards({
 				}
 			}}
 		>
-			{showSteps && (
-				<QuestionSteps
-					states={states}
-					page={page}
-					planned={lead === 1}
-					ruled={false}
-					deciding={decidePlan}
-					reviewing={hasReview}
-					onTurn={(to) => turn(to)}
-					onWhole={stepping ? () => setWhole(true) : undefined}
-				/>
-			)}
 			{hasReported && (
 				<CardBody text={reported} lead={escalation?.reason != null} />
 			)}
@@ -485,35 +452,45 @@ export function QuestionCards({
 					<PlanBody text={planned.body} />
 				</div>
 			)}
-			{(!paging || (shownAt >= 0 && shownAt < listed.length)) &&
-				listed.length > 0 && (
-					<ol
-						aria-label="questions"
-						className={cn(
-							!paging && "rule-y",
-							(hasIntro || lone !== null) && "rule-t",
-						)}
-					>
-						{listed.map((asked, at) =>
-							paging && at !== shownAt ? null : (
-								<QuestionCard
-									key={asked.number}
-									asked={asked}
-									answer={listedAnswers[at] ?? null}
-									live={live}
-									roomy={sheet}
-									files={files?.of(asked.text) ?? null}
-									// The eval card it sits in says what it is.
-									headed={lone === null}
-									onAnswer={(next) =>
-										setAnswer(asked, isEmpty(next) ? null : next)
-									}
-									onNext={() => next(asked.number)}
-								/>
-							),
-						)}
-					</ol>
-				)}
+			{showSteps && (
+				<QuestionSteps
+					states={states}
+					page={page}
+					ruled={hasIntro}
+					deciding={decidePlan}
+					reviewing={hasReview}
+					onTurn={(to) => turn(to)}
+					onWhole={stepping ? () => setWhole(true) : undefined}
+				/>
+			)}
+			{(!paging || page < listed.length) && listed.length > 0 && (
+				<ol
+					aria-label="questions"
+					className={cn(
+						!paging && "rule-y",
+						(hasIntro || lone !== null) && !showSteps && "rule-t",
+					)}
+				>
+					{listed.map((asked, at) =>
+						paging && at !== page ? null : (
+							<QuestionCard
+								key={asked.number}
+								asked={asked}
+								answer={listedAnswers[at] ?? null}
+								live={live}
+								roomy={sheet}
+								files={files?.of(asked.text) ?? null}
+								// The eval card it sits in says what it is.
+								headed={lone === null}
+								onAnswer={(next) =>
+									setAnswer(asked, isEmpty(next) ? null : next)
+								}
+								onNext={() => next(asked.number)}
+							/>
+						),
+					)}
+				</ol>
+			)}
 			{paging && decisionPanel}
 			{/* A lone eval's approval takes its note in the decision's own box. */}
 			{lone === null && !paging && (live ? answer === null : more !== "") && (
@@ -551,7 +528,7 @@ export function QuestionCards({
 					onSubmit={sheet ? undefined : submit}
 					files={files?.of(MORE) ?? null}
 					roomy={sheet}
-					onTurn={(at) => turn(at + lead)}
+					onTurn={turn}
 				/>
 			)}
 			{!paging && decisionPanel}
@@ -559,7 +536,7 @@ export function QuestionCards({
 				paging={sheet}
 				stepping={stepping}
 				steppable={steppable}
-				unanswered={unanswered === null ? null : unanswered + lead}
+				unanswered={unanswered}
 				onWhole={setWhole}
 				live={live}
 				page={page}

@@ -104,6 +104,7 @@ describe("advise", () => {
 					removed: 6,
 					removedFor: {
 						unsaid: 0,
+						done: 0,
 						redo: 5,
 						superseded: 1,
 						moot: 0,

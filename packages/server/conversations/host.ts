@@ -10,6 +10,7 @@ import type {
 	Artifacts,
 	InlineMediaScanOptions,
 } from "../artifacts";
+import type { JudgeFor } from "../autopick";
 import type { Reach } from "../projects";
 import type { Storage } from "../storage";
 import type { Grant, WorkerMachine } from "../workers";
@@ -59,6 +60,8 @@ export interface ConversationHost {
 	flag(unread: boolean): void;
 	/** Captures validated local media referenced in the latest agent reply. */
 	captureMedia(opts?: InlineMediaScanOptions): Promise<void>;
+	/** Consumes a one-shot planning hint settled at start, or returns null when none is pending. */
+	takeOpeningHint(): string | null;
 	/** Sets `settings`, by id, as Autopick moves it up to `pick`. */
 	lift(
 		settings: Record<string, string>,
@@ -133,6 +136,8 @@ export interface ConversationDeps {
 	projects: ProjectRoster;
 	/** What looks again at what the person says in a conversation Autopick started; null for nothing. */
 	lift?: Lift | null;
+	/** Decision model for checking outgoing Plan and Question cards; null skips the check. */
+	judge?: JudgeFor | null;
 	/** Whether `path` is already owned by project storage and needs no copy. */
 	ownsMedia?: (path: string) => boolean;
 	/** Whether `task` has an active merge under way (rebase, checks, gate, or landing). */

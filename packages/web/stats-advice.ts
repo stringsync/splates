@@ -298,7 +298,7 @@ function removals(period: Tally, before: Before): Advice {
 	const { removed, removedFor } = period;
 	const said = removed - removedFor.unsaid;
 	const [reason, count] = Object.entries(removedFor)
-		.filter(([key]) => key !== "unsaid")
+		.filter(([key]) => key !== "unsaid" && key !== "done")
 		.sort(([, one], [, other]) => other - one)[0] ?? ["", 0];
 	return {
 		id: "removals",
@@ -307,7 +307,7 @@ function removals(period: Tally, before: Before): Advice {
 		detail:
 			removed === 0
 				? "None removed"
-				: `${removedFor.redo} to redo, ${removedFor.blocked} blocked, ${removedFor.superseded} superseded, ${removedFor.moot} moot, ${removedFor.nothing} with nothing to change, ${removedFor.unsaid} unsaid`,
+				: `${removedFor.done} done, ${removedFor.redo} to redo, ${removedFor.blocked} blocked, ${removedFor.superseded} superseded, ${removedFor.moot} moot, ${removedFor.nothing} with nothing to change, ${removedFor.unsaid} unsaid`,
 		act:
 			said < ENOUGH
 				? null

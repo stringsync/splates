@@ -25,6 +25,8 @@ export type Routes = Record<
 
 /** One recording: everything that belongs to a single Start, so the next Start shares nothing with it. */
 export interface Run {
+	/** The clip's display name for this run. */
+	name: string;
 	started: Extract<ToServer, { type: "started" }>;
 	/** Resolves with the session folder once its first write is done; chunks and capture queue behind it. */
 	writing: Promise<void>;

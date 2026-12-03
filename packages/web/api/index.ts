@@ -62,6 +62,7 @@ export {
 export { pushKey, subscribePush, unsubscribePush } from "./push";
 export { readQuotaReserve } from "./quota-reserve";
 export {
+	cancelRecAutoSend,
 	closeRec,
 	deleteRecSession,
 	openRec,
@@ -75,6 +76,7 @@ export {
 	recVideoUrl,
 	renameRecSession,
 	searchRecSessions,
+	updateRecAutoSend,
 } from "./rec";
 export {
 	pauseSubscription,

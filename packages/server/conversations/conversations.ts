@@ -18,6 +18,7 @@ import {
 	type Session,
 } from "../agents";
 import { type ArtifactLimits, ArtifactRoom } from "../artifacts";
+import type { JudgeFor } from "../autopick";
 import type { Health } from "../autopick/health";
 import { ARTIFACT_LIMITS } from "../config";
 import { fail } from "../exit";
@@ -103,6 +104,13 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 	url: string | null = null;
 	/** What looks again at what the person says in a conversation Autopick started; null for nothing. */
 	lift: Lift | null = null;
+	/** Decision model for checking outgoing Plan and Question cards; null skips the check. */
+	private judge: JudgeFor | null;
+
+	/** Sets the decision model used for outgoing card quality checks. */
+	setJudge(judge: JudgeFor | null): void {
+		this.judge = judge;
+	}
 
 	/** Replaces the agents new conversations can start with; running ones keep theirs. */
 	refreshRoster(agents: Agent[]): void {
@@ -141,6 +149,7 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 		this.ownsMedia = opts.ownsMedia;
 		this.isMerging = opts.isMerging;
 		this.log = opts.log;
+		this.judge = opts.judge ?? null;
 		this.artifacts = opts.artifacts ?? ARTIFACT_LIMITS;
 		this.room = new ArtifactRoom({
 			storage: this.storage,
@@ -164,6 +173,9 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 			},
 			get lift() {
 				return conversations.lift;
+			},
+			get judge() {
+				return conversations.judge;
 			},
 			fs: this.fs,
 			kimiHome: this.kimiHome,

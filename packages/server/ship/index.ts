@@ -13,9 +13,13 @@ export {
 	type Currents,
 	type Listed,
 	type Listing,
+	type ReleaseReadiness,
 	ShipCommands,
 	type Shippable,
 	type Shippables,
+	type Suggestion,
+	type SuggestionEntry,
+	type Suggestions,
 	type Unshipped,
 } from "./ship-commands";
 export {
@@ -29,5 +33,9 @@ export { ShipEngine } from "./ship-engine";
 export { ShipFixes } from "./ship-fixes";
 export { ShipPlanRoutes } from "./ship-plan-routes";
 export { ShipRunRoutes } from "./ship-run-routes";
-export { type Waiting, waitingIn } from "./waiting";
+export type {
+	SuggestedRelease,
+	SuggestedReleaseTarget,
+} from "./suggested-release";
+export type { Waiting } from "./waiting";
 export type { Bump } from "./wire";

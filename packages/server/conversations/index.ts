@@ -25,7 +25,7 @@ export { messageOf, said, textOf } from "./messages";
 export { nameOf, realName } from "./name";
 export type { ConversationList } from "./noop-conversations";
 export { NoopConversations } from "./noop-conversations";
-export { planPending, reviewHold } from "./plan-decision";
+export { reviewHold, unapprovedPlan } from "./plan-decision";
 export type { QuotaExhaustion } from "./quota-exhausted";
 export { currentModelOf, quotaExhaustedTurn } from "./quota-exhausted";
 export type { Said } from "./search";

@@ -1,11 +1,15 @@
+import { randomBytes, timingSafeEqual } from "node:crypto";
+import { messageOf } from "core/error";
 import { type Child, NodeFs, type Ps } from "core/system";
 import { Duration, SystemWallClock, sleep } from "core/time";
 import { z } from "zod";
 import type { RecLogSource } from "../config";
+import type { AgentPick } from "../models";
 import { isLocal } from "../server/host-gate";
 import type { Handler } from "../server/shared";
 import { body } from "../server/shared";
 import type {
+	RecAutoSend,
 	RecOpen,
 	RecSessionDetail,
 	RecSessionMatch,
@@ -14,7 +18,7 @@ import type {
 	RecState,
 	RecStatus,
 } from "./browser";
-import { REC_STORE_POLICY } from "./browser";
+import { REC_STORE_POLICY, recPrompt } from "./browser";
 import {
 	commandLogs,
 	logsArgs,
@@ -47,6 +51,13 @@ export class Rec {
 
 	readonly #pollMs: number;
 	readonly #graceMs: number;
+	readonly #dispatchConversation: RecDispatchConversation | null;
+	#autoSendEnabled = false;
+	#autoSendAgent: AgentPick | null = null;
+	#autoSendProject = "";
+	#autoSendToken: string | null = null;
+	readonly #cancelledClips = new Set<string>();
+	readonly #dispatchedClips = new Set<string>();
 
 	constructor(ps: Ps, opts: RecOptions = {}) {
 		this.#ps = ps;
@@ -54,6 +65,7 @@ export class Rec {
 		this.#graceMs = opts.graceMs ?? 5000;
 		this.#logs = new RecLogSources(opts.logSources ?? NO_PROJECT_LOGS);
 		this.#localOrigin = opts.localOrigin ?? (() => null);
+		this.#dispatchConversation = opts.dispatchConversation ?? null;
 	}
 
 	readonly #localOrigin: () => string | null;
@@ -90,6 +102,7 @@ export class Rec {
 				host,
 				status: { running: false },
 				sources: [],
+				autoSend: this.autoSendState(),
 			};
 		}
 		const parsed = STATUS.safeParse(JSON.parse(status));
@@ -114,6 +127,17 @@ export class Rec {
 			...(listed?.success && listed.data.error
 				? { sourcesError: listed.data.error }
 				: {}),
+			autoSend: this.autoSendState(),
+		};
+	}
+
+	/** Current server-synced auto-send state. */
+	autoSendState(): RecAutoSend {
+		return {
+			enabled: this.#autoSendEnabled,
+			agent: this.#autoSendAgent,
+			cancelled: [...this.#cancelledClips],
+			dispatched: [...this.#dispatchedClips],
 		};
 	}
 
@@ -123,7 +147,15 @@ export class Rec {
 	 * run in `cwd`, the project's root.
 	 */
 	open(what: RecOpen, logs: RecLogSource[] = [], cwd?: string): void {
+		if (what.autoSend !== undefined) {
+			this.#autoSendEnabled = what.autoSend.enabled;
+			this.#autoSendAgent = what.autoSend.agent;
+		}
+		this.#cancelledClips.clear();
 		const argv = ["rec", "record", "--name", what.name, "--url", what.url];
+		if (what.randomNames === true) {
+			argv.push("--random-names");
+		}
 		if (what.docker.length > 0) {
 			argv.push(`--docker=${what.docker.join(",")}`);
 		}
@@ -131,6 +163,17 @@ export class Rec {
 			argv.push("--tail", path);
 		}
 		argv.push(...logsArgs(logs));
+		const origin = this.#localOrigin();
+		if (origin !== null) {
+			const token = randomBytes(32).toString("base64url");
+			this.#autoSendToken = token;
+			argv.push(
+				"--on-processed-url",
+				`${origin}/api/rec/processed`,
+				"--on-processed-token",
+				token,
+			);
+		}
 		const child = this.#ps.start(argv, cwd === undefined ? {} : { cwd });
 		// Unread output would fill the pipe and stop it.
 		for (const stream of [child.stdout, child.stderr]) {
@@ -460,6 +503,8 @@ export class Rec {
 		if ((await this.suggestName()) === null) {
 			return new Response("rec is not available", { status: 503 });
 		}
+		const project = new URL(request.url).searchParams.get("project") ?? "";
+		this.#autoSendProject = project;
 		this.open(
 			{ ...what, url: onThisMachine(what.url, request, this.#localOrigin()) },
 			picked.logs,
@@ -467,6 +512,86 @@ export class Rec {
 		);
 		return new Response(null, { status: 204 });
 	};
+
+	readonly setAutoSend: Handler = async (request) => {
+		const parsed = AUTO_SEND_UPDATE.safeParse(await body(request));
+		if (!parsed.success) {
+			return new Response("enabled or agent is needed", { status: 400 });
+		}
+		if (parsed.data.enabled !== undefined) {
+			this.#autoSendEnabled = parsed.data.enabled;
+		}
+		if (parsed.data.agent !== undefined) {
+			this.#autoSendAgent = parsed.data.agent;
+		}
+		const project = new URL(request.url).searchParams.get("project");
+		if (project !== null) {
+			this.#autoSendProject = project;
+		}
+		return Response.json(this.autoSendState());
+	};
+
+	readonly cancelAutoSend: Handler = async (request) => {
+		const parsed = z
+			.object({ name: z.string().min(1) })
+			.safeParse(await body(request));
+		if (!parsed.success) {
+			return new Response("a session name is needed", { status: 400 });
+		}
+		this.#cancelledClips.add(parsed.data.name);
+		return Response.json(this.autoSendState());
+	};
+
+	/**
+	 * Local-only callback invoked by `rec record` (`--on-processed-url`) once a
+	 * clip finishes processing. Verified with a per-run bearer token.
+	 */
+	readonly processed: Handler = async (request) => {
+		if (!this.#validToken(request.headers.get("authorization"))) {
+			return new Response("unauthorized", { status: 401 });
+		}
+		const parsed = PROCESSED_BODY.safeParse(await body(request));
+		if (!parsed.success) {
+			return new Response("a session name is needed", { status: 400 });
+		}
+		const { name } = parsed.data;
+		if (
+			!this.#autoSendEnabled ||
+			this.#cancelledClips.has(name) ||
+			this.#dispatchedClips.has(name) ||
+			this.#dispatchConversation === null
+		) {
+			return Response.json({ dispatched: false });
+		}
+		this.#dispatchedClips.add(name);
+		try {
+			await this.#dispatchConversation(
+				this.#autoSendProject,
+				this.#autoSendAgent,
+				recPrompt(name),
+			);
+			return Response.json({ dispatched: true });
+		} catch (error) {
+			this.#dispatchedClips.delete(name);
+			return Response.json(
+				{
+					dispatched: false,
+					message: messageOf(error),
+				},
+				{ status: 500 },
+			);
+		}
+	};
+
+	#validToken(header: string | null): boolean {
+		const expected = this.#autoSendToken;
+		if (expected === null || header === null || !header.startsWith("Bearer ")) {
+			return false;
+		}
+		const given = Buffer.from(header.slice("Bearer ".length));
+		const actual = Buffer.from(expected);
+		return given.length === actual.length && timingSafeEqual(given, actual);
+	}
 
 	readonly stop: Handler = async () =>
 		(await this.interrupt())
@@ -482,6 +607,13 @@ function composeProject(cwd: string): string {
 	return (cwd.split("/").pop() ?? "").toLowerCase().replace(/[^a-z0-9_-]/g, "");
 }
 
+/** Starts an agent conversation for a processed rec clip in `projectSlug`. */
+type RecDispatchConversation = (
+	projectSlug: string,
+	agent: AgentPick | null,
+	prompt: string,
+) => Promise<void>;
+
 /** How a Rec is set up: how Stop waits for rec, and where the page's log sources come from. */
 interface RecOptions {
 	/** How often Stop asks rec what it still processes. */
@@ -492,6 +624,8 @@ interface RecOptions {
 	logSources?: ProjectLogs;
 	/** This server's own address, `http://localhost:<port>`, or null before it listens. */
 	localOrigin?: () => string | null;
+	/** Starts a conversation for a processed clip when auto-send is armed. */
+	dispatchConversation?: RecDispatchConversation;
 }
 
 /**
@@ -548,10 +682,33 @@ const SOURCES = z.object({
 	error: z.string().optional(),
 });
 
+const AGENT_PICK = z.object({
+	agent: z.string().min(1),
+	model: z.string().min(1).optional(),
+	effort: z.string().min(1).optional(),
+});
+
+const AUTO_SEND_UPDATE = z.object({
+	enabled: z.boolean().optional(),
+	agent: AGENT_PICK.nullable().optional(),
+});
+
+const PROCESSED_BODY = z.object({
+	name: z.string().min(1),
+	dir: z.string().optional(),
+});
+
 const OPEN = z.object({
 	name: z.string().min(1),
+	randomNames: z.boolean().optional(),
 	url: z.string().min(1),
 	docker: z.array(z.string()),
 	tails: z.array(z.string()),
 	logs: z.array(z.string()).optional(),
+	autoSend: z
+		.object({
+			enabled: z.boolean(),
+			agent: AGENT_PICK.nullable(),
+		})
+		.optional(),
 });

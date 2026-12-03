@@ -162,4 +162,27 @@ describe("A conversation Autopick is deciding for", () => {
 		expect(read.state.agent).toBe("other");
 		expect(read.agent).toBe(OTHER);
 	});
+
+	it("appends a settled planning hint to the first prompt only", async () => {
+		const conversation = await start();
+		const first = conversation.prompt("fix the login");
+		pick({
+			agent: "other",
+			settings: {},
+			hint: "Planning hint: this ask looks visual; prepare before/after mockups before posting your Plan or Question card.",
+		});
+		await first;
+		await eventually(() => agent.prompts.length === 1);
+		expect(agent.prompts[0]).toEqual([
+			{
+				type: "text",
+				text: "fix the login\n\nPlanning hint: this ask looks visual; prepare before/after mockups before posting your Plan or Question card.",
+			},
+		]);
+
+		await until(conversation, "idle");
+		await conversation.prompt("follow up");
+		await eventually(() => agent.prompts.length === 2);
+		expect(agent.prompts[1]).toEqual([{ type: "text", text: "follow up" }]);
+	});
 });
