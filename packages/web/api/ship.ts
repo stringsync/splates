@@ -7,8 +7,6 @@ import type {
 	ReleaseReadiness,
 	RunState,
 	Shippables,
-	SuggestedRelease,
-	SuggestedReleaseTarget,
 	Suggestion,
 	SuggestionEntry,
 	Suggestions,
@@ -191,100 +189,6 @@ function isSuggestion(value: unknown): value is Suggestion {
 		return false;
 	}
 	return true;
-}
-
-const EMPTY_SUGGESTED: SuggestedRelease = {
-	waves: [],
-	targets: [],
-	key: "",
-	dismissed: false,
-};
-
-function isSuggestedReleaseTarget(
-	value: unknown,
-): value is SuggestedReleaseTarget {
-	if (typeof value !== "object" || value === null) {
-		return false;
-	}
-	const item = value as Record<string, unknown>;
-	if (
-		typeof item.name !== "string" ||
-		(item.reason !== "ready" && item.reason !== "dependency")
-	) {
-		return false;
-	}
-	if (
-		item.requiredBy !== undefined &&
-		(!Array.isArray(item.requiredBy) ||
-			!item.requiredBy.every((each) => typeof each === "string"))
-	) {
-		return false;
-	}
-	if (item.suggestion !== undefined && !isSuggestion(item.suggestion)) {
-		return false;
-	}
-	if (item.unshipped !== undefined && typeof item.unshipped !== "number") {
-		return false;
-	}
-	return true;
-}
-
-/** Wave-ordered suggested release bundle and whether its current fingerprint is dismissed. */
-export async function shipSuggestedRelease(): Promise<SuggestedRelease> {
-	const response = await answered(scoped("/api/ship/suggested-release"), {
-		within: Duration.mins(1),
-	});
-	if (!response.ok) {
-		throw new ApiError(
-			"error",
-			`/api/ship/suggested-release: ${response.status}`,
-		);
-	}
-	const body: unknown = await response.json();
-	if (typeof body !== "object" || body === null) {
-		return EMPTY_SUGGESTED;
-	}
-	const item = body as Record<string, unknown>;
-	if (
-		!Array.isArray(item.waves) ||
-		!item.waves.every(
-			(wave) =>
-				Array.isArray(wave) && wave.every((name) => typeof name === "string"),
-		) ||
-		!Array.isArray(item.targets) ||
-		!item.targets.every(isSuggestedReleaseTarget) ||
-		typeof item.key !== "string" ||
-		typeof item.dismissed !== "boolean"
-	) {
-		return EMPTY_SUGGESTED;
-	}
-	return {
-		waves: item.waves,
-		targets: item.targets,
-		key: item.key,
-		dismissed: item.dismissed,
-	};
-}
-
-/** Dismisses the current suggested release bundle until pending entries change. */
-export async function dismissSuggestedRelease(key: string): Promise<void> {
-	const response = await answered(
-		scoped("/api/ship/suggested-release/dismiss"),
-		{
-			method: "POST",
-			headers: { "content-type": "application/json" },
-			body: JSON.stringify({ key }),
-		},
-	);
-	if (!response.ok) {
-		const body = (await response.json().catch(() => ({}))) as {
-			error?: string;
-		};
-		throw new ApiError(
-			"error",
-			body.error ?? `/api/ship/suggested-release/dismiss: ${response.status}`,
-		);
-	}
 }
 
 /** One plan of `picks`: the steps in order, and the dependencies left unpicked. */

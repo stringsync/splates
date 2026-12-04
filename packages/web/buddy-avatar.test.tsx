@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { AutopickBuddy } from "./auto-brand";
-import { BuddyAvatar } from "./buddy-avatar";
+import { BuddyAvatar, BuddyStatusRow } from "./buddy-avatar";
+import { NOD, noteSend } from "./buddy-listen";
+import { NAP } from "./buddy-motion";
 import {
 	cleanup,
 	conversation,
@@ -55,6 +57,18 @@ describe("BuddyAvatar", () => {
 		]);
 	});
 
+	it.each([
+		[0, 2],
+		[1, 3],
+		[4, 3],
+	])("shows %i merges with the intended plate count", (mergeCount, total) => {
+		const view = render(<BuddyAvatar agent="codex" mergeCount={mergeCount} />);
+		const plates = view.container.querySelectorAll(
+			"svg > rect, .buddy-inner > rect",
+		);
+		expect(plates).toHaveLength(total);
+	});
+
 	it("defaults to 32px with a proportionally scaled corner pin", () => {
 		const view = render(<BuddyAvatar agent="gemini" name="Gemini" />);
 		const root = view.container.querySelector(
@@ -69,40 +83,83 @@ describe("BuddyAvatar", () => {
 		expect(pin?.style.height).toBe("17px");
 	});
 
-	it("switches expressive eyes and reduced-motion-safe animations across idle, working, and merged states", () => {
-		const idle = render(<BuddyAvatar agent="claude" state="idle" />);
-		const idleEyes = idle.container.querySelector('[data-slot="buddy-eyes"]');
-		expect(idleEyes?.getAttribute("data-expression")).toBe("idle");
-		expect(idleEyes?.getAttribute("class")).toContain("buddy-eyes-blink");
-		expect(idleEyes?.getAttribute("class")).toContain(
-			"motion-reduce:animate-none",
-		);
-		expect(idleEyes?.querySelectorAll("rect")).toHaveLength(2);
-		idle.unmount();
+	it("keeps one set of parts across poses so each pose springs from the last", () => {
+		const view = render(<BuddyAvatar agent="claude" state="idle" />);
+		const root = () =>
+			view.container.querySelector('[data-slot="buddy-avatar"]');
+		const eyes = view.container.querySelector('[data-slot="buddy-eyes"]');
+		const shown = () =>
+			[...view.container.querySelectorAll(".buddy-lids[data-shown]")].map(
+				(lids) => lids.getAttribute("data-slot"),
+			);
+		expect([root()?.getAttribute("data-state"), shown()]).toEqual(["idle", []]);
 
-		const working = render(<BuddyAvatar agent="gemini" state="working" />);
-		const workingSvg = working.container.querySelector("svg");
-		const workingEyes = working.container.querySelector(
-			'[data-slot="buddy-eyes"]',
-		);
-		expect(workingSvg?.getAttribute("class")).toContain("buddy-working-bob");
-		expect(workingSvg?.getAttribute("class")).toContain(
-			"motion-reduce:animate-none",
-		);
-		expect(workingEyes?.getAttribute("data-expression")).toBe("working");
-		expect(workingEyes?.getAttribute("class")).toContain("buddy-eyes-look");
-		expect(workingEyes?.getAttribute("class")).toContain(
-			"motion-reduce:animate-none",
+		view.rerender(<BuddyAvatar agent="claude" state="merged" />);
+		expect([
+			root()?.getAttribute("data-state"),
+			root()?.getAttribute("data-moment"),
+			shown(),
+		]).toEqual(["merged", "hop", ["buddy-happy"]]);
+		expect(view.container.querySelector('[data-slot="buddy-eyes"]')).toBe(eyes);
+
+		view.rerender(<BuddyAvatar agent="claude" state="napping" />);
+		expect(shown()).toEqual(["buddy-shut"]);
+		view.rerender(<BuddyAvatar agent="claude" state="idle" />);
+		expect(root()?.getAttribute("data-moment")).toBe("wake");
+	});
+
+	it("naps once idle long past, and stays awake while idle only briefly", () => {
+		const agent = { id: "claude", name: "Claude" };
+		const state = (since: number) => {
+			const view = render(
+				<BuddyStatusRow agent={agent} state="idle" idleSince={since} />,
+			);
+			const pose = view.container
+				.querySelector('[data-slot="buddy-avatar"]')
+				?.getAttribute("data-state");
+			view.unmount();
+			return pose;
+		};
+		expect([
+			state(Date.now() - NAP.ms - 60_000),
+			state(Date.now() - 60_000),
+		]).toEqual(["napping", "idle"]);
+	});
+
+	it("plays no moment when it mounts straight into a pose", () => {
+		const view = render(<BuddyAvatar agent="codex" state="merged" />);
+		const root = view.container.querySelector('[data-slot="buddy-avatar"]');
+		expect(root?.getAttribute("data-state")).toBe("merged");
+		expect(root?.hasAttribute("data-moment")).toBe(false);
+	});
+
+	it("plays a moment across rows on a real change of the tracked pose, and settles after it", async () => {
+		const working = render(
+			<BuddyAvatar agent="gemini" state="testing" track="m-across" />,
 		);
 		working.unmount();
-
-		const merged = render(<BuddyAvatar agent="codex" state="merged" />);
-		const mergedEyes = merged.container.querySelector(
-			'[data-slot="buddy-eyes"]',
+		const passed = render(
+			<BuddyAvatar agent="gemini" state="passed" track="m-across" />,
 		);
-		expect(mergedEyes?.getAttribute("data-expression")).toBe("merged");
-		expect(mergedEyes?.querySelectorAll("path")).toHaveLength(2);
-		expect(mergedEyes?.querySelectorAll("rect")).toHaveLength(0);
+		const root = () =>
+			passed.container.querySelector('[data-slot="buddy-avatar"]');
+		expect(root()?.getAttribute("data-moment")).toBe("passed");
+		await waitFor(
+			() => expect(root()?.getAttribute("data-state")).toBe("working"),
+			{ timeout: 3000 },
+		);
+		passed.unmount();
+
+		const again = render(
+			<BuddyAvatar agent="gemini" state="passed" track="m-across" />,
+		);
+		const remounted = again.container.querySelector(
+			'[data-slot="buddy-avatar"]',
+		);
+		expect([
+			remounted?.getAttribute("data-state"),
+			remounted?.hasAttribute("data-moment"),
+		]).toEqual(["working", false]);
 	});
 });
 
@@ -181,7 +238,7 @@ describe("Living Buddy in conversation threads", () => {
 
 		const avatars = thread.querySelectorAll('[data-slot="buddy-avatar"]');
 		expect(avatars).toHaveLength(1);
-		expect(avatars[0]?.getAttribute("data-state")).toBe("working");
+		expect(avatars[0]?.getAttribute("data-state")).toBe("testing");
 		const workRow = thread.querySelector('[data-slot="work"]');
 		expect(workRow?.contains(avatars[0] as Node)).toBe(true);
 		expect(workRow?.querySelector("svg.animate-spin")).not.toBeNull();
@@ -193,7 +250,14 @@ describe("Living Buddy in conversation threads", () => {
 				title: "Merged turn",
 				agent: "codex",
 				messages: [
-					message("user", "Ship the fix"),
+					...["spacing", "labels", "colors"].flatMap((task) => [
+						message("user", `Land the ${task} fix`),
+						message(
+							"agent",
+							`## ✅ Merged ${task} onto main\n\nUpdated the ${task}.`,
+						),
+					]),
+					message("user", "Land the header fix"),
 					message(
 						"agent",
 						"## ✅ Merged header onto main\n\nThe header wraps cleanly now.",
@@ -213,12 +277,55 @@ describe("Living Buddy in conversation threads", () => {
 		);
 
 		const status = thread.querySelector('[data-slot="buddy-status"]');
-		expect(status?.textContent).toContain("Merged onto main");
+		expect(status?.textContent).toContain("Merged onto main · 4 merges here");
+		expect(status?.querySelectorAll("svg > rect")).toHaveLength(1);
 		expect(
 			thread
 				.querySelector('[data-slot="buddy-eyes"]')
 				?.getAttribute("data-expression"),
 		).toBe("merged");
+	});
+});
+
+describe("Buddy waiting on the user", () => {
+	let testing: Testing;
+
+	beforeEach(() => {
+		testing = new Testing();
+	});
+
+	afterEach(() => {
+		cleanup();
+		testing.dispose();
+	});
+
+	it("stays in the bottom status row, waiting, when the turn ends on a question", async () => {
+		const view = await testing.openConversations([
+			conversation({
+				title: "Asking",
+				agent: "claude",
+				messages: [
+					message("user", "Retire the endpoint"),
+					message(
+						"agent",
+						"1. Should the old upload endpoint stay for a release?\n   - (a) Keep it for one release (chosen)\n   - (b) Remove it now",
+					),
+				],
+			}),
+		]);
+		const thread = await waitFor(() =>
+			view.getByRole("region", { name: "Asking" }),
+		);
+		await waitFor(() =>
+			expect(
+				[...thread.querySelectorAll('[data-slot="buddy-avatar"]')].map(
+					(buddy) => [
+						buddy.closest('[data-slot="buddy-status"]') !== null,
+						buddy.getAttribute("data-state"),
+					],
+				),
+			).toEqual([[true, "waiting"]]),
+		);
 	});
 });
 
@@ -234,5 +341,43 @@ describe("AutopickBuddy", () => {
 			floats: root?.classList.contains("buddy-greet-float"),
 			twinkles: pin?.querySelector("svg.buddy-spark-twinkle") !== null,
 		}).toEqual({ agent: "auto", floats: true, twinkles: true });
+	});
+});
+
+describe("BuddyStatusRow listening", () => {
+	afterEach(cleanup);
+
+	it("turns toward the composer while the user writes, keeping the row's own state", () => {
+		const view = render(
+			<BuddyStatusRow
+				agent={{ id: "claude", name: "Claude", track: "t" }}
+				state="merged"
+				listening
+			/>,
+		);
+		const row = view.container.querySelector('[data-slot="buddy-status"]');
+		const avatar = view.container.querySelector('[data-slot="buddy-avatar"]');
+		expect([
+			row?.getAttribute("data-state"),
+			avatar?.getAttribute("data-state"),
+		]).toEqual(["merged", "listening"]);
+	});
+
+	it("nods once just after a send, only on the live Buddy", async () => {
+		noteSend(Date.now());
+		const view = render(
+			<>
+				<BuddyAvatar agent="claude" track="live" />
+				<BuddyAvatar agent="claude" />
+			</>,
+		);
+		const nods = () =>
+			[...view.container.querySelectorAll('[data-slot="buddy-avatar"]')].map(
+				(avatar) => avatar.hasAttribute("data-nod"),
+			);
+		expect(nods()).toEqual([true, false]);
+		await waitFor(() => expect(nods()).toEqual([false, false]), {
+			timeout: NOD.ms + 500,
+		});
 	});
 });

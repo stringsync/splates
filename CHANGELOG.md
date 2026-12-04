@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.3.0 (2026-12-04)
+
+### Added
+
+- Buddy now follows what the agent is doing in a conversation: it reads, types while editing, watches tests run, leans in when they pass, tilts its head at a failure, looks toward a card waiting on you, hops once on a merge, and naps after a long idle stretch until you come back. Poses spring into each other, a moment plays only on a real change, and everything holds still with reduced motion.
+
+- Buddy follows your mouse with his eyes while waiting for a reply, then looks toward the composer as you type.
+
+- Buddy now turns toward the composer while you write a reply, and nods once when you send.
+
+- Buddy starts with two plates and gains a third on the first merge in a conversation. The merged row shows the full count.
+
+### Changed
+
+- The Ships page no longer suggests a group of targets to release together; each target still suggests its own bump.
+
 ## 2.2.0 (2026-12-03)
 
 ### Added

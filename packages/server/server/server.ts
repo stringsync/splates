@@ -1201,12 +1201,6 @@ export async function dev(
 					"/api/ship/suggestions": {
 						GET: scoped((project) => project.shipSuggestions),
 					},
-					"/api/ship/suggested-release": {
-						GET: scoped((project) => project.shipSuggestedRelease),
-					},
-					"/api/ship/suggested-release/dismiss": {
-						POST: scoped((project) => project.shipSuggestedReleaseDismiss),
-					},
 					"/api/ship/plan": { POST: scoped((project) => project.shipPlan) },
 					"/api/ship/runs": {
 						GET: scoped((project) => project.shipRuns),

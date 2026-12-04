@@ -3,7 +3,6 @@ import { useReactive } from "core/react";
 import { CheckIcon, HistoryIcon } from "lucide-react";
 import { type JSX, useCallback, useEffect, useRef, useState } from "react";
 import {
-	dismissSuggestedRelease,
 	shipCurrent,
 	shipPlan,
 	shipRuns,
@@ -33,7 +32,6 @@ import { ShipReview } from "./ship-review";
 import { SHIP_BUS } from "./ship-run-bus";
 import { ShipRunScreen } from "./ship-run-screen";
 import { useSpawnedOf } from "./ship-spawned-of";
-import { ShipSuggestedTray } from "./ship-suggested-tray";
 import { ShipSupervise } from "./ship-supervise";
 import { TopBar } from "./top-bar";
 import {
@@ -41,11 +39,6 @@ import {
 	knownShippedActive,
 	knownShipRuns,
 } from "./use-ships-waiting";
-import {
-	markSuggestedReleaseDismissed,
-	refreshSuggestedRelease,
-	useSuggestedRelease,
-} from "./use-suggested-release";
 
 const TITLES = {
 	pick: "Ships",
@@ -108,8 +101,6 @@ export function ShipsPage({
 		autoApprove,
 	} = useReactive(flow, (flow) => flow.state, ["changed"]);
 	const spawnedOf = useSpawnedOf(snapshot, talk);
-	const suggestedRelease = useSuggestedRelease();
-	const [dismissingSuggested, setDismissingSuggested] = useState(false);
 	const depth = shipDepth(stage);
 	// A failed ship stays shown, but only one under way holds the next back.
 	const holding = active?.status === "running";
@@ -399,38 +390,6 @@ export function ShipsPage({
 							listing.targets.length > 0 && (
 								<PageSection title="Targets" as="h3" className="gap-0" />
 							)}
-						{!holding &&
-							listing !== null &&
-							listing.targets.length > 0 &&
-							suggestedRelease !== null &&
-							!suggestedRelease.dismissed &&
-							suggestedRelease.targets.length > 0 && (
-								<ShipSuggestedTray
-									bundle={suggestedRelease}
-									targets={listing.targets}
-									current={current}
-									suggestions={suggestions}
-									planning={planning}
-									dismissing={dismissingSuggested}
-									onReview={() => {
-										void flow.reviewSuggested(suggestedRelease);
-									}}
-									onDismiss={() => {
-										if (dismissingSuggested || suggestedRelease.key === "") {
-											return;
-										}
-										setDismissingSuggested(true);
-										markSuggestedReleaseDismissed(suggestedRelease.key);
-										void dismissSuggestedRelease(suggestedRelease.key)
-											.catch(() => refreshSuggestedRelease())
-											.finally(() => {
-												if (mounted.current) {
-													setDismissingSuggested(false);
-												}
-											});
-									}}
-								/>
-							)}
 						{listing !== null && listing.targets.length > 0 && (
 							<ShipPickList
 								targets={listing.targets}
@@ -531,9 +490,6 @@ export function ShipsPage({
 								}
 								onClick={async () => {
 									const started = await flow.ship();
-									if (started !== null) {
-										void refreshSuggestedRelease();
-									}
 									if (
 										started !== null &&
 										mounted.current &&

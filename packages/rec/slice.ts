@@ -3,7 +3,10 @@ import { parseMomentsFile } from "./moments-files";
 import type { Manifest } from "./session-folder";
 import { MOMENTS_JSONL } from "./signal-detector";
 
-export const DEFAULT_PADDING = 5;
+/** ffmpeg scale filter for clips: at most 1280 wide, and even in both sides as libx264 requires. */
+export const CLIP_SCALE = "scale='trunc(min(1280,iw)/2)*2':-2";
+
+const DEFAULT_PADDING = 5;
 export const MAX_SHOTS = 12;
 
 export interface SliceResult {
@@ -158,7 +161,7 @@ export async function sliceSession(opts: SliceOptions): Promise<SliceResult> {
 			`${dir}/${recording}`,
 			"-an",
 			"-vf",
-			"scale='min(1280,iw)':-2",
+			CLIP_SCALE,
 			"-c:v",
 			"libx264",
 			"-crf",

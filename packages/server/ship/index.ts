@@ -33,9 +33,5 @@ export { ShipEngine } from "./ship-engine";
 export { ShipFixes } from "./ship-fixes";
 export { ShipPlanRoutes } from "./ship-plan-routes";
 export { ShipRunRoutes } from "./ship-run-routes";
-export type {
-	SuggestedRelease,
-	SuggestedReleaseTarget,
-} from "./suggested-release";
 export type { Waiting } from "./waiting";
 export type { Bump } from "./wire";

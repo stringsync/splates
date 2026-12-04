@@ -2,6 +2,7 @@ import { Credentials, Environment, SystemSecretStore } from "core/creds";
 import type { Fs, Ps } from "core/system";
 import {
 	eventPointers,
+	isPromptHallucination,
 	logPointers,
 	namesPrompt,
 	type Pointer,
@@ -169,6 +170,7 @@ async function hear(
 	);
 	const prompt = namesPrompt(opts.names);
 	const words: Word[] = [];
+	let usedPrompt = false;
 	for (const [i, chunk] of chunks.entries()) {
 		let path = full;
 		if (chunks.length > 1) {
@@ -193,19 +195,25 @@ async function hear(
 				"ffmpeg cutting a chunk",
 			);
 		}
-		const heard = await whisper(
+		const audio = new Uint8Array(await fs.readBytes(path));
+		let heard = await whisper(
 			fetcher,
 			opts.key,
-			new Uint8Array(await fs.readBytes(path)),
+			audio,
 			`chunk-${i}.mp3`,
 			prompt,
 		);
+		if (prompt && isPromptHallucination(heard, prompt)) {
+			heard = await whisper(fetcher, opts.key, audio, `chunk-${i}.mp3`, "");
+		} else if (prompt) {
+			usedPrompt = true;
+		}
 		words.push(...shiftWords(heard, chunk.start));
 	}
 	const transcript: Transcript = {
 		version: 1,
 		model: "whisper-1",
-		prompt,
+		prompt: usedPrompt ? prompt : "",
 		startedAt: opts.startedAt,
 		text: words.map((item) => item.word.trim()).join(" "),
 		words,

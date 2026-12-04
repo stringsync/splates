@@ -381,8 +381,124 @@
 	border-color: color-mix(in oklab, var(--verdict) 33%, var(--card));
 }
 
-/* Buddy C1 expressive motion in conversation threads: subtle idle blink,
-   gentle working bob and eye look. Disabled when reduced motion is preferred. */
+/* Buddy C1's poses. Each pose sets where its parts rest and they spring
+   there (overshoot, then settle), so a change of pose moves rather than
+   cuts. Loops are only the pose's own small idling; a moment (`data-moment`)
+   plays once. Everything holds still when reduced motion is preferred. */
+[data-slot="buddy-avatar"] .buddy-body,
+[data-slot="buddy-avatar"] .buddy-inner {
+	transform-box: view-box;
+	transform-origin: 16px 28px;
+}
+[data-slot="buddy-avatar"] .buddy-body {
+	transition: transform 0.5s cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+[data-slot="buddy-avatar"] .buddy-eyes {
+	transition: transform 0.35s cubic-bezier(0.34, 1.4, 0.5, 1);
+}
+[data-slot="buddy-avatar"] .buddy-eye {
+	transform-box: fill-box;
+	transform-origin: center;
+	transition: transform 0.3s ease;
+}
+[data-slot="buddy-avatar"] .buddy-lids {
+	opacity: 0;
+	transition: opacity 0.25s;
+}
+[data-slot="buddy-avatar"] .buddy-lids[data-shown] {
+	opacity: 1;
+}
+[data-state="idle"] .buddy-eye {
+	animation: buddy-blink 4.6s ease-in-out infinite;
+}
+[data-state="working"] .buddy-inner {
+	animation: buddy-bob 2.2s ease-in-out infinite;
+}
+[data-state="working"] .buddy-eyes {
+	animation: buddy-look 2.8s ease-in-out infinite;
+}
+[data-state="reading"] .buddy-body {
+	transform: rotate(-4deg);
+}
+[data-state="reading"] .buddy-eyes {
+	animation: buddy-scan 1.6s ease-in-out infinite;
+}
+[data-state="editing"] .buddy-eyes {
+	transform: translateY(1.2px);
+}
+[data-state="editing"] .buddy-inner {
+	animation: buddy-type 0.32s ease-in-out infinite;
+}
+[data-state="testing"] .buddy-eye,
+[data-state="passed"] .buddy-eye {
+	transform: scaleY(0.5);
+}
+[data-state="testing"] .buddy-body {
+	transform: translateY(-0.5px);
+}
+[data-state="passed"] .buddy-body {
+	transform: rotate(5deg) translateY(-1px);
+}
+[data-state="stuck"] .buddy-body {
+	transform: rotate(-8deg);
+}
+[data-state="stuck"] .buddy-eye:first-child {
+	transform: scaleY(0.45);
+}
+[data-state="stuck"] .buddy-eyes {
+	transform: translate(-1px, -0.4px);
+}
+[data-state="waiting"] .buddy-eyes {
+	transform: translate(1px, 2px);
+}
+[data-state="waiting"] .buddy-eye {
+	animation: buddy-slow-blink 3.4s ease-in-out infinite;
+}
+[data-state="listening"] .buddy-body {
+	transform: rotate(3deg) translateY(0.5px);
+}
+[data-state="listening"] .buddy-eyes {
+	transform: translate(0.8px, 2.2px);
+}
+[data-nod] .buddy-inner {
+	animation: buddy-nod 0.6s cubic-bezier(0.34, 1.4, 0.5, 1) 1;
+}
+[data-state="offer"] .buddy-body {
+	transform: rotate(7deg) translateX(1px);
+}
+[data-state="offer"] .buddy-eyes {
+	transform: translate(1.4px, 0.6px);
+}
+[data-state="peek"] .buddy-eyes {
+	animation: buddy-peek 7s cubic-bezier(0.34, 1.4, 0.5, 1) infinite;
+}
+[data-state="peek"] .buddy-eye {
+	animation: buddy-blink 5.2s ease-in-out infinite;
+}
+@keyframes buddy-peek {
+	0%,
+	78%,
+	100% {
+		transform: none;
+	}
+	84%,
+	94% {
+		transform: translate(1.8px, 0.8px);
+	}
+}
+[data-state="merged"] .buddy-eye,
+[data-state="napping"] .buddy-eye {
+	transform: scaleY(0);
+}
+[data-state="merged"][data-moment="hop"] .buddy-inner {
+	animation: buddy-hop 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 1;
+}
+[data-state="napping"] .buddy-inner {
+	animation: buddy-breathe 3.6s ease-in-out infinite;
+}
+[data-state="idle"][data-moment="wake"] .buddy-eye {
+	animation: buddy-wake 0.5s ease-in-out 1;
+}
 @keyframes buddy-blink {
 	0%,
 	90%,
@@ -391,6 +507,24 @@
 	}
 	95% {
 		transform: scaleY(0.12);
+	}
+}
+@keyframes buddy-slow-blink {
+	0%,
+	84%,
+	100% {
+		transform: scaleY(1);
+	}
+	91% {
+		transform: scaleY(0.1);
+	}
+}
+@keyframes buddy-wake {
+	0% {
+		transform: scaleY(0.1);
+	}
+	100% {
+		transform: scaleY(1);
 	}
 }
 @keyframes buddy-bob {
@@ -414,16 +548,56 @@
 		transform: translate(-1.2px, -0.4px);
 	}
 }
-.buddy-eyes-blink {
-	transform-box: fill-box;
-	transform-origin: center;
-	animation: buddy-blink 4.6s ease-in-out infinite;
+@keyframes buddy-scan {
+	0%,
+	100% {
+		transform: translate(-1.6px, 0.6px);
+	}
+	55%,
+	62% {
+		transform: translate(1.8px, 0.6px);
+	}
 }
-.buddy-working-bob {
-	animation: buddy-bob 2.2s ease-in-out infinite;
+@keyframes buddy-type {
+	0%,
+	100% {
+		transform: scale(1, 1);
+	}
+	50% {
+		transform: translateY(0.6px) scale(1.03, 0.95);
+	}
 }
-.buddy-eyes-look {
-	animation: buddy-look 2.8s ease-in-out infinite;
+@keyframes buddy-hop {
+	0% {
+		transform: scale(1.06, 0.9);
+	}
+	35% {
+		transform: translateY(-5px) scale(0.96, 1.05);
+	}
+	70% {
+		transform: scale(1.04, 0.95);
+	}
+	100% {
+		transform: none;
+	}
+}
+@keyframes buddy-nod {
+	0%,
+	100% {
+		transform: none;
+	}
+	40% {
+		transform: translateY(1.6px) rotate(4deg);
+	}
+}
+@keyframes buddy-breathe {
+	0%,
+	100% {
+		transform: none;
+	}
+	50% {
+		transform: scale(1.03, 1.05);
+	}
 }
 @keyframes buddy-greet-float {
 	0%,
@@ -458,10 +632,9 @@
 @media (prefers-reduced-motion: reduce) {
 	.buddy-greet-float,
 	.buddy-spark-twinkle,
-	.buddy-eyes-blink,
-	.buddy-working-bob,
-	.buddy-eyes-look {
+	[data-slot="buddy-avatar"][data-state] [class] {
 		animation: none;
+		transition: none;
 	}
 }
 

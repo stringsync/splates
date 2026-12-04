@@ -130,6 +130,7 @@ const ThreadRoot: FC<{
 	const { welcome, below, composer, before, after } =
 		useContext(ThreadExtrasContext);
 	const viewport = useRef<HTMLDivElement>(null);
+	const column = useRef<HTMLDivElement>(null);
 	// A finger taps the composer when it means to type: focus raises the
 	// keyboard over half the page.
 	const touch = useTouch();
@@ -184,10 +185,11 @@ const ThreadRoot: FC<{
 				className="relative -me-(--thread-bleed-end,0px) flex min-h-0 flex-1 flex-col overflow-x-clip overflow-y-scroll overscroll-x-none pe-[calc(var(--thread-inset-end,0px)+var(--thread-bleed-end,0px))]"
 			>
 				<div
+					ref={column}
 					className={cn(
 						// A phone's messages reach as wide as the composer: half the
 						// padding here, and the other half on the composer's footer.
-						"mx-auto flex w-full max-w-(--thread-max-width) flex-1 flex-col px-4 pt-4 max-md:px-2",
+						"relative mx-auto flex w-full max-w-(--thread-max-width) flex-1 flex-col px-4 pt-4 max-md:px-2",
 						// A set distance down, not centered, so the welcome stays put
 						// as what sits below it grows; docked, it centers over the
 						// composer, which stays put instead.

@@ -2,11 +2,14 @@ import { describe, expect, test } from "bun:test";
 import { Credentials } from "core/creds";
 import { FakeFs, FakePs } from "core/system/testing";
 import {
+	isPromptHallucination,
+	namesPrompt,
 	planChunks,
 	renderTimeline,
 	shiftWords,
 	type Transcript,
 	utterances,
+	type Word,
 } from "./timeline";
 import { requireKey, transcribe } from "./transcribe";
 
@@ -128,4 +131,165 @@ test("reuses a saved transcript when finishing a session again, so whisper is no
 		},
 	});
 	expect(await fs.read("/session/timeline.md")).toContain("it broke");
+});
+
+function wordsFrom(text: string): Word[] {
+	return text
+		.split(/\s+/)
+		.filter(Boolean)
+		.map((word, index) => ({
+			word,
+			start: index * 0.3,
+			end: index * 0.3 + 0.2,
+		}));
+}
+
+describe("prompt hallucination prevention and detection", () => {
+	test("namesPrompt formats a plain cleaned glossary without instructional wrapper text", () => {
+		expect(namesPrompt([])).toBe("");
+		expect(namesPrompt(["", "   "])).toBe("");
+		expect(namesPrompt(["mono"])).toBe("mono");
+		expect(namesPrompt(["mono", " sound2score ", "MONO", "vexml", ""])).toBe(
+			"mono, sound2score, vexml",
+		);
+	});
+
+	test("detects the prompt-echo repetition loop from real recordings", () => {
+		const loop = Array.from(
+			{ length: 7 },
+			() => "Names used in this session are monosyllabic and monosyllabic",
+		).join(" ");
+		expect(
+			isPromptHallucination(
+				wordsFrom(`${loop} The cursor menu is down here`),
+				"mono",
+			),
+		).toBe(true);
+		expect(
+			isPromptHallucination(
+				wordsFrom(`${loop} The cursor menu is down here`),
+				"Names used in this session: mono.",
+			),
+		).toBe(true);
+	});
+
+	test("detects verbatim prompt echoes and repeated prompt tokens", () => {
+		expect(
+			isPromptHallucination(
+				wordsFrom("mono, sound2score, vexml Okay here is the bug"),
+				"mono, sound2score, vexml",
+			),
+		).toBe(true);
+		expect(isPromptHallucination(wordsFrom("monosyllabic"), "mono")).toBe(true);
+		expect(
+			isPromptHallucination(wordsFrom("mono mono mono mono"), "mono"),
+		).toBe(true);
+		expect(
+			isPromptHallucination(
+				wordsFrom("sound2score vexml editor sound2score vexml editor"),
+				"mono, sound2score, vexml",
+			),
+		).toBe(true);
+	});
+
+	test("does not flag normal speech that mentions project names or repeats emphatically", () => {
+		expect(
+			isPromptHallucination(
+				wordsFrom(
+					"Okay so in sound2score the vexml renderer is clipping the notehead",
+				),
+				"mono, sound2score, vexml",
+			),
+		).toBe(false);
+		expect(
+			isPromptHallucination(
+				wordsFrom(
+					"Do not use Soundslice Do not mention Soundslice here Do not mention Soundslice I repeat do not mention Soundslice Remove that immediately",
+				),
+				"mono",
+			),
+		).toBe(false);
+		expect(isPromptHallucination(wordsFrom("no no no"), "mono")).toBe(false);
+		expect(isPromptHallucination(wordsFrom("mono mono mono mono"), "")).toBe(
+			false,
+		);
+	});
+
+	test("retries a hallucinated chunk without the prompt and recovers real speech", async () => {
+		const fs = new FakeFs();
+		await fs.mkdir("/session/.audio", { recursive: true });
+		await fs.write("/session/recording.webm", "saved audio");
+		await fs.write("/session/.audio/audio.mp3", "mp3 bytes");
+		const ps = new FakePs();
+		ps.setCaptureOutput("180.0\n", "");
+
+		const promptsSent: (string | null)[] = [];
+		const transcript = await transcribe({
+			fs,
+			ps,
+			dir: "/session",
+			recording: "/session/recording.webm",
+			startedAt: 0,
+			key: "sk-test",
+			names: ["mono", "vexml"],
+			fetch: async (_url, init) => {
+				const form = init.body as FormData;
+				const sent = form.get("prompt");
+				promptsSent.push(typeof sent === "string" ? sent : null);
+				const words =
+					promptsSent.length === 1
+						? wordsFrom("mono vexml mono vexml mono vexml mono vexml")
+						: wordsFrom("The cursor menu is down here");
+				return new Response(JSON.stringify({ words }), {
+					status: 200,
+					headers: { "content-type": "application/json" },
+				});
+			},
+		});
+
+		expect(promptsSent).toEqual(["mono, vexml", null]);
+		expect(transcript.prompt).toBe("");
+		expect(transcript.text).toBe("The cursor menu is down here");
+		expect(await fs.read("/session/timeline.md")).toContain(
+			"The cursor menu is down here",
+		);
+	});
+
+	test("keeps the prompted result on a single Whisper call when speech is normal", async () => {
+		const fs = new FakeFs();
+		await fs.mkdir("/session/.audio", { recursive: true });
+		await fs.write("/session/recording.webm", "saved audio");
+		await fs.write("/session/.audio/audio.mp3", "mp3 bytes");
+		const ps = new FakePs();
+		ps.setCaptureOutput("30.0\n", "");
+
+		const promptsSent: (string | null)[] = [];
+		const transcript = await transcribe({
+			fs,
+			ps,
+			dir: "/session",
+			recording: "/session/recording.webm",
+			startedAt: 0,
+			key: "sk-test",
+			names: ["mono", "vexml"],
+			fetch: async (_url, init) => {
+				const form = init.body as FormData;
+				const sent = form.get("prompt");
+				promptsSent.push(typeof sent === "string" ? sent : null);
+				return new Response(
+					JSON.stringify({
+						words: wordsFrom("In vexml the beaming looks slightly off"),
+					}),
+					{
+						status: 200,
+						headers: { "content-type": "application/json" },
+					},
+				);
+			},
+		});
+
+		expect(promptsSent).toEqual(["mono, vexml"]);
+		expect(transcript.prompt).toBe("mono, vexml");
+		expect(transcript.text).toBe("In vexml the beaming looks slightly off");
+	});
 });

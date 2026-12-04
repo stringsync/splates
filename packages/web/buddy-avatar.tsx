@@ -1,7 +1,11 @@
 import { CheckIcon } from "lucide-react";
-import { createContext, type JSX } from "react";
+import { createContext, type JSX, useRef } from "react";
 import { cn } from "#web/lib/utils.ts";
 import { AgentMark } from "./agent-icons";
+import { useBuddyGaze } from "./buddy-gaze";
+import { useNodding } from "./buddy-listen";
+import { useMoment, useNapping } from "./buddy-motion";
+import type { BuddyPose } from "./buddy-pose";
 import { Spinner } from "./pending";
 
 /** The active agent identity shown by the thread's live Buddy avatar. */
@@ -12,41 +16,70 @@ export interface ThreadAgent {
 	name: string;
 }
 
-/** The expressive state of Buddy C1 in a conversation thread. */
-export type BuddyState = "idle" | "working" | "merged";
+/** The expressive state of Buddy C1 in a conversation thread: its pose. */
+export type BuddyState = BuddyPose;
+
+/**
+ * The live Buddy in a thread: the active agent, and `track`, the key its
+ * poses are remembered under across the rows it moves between, so a moment
+ * plays when its pose really changes and never just because a row mounted.
+ */
+export interface LiveBuddy extends ThreadAgent {
+	track: string;
+	mergeCount?: number;
+}
 
 /**
  * Provides the active agent to the latest assistant message's live working
  * row, so the single living Buddy rides inside that row while work runs.
  */
-export const LiveBuddyContext = createContext<ThreadAgent | null>(null);
+export const LiveBuddyContext = createContext<LiveBuddy | null>(null);
 
 /**
  * Splates' animated stacked-plate buddy wearing the active agent's colored
- * brand mark in a crisp lower-right circular corner pin (Variant C1).
+ * brand mark in a crisp lower-right circular corner pin (Variant C1). It
+ * springs between poses as `state` changes; `passed` and `stuck` play once
+ * and settle back to `working`.
  */
 export function BuddyAvatar({
 	agent,
 	name,
 	state = "idle",
 	size = 32,
+	watchPointer = false,
 	mark,
+	track,
+	mergeCount = 0,
 	className,
 }: {
 	agent: string;
 	name?: string;
 	state?: BuddyState;
 	size?: number;
+	watchPointer?: boolean;
 	/** What the corner pin wears instead of the agent's brand mark (sized by the caller to `size * 0.36`). */
 	mark?: React.ReactNode;
+	/** The live Buddy's `track`, so a pose change across rows still plays its moment. */
+	track?: string;
+	mergeCount?: number;
 	className?: string;
 }): JSX.Element {
+	const hasMerged = mergeCount > 0;
+	const self = useRef<HTMLSpanElement>(null);
 	const pinSize = Math.round(size * 0.54);
 	const markSize = Math.round(size * 0.36);
+	const { pose, moment } = useMoment(state, track);
+	const eyes = useBuddyGaze(
+		watchPointer && (pose === "idle" || pose === "waiting" || pose === "offer"),
+	);
+	const nodding = useNodding(track !== undefined);
 	return (
 		<span
+			ref={self}
 			data-slot="buddy-avatar"
-			data-state={state}
+			data-state={pose}
+			data-moment={moment || undefined}
+			data-nod={nodding || undefined}
 			data-agent={agent}
 			aria-hidden="true"
 			title={name}
@@ -62,30 +95,86 @@ export function BuddyAvatar({
 				fill="none"
 				width={size}
 				height={size}
-				className={cn(
-					"shrink-0 overflow-visible",
-					state === "working" && "buddy-working-bob motion-reduce:animate-none",
-				)}
+				className="shrink-0 overflow-visible"
 			>
-				<rect
-					x="4"
-					y="11"
-					width="24"
-					height="17"
-					rx="6"
-					className="fill-zinc-200 stroke-zinc-900/15 dark:fill-[#18181d] dark:stroke-white/14"
-					strokeWidth="1.2"
-				/>
-				<rect
-					x="3"
-					y="6"
-					width="26"
-					height="19"
-					rx="6.5"
-					className="fill-white stroke-zinc-900/22 dark:fill-[#2c2c34] dark:stroke-white/22"
-					strokeWidth="1.2"
-				/>
-				<BuddyEyes state={state} />
+				{hasMerged && (
+					<rect
+						x="4"
+						y="12"
+						width="24"
+						height="17"
+						rx="6"
+						strokeWidth="1.2"
+						className="fill-zinc-200 stroke-zinc-900/15 dark:fill-[#18181d] dark:stroke-white/14"
+					/>
+				)}
+				<g transform={hasMerged ? "translate(0 -1)" : undefined}>
+					<g className="buddy-body">
+						<g className="buddy-inner">
+							<rect
+								x="4"
+								y="11"
+								width="24"
+								height="17"
+								rx="6"
+								className="fill-zinc-200 stroke-zinc-900/15 dark:fill-[#18181d] dark:stroke-white/14"
+								strokeWidth="1.2"
+							/>
+							<rect
+								x="3"
+								y="6"
+								width="26"
+								height="19"
+								rx="6.5"
+								className="fill-white stroke-zinc-900/22 dark:fill-[#2c2c34] dark:stroke-white/22"
+								strokeWidth="1.2"
+							/>
+							<g
+								ref={eyes}
+								data-slot="buddy-eyes"
+								data-expression={pose}
+								className="buddy-eyes"
+							>
+								<rect
+									x="11.8"
+									y="12.2"
+									width="2.8"
+									height="5.6"
+									rx="1.4"
+									className="buddy-eye fill-zinc-900 dark:fill-[#f4f4f5]"
+								/>
+								<rect
+									x="17.4"
+									y="12.2"
+									width="2.8"
+									height="5.6"
+									rx="1.4"
+									className="buddy-eye fill-zinc-900 dark:fill-[#f4f4f5]"
+								/>
+							</g>
+							<g
+								data-slot="buddy-happy"
+								className="buddy-lids stroke-zinc-900 dark:stroke-[#f4f4f5]"
+								data-shown={pose === "merged" || undefined}
+								strokeWidth="1.9"
+								strokeLinecap="round"
+							>
+								<path d="M10.8 15.6c.75-1.55 2.45-1.55 3.2 0" />
+								<path d="M18 15.6c.75-1.55 2.45-1.55 3.2 0" />
+							</g>
+							<g
+								data-slot="buddy-shut"
+								className="buddy-lids stroke-zinc-900 dark:stroke-[#f4f4f5]"
+								data-shown={pose === "napping" || undefined}
+								strokeWidth="1.7"
+								strokeLinecap="round"
+							>
+								<path d="M11.4 15.4c.8.9 2.4.9 3.2 0" />
+								<path d="M17 15.4c.8.9 2.4.9 3.2 0" />
+							</g>
+						</g>
+					</g>
+				</g>
 			</svg>
 			<span
 				data-slot="buddy-avatar-pin"
@@ -106,23 +195,31 @@ export function BuddyAvatar({
 
 /**
  * Compact inline status row carrying the living Buddy beside the agent's
- * current state (working, idle, or merged) below the latest assistant reply.
+ * current state below the latest assistant reply. An idle Buddy naps once
+ * `idleSince` (epoch ms) is long past, and wakes when the user comes back.
  */
 export function BuddyStatusRow({
 	agent,
 	state,
 	label,
+	idleSince = null,
+	listening = false,
 	children,
 	className,
 }: {
-	agent: ThreadAgent;
+	agent: ThreadAgent & { track?: string; mergeCount?: number };
 	state: BuddyState;
 	/** Optional status suffix after the agent's name (such as `Merged onto main`). */
 	label?: string;
+	/** When the agent went idle, as epoch ms; null when unknown, so it never naps. */
+	idleSince?: number | null;
+	/** Whether the user is writing a reply, so Buddy turns toward the composer. */
+	listening?: boolean;
 	/** Optional trailing metadata such as a message timestamp. */
 	children?: React.ReactNode;
 	className?: string;
 }): JSX.Element {
+	const napping = useNapping(state === "idle" && !listening, idleSince);
 	return (
 		<div
 			data-slot="buddy-status"
@@ -133,7 +230,14 @@ export function BuddyStatusRow({
 				className,
 			)}
 		>
-			<BuddyAvatar agent={agent.id} name={agent.name} state={state} />
+			<BuddyAvatar
+				agent={agent.id}
+				name={agent.name}
+				state={listening ? "listening" : napping ? "napping" : state}
+				track={agent.track}
+				watchPointer={agent.track !== undefined}
+				mergeCount={agent.mergeCount}
+			/>
 			{state === "working" && <Spinner className="size-3.5 shrink-0" />}
 			{state === "merged" && (
 				<CheckIcon aria-hidden className="size-3.5 shrink-0" />
@@ -143,53 +247,5 @@ export function BuddyStatusRow({
 			</span>
 			{children}
 		</div>
-	);
-}
-
-function BuddyEyes({ state }: { state: BuddyState }): JSX.Element {
-	if (state === "merged") {
-		return (
-			<g data-slot="buddy-eyes" data-expression="merged">
-				<path
-					d="M10.8 15.6c.75-1.55 2.45-1.55 3.2 0"
-					className="stroke-zinc-900 dark:stroke-[#f4f4f5]"
-					strokeWidth="1.9"
-					strokeLinecap="round"
-				/>
-				<path
-					d="M18 15.6c.75-1.55 2.45-1.55 3.2 0"
-					className="stroke-zinc-900 dark:stroke-[#f4f4f5]"
-					strokeWidth="1.9"
-					strokeLinecap="round"
-				/>
-			</g>
-		);
-	}
-	return (
-		<g
-			data-slot="buddy-eyes"
-			data-expression={state}
-			className={cn(
-				state === "idle" && "buddy-eyes-blink motion-reduce:animate-none",
-				state === "working" && "buddy-eyes-look motion-reduce:animate-none",
-			)}
-		>
-			<rect
-				x="11.8"
-				y="12.2"
-				width="2.8"
-				height="5.6"
-				rx="1.4"
-				className="fill-zinc-900 dark:fill-[#f4f4f5]"
-			/>
-			<rect
-				x="17.4"
-				y="12.2"
-				width="2.8"
-				height="5.6"
-				rx="1.4"
-				className="fill-zinc-900 dark:fill-[#f4f4f5]"
-			/>
-		</g>
 	);
 }

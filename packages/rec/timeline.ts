@@ -324,9 +324,128 @@ export function renderTimeline(
 	return `${lines.join("\n")}\n`;
 }
 
-/** The prompt that primes whisper with the project's names. */
+/** The prompt that primes whisper with the project's names as a plain glossary, without instructional text whisper might echo. */
 export function namesPrompt(names: string[]): string {
-	return names.length === 0
-		? ""
-		: `Names used in this session: ${names.join(", ")}.`;
+	const seen = new Set<string>();
+	const clean: string[] = [];
+	for (const raw of names) {
+		const name = raw.trim();
+		if (!name) {
+			continue;
+		}
+		const key = name.toLowerCase();
+		if (seen.has(key)) {
+			continue;
+		}
+		seen.add(key);
+		clean.push(name);
+	}
+	return clean.join(", ");
+}
+
+const MAX_REPEAT_PHRASE = 15;
+const MIN_PREFIX_MATCH_LENGTH = 4;
+
+function normalizeToken(raw: string): string {
+	return raw.toLowerCase().replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "");
+}
+
+function tokenize(text: string): string[] {
+	return text.split(/\s+/).map(normalizeToken).filter(Boolean);
+}
+
+function matchesPromptToken(token: string, promptTokens: string[]): boolean {
+	return promptTokens.some(
+		(promptToken) =>
+			token === promptToken ||
+			(promptToken.length >= MIN_PREFIX_MATCH_LENGTH &&
+				token.startsWith(promptToken)) ||
+			(token.length >= MIN_PREFIX_MATCH_LENGTH &&
+				promptToken.startsWith(token)),
+	);
+}
+
+function sliceEquals(
+	tokens: string[],
+	left: number,
+	right: number,
+	length: number,
+): boolean {
+	for (let offset = 0; offset < length; offset++) {
+		if (tokens[left + offset] !== tokens[right + offset]) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * Reports whether a prompted whisper chunk looks like a prompt-echo or
+ * repetition-loop hallucination, so the caller can retry that chunk without a prompt.
+ */
+export function isPromptHallucination(words: Word[], prompt: string): boolean {
+	const promptTokens = tokenize(prompt);
+	if (promptTokens.length === 0 || words.length === 0) {
+		return false;
+	}
+	const tokens = words.map((item) => normalizeToken(item.word)).filter(Boolean);
+	if (tokens.length === 0) {
+		return false;
+	}
+	if (promptTokens.length >= 2 && tokens.length >= promptTokens.length) {
+		if (promptTokens.every((token, index) => tokens[index] === token)) {
+			return true;
+		}
+		let exactHits = 0;
+		for (let i = 0; i <= tokens.length - promptTokens.length; i++) {
+			if (promptTokens.every((token, offset) => tokens[i + offset] === token)) {
+				exactHits++;
+				if (exactHits >= 2) {
+					return true;
+				}
+				i += promptTokens.length - 1;
+			}
+		}
+	}
+	if (
+		tokens.length <= promptTokens.length + 2 &&
+		tokens.every((token) => matchesPromptToken(token, promptTokens))
+	) {
+		return true;
+	}
+	// Single prompt-matching token repeated 4+ times consecutively (e.g. "mono mono mono mono").
+	let run = 1;
+	for (let i = 1; i < tokens.length; i++) {
+		if (tokens[i] === tokens[i - 1]) {
+			run++;
+			if (run >= 4 && matchesPromptToken(tokens[i] as string, promptTokens)) {
+				return true;
+			}
+		} else {
+			run = 1;
+		}
+	}
+	// Multi-word consecutive repetition loop (3+ repeats of any 2..15-word phrase, or 2+ repeats of a 3+-word prompt-matching phrase).
+	const maxLen = Math.min(MAX_REPEAT_PHRASE, Math.floor(tokens.length / 2));
+	for (let len = 2; len <= maxLen; len++) {
+		for (let i = 0; i <= tokens.length - len * 2; i++) {
+			if (!sliceEquals(tokens, i, i + len, len)) {
+				continue;
+			}
+			if (
+				i + len * 3 <= tokens.length &&
+				sliceEquals(tokens, i, i + len * 2, len)
+			) {
+				return true;
+			}
+			if (len >= 3) {
+				for (let offset = 0; offset < len; offset++) {
+					if (matchesPromptToken(tokens[i + offset] as string, promptTokens)) {
+						return true;
+					}
+				}
+			}
+		}
+	}
+	return false;
 }

@@ -21,6 +21,7 @@ import {
 } from "#web/components/ui/collapsible.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { BuddyAvatar, LiveBuddyContext } from "./buddy-avatar";
+import { poseOfWork } from "./buddy-pose";
 import { InMessage, useCardReply } from "./card-reply";
 import { useNow } from "./hooks/use-now";
 import { InlineFailure } from "./inline-failure";
@@ -145,7 +146,9 @@ export function WorkRow({
 								<BuddyAvatar
 									agent={liveBuddy.id}
 									name={liveBuddy.name}
-									state="working"
+									state={poseOfWork(work)}
+									track={liveBuddy.track}
+									mergeCount={liveBuddy.mergeCount}
 								/>
 								<Spinner className="size-3.5 shrink-0" />
 							</>

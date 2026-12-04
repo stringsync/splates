@@ -531,10 +531,7 @@ export async function serveProject(
 		...new CredRoutes(project, watch, raiseCredSignal),
 		...new BudgetRoutes(project),
 		...automations.routes,
-		...new ShipPlanRoutes(
-			shipCommands,
-			storage.document("ship-suggested-dismissed.json"),
-		),
+		...new ShipPlanRoutes(shipCommands),
 		...new ShipRunRoutes(shipEngine, shipComposer, shipFixes),
 		rigs: rigRoutes.rigs,
 		rigStart: rigRoutes.start,

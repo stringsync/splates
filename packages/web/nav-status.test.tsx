@@ -6,10 +6,6 @@ import { NavCountBadge, NavIcon } from "./nav-status";
 import { Drawer } from "./phone-drawer";
 import { SHIP_BUS } from "./ship-run-bus";
 import { act, cleanup, render, waitFor, within } from "./testing-library";
-import {
-	forgetSuggestedRelease,
-	markSuggestedReleaseDismissed,
-} from "./use-suggested-release";
 
 describe("NavIcon and NavCountBadge", () => {
 	afterEach(() => {
@@ -115,7 +111,6 @@ describe("mobile Drawer status parity", () => {
 
 	afterEach(() => {
 		cleanup();
-		forgetSuggestedRelease();
 		globalThis.fetch = realFetch;
 	});
 
@@ -198,82 +193,17 @@ describe("mobile Drawer status parity", () => {
 			).toBeNull(),
 		);
 	});
-
-	it("shows muted count badge for active suggested release and clears on dismiss", async () => {
-		serveShips({
-			status: "stopped",
-			suggested: {
-				waves: [["@stringsync/mdom"], ["@stringsync/vexml"]],
-				targets: [
-					{
-						name: "@stringsync/mdom",
-						reason: "dependency",
-						requiredBy: ["@stringsync/vexml"],
-					},
-					{ name: "@stringsync/vexml", reason: "ready" },
-				],
-				key: "k1",
-				dismissed: false,
-			},
-		});
-		const view = openDrawer();
-		const ships = view.getByRole("button", { name: /Ships/ });
-		await waitFor(() => {
-			const badge = within(ships).getByRole("status", {
-				name: "2 suggested releases",
-			});
-			expect(badge.dataset.slot).toBe("badge");
-			expect(badge.textContent).toBe("2");
-		});
-		act(() => markSuggestedReleaseDismissed("k1"));
-		await waitFor(() =>
-			expect(
-				within(ships).queryByRole("status", {
-					name: "2 suggested releases",
-				}),
-			).toBeNull(),
-		);
-	});
-
-	it("hides suggested release badge while a ship is running", async () => {
-		serveShips({
-			status: "running",
-			suggested: {
-				waves: [["@stringsync/vexml"]],
-				targets: [{ name: "@stringsync/vexml", reason: "ready" }],
-				key: "k2",
-				dismissed: false,
-			},
-		});
-		const view = openDrawer();
-		const ships = view.getByRole("button", { name: /Ships/ });
-		await waitFor(() =>
-			expect(
-				within(ships).getByRole("status", { name: "a ship runs" }),
-			).toBeTruthy(),
-		);
-		expect(
-			within(ships).queryByRole("status", { name: /suggested release/ }),
-		).toBeNull();
-	});
 });
 
 function serveShips({
 	status,
 	waiting = 0,
-	suggested,
 }: {
 	status: "running" | "failed" | "done" | "stopped";
 	waiting?: number;
-	suggested?: unknown;
 }) {
 	globalThis.fetch = (async (input: RequestInfo | URL) => {
 		const url = input instanceof Request ? input.url : String(input);
-		if (url.includes("suggested-release")) {
-			return Response.json(
-				suggested ?? { waves: [], targets: [], key: "", dismissed: false },
-			);
-		}
 		if (url.includes("waiting")) {
 			return Response.json(
 				Array.from({ length: waiting }, (_, index) => ({

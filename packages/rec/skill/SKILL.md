@@ -82,16 +82,25 @@ act on a recording) ends in a list of tasks to choose from, not in an
 investigation and not in started work. Do not offer to "investigate X first":
 see each moment (above), then:
 
-1. List one candidate task per distinct finding, each with a name and what done
+1. Once you know what the session is about, run `splates add <slug> --goal
+   "Turn the <subject> recording into a lane of tasks"`, with a slug naming
+   that subject (`checkout-flow-recording`, not `rec-session`). The
+   conversation is named after the task its agent holds, and a `#rec:`
+   opening otherwise leaves it with a useless title. This task only analyses
+   and creates work: it changes no code and is never merged. Name it after
+   the one finding only when the session has just one.
+2. List one candidate task per distinct finding, each with a name and what done
    means. A behaviour that is working as designed (a validation the person
    missed) is a clarity task, or nothing.
-2. Ask which to keep as one numbered question with `- (a)`, `- (b)` choices
+3. Ask which to keep as one numbered question with `- (a)`, `- (b)` choices
    (all that apply), the ones you recommend marked `(chosen)`, and say the kept
    ones become one lane. End your turn.
-3. After the answer, run `splates lane add` and put only the kept tasks in it.
+4. After the answer, run `splates lane add` and put only the kept tasks in it.
    Each task's Before cites the video time and the slice paths of its moment;
    order dependencies inside the lane. Start none of them.
-4. End the reply with that lane's one queue card (`splates lane queue <n>`).
+5. Run `splates remove <slug> --reason done` from the main tree, so the
+   conversation keeps its name, and end the reply with that lane's one queue
+   card (`splates lane queue <n>`).
 
 ## Starting a recording
 

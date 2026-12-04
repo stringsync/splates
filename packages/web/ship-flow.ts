@@ -7,7 +7,6 @@ import type {
 	Pick,
 	RunState,
 	Shippables,
-	SuggestedRelease,
 	Suggestions,
 	Supervise,
 	Unshipped,
@@ -289,56 +288,6 @@ export class ShipFlow implements Eventful<ShipFlowEvents> {
 					},
 				});
 			}
-		}
-	}
-
-	/**
-	 * Populates `picks` with a suggested release bundle's targets and suggested
-	 * bumps and jumps straight to Review, where the user still approves the ship.
-	 */
-	async reviewSuggested(bundle: SuggestedRelease): Promise<void> {
-		const { listing, suggestions } = this.state;
-		if (listing === null || bundle.targets.length === 0) {
-			return;
-		}
-		const served = new Map(
-			listing.targets.map((each) => [each.plan.name, each]),
-		);
-		const mergedSuggestions: Suggestions = { ...suggestions };
-		const bundlePicks = new Map<string, ReturnType<typeof firstChoice>>();
-		for (const entry of bundle.targets) {
-			const target = served.get(entry.name);
-			if (target === undefined) {
-				continue;
-			}
-			const suggestion = entry.suggestion ?? suggestions[entry.name];
-			if (
-				suggestion !== undefined &&
-				mergedSuggestions[entry.name] === undefined
-			) {
-				mergedSuggestions[entry.name] = suggestion;
-			}
-			bundlePicks.set(entry.name, firstChoice(target, suggestion));
-		}
-		if (bundlePicks.size === 0) {
-			return;
-		}
-		this.overridden.clear();
-		this.set({
-			picks: bundlePicks,
-			added: new Map(),
-			suggestions: mergedSuggestions,
-		});
-		const plan = await this.compose(bundlePicks);
-		if (plan !== null) {
-			this.set({
-				stage: {
-					at: "review",
-					plan,
-					offered: [],
-					picks: picksOf(bundlePicks),
-				},
-			});
 		}
 	}
 

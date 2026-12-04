@@ -8,12 +8,20 @@ import {
 } from "@assistant-ui/react";
 import type { TaskReport } from "@splates/server/plans/browser";
 import { SystemTimer } from "core/time";
-import { type FC, useContext, useEffect, useRef, useState } from "react";
+import {
+	type FC,
+	useContext,
+	useEffect,
+	useMemo,
+	useRef,
+	useState,
+} from "react";
 import {
 	BuddyAvatar,
 	BuddyStatusRow,
 	LiveBuddyContext,
 } from "#web/buddy-avatar.tsx";
+import { useListening, useNoteSends } from "#web/buddy-listen.ts";
 import { MarkdownText } from "#web/components/assistant-ui/elements/markdown-text.tsx";
 import {
 	Reasoning,
@@ -37,6 +45,7 @@ import { Spinner } from "#web/pending.tsx";
 import { Stamp, useStamps } from "#web/stamp.tsx";
 import { SAID, type Work } from "#web/work.ts";
 
+const ASKING = ["questions", "review", "permission"];
 const reasoningDuration = (timing: ThreadGroupPart["timing"]) =>
 	timing?.completedAt === undefined
 		? undefined
@@ -105,7 +114,32 @@ export const AssistantMessage: FC = () => {
 		}
 		return false;
 	});
-	const buddy = isLatestAssistant && agent !== undefined ? agent : null;
+	const mergeCount = useAuiState((s) => {
+		if (!isLatestAssistant) return 0;
+		let count = 0;
+		for (const message of s.thread.messages) {
+			if (message.role !== "assistant") continue;
+			for (const part of message.content) {
+				if (
+					part.type === "data" &&
+					part.name === "report" &&
+					(part.data as { report: TaskReport }).report.ending === "merged"
+				) {
+					count++;
+				}
+			}
+		}
+		return count;
+	});
+	const buddy = useMemo(
+		() =>
+			isLatestAssistant && agent !== undefined
+				? { ...agent, track: id, mergeCount }
+				: null,
+		[isLatestAssistant, agent, id, mergeCount],
+	);
+	const listening = useListening(buddy !== null);
+	useNoteSends(buddy !== null);
 	const tail = useAuiState((s) => {
 		const last = s.message.parts.at(-1);
 		return last?.type === "text" ? last.text : null;
@@ -134,6 +168,12 @@ export const AssistantMessage: FC = () => {
 		(s) => s.message.parts.at(-1)?.type === "reasoning",
 	);
 	const running = useAuiState((s) => s.message.status?.type === "running");
+	// A card it ended on that only the user can answer.
+	const asking = useAuiState((s) =>
+		s.message.parts.some(
+			(part) => part.type === "data" && ASKING.includes(part.name),
+		),
+	);
 	const outcomeKey = useAuiState((s) => {
 		for (let i = s.message.parts.length - 1; i >= 0; i--) {
 			const part = s.message.parts[i];
@@ -179,7 +219,7 @@ export const AssistantMessage: FC = () => {
 		>
 			<div
 				data-slot="aui_assistant-message-content"
-				className="text-foreground px-2 leading-relaxed wrap-break-word"
+				className="text-foreground relative px-2 leading-relaxed wrap-break-word"
 			>
 				<LiveBuddyContext value={buddy}>
 					<MessagePrimitive.GroupedParts groupBy={groupBy} indicator="always">
@@ -247,18 +287,27 @@ export const AssistantMessage: FC = () => {
 						<BuddyStatusRow
 							agent={buddy}
 							state="merged"
+							listening={listening}
 							label={
 								outcomeKey === "done"
 									? "Done"
-									: outcomeKey.startsWith("merged:")
-										? `Merged onto ${outcomeKey.slice("merged:".length)}`
-										: "Merged"
+									: [
+											outcomeKey.startsWith("merged:")
+												? `Merged onto ${outcomeKey.slice(7)}`
+												: "Merged",
+											`${mergeCount} ${mergeCount === 1 ? "merge" : "merges"} here`,
+										].join(" · ")
 							}
 						>
 							{at !== null && <Stamp at={at} />}
 						</BuddyStatusRow>
 					) : (
-						<BuddyStatusRow agent={buddy} state="idle">
+						<BuddyStatusRow
+							agent={buddy}
+							state={asking ? "waiting" : "idle"}
+							listening={listening}
+							idleSince={stamped === null ? null : Date.parse(stamped)}
+						>
 							{at !== null && <Stamp at={at} />}
 						</BuddyStatusRow>
 					)
@@ -339,7 +388,13 @@ export const WorkingRow: FC = () => {
 			className="mt-1 mb-5 flex items-center gap-x-2 text-muted-foreground/70 text-xs tabular-nums"
 		>
 			{buddy !== null && (
-				<BuddyAvatar agent={buddy.id} name={buddy.name} state="working" />
+				<BuddyAvatar
+					agent={buddy.id}
+					name={buddy.name}
+					state="working"
+					track={buddy.track}
+					mergeCount={buddy.mergeCount}
+				/>
 			)}
 			<Spinner className="size-3.5 shrink-0" />
 			<span className="min-w-0 truncate shimmer motion-reduce:animate-none">
