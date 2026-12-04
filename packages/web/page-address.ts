@@ -304,6 +304,9 @@ function pageIn(hash: string): Page {
 	if (hash === "#ships" || hash === SHIP_HISTORY || shipRunIn(hash) !== null) {
 		return "ships";
 	}
+	if (hash === "#changelog") {
+		return "changelog";
+	}
 	if (hash === "#rec" || hash.startsWith("#rec/")) {
 		return "rec";
 	}

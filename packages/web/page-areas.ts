@@ -7,6 +7,7 @@ import {
 	type LucideIcon,
 	MessageSquareIcon,
 	RadioIcon,
+	ScrollTextIcon,
 	ServerCogIcon,
 	ShipIcon,
 	SparkleIcon,
@@ -108,6 +109,13 @@ export const PAGE_AREAS: Record<Page, PageArea> = {
 		description:
 			"Pick release targets, check what is unshipped, and watch deploys step by step.",
 		scope: "everywhere",
+		compact: false,
+	},
+	changelog: {
+		area: "ships",
+		Icon: ScrollTextIcon,
+		description: "What changed in each project, before and after it ships.",
+		scope: "project",
 		compact: false,
 	},
 	signals: {

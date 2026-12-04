@@ -13,6 +13,7 @@ import {
 } from "../autopick";
 import type { TaskRecord } from "../board";
 import { BoardRoutes, ElsewhereLinks, SignalTasks } from "../board";
+import { ChangelogRoutes } from "../changelog";
 import { loadConfig } from "../config";
 import {
 	ConversationRoutes,
@@ -531,6 +532,7 @@ export async function serveProject(
 		...new CredRoutes(project, watch, raiseCredSignal),
 		...new BudgetRoutes(project),
 		...automations.routes,
+		...new ChangelogRoutes(project.fs, service.git.root),
 		...new ShipPlanRoutes(shipCommands),
 		...new ShipRunRoutes(shipEngine, shipComposer, shipFixes),
 		rigs: rigRoutes.rigs,

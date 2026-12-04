@@ -48,13 +48,16 @@ export interface ChangelogQuery {
 
 /**
  * Compiles one bounded per-release file for `<dir>/releases/<version>.md`.
- * Returns `undefined` when `entries` is empty.
+ * Returns `undefined` when `entries` is empty unless `maintenanceRelease` is `true`.
  */
 export function compileReleaseFile(
 	opts: CompileReleaseFileOptions,
 ): string | undefined {
 	if (opts.entries.length === 0) {
-		return undefined;
+		if (!opts.maintenanceRelease) {
+			return undefined;
+		}
+		return `## ${stripLeadingV(opts.version)} (${opts.date})\n\n${INTERNAL_RELEASE_NOTE}`;
 	}
 	const fromDir = opts.fromDir;
 	const toDir = opts.toDir;
@@ -414,8 +417,8 @@ export function stripLeadingV(version: string): string {
 	return version.replace(/^v(?=\d)/, "");
 }
 
-/** Fallback release notes used on GitHub Releases for internal-only versions. */
-export const INTERNAL_RELEASE_NOTE = "Internal maintenance release.\n";
+/** Fallback release notes used on GitHub Releases (and opt-in maintenance entries) when no user-facing entries exist. */
+export const INTERNAL_RELEASE_NOTE = "Maintenance release.\n";
 
 /** Default bounded window for human/agent changelog inspection. */
 export const DEFAULT_QUERY_LAST = 3;
@@ -456,6 +459,7 @@ interface CompileReleaseFileOptions {
 	entries: readonly ChangelogEntry[];
 	fromDir?: string;
 	toDir?: string;
+	maintenanceRelease?: boolean;
 }
 
 interface CompileGitHubReleaseNotesOptions {

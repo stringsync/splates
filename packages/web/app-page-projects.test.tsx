@@ -105,6 +105,7 @@ describe("App's pages and the project switcher", () => {
 				"Boards",
 				"Signals",
 				"Ships",
+				"Changelog",
 				"Rigs",
 				"Rec",
 				// The page open from More shows in the list; the rest stay in its menu.

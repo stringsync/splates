@@ -1186,6 +1186,10 @@ export async function dev(
 					"/api/queue/agent-budget": {
 						POST: scoped((project) => project.changeChainBudget),
 					},
+					"/api/changelog": { GET: scoped((project) => project.changelog) },
+					"/api/changelog/media": {
+						GET: scoped((project) => project.changelogMedia),
+					},
 					"/api/ship/targets": {
 						GET: scoped((project) => project.shipTargets),
 					},

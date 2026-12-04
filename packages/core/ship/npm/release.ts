@@ -346,6 +346,7 @@ export function release(opts: ReleaseOptions): Step[] {
 						version: state.version,
 						monoSha,
 						mirrorBaseDir,
+						omit: effectiveOmit,
 					});
 					changelogState = prepared.state;
 					stitchedChangelog = prepared.stitched;
@@ -576,28 +577,23 @@ export function release(opts: ReleaseOptions): Step[] {
 				id: "stamp",
 				does: `Stamp changelog for ${opts.package} onto ${branch}`,
 				dependencies: ["tag"],
-				done: async (ctx) => {
-					if (!(await exists())) {
-						return true;
-					}
-					const { version, changelog } = await read();
-					if (!changelog) {
-						return true;
-					}
-					return isStampedOnRemote(ctx, {
-						dir: cfg.dir,
-						version,
-						entryPaths: changelog.entryPaths,
-						releaseContent: changelog.releaseContent,
-						internalContent: changelog.internalContent,
-						remote: cfg.remote,
-						branch: cfg.branch,
-					});
-				},
+				// Keep `stamp` pending until cached release state is removed so
+				// empty or already-stamped releases still clean up the state file.
+				done: async () => !(await exists()),
 				run: async (ctx) => {
 					const { version, changelog } = await read();
-					if (changelog) {
-						await stampOnMain(ctx, {
+					const stamped =
+						changelog !== undefined &&
+						!(await isStampedOnRemote(ctx, {
+							dir: cfg.dir,
+							version,
+							entryPaths: changelog.entryPaths,
+							releaseContent: changelog.releaseContent,
+							internalContent: changelog.internalContent,
+							remote: cfg.remote,
+							branch: cfg.branch,
+						})) &&
+						(await stampOnMain(ctx, {
 							dir: cfg.dir,
 							version,
 							label: opts.package,
@@ -606,10 +602,13 @@ export function release(opts: ReleaseOptions): Step[] {
 							internalContent: changelog.internalContent,
 							remote: cfg.remote,
 							branch: cfg.branch,
-						});
-					}
+						}));
 					await cleanupState();
-					ctx.update(`Stamped changelog for ${opts.package}@${version}`);
+					ctx.update(
+						stamped
+							? `Stamped changelog for ${opts.package}@${version}`
+							: `Cleaned up release state for ${opts.package}@${version}`,
+					);
 				},
 			}),
 		);

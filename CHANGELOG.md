@@ -1,5 +1,15 @@
 # Changelog
 
+## 2.4.0 (2026-12-04)
+
+### Added
+
+- **Changelog page.** A new Workspace page shows every project's changelog in one feed: what waits to ship first, then all releases by date, with their screenshots, GIFs and code samples. Tap a project's chip to see only that project.
+
+### Changed
+
+- The splates skill now asks agents to land a bug fix or behavior change in package code with a fast test that fails without the change and passes with it. Skills, docs, config and evals stay out of scope.
+
 ## 2.3.0 (2026-12-04)
 
 ### Added

@@ -132,6 +132,9 @@ export const StatsPage = onDemand(async () => ({
 export const ShipsPage = onDemand(async () => ({
 	default: (await import("./ships-page")).ShipsPage,
 }));
+export const ChangelogPage = onDemand(async () => ({
+	default: (await import("./changelog-page")).ChangelogPage,
+}));
 export const RigsPage = onDemand(async () => ({
 	default: (await import("./rigs-page")).RigsPage,
 }));

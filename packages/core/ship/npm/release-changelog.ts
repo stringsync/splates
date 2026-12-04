@@ -72,6 +72,7 @@ export async function prepareReleaseChangelog(
 		entries,
 		fromDir: unreleasedDir,
 		toDir: releasesDir,
+		maintenanceRelease: opts.changelog.maintenanceRelease,
 	});
 	const githubNotes = compileGitHubReleaseNotes({
 		version: opts.version,
@@ -80,10 +81,16 @@ export async function prepareReleaseChangelog(
 		fromDir: unreleasedDir,
 		mirrorBaseDir: opts.mirrorBaseDir,
 	});
+	const excludePaths = resolveExcludePaths(
+		opts.mirrorBaseDir,
+		opts.omit,
+		opts.changelog.excludePaths,
+	);
 	const internalCommits = await readInternalCommits(ctx, {
 		release: opts.packageName,
 		untilRef: opts.monoSha,
 		paths: opts.changelog.paths ?? [opts.mirrorBaseDir],
+		...(excludePaths.length > 0 && { excludePaths }),
 	});
 	const internalContent = compileInternalFile({
 		version: opts.version,
@@ -116,8 +123,12 @@ export interface ReleaseChangelogOptions {
 	dir: string;
 	/** Paths whose commits are auto-logged into mono-only `<dir>/internal/<version>.md`. */
 	paths?: readonly string[];
+	/** Repo-relative paths or globs excluded when collecting mono-only internal commits. */
+	excludePaths?: readonly string[];
 	/** Optional filter selecting entries belonging to this target. */
 	filter?: (entry: ChangelogEntry) => boolean;
+	/** Whether to emit a compact `"Maintenance release."` entry in `<dir>/releases/<version>.md` and stitched `CHANGELOG.md` when no entries are pending (default `false`). */
+	maintenanceRelease?: boolean;
 	/** Whether to push stamped per-release files and delete shipped drafts onto `main` after tagging (default `true`). */
 	stamp?: boolean;
 	/** Git remote for post-ship stamping (default `"origin"`). */
@@ -144,4 +155,40 @@ interface PrepareReleaseChangelogOptions {
 	version: string;
 	monoSha: string;
 	mirrorBaseDir: string;
+	omit?: readonly string[];
+}
+
+function resolveExcludePaths(
+	mirrorBaseDir: string,
+	omit: readonly string[] | undefined,
+	excludePaths: readonly string[] | undefined,
+): string[] {
+	const base = mirrorBaseDir.replaceAll("\\", "/").replace(/\/+$/, "");
+	const resolved: string[] = [];
+	const seen = new Set<string>();
+	const add = (path: string) => {
+		if (path && !seen.has(path)) {
+			seen.add(path);
+			resolved.push(path);
+		}
+	};
+	for (const pattern of omit ?? []) {
+		const cleaned = pattern
+			.replaceAll("\\", "/")
+			.replace(/^\.?\//, "")
+			.replace(/\/+$/, "");
+		if (!cleaned) {
+			continue;
+		}
+		add(base && base !== "." ? posix.join(base, cleaned) : cleaned);
+	}
+	for (const path of excludePaths ?? []) {
+		add(
+			path
+				.replaceAll("\\", "/")
+				.replace(/^\.?\//, "")
+				.replace(/\/+$/, ""),
+		);
+	}
+	return resolved;
 }

@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required for every conversation in a splates repository (code or not): covers the splates CLI (git worktrees, tasks, merging without PRs, lanes, signals) and required reply card formats. Read it before replying whenever asking the user to do anything by hand or in another app, dashboard, or console (use a Steps card), asking a question, proposing a plan or answering what you think of an idea, comparing options or showing screenshots, recordings, diagrams, or HTML artifacts, investigating or changing code, running tests, heavy, destructive, or paid commands (even when asked), waiting on or scheduling anything outside the conversation (deploys, releases, timers, spare quota), or handling [SPLATES ...], #rec:<name>, or #<project>.<name> directives."
-version: 2.3.0
+version: 2.4.0
 ---
 
 # Using splates
@@ -125,7 +125,18 @@ The agent that starts each task handles its implementation plan.
    Editing subagents share your worktree with distinct files, commit there,
    run no lifecycle `splates` commands, and return decisions for you to ask.
 
-4. **Run scoped checks** (`bun test --changed`, specific test files,
+4. **Prove package behavior with a failing test.** A bug fix or new or
+   changed behavior in code under `<project>/packages/` lands with a fast
+   test (`bun test` or `bin/mono test`, never an end-to-end, browser or
+   visual-regression suite) that fails without the change and passes with
+   it: run it with the change reverted, then with it, and note both under
+   `## Verification`. Skills, `AGENTS.md`, docs, config, refactors and
+   purely visual UI are reviewed, screenshotted or covered by existing
+   tests instead, and never prompt an eval (only the user starts one).
+   When no test can observe the behavior (timing, outside services), say
+   why under `## Verification`.
+
+   **Run scoped checks** (`bun test --changed`, specific test files,
    `bin/mono test --since main`, `bin/mono fix`); the merge gate runs the
    full check. Before heavy work (a full suite or build, Docker, a benchmark,
    a browser suite, or over a minute of CPU), run `splates machine`:
@@ -431,6 +442,9 @@ new session.
 
 ### Situational triggers
 
+- **When a change is user-facing in a project with a `changelog/` folder,
+  or when writing or reading changelog entries:**
+  [references/changelog.md](references/changelog.md).
 - **On `#<project>.<name>`, `[SPLATES SIGNAL ...]`, or
   before waiting on anything or wiring staged follow-ups (a canary or trial
   verdict, another task landing, an unreleased dependency or

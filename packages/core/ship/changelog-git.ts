@@ -20,6 +20,8 @@ export interface InternalCommitsOptions {
 	untilRef?: string;
 	/** Paths whose commits are included. */
 	paths: readonly string[];
+	/** Repo-relative paths or globs excluded from triggering inclusion. */
+	excludePaths?: readonly string[];
 }
 
 /** Options for stamping per-release changelog files and pruning shipped drafts onto `main`. */
@@ -56,7 +58,14 @@ export async function readInternalCommits(
 		return [];
 	}
 	const until = opts.untilRef ?? "HEAD";
-	const paths = opts.paths.map(quote).join(" ");
+	const excludes = [
+		...new Set(
+			(opts.excludePaths ?? [])
+				.map(excludePathspec)
+				.filter((spec): spec is string => spec !== undefined),
+		),
+	];
+	const paths = [...opts.paths, ...excludes].map(quote).join(" ");
 	const format = "--format=%H%x09%s";
 	const command =
 		opts.sinceRef !== undefined
@@ -274,6 +283,18 @@ function normalizeDir(dir: string): string {
 
 function toPosix(path: string): string {
 	return path.replaceAll("\\", "/");
+}
+
+function excludePathspec(raw: string): string | undefined {
+	const cleaned = toPosix(raw)
+		.replace(/^\.?\//, "")
+		.replace(/\/+$/, "");
+	if (!cleaned) {
+		return undefined;
+	}
+	return /[*?[]/.test(cleaned)
+		? `:(exclude,glob)${cleaned}`
+		: `:(exclude)${cleaned}`;
 }
 
 function quote(word: string): string {

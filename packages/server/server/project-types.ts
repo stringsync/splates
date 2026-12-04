@@ -251,6 +251,10 @@ export interface Served extends AsyncResource {
 	rigLog: Handler;
 	/** Saves or drops a preset of a rig's options. */
 	rigPresets: Handler;
+	/** Every project folder's changelog, for the Changelog page. */
+	changelog: Handler;
+	/** A picture from a project folder's `changelog/media`. */
+	changelogMedia: Handler;
 	/** The targets the `ships` commands serve. */
 	shipTargets: Handler;
 	/** Each target's unshipped commit count, read apart from the targets. */

@@ -40,6 +40,7 @@ const PRIMARY_ORDER: readonly Page[] = [
 	"boards",
 	"signals",
 	"ships",
+	"changelog",
 	"rigs",
 	"rec",
 ];

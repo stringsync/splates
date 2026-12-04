@@ -354,13 +354,15 @@ export const mdom = target({
   has the version, failing when the run fails.
 - **tag** creates the GitHub release, tagging `v<version>` with its notes
   (using `--notes-file` with compiled changelog notes and raw GitHub media URLs
-  when `changelog` is configured, or `"Internal maintenance release."` when no
+  when `changelog` is configured, or `"Maintenance release."` when no
   user-facing entries exist; otherwise `--generate-notes`), and tags mono's
   commit the mirror was written from `<package>@<version>`, pushed to origin,
   so `commitsSince`'s `release` marker counts from it.
 - **stamp** (added when `changelog` is passed and `stamp !== false`) writes
-  `<dir>/releases/<version>.md` (when user-facing entries exist) and mono-only
-  `<dir>/internal/<version>.md` (auto-logged shipped commits), deletes ONLY the
+  `<dir>/releases/<version>.md` (when user-facing entries exist, or a compact
+  `"Maintenance release."` entry when `maintenanceRelease: true`) and mono-only
+  `<dir>/internal/<version>.md` (auto-logged shipped commits, excluding commits
+  that only touch mirror-omitted or `excludePaths` files), deletes ONLY the
   exact `<dir>/unreleased/*.md` files present at the shipped `monoSha`, and
   pushes back onto `main` through an isolated detached worktree with push-race
   retries so concurrent entries merged to `main` are never lost or conflicted.

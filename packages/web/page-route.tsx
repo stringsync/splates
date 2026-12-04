@@ -8,6 +8,7 @@ import {
 	ListChecksIcon,
 	type LucideIcon,
 	RadioIcon,
+	ScrollTextIcon,
 	ShipIcon,
 	SparkleIcon,
 	VideoIcon,
@@ -74,7 +75,7 @@ export function usePageRoute(): PageRoute {
  * The page's pages, the one in the address first: `#tasks` (or
  * `#tasks/<name>` for one open), `#conversations` (or `#conversations/<id>`
  * for one open), `#lanes/<id>` for the board opened on a lane, `#todos/<N>`
- * for it with todo N open, `#stats`, `#rigs` (or `#rigs/<run>` for a run), `#ships` (or `#ships/<run>` for a run),
+ * for it with todo N open, `#stats`, `#rigs` (or `#rigs/<run>` for a run), `#ships` (or `#ships/<run>` for a run), `#changelog`,
  * `#creds`, `#signals`, `#billing` (`#budget` too), `#auto-pick`
  * (or `#auto-pick/<kind>.<depth>` set on a cell; `#automations` opens it too),
  * `#setup`, or the board.
@@ -86,6 +87,7 @@ export type Page =
 	| "conversations"
 	| "stats"
 	| "ships"
+	| "changelog"
 	| "rigs"
 	| "rec"
 	| "creds"
@@ -138,6 +140,13 @@ export const PAGES: {
 		primary: true,
 	},
 	{
+		value: "changelog",
+		label: "Changelog",
+		Icon: ScrollTextIcon,
+		scope: "project",
+		primary: true,
+	},
+	{
 		value: "rigs",
 		label: "Rigs",
 		Icon: HardHatIcon,
@@ -179,6 +188,7 @@ export const PHONE_PAGES: Record<Page, string> = {
 	tasks: "px-4 pt-4 pb-6",
 	stats: STANDARD_PHONE_PAGE,
 	ships: STANDARD_PHONE_PAGE,
+	changelog: STANDARD_PHONE_PAGE,
 	rigs: STANDARD_PHONE_PAGE,
 	rec: STANDARD_PHONE_PAGE,
 	creds: STANDARD_PHONE_PAGE,

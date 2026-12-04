@@ -36,6 +36,7 @@ const DESKTOP_PAGES: Record<Page, string> = {
 	tasks: "flex min-h-0 flex-col px-4 pt-3.5",
 	stats: STANDARD_PAGE,
 	ships: STANDARD_PAGE,
+	changelog: STANDARD_PAGE,
 	rigs: STANDARD_PAGE,
 	rec: STANDARD_PAGE,
 	creds: STANDARD_PAGE,

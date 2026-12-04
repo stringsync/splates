@@ -8,6 +8,7 @@ import type { Drafts } from "./drafts";
 import {
 	AutopickPage,
 	BillingPage,
+	ChangelogPage,
 	RecPage,
 	RigsPage,
 	SetupPage,
@@ -123,6 +124,7 @@ export function useAppPages({
 								talk={available ? talk : null}
 							/>
 						),
+						changelog: <ChangelogPage />,
 						rigs: <RigsPage />,
 						rec: <RecPage feed={available ? talk : null} />,
 						creds: (
