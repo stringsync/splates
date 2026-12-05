@@ -1,5 +1,21 @@
 # Changelog
 
+## 2.5.0 (2026-12-05)
+
+### Added
+
+- **Buddy offers the next conversation.** Once a conversation needs nothing more from you, Buddy's status line names the next one waiting on you; one tap hops you there.
+
+  ![Buddy's status line reading "Next: Learn tab lessons"](changelog/media/buddy-next-conversation.png)
+
+- **Cards that will not draw get sent back.** When an agent's reply holds a card the page cannot draw, such as a plan titled `### Plan` or a question written in bold, `splates server` sends it back once with the exact lines to fix, so the card arrives in shape. `splates card check` runs the same check on a draft.
+
+### Changed
+
+- **Fix entries show before and after.** Changelog entries for a fix with before and after screenshots now show both pictures, captioned `Before:` and `After:`, so readers see what changed.
+
+- **Steps waiting on you show a purple triangle.** A conversation whose agent handed you a Steps card now shows a purple triangle in the sidebar and phone inbox, and sends a notice, until you press Done or reply.
+
 ## 2.4.0 (2026-12-04)
 
 ### Added

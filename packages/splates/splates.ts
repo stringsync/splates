@@ -43,6 +43,7 @@ import { z } from "zod";
 import { splatesArtifact } from "./artifact";
 import { blockerFlags } from "./blockers";
 import { splatesBoard } from "./board";
+import { splatesCard } from "./card";
 import { splatesCreds } from "./creds";
 import {
 	effortIn,
@@ -740,6 +741,7 @@ splates
 
 splates
 	.mount("artifact", splatesArtifact)
+	.mount("card", splatesCard)
 	.mount("task", splatesTask)
 	.mount("lane", splatesLane)
 	.mount("board", splatesBoard)

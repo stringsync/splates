@@ -32,12 +32,44 @@ category: breaking | added | changed | fixed
 ```
 
 - Optional frontmatter: `highlight: true`, `targets:` or `scope:`.
-- Lead with a short bold phrase naming the change, then one or two plain
-  sentences on what the user gains.
+- Open every entry with one bold orienting sentence of about 3 to 8 words
+  that names the change and ends in a period (a sentence or a noun phrase:
+  `**Wrapped slurs clear beams.**`). On the same line, follow it with one or
+  two plain sentences on what the user gains. A reader skimming only the
+  bold openers should learn what the release changed.
+- Nothing comes before the bold opener: no plain lead sentence, and no list.
+  When an entry bundles several points, the bold opener comes first, then
+  the list under it.
+
+  Don't:
+
+  ```markdown
+  Anchor system-break continuation slurs at the stem tip when the stem
+  points toward the bow, so wrapped slurs arch above beamed notes.
+  ```
+
+  Do:
+
+  ```markdown
+  **Wrapped slurs clear beams.** Continuation slurs at a system break
+  anchor at the stem tip when the stem points toward the bow, so they arch
+  above beamed notes.
+  ```
 - A good entry shows the change: for anything visible, put a screenshot or
   GIF in `media/` and link it with a relative path (`../media/<file>`) on its
   own line, with alt text that reads as a caption, so the picture stays
-  frozen and mirrors cleanly. Code samples go in fenced blocks.
+  frozen and mirrors cleanly. Show motion with a short GIF, never a video
+  file (`.mp4`, `.webm`, `.mov`). Code samples go in fenced blocks.
+- A fix shown with before and after screenshots shows both, never only
+  the after, each on its own line with alt text that opens `Before:` or
+  `After:` and says what that picture shows (the page renders alt text as
+  the caption), before first:
+
+  ```markdown
+  ![Before: a slur cutting through a flat](../media/slur-flat-before.png)
+
+  ![After: the slur arching clear of the flat](../media/slur-flat-after.png)
+  ```
 
 ## Internal-only changes
 

@@ -44,4 +44,5 @@ export {
 	UNTRIAGED,
 } from "./prompts";
 export type { Answer } from "./reply";
+export { shapeBounce, shapeProblems } from "./shape";
 export { openCards, waitsOnYou } from "./unanswered";

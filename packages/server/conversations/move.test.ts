@@ -343,7 +343,9 @@ describe("Conversation move", () => {
 			if (turn === 1) {
 				await client.sessionUpdate({
 					sessionId,
-					update: say("## 📝 Plan: login\n\nImplement login."),
+					update: say(
+						"## 📝 Plan: login\n\n**Goal:** Ship it.\n\n**Details:**\n- **Build it:** now.\n\n**Tags:**\n- Small: one change.",
+					),
 				});
 				return "end_turn";
 			}
@@ -383,7 +385,9 @@ describe("Conversation move", () => {
 			if (turn === 1) {
 				await client.sessionUpdate({
 					sessionId,
-					update: say("## 📝 Plan: pause\n\nDo it."),
+					update: say(
+						"## 📝 Plan: pause\n\n**Goal:** Ship it.\n\n**Details:**\n- **Build it:** now.\n\n**Tags:**\n- Small: one change.",
+					),
 				});
 				return "end_turn";
 			}
@@ -445,7 +449,9 @@ describe("Conversation move", () => {
 			if (turn === 1) {
 				await client.sessionUpdate({
 					sessionId,
-					update: say("## 📝 Plan: disarm\n\nDo it."),
+					update: say(
+						"## 📝 Plan: disarm\n\n**Goal:** Ship it.\n\n**Details:**\n- **Build it:** now.\n\n**Tags:**\n- Small: one change.",
+					),
 				});
 				return "end_turn";
 			}
@@ -481,7 +487,9 @@ describe("Conversation move", () => {
 			if (turn === 1) {
 				await client.sessionUpdate({
 					sessionId,
-					update: say("## 📝 Plan: drop\n\nDo it."),
+					update: say(
+						"## 📝 Plan: drop\n\n**Goal:** Ship it.\n\n**Details:**\n- **Build it:** now.\n\n**Tags:**\n- Small: one change.",
+					),
 				});
 				return "end_turn";
 			}
@@ -511,7 +519,9 @@ describe("Conversation move", () => {
 			if (turn === 1) {
 				await client.sessionUpdate({
 					sessionId,
-					update: say("## 📝 Plan: waiting\n\nDo it."),
+					update: say(
+						"## 📝 Plan: waiting\n\n**Goal:** Ship it.\n\n**Details:**\n- **Build it:** now.\n\n**Tags:**\n- Small: one change.",
+					),
 				});
 				return "end_turn";
 			}
@@ -613,7 +623,9 @@ describe("Conversation move", () => {
 			if (text === "plan it") {
 				await client.sessionUpdate({
 					sessionId,
-					update: say("## 📝 Plan: login\n\nImplement login."),
+					update: say(
+						"## 📝 Plan: login\n\n**Goal:** Ship it.\n\n**Details:**\n- **Build it:** now.\n\n**Tags:**\n- Small: one change.",
+					),
 				});
 				return "end_turn";
 			}
@@ -665,7 +677,9 @@ describe("Conversation move", () => {
 			if (turns === 1) {
 				await client.sessionUpdate({
 					sessionId,
-					update: say("## 📝 Plan: login\n\nImplement login."),
+					update: say(
+						"## 📝 Plan: login\n\n**Goal:** Ship it.\n\n**Details:**\n- **Build it:** now.\n\n**Tags:**\n- Small: one change.",
+					),
 				});
 				return "end_turn";
 			}

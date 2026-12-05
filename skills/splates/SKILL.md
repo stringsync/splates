@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required for every conversation in a splates repository (code or not): covers the splates CLI (git worktrees, tasks, merging without PRs, lanes, signals) and required reply card formats. Read it before replying whenever asking the user to do anything by hand or in another app, dashboard, or console (use a Steps card), asking a question, proposing a plan or answering what you think of an idea, comparing options or showing screenshots, recordings, diagrams, or HTML artifacts, investigating or changing code, running tests, heavy, destructive, or paid commands (even when asked), waiting on or scheduling anything outside the conversation (deploys, releases, timers, spare quota), or handling [SPLATES ...], #rec:<name>, or #<project>.<name> directives."
-version: 2.4.0
+version: 2.5.0
 ---
 
 # Using splates
@@ -221,6 +221,11 @@ The agent that starts each task handles its implementation plan.
 ## Core formats
 
 The `splates server` page turns only these exact Markdown shapes into cards.
+Copy the example shapes below letter for letter (emoji, `##`, bold labels with
+the colon inside). When a reply holds a card, check it before sending:
+`splates card check /dev/stdin` with the draft piped in names each line that
+will not draw and how to write it. The server runs the same check when a turn
+ends and sends back `[SPLATES CARD CHECK]` with those lines.
 
 ### Questions
 
@@ -403,7 +408,7 @@ was removed, or was blocked.
 | `[SPLATES TASK <task>]` | Run `splates claim <task>`, read `SPLATES.md`, and continue from where it stands. |
 | `[SPLATES MERGE]` | Record merge review approval, then land ([references/merge.md](references/merge.md)). |
 | `[SPLATES APPROVE]` | Read as feedback on the plan. |
-| `[SPLATES CARD CHECK]` | One-shot coaching bounce-back on a Plan or Question card you just posted: attach missing mockups on a visual question, drop a rubber-stamp non-visual question in favor of its `(chosen)` default recorded in `SPLATES.md`, or revise/add a simpler option on an overcomplicated plan, then re-post cleanly. |
+| `[SPLATES CARD CHECK]` | One-shot bounce-back on a card you just posted. When it lists lines that will not draw, fix exactly those and post the whole reply again. Otherwise it coaches a Plan or Question card: attach missing mockups on a visual question, drop a rubber-stamp non-visual question in favor of its `(chosen)` default recorded in `SPLATES.md`, or revise/add a simpler option on an overcomplicated plan, then re-post cleanly. |
 | `[SPLATES RUN ALLOWED]` | Run the command your run-command card asked for, then carry on. |
 | `[SPLATES RUN DENIED]` | Skip that command; carry on without it or ask what to do instead. |
 | `[SPLATES RETRIED]` | Merge again ([references/merge.md](references/merge.md), When a merge fails). |

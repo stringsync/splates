@@ -655,7 +655,9 @@ describe("dev conversations", () => {
 			if (turn === 1) {
 				await client.sessionUpdate({
 					sessionId,
-					update: say("## 📝 Plan: alpha\n\nImplement alpha."),
+					update: say(
+						"## 📝 Plan: alpha\n\n**Goal:** Ship it.\n\n**Details:**\n- **Build it:** now.\n\n**Tags:**\n- Small: one change.",
+					),
 				});
 				return "end_turn";
 			}
@@ -710,7 +712,9 @@ describe("dev conversations", () => {
 			if (turn === 1) {
 				await client.sessionUpdate({
 					sessionId,
-					update: say("## 📝 Plan: alpha\n\nImplement alpha."),
+					update: say(
+						"## 📝 Plan: alpha\n\n**Goal:** Ship it.\n\n**Details:**\n- **Build it:** now.\n\n**Tags:**\n- Small: one change.",
+					),
 				});
 				return "end_turn";
 			}

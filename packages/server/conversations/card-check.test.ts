@@ -171,6 +171,17 @@ describe("outgoing card bounce-back check", () => {
 		});
 	});
 
+	it("bounces a misshapen card once with the lines to fix, even with no judge", async () => {
+		const { prompts } = await runReplies(
+			["### Plan: Retry uploads\n\nRetry three times.", "Fixed."],
+			null,
+		);
+
+		expect(prompts).toHaveLength(2);
+		expect(prompts[1]).toStartWith(CARD_CHECK);
+		expect(prompts[1]).toContain("`## 📝 Plan: <title>`");
+	});
+
 	it("pauses normally with no bounce on a clean card", async () => {
 		const fake = new FakeJudge({
 			visual_or_taste: 0.15,

@@ -1,12 +1,19 @@
-import { CheckIcon } from "lucide-react";
-import { createContext, type JSX, useRef } from "react";
+import { Duration, SystemTimer } from "core/time";
+import { CheckIcon, ChevronRightIcon } from "lucide-react";
+import { createContext, type JSX, useRef, useState } from "react";
 import { cn } from "#web/lib/utils.ts";
 import { AgentMark } from "./agent-icons";
 import { useBuddyGaze } from "./buddy-gaze";
 import { useNodding } from "./buddy-listen";
 import { useMoment, useNapping } from "./buddy-motion";
 import type { BuddyPose } from "./buddy-pose";
+import { hopOver, landedByHop, type NextOffer } from "./next-offer";
 import { Spinner } from "./pending";
+
+const systemTimer = new SystemTimer();
+
+/** How long Buddy's hop plays before the next conversation opens. */
+const HOP = Duration.ms(350);
 
 /** The active agent identity shown by the thread's live Buddy avatar. */
 export interface ThreadAgent {
@@ -50,6 +57,7 @@ export function BuddyAvatar({
 	mark,
 	track,
 	mergeCount = 0,
+	hop = false,
 	className,
 }: {
 	agent: string;
@@ -62,6 +70,8 @@ export function BuddyAvatar({
 	/** The live Buddy's `track`, so a pose change across rows still plays its moment. */
 	track?: string;
 	mergeCount?: number;
+	/** Whether Buddy plays its hop, as it carries you between conversations. */
+	hop?: boolean;
 	className?: string;
 }): JSX.Element {
 	const hasMerged = mergeCount > 0;
@@ -80,6 +90,7 @@ export function BuddyAvatar({
 			data-state={pose}
 			data-moment={moment || undefined}
 			data-nod={nodding || undefined}
+			data-hop={hop || undefined}
 			data-agent={agent}
 			aria-hidden="true"
 			title={name}
@@ -204,6 +215,7 @@ export function BuddyStatusRow({
 	label,
 	idleSince = null,
 	listening = false,
+	next = null,
 	children,
 	className,
 }: {
@@ -215,28 +227,62 @@ export function BuddyStatusRow({
 	idleSince?: number | null;
 	/** Whether the user is writing a reply, so Buddy turns toward the composer. */
 	listening?: boolean;
+	/**
+	 * The next conversation waiting on you, once this one needs nothing: Buddy
+	 * leans toward it and the whole row opens it.
+	 */
+	next?: NextOffer | null;
 	/** Optional trailing metadata such as a message timestamp. */
 	children?: React.ReactNode;
 	className?: string;
 }): JSX.Element {
 	const napping = useNapping(state === "idle" && !listening, idleSince);
+	const [landed] = useState(landedByHop);
+	const [leaving, setLeaving] = useState(false);
+	const offering = next !== null && !listening;
+	const pose: BuddyState = listening
+		? "listening"
+		: leaving
+			? "merged"
+			: offering
+				? "offer"
+				: napping
+					? "napping"
+					: state;
+	const leave = () => {
+		if (next === null || leaving) {
+			return;
+		}
+		hopOver();
+		if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+			next.go();
+			return;
+		}
+		setLeaving(true);
+		systemTimer.setTimeout(() => next.go(), HOP);
+	};
+	const Row = offering ? "button" : "div";
 	return (
-		<div
+		<Row
 			data-slot="buddy-status"
 			data-state={state}
+			type={offering ? "button" : undefined}
+			onClick={offering ? leave : undefined}
 			className={cn(
 				"mt-2 flex items-center gap-2 text-xs tabular-nums",
 				state === "merged" ? "text-success" : "text-muted-foreground/75",
+				offering && "group cursor-pointer text-left",
 				className,
 			)}
 		>
 			<BuddyAvatar
 				agent={agent.id}
 				name={agent.name}
-				state={listening ? "listening" : napping ? "napping" : state}
+				state={pose}
 				track={agent.track}
 				watchPointer={agent.track !== undefined}
 				mergeCount={agent.mergeCount}
+				hop={leaving || landed}
 			/>
 			{state === "working" && <Spinner className="size-3.5 shrink-0" />}
 			{state === "merged" && (
@@ -245,7 +291,22 @@ export function BuddyStatusRow({
 			<span className="min-w-0 truncate">
 				{label === undefined ? agent.name : `${agent.name} · ${label}`}
 			</span>
-			{children}
-		</div>
+			{offering ? (
+				<span className="flex min-w-0 items-center gap-1.5 text-foreground">
+					<span aria-hidden className="text-muted-foreground/75">
+						·
+					</span>
+					<span className="-mr-1 min-w-0 truncate font-medium">
+						Next: {next.title}
+					</span>
+					<ChevronRightIcon
+						aria-hidden
+						className="size-3.5 shrink-0 transition-transform group-hover:translate-x-0.5"
+					/>
+				</span>
+			) : (
+				children
+			)}
+		</Row>
 	);
 }

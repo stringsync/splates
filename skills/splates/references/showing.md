@@ -90,7 +90,10 @@ Save the capture outside the worktree and write it into your reply as standard
 Markdown, `![what](/abs/path.png)`, by absolute path and outside a code block.
 No command is needed: `splates server` validates each local image or recording
 it finds in a reply or in `SPLATES.md`, copies it, and keeps it with the
-conversation (`.mp4`, `.webm` and `.mov` play as video). A file under `##
+conversation. Show results as images or GIFs, never video files: a still
+screenshot for how something looks and a short GIF for what moves or takes
+steps (convert a capture with `ffmpeg`), so it plays inline everywhere it is
+mirrored. A file under `##
 After` in `SPLATES.md` is also kept with the finished task. A filename, plain
 link, bare path or “see screenshot” does not deliver an image, and neither does
 a path inside a code block. If the file is missing or not a valid image or
@@ -103,7 +106,7 @@ conversation reply never needs it.
 ## Pictures in questions
 
 Show what a question is about whenever it is something to see: a screenshot,
-or a short recording when it moves or takes steps. Put each image in the
+or a short GIF when it moves or takes steps. Put each image in the
 question it is for: under the question's line for what it asks about, or
 indented under a choice for what that choice looks like, which the page shows
 with the choice. Never gather images above the questions, ask about them apart
@@ -142,7 +145,7 @@ fragment) that lets the user interactively compare, filter, or explore the
 material, add it with `splates artifact add <file>`, and give a brief summary
 in your reply that points to it. Skip HTML artifacts for simple, one-off
 answers where plain text is already clearest. Screenshots remain the first
-choice for showing what the actual UI looks like, with recordings for behavior
+choice for showing what the actual UI looks like, with GIFs for behavior
 over time; an HTML artifact can complement that evidence, labelled as a mockup
 or simulation when it is one.
 

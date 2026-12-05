@@ -214,6 +214,8 @@ function wanted(
 			return row.conversation?.ask?.type === "permission"
 				? said("Wants to run", need.subject)
 				: said("Asks", need.subject);
+		case "steps":
+			return said("Steps for you", need.subject);
 		case "review":
 			return "Ready for review";
 		case "failed":

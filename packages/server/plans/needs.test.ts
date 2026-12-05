@@ -337,6 +337,38 @@ describe("needs", () => {
 		).toMatchObject({ kind: "waiting", why: "questions" });
 	});
 
+	it("waits on the steps its last reply hands the person", () => {
+		const at = "2026-10-11T10:07:00.000Z";
+		const handing = talk({
+			status: "idle",
+			messages: [
+				{
+					role: "agent",
+					parts: [{ type: "text", text: STEPS }],
+					plan: null,
+					at,
+					until: at,
+				},
+			],
+		});
+
+		expect(need(null, handing)).toMatchObject({
+			kind: "waiting",
+			why: "steps",
+			subject: "Rotate the webhook secret",
+			since: at,
+		});
+		expect(
+			need(null, {
+				...handing,
+				messages: [
+					...handing.messages,
+					{ role: "user", parts: [], plan: null, at, until: at },
+				],
+			}),
+		).toEqual({ kind: "idle" });
+	});
+
 	it("waits on a review its last reply asks for, once its turn ends", () => {
 		const at = "2026-10-11T10:07:00.000Z";
 		const reviewing = talk({
@@ -793,6 +825,12 @@ const ASKING = talk({
 		},
 	],
 });
+
+/** A reply handing the person steps to follow. */
+const STEPS = `## 📋 Steps: Rotate the webhook secret
+
+1. Open Developers → Webhooks.
+2. Pick the endpoint and press **Roll secret**.`;
 
 /** A reply asking for a review. */
 const REVIEW = `## 🔍 Ready to merge alpha onto main

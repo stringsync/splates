@@ -6,6 +6,7 @@ import {
 	automated,
 	isHostOf,
 	nestRows,
+	nextNeedingYou,
 	nextWaiting,
 	rowsOf,
 	shownIn,
@@ -154,5 +155,16 @@ describe("conversation rows", () => {
 		expect(nextWaiting(waitless, "open", taken)?.conversation?.id).toBe(
 			"other",
 		);
+	});
+
+	it("offers the next conversation waiting on you only once the open one needs nothing", () => {
+		const waiting = (id: string): Needing => ({ ...row(id), need: asking });
+		const rows = [row("open"), row("idle"), waiting("next")];
+		expect(nextNeedingYou(rows, "open", {})?.conversation?.id).toBe("next");
+		const stillAsking = [waiting("open"), waiting("next")];
+		expect(nextNeedingYou(stillAsking, "open", {})).toBeUndefined();
+		expect(
+			nextNeedingYou([row("open"), row("idle")], "open", {}),
+		).toBeUndefined();
 	});
 });

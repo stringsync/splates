@@ -20,6 +20,7 @@ import {
 	useState,
 } from "react";
 import { Dialog } from "#web/components/ui/dialog.tsx";
+import { arriveAt } from "./arrivals";
 import { Board, takenTask } from "./board";
 import {
 	ARCHIVED,
@@ -27,6 +28,7 @@ import {
 	draftFor,
 	modelFor,
 	NEW,
+	openedBy,
 	queuedIn,
 	startsAuto,
 	startsOne,
@@ -39,10 +41,12 @@ import { Archived } from "./conversation-archived";
 import { agentName, type ConversationFeed } from "./conversation-feed";
 import { Home } from "./conversation-home";
 import { useConversation, useConversationIndex } from "./conversation-index";
-import { goOn, rowsOf } from "./conversation-rows";
+import { useNameOf } from "./conversation-names";
+import { goOn, nextNeedingYou, rowsOf } from "./conversation-rows";
 import type { Drafts } from "./drafts";
 import { useExpect } from "./expecting";
 import { FinishedByName } from "./finished-tasks";
+import { type NextOffer, NextOfferContext } from "./next-offer";
 import type { Move } from "./page-address";
 import { PhoneHome } from "./phone-home";
 import { QueuedTask } from "./queued-task";
@@ -125,6 +129,31 @@ export const Conversations = memo(function Conversations({
 		shown === null
 			? null
 			: (tasks.find((each) => each.task === shown.task) ?? null);
+	const nameOf = useNameOf();
+	const nextOffer = useMemo((): NextOffer | null => {
+		if (shown === null) {
+			return null;
+		}
+		const next = nextNeedingYou(
+			rowsOf(tasks, conversations, todos),
+			shown.id,
+			lanesTaken(todos),
+		);
+		if (next === undefined) {
+			return null;
+		}
+		const id = openedBy(next);
+		return {
+			title:
+				next.conversation === null
+					? (next.task?.task ?? "")
+					: nameOf(next.conversation),
+			go: () => {
+				arriveAt(id);
+				onOpen(id);
+			},
+		};
+	}, [shown, tasks, conversations, todos, nameOf, onOpen]);
 	// A conversation whose terminal has a page of its own, at `<id>/terminal`.
 	const shelled = terminalOf(open);
 	const shelledIn =
@@ -382,33 +411,35 @@ export const Conversations = memo(function Conversations({
 									}
 						}
 					>
-						<Thread
-							key={shown.id}
-							drafts={drafts}
-							conversation={shown}
-							feed={feed}
-							agent={agentName(agents, shown.agent)}
-							task={shownTask}
-							tasks={tasks}
-							free={free}
-							trunk={trunk}
-							refusal={refusals.get(shown.id) ?? null}
-							refuseIn={refuse}
-							// On a phone, back to the list, so it is plain what became of it:
-							// opening the next one in its place reads as a jump.
-							onLeft={() =>
-								phone
-									? onOpen(null, "replace")
-									: goOn(
-											rowsOf(tasks, conversations, todos),
-											open,
-											lanesTaken(todos),
-											(id) => onOpen(id, "replace"),
-										)
-							}
-							onOpen={onOpen}
-							onBack={phone ? () => onOpen(null) : null}
-						/>
+						<NextOfferContext value={nextOffer}>
+							<Thread
+								key={shown.id}
+								drafts={drafts}
+								conversation={shown}
+								feed={feed}
+								agent={agentName(agents, shown.agent)}
+								task={shownTask}
+								tasks={tasks}
+								free={free}
+								trunk={trunk}
+								refusal={refusals.get(shown.id) ?? null}
+								refuseIn={refuse}
+								// On a phone, back to the list, so it is plain what became of it:
+								// opening the next one in its place reads as a jump.
+								onLeft={() =>
+									phone
+										? onOpen(null, "replace")
+										: goOn(
+												rowsOf(tasks, conversations, todos),
+												open,
+												lanesTaken(todos),
+												(id) => onOpen(id, "replace"),
+											)
+								}
+								onOpen={onOpen}
+								onBack={phone ? () => onOpen(null) : null}
+							/>
+						</NextOfferContext>
 					</RunInTerminal>
 				)}
 			</div>

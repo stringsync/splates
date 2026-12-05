@@ -152,6 +152,26 @@ export function nextWaiting(
 	);
 }
 
+/**
+ * The conversation Buddy offers next once the one `open` shows needs nothing
+ * from you: the next row waiting on you, as ⌥⌘M picks it. Undefined while the
+ * open row still waits on you, or when no other row does.
+ */
+export function nextNeedingYou(
+	rows: Needing[],
+	open: string | null,
+	taken: Readonly<Record<string, number>>,
+): Needing | undefined {
+	const here = rows.find((row) => openedBy(row) === open);
+	if (here !== undefined && waitsOnYou(here)) {
+		return undefined;
+	}
+	const next = nextWaiting(rows, open, taken);
+	return next !== undefined && openedBy(next) !== open && waitsOnYou(next)
+		? next
+		: undefined;
+}
+
 /** The lane `row`'s conversation is at work on, as `taken` names it. */
 function laneOf(
 	row: Needing | undefined,

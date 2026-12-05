@@ -256,6 +256,7 @@ const WAITING: Record<Why, Omit<Standing, "why">> = {
 	review: { label: "Ready to merge", tone: "ready" },
 	questions: { label: "Waiting on you", tone: "waiting" },
 	ask: { label: "Waiting on you", tone: "waiting" },
+	steps: { label: "Steps for you", tone: "waiting" },
 	failed: { label: "Failed", tone: "failed" },
 	orphaned: { label: "Orphaned", tone: "quiet" },
 };

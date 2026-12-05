@@ -194,7 +194,11 @@ export function Mark({
 				role="status"
 				aria-label="waiting on you"
 				title={need.subject}
-				color="text-warning"
+				color={
+					need.why === "steps"
+						? "text-violet-600 dark:text-violet-400"
+						: "text-warning"
+				}
 			/>
 		);
 	}

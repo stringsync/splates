@@ -8,6 +8,7 @@ import {
 	type CardCandidate,
 	cardCandidateOf,
 	checkCardCandidate,
+	shapeBounceOf,
 } from "./card-check";
 import type { ConversationFiles } from "./conversation-files";
 import { lifted } from "./heard";
@@ -321,15 +322,19 @@ export class ConversationTurns {
 			return;
 		}
 		const judge = this.deps.judge;
-		if (
+		const settled =
 			error === null &&
-			judge != null &&
 			!this.held &&
 			state.checkpoint !== "asked" &&
 			!this.interrupting &&
 			state.ask === null &&
-			!state.messages.some((each) => each.queued)
-		) {
+			!state.messages.some((each) => each.queued);
+		const shape = settled ? shapeBounceOf(state) : null;
+		if (shape !== null) {
+			this.bounce(shape);
+			return;
+		}
+		if (settled && judge != null) {
 			const candidate = cardCandidateOf(state);
 			if (candidate !== null) {
 				const controller = new AbortController();
@@ -372,14 +377,20 @@ export class ConversationTurns {
 			state.ask === null &&
 			!state.messages.some((each) => each.queued)
 		) {
-			const at = host.now();
-			const message: Message = { ...said(bounce, at), told: SERVER_TOLD };
-			host.log.write({ kind: "prompt", text: bounce, at, told: SERVER_TOLD });
-			state.messages.push(message);
-			this.send([message]);
+			this.bounce(bounce);
 			return;
 		}
 		this.finishEnded(null);
+	}
+
+	/** Sends a `[SPLATES CARD CHECK]` back to the agent as the server, keeping the turn running. */
+	private bounce(text: string): void {
+		const { host } = this;
+		const at = host.now();
+		const message: Message = { ...said(text, at), told: SERVER_TOLD };
+		host.log.write({ kind: "prompt", text, at, told: SERVER_TOLD });
+		host.state.messages.push(message);
+		this.send([message]);
 	}
 
 	/** Transitions the finished turn to idle and dispatches any queued messages or checkpoint. */

@@ -6,6 +6,7 @@ import { NAP } from "./buddy-motion";
 import {
 	cleanup,
 	conversation,
+	fireEvent,
 	message,
 	render,
 	Testing,
@@ -379,5 +380,40 @@ describe("BuddyStatusRow listening", () => {
 		await waitFor(() => expect(nods()).toEqual([false, false]), {
 			timeout: NOD.ms + 500,
 		});
+	});
+});
+
+describe("BuddyStatusRow offering the next conversation", () => {
+	afterEach(cleanup);
+
+	it("names the next conversation and opens it on a tap, with a hop on landing", async () => {
+		const opened: string[] = [];
+		const view = render(
+			<BuddyStatusRow
+				agent={{ id: "claude", name: "Claude" }}
+				state="working"
+				next={{ title: "Learn tab lessons", go: () => opened.push("learn") }}
+			/>,
+		);
+		const row = view.getByRole("button", { name: /Next: Learn tab lessons/ });
+		fireEvent.click(row);
+		await waitFor(() => expect(opened).toEqual(["learn"]));
+		cleanup();
+		const landed = render(
+			<BuddyStatusRow agent={{ id: "claude", name: "Claude" }} state="idle" />,
+		);
+		expect(
+			landed.container
+				.querySelector('[data-slot="buddy-avatar"]')
+				?.hasAttribute("data-hop"),
+		).toBe(true);
+	});
+
+	it("stays a plain status line with nothing to offer", () => {
+		const view = render(
+			<BuddyStatusRow agent={{ id: "claude", name: "Claude" }} state="idle" />,
+		);
+		expect(view.queryByRole("button")).toBeNull();
+		expect(view.container.textContent).not.toContain("Next");
 	});
 });

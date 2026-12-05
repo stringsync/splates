@@ -1,7 +1,12 @@
 import { aborts } from "core/abort";
 import { Duration, type Timer } from "core/time";
 import type { JudgeFor, Noul } from "../autopick";
-import { CARD_CHECK, leadingDirectives, stretches } from "../plans";
+import {
+	CARD_CHECK,
+	leadingDirectives,
+	shapeBounce,
+	stretches,
+} from "../plans";
 import { textOf } from "./messages";
 import { type ConversationState, type Message, SERVER_TOLD } from "./state";
 
@@ -74,6 +79,31 @@ export function cardCandidateOf(
 		};
 	}
 	return null;
+}
+
+/**
+ * The `[SPLATES CARD CHECK]` bounce for card Markdown in the agent's last
+ * message that will not draw as a card, or null when it all draws, the turn
+ * was cut short, or a check already went back since the person last spoke.
+ * Plain code, so it needs no judge and runs before the judged check.
+ */
+export function shapeBounceOf(state: ConversationState): string | null {
+	const last = state.messages.at(-1);
+	if (
+		last?.role !== "agent" ||
+		last.interrupted !== undefined ||
+		last.stopped !== undefined ||
+		alreadyBounced(state.messages)
+	) {
+		return null;
+	}
+	const text = last.parts
+		.flatMap((part) => (part.type === "text" ? [part.text] : []))
+		.join("\n\n");
+	if (text.trim() === "" || EVAL_REPORT_FENCE.test(text)) {
+		return null;
+	}
+	return shapeBounce(text, CARD_CHECK);
 }
 
 /**

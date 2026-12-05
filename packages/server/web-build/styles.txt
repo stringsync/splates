@@ -5864,6 +5864,10 @@
     :is(:where(.group):hover .group-hover\:block) {
       display: block;
     }
+    :is(:where(.group):hover .group-hover\:translate-x-0\.5) {
+      --tw-translate-x: calc(var(--spacing) * 0.5);
+      translate: var(--tw-translate-x) var(--tw-translate-y);
+    }
     :is(:where(.group):hover .group-hover\:bg-background) {
       background-color: var(--background);
     }
@@ -11873,6 +11877,9 @@ div.pswp__img--placeholder, .pswp__img--with-bg {
   transform-box: fill-box;
   transform-origin: center;
   animation: buddy-spark-twinkle 5s ease-in-out infinite;
+}
+[data-slot="buddy-avatar"][data-hop] .buddy-inner {
+  animation: buddy-hop 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 1;
 }
 @media (prefers-reduced-motion: reduce) {
   .buddy-greet-float,	.buddy-spark-twinkle,	[data-slot="buddy-avatar"][data-state] [class] {

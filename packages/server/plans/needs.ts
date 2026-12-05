@@ -112,7 +112,7 @@ export type Need =
  * `## Blocked` or its last reply (or for an external agent, went quiet on), a failure, or for a task, no agent left on
  * it (see `orphaned`).
  */
-type Why = "ask" | "review" | "questions" | "failed" | "orphaned";
+type Why = "ask" | "steps" | "review" | "questions" | "failed" | "orphaned";
 
 const KINDS: Need["kind"][] = ["waiting", "assuming", "working", "idle"];
 
@@ -304,6 +304,10 @@ export function need(
 	if (permission !== null) {
 		return waiting("ask", permission, ended);
 	}
+	const steps = stepsIn(conversation);
+	if (steps !== null) {
+		return waiting("steps", steps, ended);
+	}
 	const review = reviewIn(conversation);
 	return review !== null ? waiting("review", review, ended) : { kind: "idle" };
 }
@@ -395,6 +399,13 @@ function permissionIn(
  * The summary of the review the agent's last reply asks for, when that
  * reply is its last word and holds one; null otherwise.
  */
+function stepsIn(conversation: ConversationState): string | null {
+	const final = stretches(lastWords(conversation) ?? "").findLast(
+		(each) => each.type !== "text" || each.text.trim() !== "",
+	);
+	return final?.type === "steps" ? final.steps.title : null;
+}
+
 function reviewIn(conversation: ConversationState): string | null {
 	for (const stretch of stretches(lastWords(conversation) ?? "")) {
 		if (stretch.type === "review") {
