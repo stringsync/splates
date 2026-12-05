@@ -314,4 +314,34 @@ Cap upload retries
 		await pressNext();
 		expect(location.hash).toBe("#conversations/c2");
 	});
+
+	it("pins a dismissable next-waiting bar above the composer while the open conversation works", async () => {
+		const view = await testing.openConversations(
+			newestFirst([
+				conversation({
+					id: "c1",
+					title: "Working thread",
+					status: "running",
+					messages: [message("user", "Go ahead")],
+				}),
+				conversation({
+					id: "c2",
+					title: "Learn tab lessons",
+					status: "running",
+					ask,
+				}),
+			]),
+			"c1",
+		);
+		const bar = view.getByLabelText("Next waiting conversation");
+		expect(bar.textContent).toContain("Learn tab lessons");
+
+		await act(async () => {
+			fireEvent.click(
+				within(bar).getByRole("button", { name: /Learn tab lessons/ }),
+			);
+		});
+		expect(location.hash).toBe("#conversations/c2");
+		expect(view.queryByLabelText("Next waiting conversation")).toBeNull();
+	});
 });

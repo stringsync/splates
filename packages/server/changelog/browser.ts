@@ -15,8 +15,9 @@ export interface ChangelogGroup {
 	items: ChangelogItem[];
 }
 
-/** A stamped release, newest first in a project. */
-interface ChangelogRelease {
+/** One project's stamped release, as the feed shows it. */
+export interface ChangelogRelease {
+	project: string;
 	version: string;
 	/** `YYYY-MM-DD`, when the release file names one. */
 	date?: string;
@@ -25,19 +26,26 @@ interface ChangelogRelease {
 	groups: ChangelogGroup[];
 }
 
-/** One project's changelog: what waits to ship, then what shipped. */
-export interface ChangelogProject {
-	name: string;
-	unreleased: {
-		count: number;
-		/** The bump the pending entries ask for, when there are any. */
-		bump?: "patch" | "minor" | "major";
-		groups: ChangelogGroup[];
-	};
-	releases: ChangelogRelease[];
+/** What one project has logged that waits to ship. */
+export interface ChangelogPending {
+	project: string;
+	count: number;
+	/** The bump the pending entries ask for, when there are any. */
+	bump?: "patch" | "minor" | "major";
+	groups: ChangelogGroup[];
 }
 
-/** What `GET /api/changelog` answers. */
+/**
+ * What `GET /api/changelog?folder=&cursor=` answers: one page of releases
+ * across projects (or the one asked for), newest first, a release with no
+ * date after the dated ones. The first page also carries what waits to ship.
+ */
 export interface ChangelogPage {
-	projects: ChangelogProject[];
+	/** Every project folder that keeps a `changelog/`, by name. */
+	projects: string[];
+	/** Projects with entries waiting to ship; empty after the first page. */
+	pending: ChangelogPending[];
+	releases: ChangelogRelease[];
+	/** The `cursor` for the next page, absent on the last. */
+	next?: string;
 }

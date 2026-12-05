@@ -5,6 +5,13 @@ import type { FailedTest, GateFailure, MergeFailure, Worktree } from "../tasks";
 import { repeatsFailure } from "./charge";
 
 const wallClock = new SystemWallClock();
+const INDEX_LOCK_PATTERN =
+	/Unable to create ['"].*[/\\]index\.lock['"]: File exists/i;
+
+/** Whether git failed because another process holds `index.lock`. */
+export function isIndexLockError(output: string): boolean {
+	return INDEX_LOCK_PATTERN.test(output);
+}
 
 /** Guards merge mutations and records refusals on the task that owns them. */
 export class MergeState {
@@ -28,10 +35,7 @@ export class MergeState {
 		conflicts: string[] = [],
 	): Promise<void> {
 		const worktree = await this.requireLease();
-		if (
-			conflicts.length > 0 ||
-			!/Unable to create ['"].*[/\\]index\.lock['"]: File exists/i.test(output)
-		) {
+		if (conflicts.length > 0 || !isIndexLockError(output)) {
 			return;
 		}
 		await worktree.take({ status: "working" });

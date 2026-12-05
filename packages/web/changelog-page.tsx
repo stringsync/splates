@@ -3,41 +3,45 @@ import type {
 	ChangelogPage as ChangelogData,
 	ChangelogGroup,
 	ChangelogItem,
-	ChangelogProject,
 } from "@splates/server/changelog/browser";
 import { useReactive, useResource } from "core/react";
-import { type JSX, type ReactNode, useEffect } from "react";
-import { changelogMediaUrl, changelogPage } from "./api/changelog";
-import { ChangelogFlow } from "./changelog-flow";
+import { type JSX, type ReactNode, useCallback, useEffect } from "react";
+import {
+	type ChangelogQuery,
+	changelogMediaUrl,
+	changelogPage,
+} from "./api/changelog";
+import { type ChangelogFeed, ChangelogFlow } from "./changelog-flow";
+import { Button } from "./components/ui/button";
 import { Skeleton } from "./components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
+import { useNearEnd } from "./hooks/use-near-end";
 import { PageSection } from "./page-section";
 import { TopBar } from "./top-bar";
 
 /**
  * The Changelog page: one feed of every project folder that keeps a
- * `changelog/`, what waits to ship first and then every release by date,
- * with the pictures and code each change carries; a project's chip narrows
- * it to that project, and tapping it again shows them all. `load` reads it,
- * the server by default.
+ * `changelog/`, what waits to ship first and then releases by date, newest
+ * first, with the pictures and code each change carries. It reads a page of
+ * releases at a time, the next as the end comes into sight or on Show more.
+ * A project's chip narrows it to that project, and tapping it again shows
+ * them all. `load` reads a page, from the server by default.
  */
 export function ChangelogPage({
 	load = changelogPage,
 }: {
-	load?: () => Promise<ChangelogData>;
+	load?: (query: ChangelogQuery) => Promise<ChangelogData>;
 } = {}): JSX.Element {
 	const flow = useResource(() => new ChangelogFlow(load), [load]);
 	useEffect(() => {
 		void flow.read();
 	}, [flow]);
-	const { data, failed, picked } = useReactive(flow, (each) => each.state, [
-		"changed",
-	]);
-	const projects = data?.projects ?? [];
-	const shown =
-		picked === undefined
-			? projects
-			: projects.filter((each) => each.name === picked);
+	const more = useCallback(() => void flow.more(), [flow]);
+	const { projects, feed, loadingMore, failed, picked } = useReactive(
+		flow,
+		(each) => each.state,
+		["changed"],
+	);
 
 	return (
 		<>
@@ -52,13 +56,13 @@ export function ChangelogPage({
 							value={picked === undefined ? [] : [picked]}
 							onValueChange={(value: string[]) => flow.pick(value[0])}
 						>
-							{projects.map((each) => (
+							{projects.map((name) => (
 								<ToggleGroupItem
-									key={each.name}
-									value={each.name}
+									key={name}
+									value={name}
 									className="rounded-full px-3 data-pressed:bg-foreground data-pressed:text-background data-pressed:hover:bg-foreground data-pressed:hover:text-background"
 								>
-									{each.name}
+									{name}
 								</ToggleGroupItem>
 							))}
 						</ToggleGroup>
@@ -66,16 +70,21 @@ export function ChangelogPage({
 				}
 			/>
 			<div className="flex w-full min-w-0 flex-col">
-				{failed !== undefined && data === undefined && (
+				{failed !== undefined && feed === undefined && (
 					<p className="text-destructive text-sm">{failed}</p>
 				)}
-				{data === undefined && failed === undefined && <Loading />}
-				{data !== undefined && projects.length === 0 && (
+				{feed === undefined && failed === undefined && <Loading />}
+				{feed !== undefined && projects.length === 0 && (
 					<p className="text-muted-foreground text-sm">
 						No project keeps a <Code>changelog/</Code> folder yet.
 					</p>
 				)}
-				{projects.length > 0 && <Feed projects={shown} />}
+				{feed !== undefined && projects.length > 0 && (
+					<Feed feed={feed} loadingMore={loadingMore} onMore={more} />
+				)}
+				{failed !== undefined && feed !== undefined && (
+					<p className="text-destructive text-sm">{failed}</p>
+				)}
 			</div>
 		</>
 	);
@@ -91,44 +100,43 @@ function Loading(): JSX.Element {
 	);
 }
 
-/**
- * Every project's pending entries first, then all their releases by date,
- * newest first; a release with no date sorts after the dated ones.
- */
-function Feed({ projects }: { projects: ChangelogProject[] }): JSX.Element {
-	const releases = projects
-		.flatMap((project) =>
-			project.releases.map((release) => ({ project: project.name, release })),
-		)
-		.sort(
-			(left, right) =>
-				(right.release.date ?? "").localeCompare(left.release.date ?? "") ||
-				left.project.localeCompare(right.project),
-		);
-	const empty =
-		releases.length === 0 &&
-		projects.every((project) => project.unreleased.count === 0);
+/** The projects' pending entries first, then the releases read so far. */
+function Feed({
+	feed,
+	loadingMore,
+	onMore,
+}: {
+	feed: ChangelogFeed;
+	loadingMore: boolean;
+	onMore: () => void;
+}): JSX.Element {
+	const hasMore = feed.next !== undefined;
+	const end = useNearEnd(hasMore && !loadingMore);
+	useEffect(() => {
+		if (end.near) {
+			onMore();
+		}
+	}, [end.near, onMore]);
+	const empty = feed.releases.length === 0 && feed.pending.length === 0;
 	return (
 		<>
-			{projects
-				.filter((project) => project.unreleased.count > 0)
-				.map((project) => (
-					<Row
-						key={`${project.name} unreleased`}
-						project={project.name}
-						detail={
-							project.unreleased.bump === undefined
-								? "Unreleased"
-								: `Unreleased · ${project.unreleased.bump}`
-						}
-					>
-						<Groups groups={project.unreleased.groups} />
-					</Row>
-				))}
-			{releases.map(({ project, release }) => (
+			{feed.pending.map((pending) => (
 				<Row
-					key={`${project} ${release.version}`}
-					project={project}
+					key={`${pending.project} unreleased`}
+					project={pending.project}
+					detail={
+						pending.bump === undefined
+							? "Unreleased"
+							: `Unreleased · ${pending.bump}`
+					}
+				>
+					<Groups groups={pending.groups} />
+				</Row>
+			))}
+			{feed.releases.map((release) => (
+				<Row
+					key={`${release.project} ${release.version}`}
+					project={release.project}
 					detail={
 						release.date === undefined
 							? release.version
@@ -143,6 +151,20 @@ function Feed({ projects }: { projects: ChangelogProject[] }): JSX.Element {
 					<Groups groups={release.groups} />
 				</Row>
 			))}
+			{hasMore && (
+				<div className="border-border border-t py-2">
+					<Button
+						ref={end.ref}
+						variant="ghost"
+						size="sm"
+						className="w-full text-muted-foreground"
+						disabled={loadingMore}
+						onClick={onMore}
+					>
+						Show more
+					</Button>
+				</div>
+			)}
 			{empty && (
 				<p className="border-border border-t py-8 text-muted-foreground text-sm">
 					Nothing logged yet.
@@ -166,7 +188,7 @@ function Row({
 			aria-label={`${project} ${detail}`}
 			className="border-border border-t py-7 md:grid md:grid-cols-[150px_minmax(0,1fr)] md:gap-10 md:py-9"
 		>
-			<header className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 md:mb-0 md:flex-col">
+			<header className="mb-4 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 md:sticky md:top-20 md:mb-0 md:flex-col md:self-start">
 				<span className="font-semibold text-[15px]">{project}</span>
 				<span className="text-muted-foreground text-xs">{detail}</span>
 			</header>

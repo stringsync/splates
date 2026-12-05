@@ -41,7 +41,6 @@ import {
 	ToolGroupRoot,
 	ToolGroupTrigger,
 } from "#web/components/assistant-ui/elements/tool-group.aui.tsx";
-import { useNextOffer } from "#web/next-offer.tsx";
 import { Spinner } from "#web/pending.tsx";
 import { Stamp, useStamps } from "#web/stamp.tsx";
 import { SAID, type Work } from "#web/work.ts";
@@ -194,8 +193,6 @@ export const AssistantMessage: FC = () => {
 	const showIndicator =
 		liveRunning && !hasWorkingRow && !lastIsReasoning && !streaming && !sending;
 	const showFooterBuddy = buddy !== null && !hasWorkingRow && !showIndicator;
-	const offer = useNextOffer();
-	const next = asking ? null : offer;
 
 	if (isSlotOnly) {
 		return (
@@ -285,12 +282,11 @@ export const AssistantMessage: FC = () => {
 				<MessageError />
 				{showFooterBuddy ? (
 					liveRunning && !sending ? (
-						<BuddyStatusRow agent={buddy} state="working" next={next} />
+						<BuddyStatusRow agent={buddy} state="working" />
 					) : outcomeKey !== "" ? (
 						<BuddyStatusRow
 							agent={buddy}
 							state="merged"
-							next={next}
 							listening={listening}
 							label={
 								outcomeKey === "done"
@@ -309,7 +305,6 @@ export const AssistantMessage: FC = () => {
 						<BuddyStatusRow
 							agent={buddy}
 							state={asking ? "waiting" : "idle"}
-							next={next}
 							listening={listening}
 							idleSince={stamped === null ? null : Date.parse(stamped)}
 						>

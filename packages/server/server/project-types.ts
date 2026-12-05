@@ -251,7 +251,7 @@ export interface Served extends AsyncResource {
 	rigLog: Handler;
 	/** Saves or drops a preset of a rig's options. */
 	rigPresets: Handler;
-	/** Every project folder's changelog, for the Changelog page. */
+	/** One page of the project folders' changelogs, for the Changelog page. */
 	changelog: Handler;
 	/** A picture from a project folder's `changelog/media`. */
 	changelogMedia: Handler;

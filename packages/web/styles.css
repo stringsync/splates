@@ -629,11 +629,6 @@
 	transform-origin: center;
 	animation: buddy-spark-twinkle 5s ease-in-out infinite;
 }
-/* Buddy hops as it carries you to the next conversation, and again as it
-   lands there. */
-[data-slot="buddy-avatar"][data-hop] .buddy-inner {
-	animation: buddy-hop 0.7s cubic-bezier(0.3, 1.5, 0.5, 1) 1;
-}
 @media (prefers-reduced-motion: reduce) {
 	.buddy-greet-float,
 	.buddy-spark-twinkle,

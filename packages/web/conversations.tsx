@@ -42,11 +42,13 @@ import { agentName, type ConversationFeed } from "./conversation-feed";
 import { Home } from "./conversation-home";
 import { useConversation, useConversationIndex } from "./conversation-index";
 import { useNameOf } from "./conversation-names";
-import { goOn, nextNeedingYou, rowsOf } from "./conversation-rows";
+import { goOn, nextNeedingYou, rowsOf, waitsOnYou } from "./conversation-rows";
 import type { Drafts } from "./drafts";
 import { useExpect } from "./expecting";
 import { FinishedByName } from "./finished-tasks";
+import { NavigationContext } from "./navigation";
 import { type NextOffer, NextOfferContext } from "./next-offer";
+import { useOtherWaiting } from "./next-waiting";
 import type { Move } from "./page-address";
 import { PhoneHome } from "./phone-home";
 import { QueuedTask } from "./queued-task";
@@ -130,30 +132,58 @@ export const Conversations = memo(function Conversations({
 			? null
 			: (tasks.find((each) => each.task === shown.task) ?? null);
 	const nameOf = useNameOf();
+	const navigation = useContext(NavigationContext);
+	const otherWaiting = useOtherWaiting({
+		feed,
+		tasks,
+		todos,
+		here: { ...here, trunk },
+	});
 	const nextOffer = useMemo((): NextOffer | null => {
 		if (shown === null) {
 			return null;
 		}
-		const next = nextNeedingYou(
-			rowsOf(tasks, conversations, todos),
-			shown.id,
-			lanesTaken(todos),
-		);
-		if (next === undefined) {
+		const rows = rowsOf(tasks, conversations, todos);
+		const hereRow = rows.find((row) => openedBy(row) === shown.id);
+		if (hereRow !== undefined && waitsOnYou(hereRow)) {
 			return null;
 		}
-		const id = openedBy(next);
-		return {
-			title:
-				next.conversation === null
-					? (next.task?.task ?? "")
-					: nameOf(next.conversation),
-			go: () => {
-				arriveAt(id);
-				onOpen(id);
-			},
-		};
-	}, [shown, tasks, conversations, todos, nameOf, onOpen]);
+		const next = nextNeedingYou(rows, shown.id, lanesTaken(todos));
+		if (next !== undefined) {
+			const id = openedBy(next);
+			return {
+				key: id,
+				title:
+					next.conversation === null
+						? (next.task?.task ?? "")
+						: nameOf(next.conversation),
+				project: null,
+				go: () => {
+					arriveAt(id);
+					onOpen(id);
+				},
+			};
+		}
+		const elsewhere = otherWaiting[0];
+		if (elsewhere !== undefined) {
+			return {
+				key: elsewhere.url,
+				title: elsewhere.title,
+				project: elsewhere.project,
+				go: () => navigation.show(elsewhere.url),
+			};
+		}
+		return null;
+	}, [
+		shown,
+		tasks,
+		conversations,
+		todos,
+		nameOf,
+		onOpen,
+		otherWaiting,
+		navigation,
+	]);
 	// A conversation whose terminal has a page of its own, at `<id>/terminal`.
 	const shelled = terminalOf(open);
 	const shelledIn =

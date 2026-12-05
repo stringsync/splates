@@ -6,19 +6,71 @@ import type {
 	ChangelogGroup,
 	ChangelogItem,
 	ChangelogPage,
-	ChangelogProject,
+	ChangelogPending,
 } from "./browser";
 
-/** Every project's changelog under `root`. */
+/** How many releases one page of the changelog carries. */
+const CHANGELOG_PAGE_SIZE = 10;
+
+/** Which page of the changelog to read. */
+interface ChangelogPageQuery {
+	/** Only this project's changelog; every project's when not given. */
+	project?: string;
+	/** A page's `next`; the first page when not given. */
+	cursor?: string;
+	limit?: number;
+}
+
+/**
+ * One page of the changelogs under `root`: releases newest first, and on the
+ * first page what waits to ship. Only the page's releases are parsed.
+ */
 export async function readChangelogPage(
 	fs: Fs,
 	root: string,
+	query: ChangelogPageQuery = {},
 ): Promise<ChangelogPage> {
-	const folders = await changelogFolders(fs, root);
+	const projects = await changelogFolders(fs, root);
+	const folders =
+		query.project === undefined
+			? projects
+			: projects.filter((each) => each.name === query.project);
+	const offset = cursorOffset(query.cursor);
+	const limit = query.limit ?? CHANGELOG_PAGE_SIZE;
+	const releases = (
+		await Promise.all(
+			folders.map(async (folder) =>
+				(
+					await changelog.readReleaseFiles(folder.dir, { root })
+				).map((release) => ({ project: folder.name, release })),
+			),
+		)
+	)
+		.flat()
+		.sort(
+			(left, right) =>
+				(right.release.date ?? "").localeCompare(left.release.date ?? "") ||
+				left.project.localeCompare(right.project),
+		);
+	const page = releases.slice(offset, offset + limit);
+	const end = offset + page.length;
 	return {
-		projects: await Promise.all(
-			folders.map((folder) => readProject(root, folder)),
-		),
+		projects: projects.map((each) => each.name),
+		pending:
+			offset === 0
+				? (
+						await Promise.all(
+							folders.map((folder) => readPending(root, folder.name)),
+						)
+					).filter((each) => each.count > 0)
+				: [],
+		releases: page.map(({ project, release }) => ({
+			project,
+			version: release.version,
+			...(release.date !== undefined && { date: release.date }),
+			...parseRelease(release.content, project),
+		})),
+		...(end < releases.length && { next: String(end) }),
 	};
 }
 
@@ -50,8 +102,16 @@ const CATEGORY_TITLES: Record<string, string> = {
 	fixed: "Fixed",
 };
 
+/** Where a page starts; a cursor this server did not hand out starts over. */
+function cursorOffset(cursor: string | undefined): number {
+	return cursor !== undefined && /^\d+$/.test(cursor) ? Number(cursor) : 0;
+}
+
 /** The top-level folders under `root` that keep a `changelog/` folder, by name. */
-async function changelogFolders(fs: Fs, root: string): Promise<string[]> {
+async function changelogFolders(
+	fs: Fs,
+	root: string,
+): Promise<{ name: string; dir: string }[]> {
 	const found: string[] = [];
 	for (const name of await fs.readdir(root)) {
 		if (
@@ -61,16 +121,19 @@ async function changelogFolders(fs: Fs, root: string): Promise<string[]> {
 			found.push(name);
 		}
 	}
-	return found.sort((left, right) => left.localeCompare(right));
+	return found
+		.sort((left, right) => left.localeCompare(right))
+		.map((name) => ({ name, dir: `${name}/changelog` }));
 }
 
-/** One project's pending entries and releases, read from `<root>/<folder>/changelog`. */
-async function readProject(
+/** One project's entries waiting to ship, read from `<root>/<folder>/changelog/unreleased`. */
+async function readPending(
 	root: string,
 	folder: string,
-): Promise<ChangelogProject> {
-	const dir = `${folder}/changelog`;
-	const entries = await changelog.readPendingEntries(dir, { root });
+): Promise<ChangelogPending> {
+	const entries = await changelog.readPendingEntries(`${folder}/changelog`, {
+		root,
+	});
 	const groups: ChangelogGroup[] = [];
 	for (const category of changelog.CHANGELOG_CATEGORIES) {
 		const items = entries
@@ -81,19 +144,11 @@ async function readProject(
 		}
 	}
 	const bump = changelog.highestBump(entries);
-	const releases = await changelog.readReleaseFiles(dir, { root });
 	return {
-		name: folder,
-		unreleased: {
-			count: entries.length,
-			...(bump !== undefined && { bump }),
-			groups,
-		},
-		releases: releases.map((release) => ({
-			version: release.version,
-			...(release.date !== undefined && { date: release.date }),
-			...parseRelease(release.content, folder),
-		})),
+		project: folder,
+		count: entries.length,
+		...(bump !== undefined && { bump }),
+		groups,
 	};
 }
 

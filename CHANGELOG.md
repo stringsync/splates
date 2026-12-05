@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.5.1 (2026-12-05)
+
+### Changed
+
+- **The changelog loads a page at a time.** It opens with what waits to ship and the 10 newest releases, and loads the next 10 as you near the end, so a long history no longer arrives all at once.
+
+    ![Show more at the end of a page of changelog releases](changelog/media/changelog-show-more.png)
+
+- **Changelog releases keep their header pinned.** On desktop, a release's project, version and date stay at the top while you read it, until the next release pushes them out.
+
+    ![A release header pinned at the top of the changelog](changelog/media/changelog-pinned-release.png)
+
+- **Next waiting conversation bar above the composer.** Once the open conversation needs nothing from you, a dismissable single-line bar with the yellow warning triangle stays pinned above the composer while the agent works and falls back to waiting conversations in other projects.
+
+    ![Pinned next-waiting bar above the composer](changelog/media/next-waiting-bar.png)
+
+- **Agents settle process questions themselves.** The splates skill now tells agents never to ask whether to wait on another task, split a follow-up, fold work in, retry, or tidy local git; they decide and record the call in the task notes.
+
+- **Settled work builds without re-asking.** A task whose `Settled:` block covers its choices, visual ones included, builds directly and shows its result once before merge; parents that split work write that block for every child.
+
+### Fixed
+
+- **Bounced question cards no longer block merge.** A question card the card check sent back no longer stays open, so `splates merge` lands once the replacement is answered or the question is dropped.
+
+- **Post-merge trunk fast-forward retries brief git index.lock collisions.** After pushing a merged branch to the remote, the coordinator now retries brief `.git/index.lock` contention when fast-forwarding the local trunk checkout instead of immediately leaving it stuck behind upstream.
+
 ## 2.5.0 (2026-12-05)
 
 ### Added

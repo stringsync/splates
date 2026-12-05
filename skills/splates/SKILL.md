@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required for every conversation in a splates repository (code or not): covers the splates CLI (git worktrees, tasks, merging without PRs, lanes, signals) and required reply card formats. Read it before replying whenever asking the user to do anything by hand or in another app, dashboard, or console (use a Steps card), asking a question, proposing a plan or answering what you think of an idea, comparing options or showing screenshots, recordings, diagrams, or HTML artifacts, investigating or changing code, running tests, heavy, destructive, or paid commands (even when asked), waiting on or scheduling anything outside the conversation (deploys, releases, timers, spare quota), or handling [SPLATES ...], #rec:<name>, or #<project>.<name> directives."
-version: 2.5.0
+version: 2.5.1
 ---
 
 # Using splates
@@ -101,13 +101,18 @@ The agent that starts each task handles its implementation plan.
         detail settles behavior, or the change copies an established repo
         pattern (including typos, localized bug fixes, and compiler-checked
         renames).
-     3. **Non-visual:** no UI layout, styling, copy, or UX feel (UI work still
-        gets mockups and a Plan card).
+     3. **Non-visual or settled visual:** no UI layout, styling, copy, or UX
+        feel, unless a `Settled:` block (with its approved mock) covers the
+        look and behavior; settled UI still shows its built result in a
+        `Ready to merge` card with screenshots before merging.
      4. **Bounded and automatically checkable:** `Targeted` or `Self-contained`
         inside one project, verified by automated tests or typecheck.
      Changes carrying `Cleanup`, `One-way`, `Invasive`, `Complex`, `Breaking`,
-     `Security`, `Paid`, or any UI/visual choice still require a Plan card.
-   - **Visuals:** for any UI change or visual choice, build mockups eagerly
+     `Security`, `Paid`, or any UI/visual choice a `Settled:` block does not
+     cover still require a Plan card.
+   - **Settled scope that grows:** a choice the `Settled:` block does not
+     cover becomes a queued `Design:` task, not a question in this task.
+   - **Visuals:** for any UI change or visual choice not settled, build mockups eagerly
      and show them inline, mobile first, good at phone and desktop widths
      ([references/showing.md](references/showing.md)).
 
@@ -150,7 +155,11 @@ The agent that starts each task handles its implementation plan.
 
 5. **Ask only what the answer would change.** Record cheap local choices
    (retry counts, timeouts, defaults) and their alternatives in `SPLATES.md`
-   without asking. Put proposal questions only in the Plan card, and the rest
+   without asking. Never ask process or scoping questions (whether to wait on
+   or block by another task, split a follow-up, land something in this task,
+   retry, or handle local git housekeeping): decide, and note the call and its
+   alternative in `SPLATES.md`, still using the run-command or queue card
+   where those rules require one. Put proposal questions only in the Plan card, and the rest
    in one question card (Core formats), never prose, bold lines, or the
    harness's question tool. Ask with your pick `(chosen)`, then end your
    turn and wait for the answer before building on what it touches

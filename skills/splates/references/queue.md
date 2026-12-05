@@ -84,11 +84,13 @@ know it:
   that proves it.
 - **Calls already made**: what the user chose and where, so the agent does
   not ask again or pick differently. When queueing tasks after an approved
-  `## 📝 Plan: lane <name>` card or user Q&A, write a `Settled:` section in
-  each child task's detail recording the approved choices so the worker taking
-  it builds directly without re-planning unless code inspection reveals a
-  visual choice, cleanup/one-way risk, or unexpected tradeoff not covered by
-  `Settled:`.
+  `## 📝 Plan: lane <name>` card or user Q&A, or when splitting off work,
+  write a `Settled:` section in every child task's detail: the approved
+  choices with the approved mock attached, or "no user-facing choices" for a
+  mechanical child. A worker whose `Settled:` block covers the look and
+  behavior builds directly, visual or not, and shows the result once in
+  `Ready to merge`; a choice it does not cover becomes a queued `Design:`
+  task, and only One-way, Paid, Security or cleanup risk gets a Plan card.
 - **The edges**: what is out of scope, and related tasks by number.
 
 A detail that only restates the subject fails, however long. A good one:
@@ -172,6 +174,8 @@ page, a component, a flow) opens with a `Design: <what>` task whose goal is
 the questions the mockup variants settle; every other task in it is
 `--blocked-by` it. Skip it for a mechanical lane or a design already settled
 (an approved mock, the user's own picture), saying where on the queue card.
+Once the `Design:` task is approved, it writes the approved choices and mock
+into each blocked child's `Settled:` block so they build without re-asking.
 
 **Boards** group lanes and change nothing else. Put every lane you add on the
 board whose lanes share its theme (`splates board list`, `--board <n>`;

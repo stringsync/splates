@@ -1,8 +1,18 @@
 import type { Fs } from "core/system";
+import { Duration, SystemTimer, type Timer } from "core/time";
 import { z } from "zod";
 import type { Config } from "../config";
 import type { Git } from "../git";
+import { isIndexLockError } from "./merge-state";
 import { PUSHED_PREFIX, trackingRef } from "./task-branches";
+
+const INDEX_LOCK_RETRY_DELAYS = [
+	Duration.ms(50),
+	Duration.ms(100),
+	Duration.ms(200),
+	Duration.ms(400),
+	Duration.ms(800),
+];
 
 /** Who holds the merge lease, as its `holder.json` names them. */
 const LeaseHolder = z.object({
@@ -44,6 +54,8 @@ export interface TrunkLanding {
  * has not moved since the branch was tested.
  */
 export class CoordinatorLanding implements TrunkLanding {
+	private readonly timer: Timer;
+
 	constructor(
 		private readonly deps: {
 			git: Git;
@@ -51,8 +63,11 @@ export class CoordinatorLanding implements TrunkLanding {
 			config: Pick<Config, "remote" | "trunk">;
 			/** The merge lease's directory, `merge.lock`. */
 			lease: string;
+			timer?: Timer;
 		},
-	) {}
+	) {
+		this.timer = deps.timer ?? new SystemTimer();
+	}
 
 	async land({ task, onto, head, holder }: LandRequest): Promise<Landed> {
 		const { git, config } = this.deps;
@@ -146,10 +161,19 @@ export class CoordinatorLanding implements TrunkLanding {
 			);
 			return moved.code === 0 ? "moved" : { stuck: moved.stderr };
 		}
-		const merged = await git.mergeFfOnly(holder, head);
-		return merged.code === 0
-			? "moved"
-			: { stuck: (merged.stderr || merged.stdout).trim() };
+		// Git owns index.lock: wait briefly and retry rather than touching the lock.
+		for (let attempt = 0; ; attempt++) {
+			const merged = await git.mergeFfOnly(holder, head);
+			if (merged.code === 0) {
+				return "moved";
+			}
+			const output = (merged.stderr || merged.stdout).trim();
+			const wait = INDEX_LOCK_RETRY_DELAYS[attempt];
+			if (wait === undefined || !isIndexLockError(output)) {
+				return { stuck: output };
+			}
+			await delay(this.timer, wait);
+		}
 	}
 
 	private async holder(): Promise<LeaseHolder | null> {
@@ -170,4 +194,10 @@ export class CoordinatorLanding implements TrunkLanding {
 
 function short(commit: string): string {
 	return /^[0-9a-f]{40}$/.test(commit) ? commit.slice(0, 8) : commit;
+}
+
+function delay(timer: Timer, duration: Duration): Promise<void> {
+	return new Promise((resolve) => {
+		timer.setTimeout(resolve, duration);
+	});
 }

@@ -2,20 +2,14 @@ import type { ConversationState } from "@splates/server/conversations";
 import type { Details } from "@splates/server/tasks";
 import { Duration } from "core/time";
 import { ChevronLeftIcon } from "lucide-react";
-import {
-	type JSX,
-	useContext,
-	useEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { type JSX, useContext, useEffect, useMemo, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { type AgentChoice, agentName } from "./conversation-feed";
 import { conversationIndex } from "./conversation-index";
 import { Item } from "./conversation-item";
 import { needOf } from "./conversation-rows";
 import { useEverywhere } from "./everywhere-context";
+import { useNearEnd } from "./hooks/use-near-end";
 import { useNow } from "./hooks/use-now";
 import { NavigationContext } from "./navigation";
 import { newConversationUrl } from "./new-conversation-project";
@@ -85,9 +79,12 @@ export function Archived({
 	// Drawn a page at a time, since every row is a whole conversation's item.
 	const [pages, setPages] = useState(1);
 	const shown = entries.slice(0, pages * ARCHIVED_PAGE);
-	const more = useNearEnd(shown.length, shown.length < entries.length, () =>
-		setPages((pages) => pages + 1),
-	);
+	const end = useNearEnd(shown.length < entries.length);
+	useEffect(() => {
+		if (end.near) {
+			setPages((pages) => pages + 1);
+		}
+	}, [end.near]);
 	return (
 		<section
 			aria-label="archived conversations"
@@ -141,7 +138,7 @@ export function Archived({
 					</ul>
 					{shown.length < entries.length && (
 						<Button
-							ref={more}
+							ref={end.ref}
 							variant="ghost"
 							size="sm"
 							className="my-2 w-full text-muted-foreground"
@@ -154,41 +151,6 @@ export function Archived({
 			)}
 		</section>
 	);
-}
-
-/**
- * A ref for the element at the end of a list of `drawn` rows, calling
- * `onNear` when it comes into sight while `pending`, for the next page to
- * draw itself: watched again as each page lands, so a tall window fills.
- */
-function useNearEnd(
-	_drawn: number,
-	pending: boolean,
-	onNear: () => void,
-): (element: HTMLElement | null) => void {
-	const [end, setEnd] = useState<HTMLElement | null>(null);
-	const near = useRef(onNear);
-	near.current = onNear;
-	useEffect(() => {
-		if (
-			end === null ||
-			!pending ||
-			typeof IntersectionObserver === "undefined"
-		) {
-			return;
-		}
-		const observer = new IntersectionObserver(
-			(entries) => {
-				if (entries.some((each) => each.isIntersecting)) {
-					near.current();
-				}
-			},
-			{ rootMargin: "200px" },
-		);
-		observer.observe(end);
-		return () => observer.disconnect();
-	}, [end, pending]);
-	return setEnd;
 }
 
 /** The latest thing said, on one line, leaving out tool calls and thoughts. */

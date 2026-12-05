@@ -26,6 +26,22 @@ as a `Decision:` bullet under `## Timeline`, e.g. `- retry limit 3; 5 is the alt
 needs to know it was a choice. Note any other call there only when whoever
 resumes would need it.
 
+Never ask **process or scoping questions**: how the work is run rather than
+what it builds. Waiting on or blocking by another task, splitting a follow-up
+off, whether something lands in this task or later, retrying a flaky step, and
+local git housekeeping are all your call ([queue.md](queue.md), Do, split or
+drop). Rubber-stamped examples:
+
+- "Should this task wait for #5768 to merge before building?"
+- "Should the count and list land in this task, before it merges?"
+- "Should the CI failure get its own task?"
+- "Should splates retry brief git lock collisions?"
+- "How should the 8 untracked files be handled when fast-forwarding trunk?"
+
+Decide (wait, split, fold in, defer), and note the call and its alternative in
+`SPLATES.md` as a `Decision:` bullet. Risky, paid or busy commands still take a
+run-command card, and queueing still takes a queue card where queue.md says so.
+
 Never ask **permission-seeking questions** whose answer is already implied by
 the ask or repo conventions (such as whether to fix a failing typecheck or
 follow standard layout rules). Never **pad** one genuine product or visual

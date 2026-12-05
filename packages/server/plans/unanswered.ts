@@ -2,6 +2,7 @@ import type { Message } from "../conversations";
 import { stretches } from "./asked";
 import type { Needing } from "./needs";
 import type { Question } from "./plans";
+import { CARD_CHECK } from "./prompts";
 import { answerIn, quotedIn } from "./reply";
 
 /**
@@ -50,6 +51,11 @@ export function openCards(messages: Message[]): Question[] {
 	let replied: Question[] = [];
 	for (const [at, message] of messages.entries()) {
 		if (message.role !== "agent") {
+			// A bounced turn's cards are re-posted or dropped by the agent's
+			// next turn, so they no longer ask anything.
+			if (textOf(message).startsWith(CARD_CHECK)) {
+				cards = cards.filter((card) => !latest.includes(card));
+			}
 			const before = messages[at - 1];
 			const left = unanswered(
 				cards,

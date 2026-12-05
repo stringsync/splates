@@ -1,17 +1,19 @@
 import "./register-dom";
 import { afterEach, describe, expect, it } from "bun:test";
 import type { ChangelogPage as Data } from "@splates/server/changelog/browser";
+import type { ChangelogQuery } from "./api/changelog";
 import { ChangelogPage } from "./changelog-page";
 import { cleanup, fireEvent, render, waitFor } from "./testing-library";
 import { TopBarFrame } from "./top-bar";
 
 describe("ChangelogPage", () => {
 	afterEach(() => {
+		queries.length = 0;
 		cleanup();
 		document.body.replaceChildren();
 	});
 
-	it("mixes every project's rows, pending first then releases by date, and narrows to a chip's project", async () => {
+	it("shows pending rows then a page of releases, the next page on Show more, and asks for a chip's project", async () => {
 		const slot = document.createElement("header");
 		document.body.appendChild(slot);
 		const view = render(
@@ -29,7 +31,6 @@ describe("ChangelogPage", () => {
 			"vexml Unreleased · patch",
 			"splates 0.9.0 · Dec 3, 2026",
 			"vexml 2.0.5 · Dec 2, 2026",
-			"splates 0.8.0 · Nov 1, 2026",
 		]);
 		expect(view.getByText("Slurs clear accidentals.").tagName).toBe("STRONG");
 		expect(view.getByText("air").tagName).toBe("CODE");
@@ -38,78 +39,108 @@ describe("ChangelogPage", () => {
 		).toContain("/api/changelog/media?folder=vexml&file=slur.png");
 		expect(view.getByText("GIF")).toBeTruthy();
 
-		fireEvent.click(view.getByRole("button", { name: "splates" }));
-		expect(rows()).toEqual([
-			"splates 0.9.0 · Dec 3, 2026",
-			"splates 0.8.0 · Nov 1, 2026",
-		]);
+		fireEvent.click(view.getByRole("button", { name: "Show more" }));
+		await waitFor(() => expect(rows()).toHaveLength(4));
+		expect(rows()[3]).toBe("splates 0.8.0 · Nov 1, 2026");
+		expect(view.queryByRole("button", { name: "Show more" })).toBeNull();
+		expect(queries).toEqual([{}, { cursor: "2" }]);
 
 		fireEvent.click(view.getByRole("button", { name: "splates" }));
-		expect(rows()).toHaveLength(4);
+		await waitFor(() =>
+			expect(rows()).toEqual([
+				"splates 0.9.0 · Dec 3, 2026",
+				"splates 0.8.0 · Nov 1, 2026",
+			]),
+		);
+		expect(queries.at(-1)).toEqual({ folder: "splates" });
+
+		fireEvent.click(view.getByRole("button", { name: "splates" }));
+		await waitFor(() => expect(rows()).toHaveLength(3));
 	});
 });
 
-const load = async (): Promise<Data> => DATA;
+const queries: ChangelogQuery[] = [];
 
-const DATA: Data = {
-	projects: [
-		{
-			name: "splates",
-			unreleased: { count: 0, groups: [] },
-			releases: [
-				{
-					version: "0.9.0",
-					date: "2026-12-03",
-					intro: "Maintenance release.",
-					groups: [],
-				},
-				{ version: "0.8.0", date: "2026-11-01", intro: "Earlier.", groups: [] },
-			],
-		},
-		{
-			name: "vexml",
-			unreleased: {
-				count: 1,
-				bump: "patch",
-				groups: [
+/** Answers like the server, two releases a page. */
+const load = async (query: ChangelogQuery): Promise<Data> => {
+	queries.push(query);
+	const releases = RELEASES.filter(
+		(each) => query.folder === undefined || each.project === query.folder,
+	);
+	const offset = Number(query.cursor ?? 0);
+	const end = offset + 2;
+	return {
+		projects: ["splates", "vexml"],
+		pending:
+			offset === 0
+				? PENDING.filter(
+						(each) =>
+							query.folder === undefined || each.project === query.folder,
+					)
+				: [],
+		releases: releases.slice(offset, end),
+		...(end < releases.length && { next: String(end) }),
+	};
+};
+
+const PENDING: Data["pending"] = [
+	{
+		project: "vexml",
+		count: 1,
+		bump: "patch",
+		groups: [
+			{
+				title: "Fixed",
+				items: [
 					{
-						title: "Fixed",
-						items: [
+						text: "**Slurs clear accidentals.** Wider `air`.",
+						attachments: [
 							{
-								text: "**Slurs clear accidentals.** Wider `air`.",
-								attachments: [
-									{
-										kind: "media",
-										src: "/api/changelog/media?folder=vexml&file=slur.png",
-										alt: "A slur",
-										gif: false,
-									},
-								],
+								kind: "media",
+								src: "/api/changelog/media?folder=vexml&file=slur.png",
+								alt: "A slur",
+								gif: false,
 							},
 						],
 					},
 				],
 			},
-			releases: [
-				{
-					version: "2.0.5",
-					date: "2026-12-02",
-					intro: "",
-					groups: [
-						{
-							title: "Added",
-							items: [
-								{
-									text: "**Live editing.**",
-									attachments: [
-										{ kind: "media", src: "/x.gif", alt: "Editing", gif: true },
-									],
-								},
-							],
-						},
-					],
-				},
-			],
-		},
-	],
-};
+		],
+	},
+];
+
+const RELEASES: Data["releases"] = [
+	{
+		project: "splates",
+		version: "0.9.0",
+		date: "2026-12-03",
+		intro: "Maintenance release.",
+		groups: [],
+	},
+	{
+		project: "vexml",
+		version: "2.0.5",
+		date: "2026-12-02",
+		intro: "",
+		groups: [
+			{
+				title: "Added",
+				items: [
+					{
+						text: "**Live editing.**",
+						attachments: [
+							{ kind: "media", src: "/x.gif", alt: "Editing", gif: true },
+						],
+					},
+				],
+			},
+		],
+	},
+	{
+		project: "splates",
+		version: "0.8.0",
+		date: "2026-11-01",
+		intro: "Earlier.",
+		groups: [],
+	},
+];

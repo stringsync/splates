@@ -1,35 +1,70 @@
-import { createContext, useContext } from "react";
+import { TriangleAlertIcon } from "lucide-react";
+import { createContext, type JSX, useContext, useState } from "react";
+import { ThreadBar } from "./thread-bar";
 
 /**
- * The conversation Buddy offers to carry you to next, given by the page
- * around a thread: its title, and `go`, which opens it.
+ * The next conversation waiting on you, offered above the composer once the
+ * open thread needs nothing from you.
  */
 export interface NextOffer {
+	/** Stable key for dismissal tracking (conversation id or cross-project URL). */
+	key: string;
+	/** Conversation or task title. */
 	title: string;
+	/** Other project's display name when outside the current project; null here. */
+	project: string | null;
+	/** Opens the next waiting conversation. */
 	go: () => void;
 }
 
 /**
- * Provides the next conversation waiting on you to the open thread's Buddy
- * status line; null when nothing else waits on you or this one still does.
+ * Provides the next conversation waiting on you to the open thread; null when
+ * nothing else waits on you or the current conversation still does.
  */
 export const NextOfferContext = createContext<NextOffer | null>(null);
 
-/** The next conversation Buddy offers in the open thread, or null. */
+/** The next conversation waiting on you in the open thread, or null. */
 export function useNextOffer(): NextOffer | null {
 	return useContext(NextOfferContext);
 }
 
-let hopped = false;
-
-/** Marks that Buddy carried you to the next conversation, so it lands with a hop there. */
-export function hopOver(): void {
-	hopped = true;
-}
-
-/** Whether Buddy just carried you here, once: the first call after `hopOver` is true. */
-export function landedByHop(): boolean {
-	const was = hopped;
-	hopped = false;
-	return was;
+/**
+ * Dismissable pinned bar above the thread composer that opens the next
+ * conversation waiting on you, in this project or another.
+ */
+export function NextWaitingBar(): JSX.Element | null {
+	const offer = useNextOffer();
+	const [dismissed, setDismissed] = useState<string | null>(null);
+	if (offer === null && dismissed !== null) {
+		setDismissed(null);
+	}
+	if (offer === null || dismissed === offer.key) {
+		return null;
+	}
+	return (
+		<aside aria-label="Next waiting conversation">
+			<ThreadBar
+				Icon={TriangleAlertIcon}
+				iconTone="warning"
+				cta="Next"
+				onPress={offer.go}
+				dismiss={{
+					onPress: () => setDismissed(offer.key),
+					"aria-label": "Dismiss next waiting conversation",
+				}}
+				label={
+					offer.project === null ? (
+						offer.title
+					) : (
+						<span>
+							<span className="font-normal text-muted-foreground">
+								{offer.project} ·{" "}
+							</span>
+							{offer.title}
+						</span>
+					)
+				}
+			/>
+		</aside>
+	);
 }

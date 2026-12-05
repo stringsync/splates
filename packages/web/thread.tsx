@@ -76,6 +76,7 @@ import { NamedContext } from "./mentioned";
 import { MergeCardContext } from "./merge-card";
 import { newestMerges, supersededMerges } from "./merge-events";
 import { QuestionsUI } from "./message-questions";
+import { NextWaitingBar } from "./next-offer";
 import { livePage } from "./page-kill";
 import { PermissionUI } from "./permission-card";
 import { NeedsYouBar, PhoneSheets } from "./phone-sheets";
@@ -641,6 +642,7 @@ function Conversation({
 																													feed={feed}
 																													refused={refused}
 																												/>
+																												<NextWaitingBar />
 																											</div>
 																											<Refusal
 																												refusal={refusal}

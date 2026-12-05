@@ -1,5 +1,6 @@
 import type { TaskRecord } from "@splates/server/board";
 import { lanesTaken } from "@splates/server/board/browser";
+import { nameOf } from "@splates/server/conversations/browser";
 import type { Details } from "@splates/server/tasks";
 import {
 	type JSX,
@@ -66,7 +67,7 @@ export function NextWaiting({
 			elsewhere !== undefined &&
 			(first === undefined || !waitsOnYou(first) || openedBy(first) === open)
 		) {
-			navigation.show(elsewhere);
+			navigation.show(elsewhere.url);
 		} else if (first !== undefined) {
 			arriveAt(openedBy(first));
 			onOpen(openedBy(first));
@@ -86,9 +87,19 @@ export function NextWaiting({
 	);
 }
 
+/** A waiting conversation in another project, for cross-project next-waiting navigation. */
+export interface OtherWaiting {
+	/** URL opening that conversation on its project's page. */
+	url: string;
+	/** Display name of the other project. */
+	project: string;
+	/** Conversation or task title. */
+	title: string;
+}
+
 /**
  * The agents waiting on you: how many, here and in other projects, with
- * this project's rows and the address of each other project's, on its page.
+ * this project's rows and each other project's waiting items.
  */
 function useWaitingEverywhere({
 	feed,
@@ -104,7 +115,7 @@ function useWaitingEverywhere({
 		tasks: feed.tasks,
 		conversations: conversationIndex(feed),
 	}));
-	const others = everywhere.available
+	const others: OtherWaiting[] = everywhere.available
 		? foldersOf(
 				everywhere.projects,
 				everywhere.tasks,
@@ -116,11 +127,25 @@ function useWaitingEverywhere({
 					? []
 					: flatten(folder.waiting)
 							.filter((row) => waitsOnYou(row))
-							.map((row) => newConversationUrl(project, openedBy(row)));
+							.map((row) => ({
+								url: newConversationUrl(project, openedBy(row)),
+								project: folder.name,
+								title:
+									row.conversation === null
+										? (row.task?.task ?? "")
+										: nameOf(row.conversation, []),
+							}));
 			})
 		: [];
 	const waiting = rows.filter((row) => waitsOnYou(row)).length + others.length;
 	return { rows, conversations, waiting, others };
+}
+
+/** Waiting conversations in other projects, in sidebar order. */
+export function useOtherWaiting(
+	given: Waiting & { todos: readonly TaskRecord[] },
+): OtherWaiting[] {
+	return useWaitingEverywhere(given).others;
 }
 
 /**

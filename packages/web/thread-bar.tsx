@@ -2,6 +2,7 @@ import {
 	ChevronDownIcon,
 	ChevronRightIcon,
 	type LucideIcon,
+	XIcon,
 } from "lucide-react";
 import type { JSX, ReactNode, Ref } from "react";
 import { Button } from "#web/components/ui/button.tsx";
@@ -37,6 +38,11 @@ export interface ThreadBarProps {
 		disabled?: boolean;
 		"aria-label"?: string;
 	};
+	/** Optional quiet trailing dismiss button beside a clickable bar. */
+	dismiss?: {
+		onPress: () => void;
+		"aria-label"?: string;
+	};
 	/** Inline tray content rendered seamlessly inside the bar frame when `expanded`. */
 	children?: ReactNode;
 	/** Click handler when rendered as an interactive bar or action button. */
@@ -68,6 +74,7 @@ export function ThreadBar({
 	ctaKind = "navigation",
 	expanded = false,
 	trailingAction,
+	dismiss,
 	children,
 	onPress,
 	href,
@@ -208,6 +215,38 @@ export function ThreadBar({
 			>
 				{body}
 			</a>
+		);
+	}
+	if (!action && onPress !== undefined && dismiss !== undefined) {
+		return (
+			<div
+				data-thread-bar
+				title={title}
+				className={cn(
+					"flex min-h-11 w-full min-w-0 items-center overflow-hidden",
+					frameClasses,
+				)}
+			>
+				<button
+					ref={ref as Ref<HTMLButtonElement>}
+					type="button"
+					aria-label={ariaLabel}
+					disabled={disabled}
+					onClick={onPress}
+					className={cn(rowClasses, "min-w-0 flex-1 pr-2.5")}
+				>
+					{body}
+				</button>
+				<span aria-hidden className="h-4.5 w-px shrink-0 bg-border" />
+				<button
+					type="button"
+					aria-label={dismiss["aria-label"] ?? "Dismiss"}
+					onClick={dismiss.onPress}
+					className="flex h-11 w-9 shrink-0 cursor-pointer items-center justify-center text-muted-foreground/70 outline-none transition-colors hover:bg-muted/40 hover:text-foreground focus-visible:ring-3 focus-visible:ring-ring/40 active:bg-muted/60"
+				>
+					<XIcon aria-hidden className="size-3.5" />
+				</button>
+			</div>
 		);
 	}
 	if (!action && onPress !== undefined) {

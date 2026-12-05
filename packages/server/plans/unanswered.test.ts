@@ -119,3 +119,18 @@ test("a chain of replies in own words ends settled by the last card's answer", (
 		]),
 	).toEqual([]);
 });
+
+const bounce = message(
+	"user",
+	"[SPLATES CARD CHECK] Drop the rubber-stamp question.",
+);
+
+test("a card bounced by a card check closes when the agent drops it", () => {
+	expect(texts([keep, bounce, message("agent", "Building directly.")])).toEqual(
+		[],
+	);
+});
+
+test("a card bounced by a card check closes when its replacement is answered", () => {
+	expect(texts([keep, bounce, revised, message("user", "1. a")])).toEqual([]);
+});

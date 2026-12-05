@@ -13,8 +13,8 @@ const TYPES: Record<string, string> = {
 };
 
 /**
- * What the Changelog page calls: `GET /api/changelog` reads every project
- * folder's `changelog/`, and `GET /api/changelog/media?folder=&file=` serves
+ * What the Changelog page calls: `GET /api/changelog?folder=&cursor=`
+ * reads one page of the project folders' `changelog/`s, and `GET /api/changelog/media?folder=&file=` serves
  * a picture from one's `changelog/media`.
  */
 export class ChangelogRoutes {
@@ -26,8 +26,15 @@ export class ChangelogRoutes {
 		this.#root = root;
 	}
 
-	readonly changelog = async (): Promise<Response> =>
-		Response.json(await readChangelogPage(this.#fs, this.#root));
+	readonly changelog = async (request: Request): Promise<Response> => {
+		const query = new URL(request.url).searchParams;
+		return Response.json(
+			await readChangelogPage(this.#fs, this.#root, {
+				project: query.get("folder") ?? undefined,
+				cursor: query.get("cursor") ?? undefined,
+			}),
+		);
+	};
 
 	readonly changelogMedia = async (request: Request): Promise<Response> => {
 		const query = new URL(request.url).searchParams;
