@@ -50,6 +50,7 @@ import { NavigationContext, showAddress } from "./navigation";
 import { PageCopy } from "./page-copy";
 import type { ProjectChoice } from "./project-api";
 import { Settings } from "./settings";
+import { SIGN_IN } from "./sign-in";
 import {
 	act,
 	fireEvent,
@@ -295,6 +296,7 @@ export class Testing implements Resource {
 	/** Every terminal the page opened, oldest first. */
 	readonly shells: FakeShell[] = [];
 	#down: boolean | number = false;
+	#signedOut = false;
 	#held: Promise<void> | null = null;
 	#heldWrites: Promise<void> | null = null;
 	#answerWrites = () => {};
@@ -317,6 +319,15 @@ export class Testing implements Resource {
 			}
 			if (this.#held !== null && path.startsWith("/api/snapshot")) {
 				await waiting(this.#held);
+			}
+			if (this.#signedOut) {
+				if (path === "/" && init?.redirect === "manual") {
+					return { type: "opaqueredirect", ok: false, status: 0 } as Response;
+				}
+				throw new TypeError("Failed to fetch");
+			}
+			if (path === "/" && init?.redirect === "manual") {
+				return new Response("", { status: 200 });
 			}
 			if (typeof this.#down === "number") {
 				return new Response(null, { status: this.#down });
@@ -666,6 +677,16 @@ export class Testing implements Resource {
 		this.#down = false;
 	}
 
+	/** Simulates Cloudflare Access expiring: probes redirect and API fetches fail. */
+	signOut(): void {
+		this.#signedOut = true;
+	}
+
+	/** Simulates Cloudflare Access signing back in. */
+	signIn(): void {
+		this.#signedOut = false;
+	}
+
 	/** Refuses the snapshot from now on, as a server does with `reason`. */
 	refuse(reason: string, message: string): void {
 		this.#refusal = { reason, message };
@@ -830,6 +851,7 @@ export class Testing implements Resource {
 
 	/** Hands `fetch`, `EventSource` and `WebSocket` back. */
 	dispose(): void {
+		SIGN_IN.reset();
 		forgetAutopickImprovements();
 		forgetSignals();
 		localStorage.clear();

@@ -2,7 +2,6 @@ import { fail } from "../exit";
 import { Prices } from "../prices";
 import type { Project } from "../server/shared";
 import { body } from "../server/shared";
-import { ScryModelsReader } from "./scry-models-reader";
 
 /**
  * The API a project's Budget page reads and changes its vet budgets with.
@@ -96,9 +95,9 @@ export class BudgetRoutes {
 					?.replace(/^error: /, "") || `vet budgets exited ${exitCode}`;
 			fail("usage", message);
 		}
-		const models = await new ScryModelsReader(service.git.root).read();
+		const report = reportOf(stdout);
 		const catalog = await new Prices(this.#project.storage).catalog();
-		for (const choices of Object.values(models)) {
+		for (const choices of Object.values(report.models)) {
 			for (const choice of choices) {
 				const matches = Object.entries(catalog ?? {}).filter(
 					([key]) =>
@@ -111,19 +110,36 @@ export class BudgetRoutes {
 					matches.length === 1 ? (matches[0]?.[1].input ?? null) : null;
 			}
 		}
-		return Response.json({ ...(reportOf(stdout) as object), models });
+		return Response.json(report);
 	}
+}
+
+/** One model scry asks at an effort, and the config naming it, as `vet budgets` reports it. */
+interface ModelChoice {
+	/** Dollars per million uncached input tokens; null when unpriced. */
+	inputPrice?: number | null;
+	effort: string;
+	model: string | null;
+	/** The config naming it; null for vet's own default. */
+	from: string | null;
+}
+
+interface Report {
+	models: Record<string, ModelChoice[]>;
+	[key: string]: unknown;
 }
 
 /**
  * The report `vet budgets` printed. With no budget set up it may print
  * nothing, or not JSON, which reads as nothing declared rather than a failure.
  */
-function reportOf(stdout: string): unknown {
+function reportOf(stdout: string): Report {
 	try {
-		return JSON.parse(stdout);
+		const report = JSON.parse(stdout) as Partial<Report>;
+		return { ...report, models: report.models ?? { som: [], llm: [] } };
 	} catch {
 		return {
+			models: { som: [], llm: [] },
 			declared: false,
 			roles: (["som", "llm"] as const).map((role) => ({
 				role,

@@ -1,14 +1,6 @@
 import { BrowserRecording } from "./browser-recording";
 import type { AudioSink, MicPermission, Microphone } from "./microphone";
-import { Pcm16Encoder } from "./pcm16-encoder";
-
-/** Hands each block of the mic's samples to the page, as it comes. */
-const TAP = `registerProcessor("tap", class extends AudioWorkletProcessor {
-	process([input]) {
-		if (input[0] !== undefined) this.port.postMessage(input[0].slice());
-		return true;
-	}
-});`;
+import { TAP_SOURCE } from "./tap-worklet";
 
 /**
  * The browser's mic. `start` returns a `BrowserRecording`, whose `stream` a
@@ -53,7 +45,7 @@ export class BrowserMicrophone implements Microphone {
 		try {
 			// A worklet loads from a URL; one made here needs no route or build.
 			const url = URL.createObjectURL(
-				new Blob([TAP], { type: "text/javascript" }),
+				new Blob([TAP_SOURCE], { type: "text/javascript" }),
 			);
 			await context.audioWorklet.addModule(url);
 			URL.revokeObjectURL(url);
@@ -63,12 +55,7 @@ export class BrowserMicrophone implements Microphone {
 			const source = context.createMediaStreamSource(stream);
 			source.connect(tap);
 			await resumed;
-			return new BrowserRecording(
-				stream,
-				context,
-				tap,
-				new Pcm16Encoder(context.sampleRate, sink),
-			);
+			return new BrowserRecording(stream, context, source, tap, sink);
 		} catch (error) {
 			for (const track of stream.getTracks()) {
 				track.stop();

@@ -3,7 +3,7 @@ import type { JSX, ReactNode } from "react";
 import { cn } from "#web/lib/utils.ts";
 import type { MachineStatus } from "./api";
 import { CheckpointRefusal, PowerBadge, useCheckpoint } from "./checkpoint";
-import { OfflineBanner } from "./freshness";
+import { OfflineBanner, useFreshness } from "./freshness";
 import { ProjectSwitcher } from "./projects";
 import { SystemStatus } from "./system-status";
 
@@ -19,6 +19,7 @@ export function AppHeader({
 	name: string;
 	offline: boolean;
 }): JSX.Element {
+	const { signedOut } = useFreshness();
 	return (
 		<header className="flex min-w-0 shrink-0 flex-col">
 			<div className="box-content flex h-(--top-bar-height) min-w-0 items-center gap-2 border-b px-4">
@@ -29,7 +30,7 @@ export function AppHeader({
 					className="mx-0 min-w-0 max-w-full shrink"
 				/>
 			</div>
-			{offline && <OfflineBanner />}
+			{offline && !signedOut && <OfflineBanner />}
 			<Restarting offline={offline} className="px-4 pb-2" />
 		</header>
 	);

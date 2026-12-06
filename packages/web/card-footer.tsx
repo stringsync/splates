@@ -43,6 +43,8 @@ export interface CardFooterProps {
 	note?: ReactNode;
 	/** Optional note shown above the button row inside mobile sheets (e.g. inline confirmation text). */
 	sheetNote?: ReactNode;
+	/** Whether the desktop note stretches to fill the row, as a text box does. */
+	fillNote?: boolean;
 	/** Optional refusal message shown below the action row. */
 	refusal?: string | null;
 	/** Actions rendered as compact desktop buttons or a pinned mobile sheet CTA bar. */
@@ -62,6 +64,7 @@ export interface CardFooterProps {
 export function CardFooter({
 	note,
 	sheetNote,
+	fillNote = false,
 	refusal,
 	actions,
 	className,
@@ -176,7 +179,12 @@ export function CardFooter({
 		>
 			<div className="flex flex-wrap items-center justify-end gap-2">
 				{note !== undefined && (
-					<span className="mr-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs">
+					<span
+						className={cn(
+							"mr-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground text-xs",
+							fillNote && "min-w-0 flex-1",
+						)}
+					>
 						{note}
 					</span>
 				)}

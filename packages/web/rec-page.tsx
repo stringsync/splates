@@ -135,6 +135,7 @@ function RecStart(): JSX.Element {
 		problem,
 		outcome,
 		summary,
+		policy,
 		followed,
 		autoSendEnabled,
 		autoSendAgent,
@@ -151,6 +152,7 @@ function RecStart(): JSX.Element {
 			problem: each.problem,
 			outcome: each.outcome,
 			summary: each.summary,
+			policy: each.policy,
 			followed: each.followedSources(),
 			autoSendEnabled: each.autoSendEnabled,
 			autoSendAgent: each.autoSendAgent,
@@ -372,15 +374,16 @@ function RecStart(): JSX.Element {
 									</form>
 								)}
 							</div>
-							<Collapsible>
-								<CollapsibleTrigger className="text-muted-foreground text-xs hover:text-foreground">
-									Where sessions are kept
-								</CollapsibleTrigger>
-								<CollapsibleContent className="pt-1 text-muted-foreground text-xs">
-									Rec keeps 5 GB of sessions and deletes the oldest first,
-									whatever their name.
-								</CollapsibleContent>
-							</Collapsible>
+							{policy !== undefined && (
+								<Collapsible>
+									<CollapsibleTrigger className="text-muted-foreground text-xs hover:text-foreground">
+										Where sessions are kept
+									</CollapsibleTrigger>
+									<CollapsibleContent className="pt-1 text-muted-foreground text-xs">
+										{policy}
+									</CollapsibleContent>
+								</Collapsible>
+							)}
 							<RecAutoSendRow {...autoSend} />
 							<div className="flex items-center gap-3 border-t pt-4">
 								<span className="flex min-w-0 flex-1 flex-col gap-0.5 text-muted-foreground text-xs">

@@ -4,7 +4,6 @@ import type {
 	RecSessionDetail,
 	RecTimelineEntry,
 } from "@splates/server/rec/browser";
-import { REC_STORE_POLICY } from "@splates/server/rec/browser";
 import { useReactive, useResource } from "core/react";
 import {
 	CopyIcon,
@@ -57,10 +56,11 @@ export function RecSession({
 	gone: (renamedTo?: string) => void;
 }): JSX.Element {
 	const controller = useResource(() => new RecSessionController(name), [name]);
-	const { session, failed, problem } = useReactive(
+	const { session, policy, failed, problem } = useReactive(
 		controller,
 		(each) => ({
 			session: each.session,
+			policy: each.policy,
 			failed: each.failed,
 			problem: each.problem,
 		}),
@@ -107,7 +107,9 @@ export function RecSession({
 					{clock(session.length)} · {bytesText(session.size)}
 				</span>
 			</div>
-			<p className="text-muted-foreground text-xs">{REC_STORE_POLICY}</p>
+			{policy !== undefined && (
+				<p className="text-muted-foreground text-xs">{policy}</p>
+			)}
 			<div className="flex flex-wrap gap-2">
 				<Button
 					variant="outline"
@@ -419,6 +421,7 @@ const KIND_ORDER: RecEntryKind[] = [
 	"remark",
 	"pointer",
 	"route",
+	"snapshot",
 	"console",
 	"network",
 	"server",

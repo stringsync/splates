@@ -50,6 +50,7 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 	problem: string | undefined = undefined;
 	outcome: LastOutcome | undefined = undefined;
 	summary: string | undefined = undefined;
+	policy: string | undefined = undefined;
 	autoSendEnabled = false;
 	autoSendAgent: AgentPick | null = null;
 	autoSendCancelled: string[] = [];
@@ -80,6 +81,7 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 					return;
 				}
 				this.summary = sessionsSummary(store);
+				this.policy = store.policy || undefined;
 				this.dispatcher.dispatch("changed");
 			},
 			() => {},
@@ -324,6 +326,7 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 							this.recordOutcome({ status: "saved", name: ranAs });
 						}
 						this.summary = sessionsSummary(store);
+						this.policy = store.policy || undefined;
 						this.dispatcher.dispatch("changed");
 					}
 				},

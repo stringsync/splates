@@ -88,7 +88,7 @@ export const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 	// A phone's keyboard has no Shift for a new line, so its Return types one
 	// and Send sends.
 	const touch = useTouch();
-	const sendDictation = useDictationSend();
+	const [sendDictation] = useDictationSend();
 	const dictating = useAuiState((s) => s.composer.dictation != null);
 	useSlashFocusesComposer();
 	useEnterSendsDictation(dictating && !touch, sendDictation);
@@ -323,7 +323,7 @@ const ComposerAction: FC = () => {
 		starting = false,
 	} = useContext(ThreadExtrasContext);
 	const showStarting = useShowPending(starting);
-	const sendDictation = useDictationSend();
+	const [sendDictation, transcribing] = useDictationSend();
 	const dictating = useAuiState((s) => s.composer.dictation != null);
 
 	return (
@@ -356,9 +356,15 @@ const ComposerAction: FC = () => {
 						size="icon"
 						className="aui-composer-send size-7 rounded-full pointer-coarse:size-11"
 						aria-label="Send message"
+						aria-busy={transcribing}
+						disabled={transcribing}
 						onClick={() => void sendDictation()}
 					>
-						<ArrowUpIcon />
+						{transcribing ? (
+							<PendingSpinner shown className="size-4 pointer-coarse:size-5" />
+						) : (
+							<ArrowUpIcon />
+						)}
 					</TooltipIconButton>
 				)}
 				<AuiIf
@@ -466,11 +472,15 @@ function useEnterSendsDictation(active: boolean, send: () => Promise<void>) {
 	}, [active]);
 }
 
-/** Finish the take before assistant-ui sends, which otherwise cancels it. */
-function useDictationSend() {
+/**
+ * Finish the take before assistant-ui sends, which otherwise cancels it.
+ * Returns the send and whether one is waiting on the final transcript.
+ */
+function useDictationSend(): [() => Promise<void>, boolean] {
 	const aui = useAui();
 	const dictation = useContext(DictationContext);
 	const sending = useRef(false);
+	const [pending, setPending] = useState(false);
 	const mounted = useRef(true);
 	useEffect(() => {
 		mounted.current = true;
@@ -478,15 +488,18 @@ function useDictationSend() {
 			mounted.current = false;
 		};
 	}, []);
-	return async () => {
+	const send = async () => {
 		if (sending.current || dictation === null) return;
 		sending.current = true;
+		setPending(true);
 		try {
 			await dictation.finish();
 			if (mounted.current && dictation.state.phase === "idle")
 				aui.composer.send();
 		} finally {
 			sending.current = false;
+			if (mounted.current) setPending(false);
 		}
 	};
+	return [send, pending];
 }

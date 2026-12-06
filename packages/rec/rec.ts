@@ -768,7 +768,7 @@ sessions
 	)
 	.option("json", z.boolean().default(false), {
 		description:
-			"print JSON: { sessions: [{ name, folder, startedAt, length, size, moments, topSaid? }], totalSize, limit }",
+			"print JSON: { sessions: [{ name, folder, startedAt, length, size, moments, topSaid? }], totalSize, limit, policy }",
 	})
 	.action(async (opts, deps) => {
 		const list = await library(deps).list();
@@ -788,9 +788,12 @@ sessions
 sessions
 	.command("show")
 	.description(
-		"print a session's summary, moments, timeline, stills and log files",
+		"print a session's summary, moments, timeline, structured entries, stills, logs, command logs and video metadata",
 	)
 	.arg("name", z.string())
+	.option("json", z.boolean().default(true), {
+		description: "print JSON (default)",
+	})
 	.action(async (opts, deps) => {
 		deps.log.info(JSON.stringify(await library(deps).show(opts.name)));
 	});

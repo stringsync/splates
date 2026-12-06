@@ -94,6 +94,28 @@ describe("dev budgets", () => {
 		});
 	});
 
+	it("answers with the models vet budgets reports, not a config of its own", async () => {
+		deps.config.vet = `printf '%s' '{"declared":false,"roles":[],"models":{"som":[{"effort":"default","model":"jev-latest","from":"vet.config.ts"}],"llm":[]}}'; :`;
+
+		await serving(deps, async (_snapshot, port) => {
+			const body = await (
+				await fetch(`http://127.0.0.1:${port}/api/budgets`)
+			).json();
+
+			expect(body.models).toEqual({
+				som: [
+					{
+						effort: "default",
+						model: "jev-latest",
+						from: "vet.config.ts",
+						inputPrice: null,
+					},
+				],
+				llm: [],
+			});
+		});
+	});
+
 	it("refuses a role that is not som or llm", async () => {
 		await serving(deps, async (_snapshot, port) => {
 			const answer = await json(port, "/api/budgets/gpt/raises", "POST", {

@@ -138,9 +138,19 @@ describe("App's creds", () => {
 		);
 		expect(row.textContent).toContain("saved by splates tunnel setup");
 		expect(view.getByText(/in the macOS Keychain\./)).toBeTruthy();
+		expect(within(row).queryByRole("button", { name: "Remove" })).toBeNull();
+		expect(within(row).queryByRole("button", { name: "History" })).toBeNull();
+		expect(within(row).queryByRole("button", { name: "Expiry" })).toBeNull();
+		expect(within(row).getByRole("button", { name: "Replace" })).toBeTruthy();
 		await act(async () =>
-			fireEvent.click(within(row).getByRole("button", { name: "Remove" })),
+			fireEvent.click(
+				within(row).getByRole("button", { name: "Actions on TUNNEL_TOKEN" }),
+			),
 		);
+		const remove = await waitFor(() =>
+			view.getByRole("menuitem", { name: "Remove" }),
+		);
+		await act(async () => fireEvent.click(remove));
 		expect(testing.posts).toHaveLength(0);
 		await act(async () =>
 			fireEvent.click(
@@ -301,8 +311,16 @@ describe("App's creds", () => {
 		expect(row.textContent).toContain("Clears in 23h · 24h TTL");
 
 		await act(async () =>
-			fireEvent.click(within(row).getByRole("button", { name: "History" })),
+			fireEvent.click(
+				within(row).getByRole("button", {
+					name: "Actions on STRIPE_TEST_SECRET_KEY",
+				}),
+			),
 		);
+		const history = await waitFor(() =>
+			view.getByRole("menuitem", { name: "History" }),
+		);
+		await act(async () => fireEvent.click(history));
 		const trail = await waitFor(() =>
 			within(row).getByLabelText("Live windows for STRIPE_TEST_SECRET_KEY"),
 		);
@@ -310,8 +328,16 @@ describe("App's creds", () => {
 		expect(trail.textContent).toContain("24h TTL · active");
 
 		await act(async () =>
-			fireEvent.click(within(row).getByRole("button", { name: "Expiry" })),
+			fireEvent.click(
+				within(row).getByRole("button", {
+					name: "Actions on STRIPE_TEST_SECRET_KEY",
+				}),
+			),
 		);
+		const expiry = await waitFor(() =>
+			view.getByRole("menuitem", { name: "Expiry" }),
+		);
+		await act(async () => fireEvent.click(expiry));
 		await act(async () =>
 			fireEvent.click(within(row).getByRole("button", { name: "1h" })),
 		);

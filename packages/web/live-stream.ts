@@ -1,6 +1,7 @@
 import { PULSE } from "@splates/server/server/browser";
 import type { Resource } from "core/disposable";
 import { Debouncer, Duration, SystemTimer, type Timer } from "core/time";
+import { SIGN_IN } from "./sign-in";
 import { WAKES, type Wakes } from "./wakes";
 
 /** What a stream's events go to, each named event by its name. */
@@ -157,6 +158,7 @@ export class LiveStream implements Resource {
 			this.deliver(() => message(event));
 		};
 		source.onopen = () => {
+			SIGN_IN.markSignedIn();
 			heard();
 			// What this stream said before is older than the listing `open` asks for.
 			this.flush();
@@ -164,6 +166,9 @@ export class LiveStream implements Resource {
 			this.opened = true;
 		};
 		source.onerror = () => {
+			if (this.online()) {
+				void SIGN_IN.check({ force: true });
+			}
 			error?.();
 			// `EventSource.CLOSED`, spelled out for a stand-in that lacks it.
 			if (source.readyState === 2 && this.retrying === null) {

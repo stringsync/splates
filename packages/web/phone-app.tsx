@@ -113,7 +113,7 @@ export function PhoneApp({
 	// The page menu, in every bar's kebab, so it is always at hand.
 	// The drawer's header says more, as why the server is outdated, and what
 	// merges and queues.
-	const { unreachable, reason } = useFreshness();
+	const { unreachable, signedOut, reason } = useFreshness();
 	const { restartBusy } = useCheckpoint();
 	const kebab = {
 		menu: pageMenu.items,
@@ -131,7 +131,9 @@ export function PhoneApp({
 			/>
 		),
 	};
-	const banner = (offline || unreachable) && <OfflineBanner reason={reason} />;
+	const banner = !signedOut && (offline || unreachable) && (
+		<OfflineBanner reason={reason} />
+	);
 	return (
 		<div className="min-h-dvh">
 			{page === "conversations" && open === null ? (

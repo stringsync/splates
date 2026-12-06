@@ -124,7 +124,7 @@ a lock: nothing stops an agent running the command itself, so keep to it.
      without it, audio stays in the recording, the timeline and moments are
      written without speech, and the manifest explains the missing transcript.
      Set the key and run `bin/rec transcribe <dir>` later to add speech.
-   - `--out <dir>`: the session folder (default `~/Desktop/rec/<time>`).
+   - `--out <dir>`: the session folder (default `~/.rec/sessions/<time>`).
    - `--docker[=<ids or names>]` and `--tail <path>[@-5m]`: also follow
      container or file logs into `logs/`. `bin/rec sources` lists what exists.
    - `--logs <name>=<command>` (repeatable; `<name>@utc=<command>` when its

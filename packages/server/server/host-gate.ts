@@ -4,6 +4,7 @@ import { SystemTimer } from "core/time";
 import type { Attachment } from "../artifacts";
 import { Exit, type Reason } from "../exit";
 import type { Access, Identity } from "../tunnel";
+import { BUILD_HEADER } from "./build";
 import { PULSE, PULSE_EVENT } from "./pulse";
 
 /**
@@ -21,6 +22,7 @@ export class HostGate {
 		hosts: string[],
 		private readonly log: Logger,
 		readonly access: Access | null = null,
+		private readonly build: string | null = null,
 	) {
 		this.allowed = new Set([...LOCAL_HOSTS, ...hosts]);
 	}
@@ -59,17 +61,15 @@ export class HostGate {
 				const response = await handle(request);
 				return response === undefined
 					? response
-					: await compressedJson(request, response);
+					: this.tag(await compressedJson(request, response));
 			} catch (error) {
 				if (error instanceof Exit) {
-					return refuse(
-						STATUS[error.reason] ?? 400,
-						error.reason,
-						error.message,
+					return this.tag(
+						refuse(STATUS[error.reason] ?? 400, error.reason, error.message),
 					);
 				}
 				this.log.error(String(error));
-				return refuse(500, "error", String(error));
+				return this.tag(refuse(500, "error", String(error)));
 			}
 		};
 
@@ -105,6 +105,14 @@ export class HostGate {
 				? handle(request)
 				: refuse(403, "forbidden", verified.refused);
 		};
+
+	/** Stamps the current page build id onto `response`, when one is set. */
+	private tag(response: Response): Response {
+		if (this.build !== null) {
+			response.headers.set(BUILD_HEADER, this.build);
+		}
+		return response;
+	}
 }
 
 /** Packs finite JSON responses, leaving event streams and file responses alone. */

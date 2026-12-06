@@ -153,7 +153,7 @@ export function App({
 		}),
 		["changed"],
 	);
-	const freshness = useFeedsFreshness(feed, talk);
+	const freshness = useFeedsFreshness(feed, talk, reload);
 	// What was typed and not sent, by conversation and todo: one for the page,
 	// so a prompt composed on the board reaches the composer it opens.
 	const [drafts] = useState(

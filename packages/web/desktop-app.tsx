@@ -113,7 +113,7 @@ export function DesktopApp({
 			: sidebar.toggle(),
 	);
 	useShortcut("shortcuts.sidebarPages", () => sidebar.toggleMore());
-	const { unreachable, reason } = useFreshness();
+	const { unreachable, signedOut, reason } = useFreshness();
 	const { restartBusy } = useCheckpoint();
 	// Where each page's integrated header band and any banner under it go.
 	const [slot, setSlot] = useState<HTMLElement | null>(null);
@@ -127,7 +127,9 @@ export function DesktopApp({
 		refreshing: restartBusy,
 		slot,
 		bannerSlot,
-		banner: (offline || unreachable) && <OfflineBanner reason={reason} />,
+		banner: !signedOut && (offline || unreachable) && (
+			<OfflineBanner reason={reason} />
+		),
 		project: name,
 		status: (
 			<AppStatus

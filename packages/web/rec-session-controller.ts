@@ -2,7 +2,7 @@ import type { RecSessionDetail } from "@splates/server/rec/browser";
 import type { Resource } from "core/disposable";
 import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
-import { recSession } from "./api";
+import { recSession, recSessions } from "./api";
 
 export type RecSessionEvents = { changed: undefined };
 
@@ -17,6 +17,7 @@ export class RecSessionController
 	readonly events = this.dispatcher.events;
 
 	session: RecSessionDetail | undefined = undefined;
+	policy: string | undefined = undefined;
 	failed = false;
 	problem: string | undefined = undefined;
 
@@ -46,6 +47,16 @@ export class RecSessionController
 				this.failed = true;
 				this.dispatcher.dispatch("changed");
 			},
+		);
+		void recSessions().then(
+			(store) => {
+				if (this.disposed || run !== this.runs) {
+					return;
+				}
+				this.policy = store.policy || undefined;
+				this.dispatcher.dispatch("changed");
+			},
+			() => {},
 		);
 	}
 

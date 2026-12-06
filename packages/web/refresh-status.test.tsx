@@ -55,8 +55,10 @@ describe("Refresh feedback in the header", () => {
 const FRESH: Freshness = {
 	stale: false,
 	unreachable: false,
+	signedOut: false,
 	reason: null,
 	retry: () => {},
+	reload: () => {},
 };
 
 function Screen({

@@ -1,48 +1,23 @@
 import type { Fs } from "core/system";
+import type { CommandLog } from "./command-logs";
 import type { Moment } from "./moment-types";
 import { parseMomentsFile } from "./moments-files";
 import type { Manifest, Processing } from "./session-folder";
 import { SessionNames, sessionName } from "./session-names";
-import { SESSION_STORE_LIMIT, type SessionStoreOptions } from "./session-store";
+import {
+	SESSION_STORE_LIMIT,
+	SESSION_STORE_POLICY,
+	type SessionStoreOptions,
+} from "./session-store";
 import { MOMENTS_JSONL } from "./signal-detector";
-import type { Transcript } from "./timeline";
-
-/** What `rec sessions list` says of one session. */
-export interface SessionSummary {
-	name: string;
-	folder: string;
-	startedAt: number;
-	/** Seconds of recording. */
-	length: number;
-	/** Bytes on disk. */
-	size: number;
-	moments: number;
-	/** What was said at the top-ranked moment, else the first thing said. */
-	topSaid?: string;
-	/** Present while the transcript and moments are still to come, or failed. */
-	processing?: Processing;
-}
-
-/** `rec sessions show`: the summary with what an agent reads. */
-export interface SessionDetail extends SessionSummary {
-	momentList: Moment[];
-	/** The timeline file, when the session has one. */
-	timeline?: string;
-	stills: string[];
-	logs: string[];
-}
-
-export interface SessionMatch {
-	name: string;
-	/** Where the query was found: the name or a spoken line. */
-	in: "name" | "said";
-	snippet: string;
-}
-
-interface Entry {
-	folder: string;
-	manifest: Manifest;
-}
+import {
+	eventTimelineEntries,
+	logTimelineEntries,
+	mergeTimelineEntries,
+	parseTimelineEntries,
+	type TimelineEntry,
+	type Transcript,
+} from "./timeline";
 
 /** Reads and manages the sessions in rec's store; nothing here touches a recording in progress. */
 export class SessionLibrary {
@@ -141,11 +116,12 @@ export class SessionLibrary {
 		};
 	}
 
-	/** Sessions newest first, with the store's total size and limit. */
+	/** Sessions newest first, with the store's total size, limit, and retention policy. */
 	async list(): Promise<{
 		sessions: SessionSummary[];
 		totalSize: number;
 		limit: number;
+		policy: string;
 	}> {
 		const sessions = await Promise.all(
 			(await this.entries()).map((entry) => this.summarize(entry)),
@@ -154,7 +130,39 @@ export class SessionLibrary {
 			sessions,
 			totalSize: sessions.reduce((sum, session) => sum + session.size, 0),
 			limit: this.limit,
+			policy: SESSION_STORE_POLICY,
 		};
+	}
+
+	private async video(
+		dir: string,
+		manifest: Manifest,
+	): Promise<SessionVideo | undefined> {
+		const candidates = [
+			...new Set(
+				[manifest.files.recording, "recording.webm", "recording.mp4"].filter(
+					(file): file is string => Boolean(file),
+				),
+			),
+		];
+		for (const file of candidates) {
+			const path = `${dir}/${file}`;
+			if (await this.fs.exists(path)) {
+				return {
+					path,
+					mimeType:
+						manifest.video?.mimeType ??
+						(file.endsWith(".mp4") ? "video/mp4" : "video/webm"),
+					...(manifest.video?.width === undefined
+						? {}
+						: { width: manifest.video.width }),
+					...(manifest.video?.height === undefined
+						? {}
+						: { height: manifest.video.height }),
+				};
+			}
+		}
+		return undefined;
 	}
 
 	async show(name: string): Promise<SessionDetail> {
@@ -178,13 +186,70 @@ export class SessionLibrary {
 						key === "network"),
 			)
 			.map(([, file]) => `${dir}/${file}`);
-		const momentList = await this.moments(dir);
-		return {
-			...(await this.summarize(entry)),
+		const timelinePath = files.timeline
+			? `${dir}/${files.timeline}`
+			: undefined;
+		const [
+			summary,
 			momentList,
-			...(files.timeline ? { timeline: `${dir}/${files.timeline}` } : {}),
+			transcript,
+			eventsText,
+			timelineText,
+			video,
+			logEntryLists,
+		] = await Promise.all([
+			this.summarize(entry),
+			this.moments(dir),
+			this.transcript(dir),
+			this.fs
+				.read(`${dir}/${files.events ?? "events.jsonl"}`)
+				.catch(() => undefined),
+			timelinePath
+				? this.fs.read(timelinePath).catch(() => undefined)
+				: Promise.resolve(undefined),
+			this.video(dir, entry.manifest),
+			Promise.all(
+				logs.map(async (path) =>
+					logTimelineEntries(
+						path.split("/").pop() ?? path,
+						await this.fs.read(path).catch(() => ""),
+						entry.manifest.startedAt,
+					),
+				),
+			),
+		]);
+		const saidEntries: TimelineEntry[] = (transcript?.utterances ?? []).map(
+			(line) => ({
+				at: line.start,
+				kind: "said",
+				text: line.text,
+				error: false,
+			}),
+		);
+		const eventEntries =
+			eventsText !== undefined
+				? eventTimelineEntries(eventsText, entry.manifest.startedAt)
+				: timelineText !== undefined
+					? parseTimelineEntries(timelineText).filter(
+							(item) => transcript === undefined || item.kind !== "said",
+						)
+					: [];
+		const entries = mergeTimelineEntries(
+			saidEntries,
+			eventEntries,
+			...logEntryLists,
+		);
+		const commandLogs = entry.manifest.commandLogs;
+		return {
+			...summary,
+			momentList,
+			...(timelinePath ? { timeline: timelinePath } : {}),
+			...(timelineText !== undefined ? { timelineText } : {}),
+			entries,
 			stills,
 			logs,
+			...(commandLogs && commandLogs.length > 0 ? { commandLogs } : {}),
+			...(video ? { video } : {}),
 		};
 	}
 
@@ -260,4 +325,57 @@ export class SessionLibrary {
 		}
 		return out;
 	}
+}
+
+/** What `rec sessions list` says of one session. */
+export interface SessionSummary {
+	name: string;
+	folder: string;
+	startedAt: number;
+	/** Seconds of recording. */
+	length: number;
+	/** Bytes on disk. */
+	size: number;
+	moments: number;
+	/** What was said at the top-ranked moment, else the first thing said. */
+	topSaid?: string;
+	/** Present while the transcript and moments are still to come, or failed. */
+	processing?: Processing;
+}
+
+/** The recording video file and its metadata, when present on disk. */
+export interface SessionVideo {
+	path: string;
+	mimeType: string;
+	width?: number;
+	height?: number;
+}
+
+/** `rec sessions show`: the summary with what an agent or integration reads. */
+export interface SessionDetail extends SessionSummary {
+	momentList: Moment[];
+	/** The timeline file path, when the session has one. */
+	timeline?: string;
+	/** The timeline file's contents, when the session has one. */
+	timelineText?: string;
+	/** Structured timeline entries (narration, remarks, routes, pointers, snapshots, and logs) in video time. */
+	entries: TimelineEntry[];
+	stills: string[];
+	logs: string[];
+	/** Each `--logs` command source as recorded in the manifest, when the session had any. */
+	commandLogs?: CommandLog[];
+	/** The recording file and its dimensions/MIME type, when present on disk. */
+	video?: SessionVideo;
+}
+
+export interface SessionMatch {
+	name: string;
+	/** Where the query was found: the name or a spoken line. */
+	in: "name" | "said";
+	snippet: string;
+}
+
+interface Entry {
+	folder: string;
+	manifest: Manifest;
 }

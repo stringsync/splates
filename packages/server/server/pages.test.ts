@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from "bun:test";
 import { brotliDecompressSync } from "node:zlib";
 import { assets } from "./assets";
+import { BUILD_META } from "./build";
 import { Pages } from "./pages";
 import { eventually } from "./testing";
 
@@ -92,6 +93,21 @@ describe("Pages", () => {
 		expect(brotliDecompressSync(await packed.bytes()).toString()).toBe(SCRIPT);
 		expect(packed.headers.get("etag")).toBe(first.headers.get("etag"));
 		expect(packed.headers.get("vary")).toBe("accept-encoding");
+	});
+
+	it("stamps a build id into the shell that changes when the assets change", () => {
+		expect(pages.build).not.toBe("");
+		expect(pages.page).toContain(
+			`<meta name="${BUILD_META}" content="${pages.build}" />`,
+		);
+		const otherScript = new Pages({ ...assets, script: `${SCRIPT}// changed` });
+		const otherStyles = new Pages({
+			...assets,
+			script: SCRIPT,
+			styles: `${assets.styles}\n/* changed */`,
+		});
+		expect(otherScript.build).not.toBe(pages.build);
+		expect(otherStyles.build).not.toBe(pages.build);
 	});
 });
 

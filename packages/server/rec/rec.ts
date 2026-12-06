@@ -1,6 +1,6 @@
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { messageOf } from "core/error";
-import { type Child, NodeFs, type Ps } from "core/system";
+import type { Child, Ps } from "core/system";
 import { Duration, SystemWallClock, sleep } from "core/time";
 import { z } from "zod";
 import type { RecLogSource } from "../config";
@@ -10,6 +10,7 @@ import type { Handler } from "../server/shared";
 import { body } from "../server/shared";
 import type {
 	RecAutoSend,
+	RecCommandLog,
 	RecOpen,
 	RecSessionDetail,
 	RecSessionMatch,
@@ -17,18 +18,15 @@ import type {
 	RecSource,
 	RecState,
 	RecStatus,
+	RecTimelineEntry,
 } from "./browser";
-import { REC_STORE_POLICY, recPrompt } from "./browser";
+import { recPrompt } from "./browser";
 import {
-	commandLogs,
 	logsArgs,
 	NO_PROJECT_LOGS,
 	type ProjectLogs,
 	RecLogSources,
 } from "./rec-log-sources";
-import { logEntries, mergeEntries, timelineFileEntries } from "./timeline";
-
-const nodeFs = new NodeFs();
 
 const wallClock = new SystemWallClock();
 
@@ -267,60 +265,45 @@ export class Rec {
 		if (out === null) {
 			return null;
 		}
-		const listed = JSON.parse(out) as Omit<RecSessions, "policy">;
-		return { ...listed, policy: REC_STORE_POLICY };
+		const listed = JSON.parse(out) as Omit<RecSessions, "policy"> & {
+			policy?: string;
+		};
+		return { ...listed, policy: listed.policy ?? "" };
+	}
+
+	/** Raw output of `rec sessions show <name> --json`; null when missing or unreadable. */
+	async #show(name: string): Promise<RecShowOutput | null> {
+		const out = await this.#run(["sessions", "show", name, "--json"]);
+		if (out === null) {
+			return null;
+		}
+		return JSON.parse(out) as RecShowOutput;
 	}
 
 	/** One session with its moments and files; null when rec has no such session. */
 	async session(name: string): Promise<RecSessionDetail | null> {
-		const out = await this.#run(["sessions", "show", name]);
-		if (out === null) {
+		const shown = await this.#show(name);
+		if (shown === null) {
 			return null;
 		}
-		const shown = JSON.parse(out) as {
-			folder: string;
-			momentList: RecSessionDetail["momentList"];
-			timeline?: string;
-			stills: string[];
-			logs: string[];
-		} & Omit<
-			RecSessionDetail,
-			"momentList" | "stills" | "logs" | "video" | "entries"
-		>;
-		const base = (path: string) => path.split("/").pop() ?? path;
-		const video = await this.#video(shown.folder);
-		const logged = await commandLogs(shown.folder);
-		const timeline =
-			shown.timeline === undefined
-				? undefined
-				: await nodeFs.read(shown.timeline).catch(() => undefined);
-		const logLists = await Promise.all(
-			shown.logs.map(async (path) =>
-				logEntries(
-					base(path),
-					await nodeFs.read(path).catch(() => ""),
-					shown.startedAt,
-				),
-			),
+		const logged = (shown.commandLogs ?? []).map(
+			(each): RecCommandLog => ({
+				name: each.name,
+				status: each.status,
+				...(each.note === undefined ? {} : { note: each.note }),
+				...(each.retry === undefined ? {} : { retry: each.retry }),
+			}),
 		);
+		const { timelineText, video, commandLogs: _rawLogs, ...rest } = shown;
 		return {
-			...shown,
-			timeline,
-			entries: mergeEntries(timelineFileEntries(timeline ?? ""), ...logLists),
-			stills: shown.stills.map(base),
-			logs: shown.logs.map(base),
-			video: video !== null,
+			...rest,
+			timeline: timelineText,
+			entries: shown.entries ?? [],
+			stills: shown.stills.map(baseName),
+			logs: shown.logs.map(baseName),
+			video: video !== undefined,
 			...(logged.length > 0 ? { commandLogs: logged } : {}),
 		};
-	}
-
-	async #video(folder: string): Promise<string | null> {
-		for (const file of ["recording.webm", "recording.mp4"]) {
-			if (await nodeFs.exists(`${folder}/${file}`)) {
-				return `${folder}/${file}`;
-			}
-		}
-		return null;
 	}
 
 	/** A file of a session served in the part asked for, so a video can seek. */
@@ -398,15 +381,10 @@ export class Rec {
 	};
 
 	readonly video: Handler = async (request) => {
-		const found = await this.session(this.#named(request));
-		const path = found === null ? null : await this.#video(found.folder);
-		return path === null
+		const shown = await this.#show(this.#named(request));
+		return shown?.video === undefined
 			? new Response("no recording", { status: 404 })
-			: this.#serve(
-					request,
-					path,
-					path.endsWith(".mp4") ? "video/mp4" : "video/webm",
-				);
+			: this.#serve(request, shown.video.path, shown.video.mimeType);
 	};
 
 	/** A still or a log of a session, only by a name rec listed for it. */
@@ -414,23 +392,21 @@ export class Rec {
 		const parts = new URL(request.url).pathname.split("/");
 		const kind = parts[5];
 		const file = decodeURIComponent(parts[6] ?? "");
-		const found = await this.session(this.#named(request));
-		if (found === null) {
+		const shown = await this.#show(this.#named(request));
+		if (shown === null) {
 			return new Response("no such session", { status: 404 });
 		}
-		if (kind === "still" && found.stills.includes(file)) {
-			return this.#serve(
-				request,
-				`${found.folder}/frames/${file}`,
-				"image/jpeg",
-			);
+		if (kind === "still") {
+			const match = shown.stills.find((path) => baseName(path) === file);
+			if (match !== undefined) {
+				return this.#serve(request, match, "image/jpeg");
+			}
 		}
-		if (kind === "log" && found.logs.includes(file)) {
-			return this.#serve(
-				request,
-				`${found.folder}/logs/${file}`,
-				"text/plain; charset=utf-8",
-			);
+		if (kind === "log") {
+			const match = shown.logs.find((path) => baseName(path) === file);
+			if (match !== undefined) {
+				return this.#serve(request, match, "text/plain; charset=utf-8");
+			}
 		}
 		return new Response("not found", { status: 404 });
 	};
@@ -601,6 +577,28 @@ export class Rec {
 					{ status: 409 },
 				);
 }
+
+/** The final path segment of `path`. */
+function baseName(path: string): string {
+	return path.split("/").pop() ?? path;
+}
+
+/** What `rec sessions show <name> --json` emits. */
+type RecShowOutput = Omit<
+	RecSessionDetail,
+	"timeline" | "entries" | "video" | "commandLogs"
+> & {
+	timeline?: string;
+	timelineText?: string;
+	entries?: RecTimelineEntry[];
+	video?: {
+		path: string;
+		mimeType: string;
+		width?: number;
+		height?: number;
+	};
+	commandLogs?: RecCommandLog[];
+};
 
 /** The name Compose gives a project that lives in `cwd`. */
 function composeProject(cwd: string): string {

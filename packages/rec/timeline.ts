@@ -102,6 +102,30 @@ export function clock(seconds: number): string {
 	return `${String(minutes).padStart(2, "0")}:${rest.toFixed(1).padStart(4, "0")}`;
 }
 
+/** What kind of thing a structured timeline entry is. */
+export type TimelineEntryKind =
+	| "said"
+	| "remark"
+	| "route"
+	| "pointer"
+	| "snapshot"
+	| "console"
+	| "network"
+	| "server";
+
+/** One row of a session's structured timeline, in video seconds. */
+export interface TimelineEntry {
+	/** Seconds from the start of the recording. */
+	at: number;
+	kind: TimelineEntryKind;
+	text: string;
+	/** Who wrote a remark: the person in the panel (`typed remark:`) or an agent (`remark:`). */
+	by?: "person" | "agent";
+	/** Where it came from, such as a log file name. */
+	source?: string;
+	error: boolean;
+}
+
 /** A line of `timeline.md` that is not narration: where in a log to look, at what video time. */
 export interface Pointer {
 	/** Seconds into the video. */
@@ -193,9 +217,12 @@ interface TimelineEvent extends EventTarget {
 	by?: "agent" | "person";
 }
 
-/** Pointers for the clicks, typing, routes, highlights and pauses in the text of an `events.jsonl`. */
-export function eventPointers(text: string, startedAt: number): Pointer[] {
-	const out: Pointer[] = [];
+/** Structured entries for the clicks, typing, routes, highlights, remarks, snapshots and pauses in `events.jsonl`. */
+export function eventTimelineEntries(
+	text: string,
+	startedAt: number,
+): TimelineEntry[] {
+	const out: TimelineEntry[] = [];
 	let lastPause = "";
 	for (const line of text.split("\n")) {
 		if (!line.trim()) {
@@ -216,32 +243,42 @@ export function eventPointers(text: string, startedAt: number): Pointer[] {
 			case "snapshot":
 				out.push({
 					at,
-					label: "see",
+					kind: "snapshot",
 					text: `page structure (${event.trigger ?? "capture"}) -> ${event.structure}${still}${event.sourceAt === undefined ? "" : `; triggered at ${clock((event.sourceAt - startedAt) / 1000)}`}`,
+					error: false,
 				});
 				break;
 			case "click":
 				out.push({
 					at,
-					label: "pointer",
+					kind: "pointer",
 					text: `click on ${target(event)}${still}`,
+					error: false,
 				});
 				break;
 			case "mark":
 				out.push({
 					at,
-					label: event.by === "person" ? "typed remark:" : "remark:",
+					kind: "remark",
+					by: event.by === "person" ? "person" : "agent",
 					text: `${event.label ?? ""}${still}`,
+					error: false,
 				});
 				break;
 			case "type":
-				out.push({ at, label: "pointer", text: `typed in ${target(event)}` });
+				out.push({
+					at,
+					kind: "pointer",
+					text: `typed in ${target(event)}`,
+					error: false,
+				});
 				break;
 			case "route":
 				out.push({
 					at,
-					label: "pointer",
-					text: `route changed to ${event.url}`,
+					kind: "route",
+					text: event.url ?? "",
+					error: false,
 				});
 				break;
 			case "highlight": {
@@ -256,15 +293,21 @@ export function eventPointers(text: string, startedAt: number): Pointer[] {
 				const prep = event.shape === "arrow" ? "at" : "over";
 				out.push({
 					at,
-					label: "pointer",
+					kind: "pointer",
 					text: `${verb} ${width}x${height} at ${left},${top}${over ? ` ${prep} ${over}` : ""}${still}`,
+					error: false,
 				});
 				break;
 			}
 			case "paused": {
 				const what = target(event);
 				if (what !== lastPause) {
-					out.push({ at, label: "pointer", text: `paused over ${what}` });
+					out.push({
+						at,
+						kind: "pointer",
+						text: `paused over ${what}`,
+						error: false,
+					});
 				}
 				lastPause = what;
 				break;
@@ -272,6 +315,131 @@ export function eventPointers(text: string, startedAt: number): Pointer[] {
 		}
 	}
 	return out;
+}
+
+/** Pointers for the clicks, typing, routes, highlights and pauses in the text of an `events.jsonl`. */
+export function eventPointers(text: string, startedAt: number): Pointer[] {
+	return eventTimelineEntries(text, startedAt).map((entry) => {
+		switch (entry.kind) {
+			case "snapshot":
+				return { at: entry.at, label: "see", text: entry.text };
+			case "remark":
+				return {
+					at: entry.at,
+					label: entry.by === "person" ? "typed remark:" : "remark:",
+					text: entry.text,
+				};
+			case "route":
+				return {
+					at: entry.at,
+					label: "pointer",
+					text: `route changed to ${entry.text}`,
+				};
+			default:
+				return { at: entry.at, label: "pointer", text: entry.text };
+		}
+	});
+}
+
+const TIMELINE_LINE = /^- (\d+):(\d+(?:\.\d+)?) (.*)$/;
+const LOG_LINE = /^(\d{4}-\d\d-\d\dT[\d:.]+Z)\s+(\w+)\s+(.*)$/;
+
+/** Parses structured entries from `timeline.md`, preserving narration, remarks, typed remarks, routes, pointers, and snapshots. */
+export function parseTimelineEntries(text: string): TimelineEntry[] {
+	const out: TimelineEntry[] = [];
+	for (const line of text.split("\n")) {
+		const match = TIMELINE_LINE.exec(line);
+		if (match === null) {
+			continue;
+		}
+		const at = Number(match[1]) * 60 + Number(match[2]);
+		const rest = match[3] ?? "";
+		if (rest.startsWith("narration: ")) {
+			out.push({
+				at,
+				kind: "said",
+				text: rest.slice("narration: ".length),
+				error: false,
+			});
+		} else if (rest.startsWith("typed remark: ")) {
+			out.push({
+				at,
+				kind: "remark",
+				by: "person",
+				text: rest.slice("typed remark: ".length),
+				error: false,
+			});
+		} else if (rest.startsWith("remark: ")) {
+			out.push({
+				at,
+				kind: "remark",
+				by: "agent",
+				text: rest.slice("remark: ".length),
+				error: false,
+			});
+		} else if (rest.startsWith("pointer route changed to ")) {
+			out.push({
+				at,
+				kind: "route",
+				text: rest.slice("pointer route changed to ".length),
+				error: false,
+			});
+		} else if (rest.startsWith("pointer ")) {
+			out.push({
+				at,
+				kind: "pointer",
+				text: rest.slice("pointer ".length),
+				error: false,
+			});
+		} else if (rest.startsWith("see page structure ")) {
+			out.push({
+				at,
+				kind: "snapshot",
+				text: rest.slice("see ".length),
+				error: false,
+			});
+		}
+	}
+	return out;
+}
+
+/** The lines of a log file as structured timeline entries; `startedAt` is wall-clock ms of video time zero. */
+export function logTimelineEntries(
+	file: string,
+	text: string,
+	startedAt: number,
+): TimelineEntry[] {
+	const kind: TimelineEntryKind = file.includes("console")
+		? "console"
+		: file.includes("network")
+			? "network"
+			: "server";
+	const out: TimelineEntry[] = [];
+	for (const line of text.split("\n")) {
+		const match = LOG_LINE.exec(line);
+		if (match === null) {
+			continue;
+		}
+		const at = (Date.parse(match[1] ?? "") - startedAt) / 1000;
+		if (Number.isNaN(at) || at < 0) {
+			continue;
+		}
+		out.push({
+			at,
+			kind,
+			text: match[3] ?? "",
+			source: file,
+			error: /^(ERROR|EXCEPTION|FATAL)\b/i.test(match[2] ?? ""),
+		});
+	}
+	return out;
+}
+
+/** Every timeline entry in video time, a stable sort so same-instant rows keep their order. */
+export function mergeTimelineEntries(
+	...lists: TimelineEntry[][]
+): TimelineEntry[] {
+	return lists.flat().sort((left, right) => left.at - right.at);
 }
 
 export interface TimelineOptions {

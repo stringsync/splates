@@ -7,6 +7,7 @@ import { chromeArgs, parseActivePort } from "./chrome";
 import { packFrame, unpackFrame } from "./protocol";
 import { rec, sessionDir } from "./rec";
 import { type Manifest, recordingName } from "./session-folder";
+import { SESSION_STORE_POLICY } from "./session-store";
 
 describe("chrome", () => {
 	test("debugs on its own profile and opens the working window on the url", () => {
@@ -187,4 +188,106 @@ test("accepts --random-names alongside --name", async () => {
 	});
 	ps.dispatch("SIGINT");
 	await running;
+});
+
+test("sessions list --json and show --json emit policy, structured entries, commandLogs, and video metadata", async () => {
+	const ps = new FakePs();
+	ps.setEnv({ HOME: "/home/u" });
+	const fs = new FakeFs();
+	const dir = "/home/u/.rec/sessions/2026-01-05";
+	const startedAt = Date.parse("2026-01-05T00:00:00.000Z");
+	await fs.mkdir(`${dir}/logs`, { recursive: true });
+	await fs.write(`${dir}/recording.webm`, "video");
+	await fs.write(
+		`${dir}/manifest.json`,
+		JSON.stringify({
+			version: 1,
+			name: "bright-amber-finch",
+			startedAt,
+			stoppedAt: startedAt + 5000,
+			sources: [],
+			video: { mimeType: "video/webm", width: 800, height: 600 },
+			commandLogs: [
+				{
+					name: "api",
+					command: "echo hi",
+					zone: "utc",
+					since: startedAt - 60_000,
+					until: startedAt + 35_000,
+					cwd: "/repo",
+					file: "logs/cmd-api.log",
+					status: "ok",
+					lines: 1,
+				},
+			],
+			files: {
+				recording: "recording.webm",
+				timeline: "timeline.md",
+				"cmd:api": "logs/cmd-api.log",
+			},
+		}),
+	);
+	await fs.write(
+		`${dir}/events.jsonl`,
+		`${JSON.stringify({ at: startedAt + 1000, type: "mark", by: "person", label: "typed note" })}\n`,
+	);
+	await fs.write(
+		`${dir}/logs/cmd-api.log`,
+		"2026-01-05T00:00:02.000Z ERROR boom\n",
+	);
+	await fs.write(
+		`${dir}/timeline.md`,
+		"# Timeline\n\n- 00:01.0 typed remark: typed note\n",
+	);
+
+	const listLog = new MemoryLogger();
+	await rec.run({ ps, fs, log: listLog, wall: { now: () => 0 } } as never, [
+		"sessions",
+		"list",
+		"--json",
+	]);
+	const listed = JSON.parse(String(listLog.entries[0]?.message));
+	expect(listed.policy).toBe(SESSION_STORE_POLICY);
+	expect(listed.sessions).toHaveLength(1);
+
+	const show = async (argv: string[]) => {
+		const showLog = new MemoryLogger();
+		await rec.run(
+			{ ps, fs, log: showLog, wall: { now: () => 0 } } as never,
+			argv,
+		);
+		return JSON.parse(String(showLog.entries[0]?.message));
+	};
+	const [withLeadingFlag, withTrailingFlag, withoutFlag] = await Promise.all([
+		show(["sessions", "show", "--json", "bright-amber-finch"]),
+		show(["sessions", "show", "bright-amber-finch", "--json"]),
+		show(["sessions", "show", "bright-amber-finch"]),
+	]);
+	expect(withLeadingFlag).toMatchObject({
+		video: {
+			path: `${dir}/recording.webm`,
+			mimeType: "video/webm",
+			width: 800,
+			height: 600,
+		},
+		entries: [
+			{
+				at: 1,
+				kind: "remark",
+				by: "person",
+				text: "typed note",
+				error: false,
+			},
+			{
+				at: 2,
+				kind: "server",
+				text: "boom",
+				source: "cmd-api.log",
+				error: true,
+			},
+		],
+	});
+	expect(withLeadingFlag.commandLogs?.[0]?.name).toBe("api");
+	expect(withTrailingFlag).toEqual(withLeadingFlag);
+	expect(withoutFlag).toEqual(withLeadingFlag);
 });

@@ -5845,11 +5845,11 @@
   :is(:where(.group\/box):focus-within .group-focus-within\/box\:opacity-100) {
     opacity: 100%;
   }
-  :is(:where(.group\/cleared-row):focus-within .group-focus-within\/cleared-row\:inline-flex) {
-    display: inline-flex;
+  :is(:where(.group\/cleared-row):focus-within .group-focus-within\/cleared-row\:opacity-100) {
+    opacity: 100%;
   }
-  :is(:where(.group\/gallery-card):focus-within .group-focus-within\/gallery-card\:flex) {
-    display: flex;
+  :is(:where(.group\/gallery-card):focus-within .group-focus-within\/gallery-card\:text-muted-foreground) {
+    color: var(--muted-foreground);
   }
   :is(:where(.group\/item):focus-within .group-focus-within\/item\:hidden) {
     display: none;
@@ -5885,14 +5885,14 @@
     :is(:where(.group\/branch):hover .group-hover\/branch\:text-foreground) {
       color: var(--foreground);
     }
-    :is(:where(.group\/cleared-row):hover .group-hover\/cleared-row\:inline-flex) {
-      display: inline-flex;
+    :is(:where(.group\/cleared-row):hover .group-hover\/cleared-row\:opacity-100) {
+      opacity: 100%;
     }
     :is(:where(.group\/code):hover .group-hover\/code\:opacity-100) {
       opacity: 100%;
     }
-    :is(:where(.group\/gallery-card):hover .group-hover\/gallery-card\:flex) {
-      display: flex;
+    :is(:where(.group\/gallery-card):hover .group-hover\/gallery-card\:text-muted-foreground) {
+      color: var(--muted-foreground);
     }
     :is(:where(.group\/head):hover .group-hover\/head\:opacity-100) {
       opacity: 100%;
@@ -7599,11 +7599,20 @@
   .aria-disabled\:opacity-50[aria-disabled="true"] {
     opacity: 50%;
   }
+  .aria-expanded\:bg-amber-100\/80[aria-expanded="true"] {
+    background-color: color-mix(in srgb, oklch(96.2% 0.059 95.617) 80%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-amber-100) 80%, transparent);
+    }
+  }
   .aria-expanded\:bg-muted[aria-expanded="true"] {
     background-color: var(--muted);
   }
   .aria-expanded\:bg-secondary[aria-expanded="true"] {
     background-color: var(--secondary);
+  }
+  .aria-expanded\:text-amber-800[aria-expanded="true"] {
+    color: var(--color-amber-800);
   }
   .aria-expanded\:text-foreground[aria-expanded="true"] {
     color: var(--foreground);
@@ -9552,6 +9561,15 @@
     @supports (color: color-mix(in lab, red, red)) {
       --tw-ring-color: color-mix(in oklab, var(--destructive) 40%, transparent);
     }
+  }
+  .dark\:aria-expanded\:bg-amber-900\/80:is(.dark *)[aria-expanded="true"] {
+    background-color: color-mix(in srgb, oklch(41.4% 0.112 45.904) 80%, transparent);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--color-amber-900) 80%, transparent);
+    }
+  }
+  .dark\:aria-expanded\:text-amber-200:is(.dark *)[aria-expanded="true"] {
+    color: var(--color-amber-200);
   }
   .dark\:aria-invalid\:border-destructive\/50:is(.dark *)[aria-invalid="true"] {
     border-color: var(--destructive);

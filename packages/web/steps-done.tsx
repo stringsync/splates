@@ -1,15 +1,19 @@
 import type { Steps } from "@splates/server/plans/browser";
+import { useResource } from "core/react";
 import { CheckIcon } from "lucide-react";
 import { type JSX, useContext, useState } from "react";
+import { BoxFiles } from "./box-files";
+import { CardBox } from "./card-box";
 import { CardFooter } from "./card-footer";
 import { ReplyContext } from "./card-reply";
 import { doneFrom, type Finished } from "./steps-asked";
 
+const NOTE = "note";
+
 /**
  * The foot of a Steps card: Done tells the agent, once, that the person is
- * finished, checked off or not. With steps left unchecked it asks first, in
- * a confirmation strip in its place. Once told, it stays finished and sends
- * nothing more.
+ * finished, checked off or not, with an optional note beside it. Once told,
+ * it stays finished and sends nothing more.
  */
 export function DoneBar({
 	steps,
@@ -26,8 +30,9 @@ export function DoneBar({
 	onSent?: () => void;
 }): JSX.Element | null {
 	const send = useContext(ReplyContext)?.send ?? null;
-	const [asking, setAsking] = useState(false);
+	const [note, setNote] = useState("");
 	const [sending, setSending] = useState(false);
+	const files = useResource(() => new BoxFiles(), []);
 	// What was sent from here, until the thread holds it.
 	const [sent, setSent] = useState<Finished | null>(null);
 	const count = steps.steps.length;
@@ -38,6 +43,11 @@ export function DoneBar({
 				<span className="min-w-0 flex-1 text-muted-foreground text-xs">
 					The agent was told you finished, with {told.checked} of {told.count}{" "}
 					checked off.
+					{told.note !== "" && (
+						<span className="mt-0.5 block whitespace-pre-wrap text-foreground">
+							{told.note}
+						</span>
+					)}
 				</span>
 				<span
 					role="status"
@@ -58,70 +68,51 @@ export function DoneBar({
 			return;
 		}
 		setSending(true);
-		void send(doneFrom(steps, done))
+		const out = files.out([{ name: NOTE, text: note }]);
+		void send(doneFrom(steps, done, out.texts[0] ?? ""), out.files)
 			.then(() => {
-				setSent({ title: steps.title, checked: Math.min(done, count), count });
+				files.clear();
+				setSent({
+					title: steps.title,
+					checked: Math.min(done, count),
+					count,
+					note: note.trim(),
+				});
 				onSent?.();
 			})
-			.finally(() => {
-				setSending(false);
-				setAsking(false);
-			});
+			.finally(() => setSending(false));
 	};
-	if (asking) {
-		return (
-			<CardFooter
-				note={
-					<div className="min-w-0 flex-1 text-sm">
-						<div className="font-medium text-foreground">
-							{unchecked(done, count)}
-						</div>
-						<div className="text-muted-foreground text-xs">
-							Tell the agent you're done anyway?
-						</div>
-					</div>
-				}
-				sheetNote={`${unchecked(done, count)} Tell the agent you're done anyway?`}
-				actions={[
-					{
-						label: "Keep going",
-						onClick: () => setAsking(false),
-					},
-					{
-						label: "I'm done",
-						Icon: CheckIcon,
-						primary: true,
-						disabled: sending,
-						onClick: finish,
-					},
-				]}
+	const box = (
+		<div className="min-w-0 flex-1">
+			<CardBox
+				aria-label="Note for the agent"
+				placeholder="Add a note (optional)"
+				value={note}
+				onValue={setNote}
+				files={files.of(NOTE)}
+				onKeyDown={(event) => {
+					if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+						event.preventDefault();
+						finish();
+					}
+				}}
 			/>
-		);
-	}
+		</div>
+	);
 	return (
 		<CardFooter
-			note="Finished? Tell the agent so it can check your work."
+			fillNote
+			note={box}
+			sheetNote={box}
 			actions={[
 				{
 					label: "Done",
 					Icon: CheckIcon,
 					primary: true,
 					disabled: sending,
-					onClick: () => (done >= count ? finish() : setAsking(true)),
+					onClick: finish,
 				},
 			]}
 		/>
 	);
-}
-
-/** Which steps are left unchecked, said in a line. */
-export function unchecked(done: number, count: number): string {
-	if (done === 0) {
-		return count === 1
-			? "The step isn't checked off."
-			: `None of the ${count} steps are checked off.`;
-	}
-	return count - done === 1
-		? `Step ${count} isn't checked off.`
-		: `Steps ${done + 1} to ${count} aren't checked off.`;
 }

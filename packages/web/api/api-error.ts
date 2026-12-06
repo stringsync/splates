@@ -1,5 +1,7 @@
 import { aborts } from "core/abort";
 import { Duration, SystemTimer } from "core/time";
+import { SIGN_IN } from "../sign-in";
+import { BUILD_GUARD } from "./build-guard";
 
 const systemTimer = new SystemTimer();
 
@@ -64,18 +66,24 @@ export async function answered(
 		throw new Error("No internet connection");
 	}
 	const timeout = expiring(within);
+	let response: Response;
 	try {
-		return await fetch(input, {
+		response = await fetch(input, {
 			...init,
 			signal: signal
 				? AbortSignal.any([signal, timeout.signal])
 				: timeout.signal,
 		});
 	} catch (error) {
+		if (!timeout.signal.aborted && !signal?.aborted) {
+			void SIGN_IN.check({ force: true });
+		}
 		throw timedOut(error, timeout.signal, within);
 	} finally {
 		timeout.dispose();
 	}
+	SIGN_IN.observe(response);
+	return BUILD_GUARD.check(response);
 }
 
 /**
@@ -113,13 +121,19 @@ export async function answeredFrom(
 	within: Duration = WAITS.answer,
 ): Promise<Response> {
 	const timeout = expiring(within);
+	let response: Response;
 	try {
-		return await aborts.race(timeout.signal, waiting);
+		response = await aborts.race(timeout.signal, waiting);
 	} catch (error) {
+		if (!timeout.signal.aborted && globalThis.navigator?.onLine !== false) {
+			void SIGN_IN.check({ force: true });
+		}
 		throw timedOut(error, timeout.signal, within);
 	} finally {
 		timeout.dispose();
 	}
+	SIGN_IN.observe(response);
+	return BUILD_GUARD.check(response);
 }
 
 /** `error`, or the timeout's own `ApiError` when `timeout` caused it. */

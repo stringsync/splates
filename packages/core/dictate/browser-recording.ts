@@ -2,8 +2,13 @@ import { Disposer } from "core/disposable";
 import { Dispatcher } from "core/events";
 import { Duration, SystemTimer, sleep } from "core/time";
 import { type Cue, cueLength, playCue } from "./cue";
-import { type Recording, type RecordingEvents, TICK } from "./microphone";
-import type { Pcm16Encoder } from "./pcm16-encoder";
+import {
+	type AudioSink,
+	type Recording,
+	type RecordingEvents,
+	TICK,
+} from "./microphone";
+import type { TapChunk, TapControl } from "./tap-worklet";
 
 /**
  * How long the stop cue waits for the context to play again once the mic is
@@ -15,10 +20,21 @@ const SETTLE = Duration.secs(1);
 const FLOOR_DB = -60;
 const FULL_DB = -10;
 
+/** Minimal surface of Safari's `navigator.audioSession` used to reset routing. */
+export interface AudioSessionLike {
+	type: string;
+}
+
+/** Optional hooks for testing teardown timing and audio session routing. */
+export interface BrowserRecordingOptions {
+	afterPaint?: () => Promise<void>;
+	audioSession?: AudioSessionLike | undefined;
+}
+
 /**
- * One take from the mic, its samples encoded as they arrive from the tap. It
- * keeps the screen awake while it records, and stops hearing, saying why, when
- * the page is hidden or the system takes the mic, as a call does.
+ * One take from the mic, its samples encoded in the audio worklet as 100ms
+ * PCM16 chunks. It keeps the screen awake while it records, and stops hearing,
+ * saying why, when the page is hidden or the system takes the mic, as a call does.
  */
 export class BrowserRecording implements Recording {
 	private readonly disposer = new Disposer();
@@ -26,13 +42,13 @@ export class BrowserRecording implements Recording {
 		new Dispatcher<RecordingEvents>(),
 	);
 	readonly events = this.dispatcher.events;
-	private squares = 0;
-	private samples = 0;
+	private readonly afterPaint: () => Promise<void>;
+	private readonly session: AudioSessionLike | undefined;
+	private heardSinceTick = false;
 	private wakeLock: Promise<WakeLockSentinel | undefined>;
-	/** Until when the mic would hear the start cue, so its samples are dropped. */
-	private deaf = 0;
 	/** Whether to play the stop cue once the mic is let go. */
 	private stopCue = false;
+	private disposed = false;
 
 	constructor(
 		/**
@@ -42,31 +58,41 @@ export class BrowserRecording implements Recording {
 		 */
 		readonly stream: MediaStream,
 		private readonly context: AudioContext,
+		private readonly source: AudioNode,
 		private readonly tap: AudioWorkletNode,
-		private readonly encoder: Pcm16Encoder,
+		sink: AudioSink,
+		opts?: BrowserRecordingOptions,
 	) {
-		tap.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-			if (performance.now() < this.deaf) {
+		this.afterPaint = opts?.afterPaint ?? yieldToPaint;
+		this.session =
+			opts !== undefined && "audioSession" in opts
+				? opts.audioSession
+				: browserAudioSession();
+		tap.port.onmessage = ({ data }: MessageEvent<TapChunk>) => {
+			if (this.disposed) {
 				return;
 			}
-			for (const sample of data) {
-				this.squares += sample * sample;
-			}
-			this.samples += data.length;
-			encoder.push(data);
+			sink.send(new Uint8Array(data.pcm));
+			this.heardSinceTick = true;
+			this.dispatcher.dispatch("tick", levelOf(data.squares, data.samples));
 		};
 		this.disposer.use(new SystemTimer().setInterval(this.tick, TICK));
 		this.wakeLock =
-			navigator.wakeLock?.request("screen").catch(() => undefined) ??
-			Promise.resolve(undefined);
-		this.listen(document, "visibilitychange", () => {
-			if (document.visibilityState === "hidden") {
-				this.interrupt("the page went to the background");
-			}
-		});
-		this.listen(window, "pagehide", () =>
-			this.interrupt("the page went to the background"),
-		);
+			(typeof navigator !== "undefined"
+				? navigator.wakeLock?.request("screen").catch(() => undefined)
+				: undefined) ?? Promise.resolve(undefined);
+		if (typeof document !== "undefined") {
+			this.listen(document, "visibilitychange", () => {
+				if (document.visibilityState === "hidden") {
+					this.interrupt("the page went to the background");
+				}
+			});
+		}
+		if (typeof window !== "undefined") {
+			this.listen(window, "pagehide", () =>
+				this.interrupt("the page went to the background"),
+			);
+		}
 		for (const track of stream.getAudioTracks()) {
 			this.listen(track, "ended", () =>
 				this.interrupt("the mic was taken away or unplugged"),
@@ -87,7 +113,8 @@ export class BrowserRecording implements Recording {
 	cue(cue: Cue): void {
 		if (cue === "start") {
 			// The start cue would otherwise come back through the mic.
-			this.deaf = performance.now() + cueLength(cue) + 50;
+			const control: TapControl = { type: "deaf", ms: cueLength(cue) + 50 };
+			this.tap.port.postMessage(control);
 			void playCue(this.context, cue);
 		} else {
 			this.stopCue = true;
@@ -95,40 +122,51 @@ export class BrowserRecording implements Recording {
 	}
 
 	dispose(): void {
+		if (this.disposed) {
+			return;
+		}
+		this.disposed = true;
 		this.tap.port.onmessage = null;
-		this.encoder.flush();
+		const control: TapControl = { type: "stop" };
+		this.tap.port.postMessage(control);
 		this.disposer.dispose();
+		void this.close();
+	}
+
+	/**
+	 * Releases the mic after the current frame paints so blocking OS track
+	 * teardown never stalls the tap, then resets iOS Safari's audio session to
+	 * playback so the stop cue plays through the speakers instead of the earpiece.
+	 */
+	private async close(): Promise<void> {
+		await this.afterPaint();
+		this.source.disconnect();
+		this.tap.disconnect();
 		// Stopping the tracks is what turns off the browser's recording light.
 		for (const track of this.stream.getTracks()) {
 			track.stop();
 		}
 		void this.wakeLock.then((lock) => lock?.release());
-		void this.close();
-	}
-
-	/**
-	 * Plays the stop cue only now the mic is cold: a phone drops a sound that
-	 * plays while it moves its audio off recording.
-	 */
-	private async close(): Promise<void> {
 		if (this.stopCue) {
+			if (this.context.state === "running") {
+				await this.context.suspend().catch(() => undefined);
+			}
+			setAudioSessionType(this.session, "playback");
 			await Promise.race([this.context.resume(), sleep(SETTLE)]);
 			await playCue(this.context, "stop");
+		} else {
+			setAudioSessionType(this.session, "playback");
 		}
 		await this.context.close();
+		setAudioSessionType(this.session, "auto");
 	}
 
 	private readonly tick = (): void => {
-		if (this.samples === 0) {
-			this.dispatcher.dispatch("tick", null);
+		if (this.heardSinceTick) {
+			this.heardSinceTick = false;
 			return;
 		}
-		const rms = Math.sqrt(this.squares / this.samples);
-		this.squares = 0;
-		this.samples = 0;
-		const db = 20 * Math.log10(rms || Number.MIN_VALUE);
-		const level = (db - FLOOR_DB) / (FULL_DB - FLOOR_DB);
-		this.dispatcher.dispatch("tick", Math.min(1, Math.max(0, level)));
+		this.dispatcher.dispatch("tick", null);
 	};
 
 	private interrupt(why: string): void {
@@ -142,5 +180,64 @@ export class BrowserRecording implements Recording {
 	): void {
 		target.addEventListener(type, listener);
 		this.disposer.defer(() => target.removeEventListener(type, listener));
+	}
+}
+
+function levelOf(squares: number, samples: number): number {
+	if (samples === 0) {
+		return 0;
+	}
+	const rms = Math.sqrt(squares / samples);
+	const db = 20 * Math.log10(rms || Number.MIN_VALUE);
+	const level = (db - FLOOR_DB) / (FULL_DB - FLOOR_DB);
+	return Math.min(1, Math.max(0, level));
+}
+
+function yieldToPaint(): Promise<void> {
+	if (
+		typeof document !== "undefined" &&
+		document.visibilityState === "hidden"
+	) {
+		return Promise.resolve();
+	}
+	if (typeof requestAnimationFrame !== "function") {
+		return new Promise((resolve) => setTimeout(resolve, 0));
+	}
+	return new Promise((resolve) => {
+		let settled = false;
+		let frame = 0;
+		const done = () => {
+			if (settled) {
+				return;
+			}
+			settled = true;
+			clearTimeout(fallback);
+			cancelAnimationFrame(frame);
+			resolve();
+		};
+		frame = requestAnimationFrame(() => setTimeout(done, 0));
+		const fallback = setTimeout(done, 50);
+	});
+}
+
+function browserAudioSession(): AudioSessionLike | undefined {
+	if (typeof navigator === "undefined" || !("audioSession" in navigator)) {
+		return undefined;
+	}
+	return (navigator as Navigator & { audioSession?: AudioSessionLike })
+		.audioSession;
+}
+
+function setAudioSessionType(
+	session: AudioSessionLike | undefined,
+	type: "playback" | "auto",
+): void {
+	if (session === undefined) {
+		return;
+	}
+	try {
+		session.type = type;
+	} catch {
+		// Ignore browsers that reject an unsupported audio session type.
 	}
 }

@@ -1,5 +1,45 @@
 # Changelog
 
+## 2.6.0 (2026-12-06)
+
+### Added
+
+- **Rec shows when a session is open.** A red dot sits on the Rec icon in the sidebar and phone drawer while rec has a session open.
+
+- **Rigs shows when a rig is running.** A green dot sits on the Rigs icon in the sidebar and phone drawer while any rig run has not exited, styled like the other menu dots.
+
+### Changed
+
+- **Steps notes take images and files.** The note beside a Steps card's Done is now the composer box, so you can paste or attach screenshots and files, add `@` references or dictate, and they go to the agent with Done.
+
+  ![A Steps card with the note box focused, its attach button showing](changelog/media/steps-done-composer.png)
+
+- **Done on a Steps card sends at once, with an optional note.** Done no longer asks to confirm when steps are left unchecked, and a note box beside it sends what you write to the agent along with it.
+
+### Fixed
+
+- **The Budget page shows the models vet really uses.** A user config under `$XDG_CONFIG_HOME` now counts, and overriding one effort keeps the defaults for the others.
+
+- **Dictation responds the moment you tap.** The mic shows it is starting or transcribing right away instead of waiting on the hardware, Send shows a spinner while the last words are transcribed, and stopping no longer cuts off the stop tone on iPhone speakers.
+
+- **Creds cards stay aligned on hover.** Kept credential cards now show Replace beside a quiet overflow menu for History, Expiry, How to get it, Clear value, and Remove instead of expanding four inline buttons that crushed names and spilled into neighboring cards. Cleared rows also fade Delete in without shifting controls.
+
+  ![Before: hovering a kept credential card crushed the name and overflowed buttons into the adjacent card](changelog/media/creds-hover-before.png)
+
+  ![After: kept credential cards stay aligned in two columns with Replace and a quiet overflow menu](changelog/media/creds-hover-after.png)
+
+- **Person-typed remarks show in Rec timelines.** Rec session timelines now include remarks typed in Chrome's panel and read command logs and store retention policy directly from `rec`.
+
+- **Ships picker refreshes after a run.** Returning from a ship run to the Ships picker now reloads unshipped commit counts, current versions, targets, and bump suggestions instead of showing pre-ship numbers.
+
+- **Open tabs reload after a server restart.** A tab left open across a `splates server` restart now notices when the server serves a newer page build and reloads itself (at most once a minute per tab) instead of crashing on changed data shapes.
+
+- **Expired Cloudflare Access shows a Signed out indicator.** When your Cloudflare Access session lapses, the web app now detects it right away and shows an amber `Signed out` button in the top bar (opening a popover with a `Refresh` button) instead of waiting two minutes and reloading automatically over unsaved work.
+
+  ![Before: generic refresh spinner with no signed-out cue until automatic reload](changelog/media/signed-out-indicator-before.png)
+
+  ![After: amber Signed out button in the top bar with a Refresh popover](changelog/media/signed-out-indicator-after.png)
+
 ## 2.5.1 (2026-12-05)
 
 ### Changed

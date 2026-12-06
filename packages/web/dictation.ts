@@ -96,6 +96,7 @@ export class Dictation
 		this.take?.session.ended("cancelled", undefined);
 		this.take?.dispose();
 		this.finishing = undefined;
+		this.set({ ...IDLE, phase: "opening" });
 		const sink = new BufferedSink();
 		const recording = this.microphone.start(sink);
 		const link = this.open(project);
@@ -114,7 +115,6 @@ export class Dictation
 		);
 		this.take = take;
 		this.by = by;
-		this.set({ ...IDLE, phase: "opening" });
 		void this.microphone.permission().then((permission) => {
 			if (permission === "prompt" && this.take === take && !take.recording) {
 				this.set({ phase: "asking" });
@@ -239,10 +239,10 @@ export class Dictation
 		if (this.current.phase === "recording") {
 			take.recording?.cue("stop");
 		}
-		take.recording?.dispose();
 		const { link } = take;
 		if (link === undefined || (!take.arriving && !take.broken)) {
 			// Stopped before any audio came: there is nothing to finish.
+			take.recording?.dispose();
 			this.take = undefined;
 			take.dispose();
 			take.session.ended("cancelled", undefined);
@@ -250,6 +250,7 @@ export class Dictation
 			return;
 		}
 		this.set({ phase: "finishing", level: 0, silent: false, error: notice });
+		take.recording?.dispose();
 		try {
 			const text = await link.finish();
 			if (this.take !== take) {

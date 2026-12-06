@@ -1,5 +1,6 @@
 import { brotliCompress } from "node:zlib";
 import type { Assets } from "./assets";
+import { BUILD_META } from "./build";
 
 type Body = string | Uint8Array<ArrayBuffer>;
 
@@ -23,6 +24,8 @@ interface PageFile {
 export class Pages {
 	/** The shell, naming the script and styles by what they hold. */
 	readonly page: string;
+	/** Identifies this page build, stamped into the shell and every API response. */
+	readonly build: string;
 
 	/**
 	 * Each file by its path: the small ones made as the server starts, the
@@ -81,7 +84,14 @@ export class Pages {
 				"application/json",
 			);
 		}
-		this.page = stamped(assets, { script: script.hash, styles: styles.hash });
+		this.build = Bun.hash(
+			`${script.hash}:${styles.hash}:${assets.shell}`,
+		).toString(36);
+		this.page = stamped(assets, {
+			script: script.hash,
+			styles: styles.hash,
+			build: this.build,
+		});
 		file("/", this.page, "text/html; charset=utf-8");
 	}
 
@@ -193,14 +203,17 @@ export class Pages {
 // script starts from, so they load beside it rather than after it.
 function stamped(
 	{ shell, script, icons }: Assets,
-	hashes: { script: string; styles: string },
+	hashes: { script: string; styles: string; build: string },
 ): string {
 	const starts = [
 		...script.matchAll(/(?:from|import\()"\.\/(chunk-\w+\.js)"/g),
 	].map((match) => match[1]);
-	const preloads = [...new Set(starts)]
-		.map((name) => `<link rel="modulepreload" href="/${name}">`)
-		.join("\n\t\t");
+	const preloads = [
+		`<meta name="${BUILD_META}" content="${hashes.build}" />`,
+		...[...new Set(starts)].map(
+			(name) => `<link rel="modulepreload" href="/${name}">`,
+		),
+	].join("\n\t\t");
 	return (
 		shell
 			.replace('src="/main.js"', `src="/main.js?v=${hashes.script}"`)

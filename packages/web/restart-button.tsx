@@ -1,6 +1,11 @@
 import type { Stuck } from "@splates/server/server";
 import { messageOf } from "core/error";
-import { RotateCwIcon, SendIcon, TriangleAlertIcon } from "lucide-react";
+import {
+	LogInIcon,
+	RotateCwIcon,
+	SendIcon,
+	TriangleAlertIcon,
+} from "lucide-react";
 import { type JSX, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import {
@@ -30,7 +35,10 @@ export function RestartButton({
 	onInvestigateStuck?: (stuck: Stuck) => Promise<void>;
 }): JSX.Element | null {
 	const { restart, restartBusy, restartDone, version, slide } = useCheckpoint();
-	const { stale, unreachable } = useFreshness();
+	const { stale, unreachable, signedOut } = useFreshness();
+	if (signedOut) {
+		return <SignedOutButton />;
+	}
 	if (stale && !unreachable && !restartBusy) {
 		return <RefreshStatus />;
 	}
@@ -129,7 +137,7 @@ function StuckButton({
 						variant="outline"
 						size="sm"
 						// Opaque, so the bar's dotted band never shows through it.
-						className="border-amber-500/40 bg-amber-50 text-amber-700 hover:bg-amber-100/80 hover:text-amber-800 dark:border-amber-400/35 dark:bg-amber-950 dark:text-amber-300 dark:hover:bg-amber-900/80 dark:hover:text-amber-200"
+						className="border-amber-500/40 bg-amber-50 text-amber-700 hover:bg-amber-100/80 hover:text-amber-800 aria-expanded:bg-amber-100/80 aria-expanded:text-amber-800 dark:border-amber-400/35 dark:bg-amber-950 dark:text-amber-300 dark:hover:bg-amber-900/80 dark:hover:text-amber-200 dark:aria-expanded:bg-amber-900/80 dark:aria-expanded:text-amber-200"
 					/>
 				}
 				aria-label="Update stuck"
@@ -183,6 +191,51 @@ function StuckButton({
 						{sending ? "Sending…" : "Send to agent"}
 					</Button>
 				)}
+			</PopoverContent>
+		</Popover>
+	);
+}
+
+/**
+ * Amber control shown in the Update/Stuck slot when Cloudflare Access has
+ * signed this tab out, opening a small popover with Refresh so an accidental
+ * tap cannot wipe unsaved work.
+ */
+export function SignedOutButton(): JSX.Element {
+	const { reload } = useFreshness();
+	return (
+		<Popover>
+			<PopoverTrigger
+				render={
+					<Button
+						variant="outline"
+						size="sm"
+						// Opaque, so the bar's dotted band never shows through it.
+						className="border-amber-500/40 bg-amber-50 text-amber-700 hover:bg-amber-100/80 hover:text-amber-800 aria-expanded:bg-amber-100/80 aria-expanded:text-amber-800 dark:border-amber-400/35 dark:bg-amber-950 dark:text-amber-300 dark:hover:bg-amber-900/80 dark:hover:text-amber-200 dark:aria-expanded:bg-amber-900/80 dark:aria-expanded:text-amber-200"
+					/>
+				}
+				aria-label="Signed out"
+				title="Cloudflare Access session expired"
+			>
+				<LogInIcon aria-hidden data-icon="inline-start" />
+				<span>Signed out</span>
+			</PopoverTrigger>
+			<PopoverContent align="end" className="w-72 gap-3">
+				<PopoverTitle className="flex items-center gap-1.5">
+					<LogInIcon
+						aria-hidden
+						className="size-4 shrink-0 text-amber-600 dark:text-amber-400"
+					/>
+					Signed out
+				</PopoverTitle>
+				<PopoverDescription>
+					Cloudflare Access session expired. Refresh when ready to sign in
+					again.
+				</PopoverDescription>
+				<Button variant="outline" size="sm" className="w-full" onClick={reload}>
+					<RotateCwIcon aria-hidden data-icon="inline-start" />
+					Refresh
+				</Button>
 			</PopoverContent>
 		</Popover>
 	);

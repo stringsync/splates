@@ -494,4 +494,155 @@ describe("Rec", () => {
 		expect(await res2.json()).toEqual({ dispatched: false });
 		expect(dispatched).toEqual([]);
 	});
+
+	it("reads store policy from rec sessions list --json", async () => {
+		const ps = new FakePs();
+		const policy = "At 10 GB, rec deletes the oldest sessions first.";
+		ps.setCaptureOutput(
+			JSON.stringify({
+				sessions: [],
+				totalSize: 0,
+				limit: 10_000_000_000,
+				policy,
+			}),
+			"",
+		);
+
+		const listed = await new Rec(ps).sessions();
+
+		expect(listed?.policy).toBe(policy);
+	});
+
+	it("reads structured entries including typed remarks, commandLogs, timelineText, and video from rec sessions show --json", async () => {
+		const ps = new FakePs();
+		ps.setCaptureOutput(
+			JSON.stringify({
+				name: "brave-otter",
+				folder: "/nonexistent/brave-otter",
+				startedAt: 1_700_000_000_000,
+				length: 12,
+				size: 4096,
+				moments: 0,
+				momentList: [],
+				timeline: "/nonexistent/brave-otter/timeline.md",
+				timelineText: "- 00:01.0 typed remark: button does nothing\n",
+				entries: [
+					{
+						at: 1,
+						kind: "remark",
+						by: "person",
+						text: "button does nothing",
+						error: false,
+					},
+					{
+						at: 2,
+						kind: "snapshot",
+						text: "page structure (click) -> frames/001.json",
+						error: false,
+					},
+					{
+						at: 3,
+						kind: "console",
+						text: "TypeError: boom",
+						source: "console.log",
+						error: true,
+					},
+				],
+				stills: ["/nonexistent/brave-otter/frames/001.jpg"],
+				logs: ["/nonexistent/brave-otter/logs/console.log"],
+				commandLogs: [
+					{
+						name: "api",
+						command: "bin/logs api",
+						zone: "local",
+						since: 1_699_999_940_000,
+						until: 1_700_000_042_000,
+						cwd: "/repo",
+						file: "logs/api.log",
+						status: "failed",
+						note: "token expired",
+						retry: "rec logs fetch brave-otter --source api",
+					},
+				],
+				video: {
+					path: "/nonexistent/brave-otter/recording.webm",
+					mimeType: "video/webm",
+					width: 1280,
+					height: 720,
+				},
+			}),
+			"",
+		);
+
+		const detail = await new Rec(ps).session("brave-otter");
+
+		expect(ps.getCalls()).toEqual(["rec sessions show brave-otter --json"]);
+		expect(detail).toMatchObject({
+			name: "brave-otter",
+			timeline: "- 00:01.0 typed remark: button does nothing\n",
+			stills: ["001.jpg"],
+			logs: ["console.log"],
+			video: true,
+			entries: [
+				{
+					at: 1,
+					kind: "remark",
+					by: "person",
+					text: "button does nothing",
+					error: false,
+				},
+				{
+					at: 2,
+					kind: "snapshot",
+					text: "page structure (click) -> frames/001.json",
+					error: false,
+				},
+				{
+					at: 3,
+					kind: "console",
+					text: "TypeError: boom",
+					source: "console.log",
+					error: true,
+				},
+			],
+			commandLogs: [
+				{
+					name: "api",
+					status: "failed",
+					note: "token expired",
+					retry: "rec logs fetch brave-otter --source api",
+				},
+			],
+		});
+	});
+
+	it("returns 404 from video and file handlers when rec lists no matching file", async () => {
+		const ps = new FakePs();
+		ps.setCaptureOutput(
+			JSON.stringify({
+				name: "brave-otter",
+				folder: "/nonexistent/brave-otter",
+				startedAt: 1_700_000_000_000,
+				length: 12,
+				size: 4096,
+				moments: 0,
+				momentList: [],
+				entries: [],
+				stills: ["/nonexistent/brave-otter/frames/001.jpg"],
+				logs: ["/nonexistent/brave-otter/logs/console.log"],
+			}),
+			"",
+		);
+		const rec = new Rec(ps);
+
+		const videoRes = await rec.video(
+			new Request(`${LOCAL}/api/rec/sessions/brave-otter/video`),
+		);
+		expect(videoRes.status).toBe(404);
+
+		const unlistedStill = await rec.file(
+			new Request(`${LOCAL}/api/rec/sessions/brave-otter/still/other.jpg`),
+		);
+		expect(unlistedStill.status).toBe(404);
+	});
 });

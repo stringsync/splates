@@ -16,12 +16,12 @@ import {
 import { cn } from "#web/lib/utils.ts";
 import { useWide } from "./app-nav";
 import { useFit } from "./bar-fit";
-import { RefreshStatus } from "./freshness";
+import { RefreshStatus, useFreshness } from "./freshness";
 import { pageArea } from "./page-areas";
 import { PageHeader } from "./page-header";
 import type { Page } from "./page-route";
 import { ProjectSwitcher } from "./projects";
-import { RestartButton } from "./restart-button";
+import { RestartButton, SignedOutButton } from "./restart-button";
 import { DesktopWorkspaceStrip, PhoneWorkspaceStrip } from "./workspace-strip";
 
 export const TopBarFrame = createContext<BarFrame | null>(null);
@@ -69,6 +69,7 @@ export function TopBar({
 }): ReactNode {
 	const frame = useContext(TopBarFrame);
 	const wide = useWide();
+	const { signedOut } = useFreshness();
 	const menu = frame?.menu ?? null;
 	const kept = actions.filter((action) => action.kebab === true);
 	const shown = actions.filter((action) => action.kebab !== true);
@@ -109,7 +110,9 @@ export function TopBar({
 				ref={restart}
 				className="flex shrink-0 items-center justify-end empty:hidden"
 			>
-				{frame?.dot !== undefined ? (
+				{signedOut ? (
+					<SignedOutButton />
+				) : frame?.dot !== undefined ? (
 					<RestartButton
 						wide={wide}
 						update={frame.dot}

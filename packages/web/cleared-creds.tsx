@@ -128,7 +128,7 @@ export function ClearedRow({
 							<Button
 								variant="ghost"
 								size="sm"
-								className="hidden text-muted-foreground hover:text-destructive group-focus-within/cleared-row:inline-flex group-hover/cleared-row:inline-flex"
+								className="text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-focus-within/cleared-row:opacity-100 group-hover/cleared-row:opacity-100"
 								onClick={() => setDeleting(true)}
 							>
 								Delete

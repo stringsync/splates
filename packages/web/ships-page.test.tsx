@@ -1230,4 +1230,74 @@ describe("ShipsPage", () => {
 		);
 		expect(vexmlCard.textContent).toContain("• Suggested");
 	});
+
+	test("refreshes unshipped counts and suggestions when returning from a ship run", async () => {
+		let phase: "before" | "after" = "before";
+		globalThis.fetch = (async (url: string) => {
+			const path = String(url);
+			if (
+				path === "/api/ship/runs?running=1" ||
+				path === "/api/ship/runs?limit=1"
+			) {
+				return Response.json([]);
+			}
+			if (path === "/api/ship/runs/run-1") {
+				return Response.json({
+					id: "run-1",
+					started: Date.UTC(2026, 11, 5, 23, 52),
+					status: "done",
+					notes: [],
+					targets: [],
+				});
+			}
+			if (path.startsWith("/api/ship/targets")) {
+				return Response.json({
+					targets: [
+						plan("sound2score-staging", "patch"),
+						plan("sound2score-prod"),
+					],
+					errors: [],
+				});
+			}
+			if (path === "/api/ship/unshipped") {
+				return Response.json(
+					phase === "before"
+						? { "sound2score-staging": 6, "sound2score-prod": 6 }
+						: { "sound2score-staging": 0, "sound2score-prod": 0 },
+				);
+			}
+			if (path === "/api/ship/suggestions") {
+				return Response.json(
+					phase === "before"
+						? {
+								"sound2score-staging": {
+									bump: "patch",
+									reason: "2 fixed",
+									entries: [],
+									notes: "",
+								},
+							}
+						: {},
+				);
+			}
+			return Response.json({});
+		}) as unknown as typeof fetch;
+
+		const view = render(<ShipsPage run={null} />);
+		expect(await view.findByText(/6 commits since last ship/)).toBeTruthy();
+		expect(await view.findByText(/Suggested patch · 2 fixed/)).toBeTruthy();
+
+		view.rerender(<ShipsPage run="run-1" />);
+		await waitFor(() =>
+			expect(
+				view.queryByRole("checkbox", { name: "sound2score-staging" }),
+			).toBeNull(),
+		);
+
+		phase = "after";
+		view.rerender(<ShipsPage run={null} />);
+		await waitFor(() => expect(view.getAllByText(/up to date/).length).toBe(2));
+		expect(view.queryByText(/6 commits since last ship/)).toBeNull();
+		expect(view.queryByText(/Suggested patch · 2 fixed/)).toBeNull();
+	});
 });

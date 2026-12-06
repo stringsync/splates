@@ -3,6 +3,7 @@ import { OpenPortProvider } from "core/system";
 import { FORMAT } from "../records";
 import { add, WorktreeService } from "../tasks";
 import { Testing } from "../testing";
+import { BUILD_HEADER, BUILD_META } from "./build";
 import { RUNNING } from "./release";
 import { dev, devPorts } from "./server";
 import { post, readUntil, serving, taskForm } from "./testing";
@@ -15,6 +16,20 @@ describe("dev", () => {
 	});
 
 	afterEach(() => deps.disposeAsync());
+
+	it("serves the same build id in the HTML shell and API response headers", async () => {
+		await serving(deps, async (_, port) => {
+			const page = await (await fetch(`http://127.0.0.1:${port}/`)).text();
+			const match = new RegExp(
+				`<meta name="${BUILD_META}" content="([^"]+)" />`,
+			).exec(page);
+			expect(match?.[1]).toBeTruthy();
+
+			const snapshot = await fetch(`http://127.0.0.1:${port}/api/snapshot`);
+			expect(snapshot.status).toBe(200);
+			expect(snapshot.headers.get(BUILD_HEADER)).toBe(match?.[1] ?? null);
+		});
+	});
 
 	it("refuses every request once a newer splates has moved the records on", async () => {
 		await serving(deps, async (snapshot, port) => {

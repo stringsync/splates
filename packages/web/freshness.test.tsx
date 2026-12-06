@@ -45,8 +45,10 @@ describe("Saying the page may be stale", () => {
 const FRESH: Freshness = {
 	stale: false,
 	unreachable: false,
+	signedOut: false,
 	reason: null,
 	retry: () => {},
+	reload: () => {},
 };
 
 const STALE: Freshness = { ...FRESH, stale: true };

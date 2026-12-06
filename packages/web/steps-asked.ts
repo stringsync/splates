@@ -130,11 +130,14 @@ export function changedSteps(
 
 /**
  * What the person sends from a Steps card's Done: that they are finished,
- * and how many steps they checked off, which need not be all of them.
+ * how many steps they checked off, which need not be all of them, and any
+ * note they wrote, below.
  */
-export function doneFrom(steps: Steps, done: number): string {
+export function doneFrom(steps: Steps, done: number, note = ""): string {
 	const count = steps.steps.length;
-	return `(Done with the steps "${steps.title}": ${Math.min(done, count)} of ${count} checked off)`;
+	const line = `(Done with the steps "${steps.title}": ${Math.min(done, count)} of ${count} checked off)`;
+	const words = note.trim();
+	return words === "" ? line : `${line}\n\n${words}`;
 }
 
 /** A message `doneFrom` wrote, read back. */
@@ -142,18 +145,23 @@ export interface Finished {
 	title: string;
 	checked: number;
 	count: number;
+	/** What the person wrote with it, or "" when nothing. */
+	note: string;
 }
 
-const DONE = /^\(Done with the steps "(.*)": (\d+) of (\d+) checked off\)$/;
+const DONE =
+	/^\(Done with the steps "(.*)": (\d+) of (\d+) checked off\)(?:\n\n([\s\S]*))?$/;
 
 export function readDone(text: string): Finished | null {
-	const found = DONE.exec(text.trim());
+	// The server says it back with \r\n line ends, which the sent copy lacks.
+	const found = DONE.exec(text.replaceAll("\r\n", "\n").trim());
 	return found === null
 		? null
 		: {
 				title: found[1] as string,
 				checked: Number(found[2]),
 				count: Number(found[3]),
+				note: found[4] ?? "",
 			};
 }
 

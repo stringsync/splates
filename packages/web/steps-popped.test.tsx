@@ -66,9 +66,6 @@ describe("the Steps pop-out", () => {
 		await act(async () =>
 			fireEvent.click(box.getByRole("button", { name: "Done" })),
 		);
-		await act(async () =>
-			fireEvent.click(box.getByRole("button", { name: "I'm done" })),
-		);
 
 		expect(sent).toHaveLength(1);
 		expect(closed).toBe(true);

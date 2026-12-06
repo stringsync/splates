@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import type { Steps } from "@splates/server/plans/browser";
 import type { JSX } from "react";
 import { ReplyContext } from "./card-reply";
+import { typeIn } from "./drivers-testing";
 import { StepsCard } from "./steps-card";
 import { act, cleanup, fireEvent, render, within } from "./testing-library";
 
@@ -234,15 +235,24 @@ describe("StepsCard", () => {
 		]);
 	});
 
-	function sending(card: JSX.Element): { sent: string[]; card: JSX.Element } {
+	function sending(card: JSX.Element): {
+		sent: string[];
+		files: (readonly File[])[];
+		card: JSX.Element;
+	} {
 		const sent: string[] = [];
+		const files: (readonly File[])[] = [];
 		return {
 			sent,
+			files,
 			card: (
 				<ReplyContext
 					value={{
-						send: async (text) => {
+						send: async (text, attached = []) => {
 							sent.push(text);
+							if (attached.length > 0) {
+								files.push(attached);
+							}
 						},
 						drafts: { read: () => "", write: () => {} },
 					}}
@@ -253,25 +263,7 @@ describe("StepsCard", () => {
 		};
 	}
 
-	it("asks first with steps unchecked, and Keep going sends nothing", async () => {
-		const { sent, card } = sending(<StepsCard steps={STEPS} />);
-		const view = within(render(card).container);
-
-		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "Done" })),
-		);
-		expect(
-			view.getByText("None of the 3 steps are checked off."),
-		).toBeDefined();
-		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "Keep going" })),
-		);
-
-		expect(sent).toEqual([]);
-		expect(view.getByRole("button", { name: "Done" })).toBeDefined();
-	});
-
-	it("tells the agent once, then stays finished", async () => {
+	it("tells the agent at once with steps unchecked, then stays finished", async () => {
 		const { sent, card } = sending(<StepsCard steps={STEPS} />);
 		const view = within(render(card).container);
 		await act(async () =>
@@ -281,16 +273,50 @@ describe("StepsCard", () => {
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: "Done" })),
 		);
-		expect(view.getByText("Steps 2 to 3 aren't checked off.")).toBeDefined();
-		await act(async () =>
-			fireEvent.click(view.getByRole("button", { name: "I'm done" })),
-		);
 
 		expect(sent).toEqual([
 			'(Done with the steps "Rotate the secret": 1 of 3 checked off)',
 		]);
 		expect(view.queryByRole("button", { name: "Done" })).toBeNull();
 		expect(view.getByRole("status").textContent).toBe("Done");
+	});
+
+	it("sends the note written beside Done, and shows it once finished", async () => {
+		const { sent, card } = sending(<StepsCard steps={STEPS} />);
+		const view = within(render(card).container);
+
+		await typeIn(
+			view.getByRole("textbox", { name: "Note for the agent" }),
+			"Skipped step 3, no access.",
+		);
+		await act(async () =>
+			fireEvent.click(view.getByRole("button", { name: "Done" })),
+		);
+
+		expect(sent).toEqual([
+			'(Done with the steps "Rotate the secret": 0 of 3 checked off)\n\nSkipped step 3, no access.',
+		]);
+		expect(view.getByText("Skipped step 3, no access.")).toBeDefined();
+	});
+
+	it("sends the files attached to the note with Done", async () => {
+		const { sent, files, card } = sending(<StepsCard steps={STEPS} />);
+		const view = within(render(card).container);
+		const shot = new File(["png bytes"], "shot.png", { type: "image/png" });
+		const note = view.getByRole("textbox", { name: "Note for the agent" });
+		await typeIn(note, "Here it is");
+
+		await act(async () =>
+			fireEvent.paste(note, { clipboardData: { files: [shot] } }),
+		);
+		await act(async () =>
+			fireEvent.click(view.getByRole("button", { name: "Done" })),
+		);
+
+		expect(sent).toEqual([
+			'(Done with the steps "Rotate the secret": 0 of 3 checked off)\n\nHere it is [Image 1]',
+		]);
+		expect(files).toEqual([[shot]]);
 	});
 
 	it("sends at once with every step checked off", async () => {
@@ -319,7 +345,7 @@ describe("StepsCard", () => {
 		const { card } = sending(
 			<StepsCard
 				steps={STEPS}
-				finished={{ title: STEPS.title, checked: 2, count: 3 }}
+				finished={{ title: STEPS.title, checked: 2, count: 3, note: "" }}
 			/>,
 		);
 		const view = within(render(card).container);

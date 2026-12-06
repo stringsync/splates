@@ -7,6 +7,8 @@ import { openRequests } from "./creds";
 import type { Page } from "./page-route";
 import { SetupContext } from "./setup-state";
 import { useAutopickImprovements } from "./use-autopick-improvements";
+import { useRecRunning } from "./use-rec-running";
+import { useRigsRunning } from "./use-rigs-running";
 import {
 	useShipFailed,
 	useShipRecapReady,
@@ -19,7 +21,9 @@ export type NavIconStatus =
 	| { kind: "attention"; label: string }
 	| { kind: "running"; label: string }
 	| { kind: "failed"; label: string }
-	| { kind: "done"; label: string };
+	| { kind: "done"; label: string }
+	| { kind: "recording"; label: string }
+	| { kind: "live"; label: string };
 
 /** Trailing count badge shown on a navigation item. */
 export interface NavCountStatus {
@@ -50,6 +54,8 @@ export function useNavStatuses(
 	const shipsRunning = useShipsRunning();
 	const shipFailed = useShipFailed();
 	const shipRecapReady = useShipRecapReady();
+	const recording = useRecRunning();
+	const rigRunning = useRigsRunning();
 
 	const statuses: Partial<Record<Page, NavPageStatus>> = {};
 
@@ -93,6 +99,18 @@ export function useNavStatuses(
 
 	if (shipIcon !== undefined || shipBadge !== undefined) {
 		statuses.ships = { icon: shipIcon, badge: shipBadge };
+	}
+
+	if (recording) {
+		statuses.rec = {
+			icon: { kind: "recording", label: "rec session open" },
+		};
+	}
+
+	if (rigRunning) {
+		statuses.rigs = {
+			icon: { kind: "live", label: "a rig runs" },
+		};
 	}
 
 	return statuses;
@@ -159,6 +177,8 @@ const DOT_COLORS = {
 	attention: "bg-warning",
 	failed: "bg-destructive",
 	done: "bg-success",
+	recording: "bg-destructive",
+	live: "bg-success",
 } as const;
 
 function NavIconBadge({

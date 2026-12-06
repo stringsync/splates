@@ -115,9 +115,28 @@ export interface RecSessions {
 	policy: string;
 }
 
-import type { RecTimelineEntry } from "./timeline.ts";
+/** What kind of thing a timeline entry is. */
+export type RecEntryKind =
+	| "said"
+	| "remark"
+	| "route"
+	| "pointer"
+	| "snapshot"
+	| "console"
+	| "network"
+	| "server";
 
-export type { RecEntryKind, RecTimelineEntry } from "./timeline.ts";
+/** One row of a session's timeline, in video seconds. */
+export interface RecTimelineEntry {
+	at: number;
+	kind: RecEntryKind;
+	text: string;
+	/** Who wrote a remark: the person in the panel (`typed remark:`) or an agent (`remark:`). */
+	by?: "person" | "agent";
+	/** Where it came from, such as a log file name. */
+	source?: string;
+	error: boolean;
+}
 
 /** A moment of a session, times in wall-clock ms like the rest of rec's files. */
 export interface RecMoment {
@@ -170,7 +189,3 @@ export interface RecSessionMatch {
 	in: "name" | "said";
 	snippet: string;
 }
-
-/** What rec does when its store passes its limit. */
-export const REC_STORE_POLICY =
-	"At 5 GB, rec deletes the oldest sessions first, whatever their name.";

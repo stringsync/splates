@@ -1,11 +1,7 @@
 import { messageOf } from "core/error";
-import { type Fs, NodeFs } from "core/system";
-import { z } from "zod";
 import type { RecLogSource } from "../config";
 import { recLogSources } from "../config";
-import type { RecCommandLog, RecLogChoice } from "./browser";
-
-const nodeFs = new NodeFs();
+import type { RecLogChoice } from "./browser";
 
 /**
  * The log sources a project declares under `rec.logs` in its
@@ -95,38 +91,3 @@ export function logsArgs(logs: RecLogSource[]): string[] {
 		`${log.name}${log.zone === "utc" ? "@utc" : ""}=${log.command}`,
 	]);
 }
-
-/** How each command log source of the session in `folder` last went, from its manifest. */
-export async function commandLogs(
-	folder: string,
-	fs: Fs = nodeFs,
-): Promise<RecCommandLog[]> {
-	try {
-		const parsed = COMMAND_LOGS.safeParse(
-			JSON.parse(await fs.read(`${folder}/manifest.json`)),
-		);
-		return parsed.success
-			? (parsed.data.commandLogs ?? []).map((each) => ({
-					name: each.name,
-					status: each.status,
-					...(each.note === undefined ? {} : { note: each.note }),
-					...(each.retry === undefined ? {} : { retry: each.retry }),
-				}))
-			: [];
-	} catch {
-		return [];
-	}
-}
-
-const COMMAND_LOGS = z.object({
-	commandLogs: z
-		.array(
-			z.object({
-				name: z.string(),
-				status: z.enum(["pending", "ok", "cut", "failed"]),
-				note: z.string().optional(),
-				retry: z.string().optional(),
-			}),
-		)
-		.optional(),
-});

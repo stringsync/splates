@@ -24,6 +24,7 @@ import type { ConversationFeed } from "./conversation-feed";
 import type { Feed } from "./feed";
 import { LoadingState, Spinner } from "./pending";
 import { SIGN_IN } from "./sign-in";
+import { WAKES } from "./wakes";
 
 const systemTimer = new SystemTimer();
 
@@ -32,17 +33,23 @@ export interface Freshness {
 	stale: boolean;
 	/** Stale for as long as the server is given to answer before the page says so. */
 	unreachable: boolean;
+	/** Whether Cloudflare Access has signed this tab out. */
+	signedOut: boolean;
 	/** What the last read failed with, while unreachable. */
 	reason: string | null;
 	/** Opens the streams again and reads afresh, waiting anew. */
 	retry: () => void;
+	/** Reloads the page, as when signing back into Cloudflare Access. */
+	reload: () => void;
 }
 
 const FRESH: Freshness = {
 	stale: false,
 	unreachable: false,
+	signedOut: false,
 	reason: null,
 	retry: () => {},
+	reload: () => location.reload(),
 };
 
 /** Fresh unless given, so a part drawn without the page works as it is. */
@@ -74,6 +81,7 @@ function listenConnectivity(changed: () => void): () => void {
 export function useFeedsFreshness(
 	feed: Feed,
 	talk: ConversationFeed,
+	reload: () => void = () => location.reload(),
 ): Freshness {
 	const disconnected = useDisconnected();
 	const snapshot = useReactive(
@@ -88,6 +96,11 @@ export function useFeedsFreshness(
 	const listing = useReactive(talk, (talk) => ({ fresh: talk.fresh }), [
 		"changed",
 	]);
+	const { signedOut } = useReactive(
+		SIGN_IN,
+		(signIn) => ({ signedOut: signIn.signedOut }),
+		["changed"],
+	);
 	const stale = disconnected || !snapshot.fresh || !listing.fresh;
 	// Counted here as well as by `feed`, which counts only its own failures.
 	const [waited, setWaited] = useState(false);
@@ -113,22 +126,34 @@ export function useFeedsFreshness(
 		setTries((tries) => tries + 1);
 	}, [feed, talk, disconnected]);
 	const unreachable = stale && (disconnected || waited || snapshot.offline);
-	// Behind Cloudflare Access a lapsed sign-in looks like a server that is
-	// down, for as long as the page stays open: go and sign in again.
+	// Check Access on tab wake or return so expiry shows right away and signing
+	// back in on another tab clears the indicator without reloading.
 	useEffect(() => {
-		if (!unreachable || disconnected) {
+		if (disconnected) {
 			return;
 		}
-		void SIGN_IN.reloadIfWanted();
-	}, [unreachable, disconnected]);
+		const check = () => {
+			if (document.visibilityState !== "hidden") {
+				void SIGN_IN.check();
+			}
+		};
+		const unlisten = WAKES.events.on("woke", check);
+		document.addEventListener("visibilitychange", check);
+		return () => {
+			unlisten();
+			document.removeEventListener("visibilitychange", check);
+		};
+	}, [disconnected]);
 	return useMemo(
 		() => ({
 			stale,
 			unreachable,
+			signedOut,
 			reason: snapshot.failure,
 			retry,
+			reload,
 		}),
-		[stale, unreachable, snapshot.failure, retry],
+		[stale, unreachable, signedOut, snapshot.failure, retry, reload],
 	);
 }
 
@@ -142,8 +167,8 @@ export function RefreshStatus({
 	description?: string;
 	className?: string;
 }): JSX.Element | null {
-	const { stale, unreachable } = useFreshness();
-	if (!updating && (!stale || unreachable)) {
+	const { stale, unreachable, signedOut } = useFreshness();
+	if (signedOut || (!updating && (!stale || unreachable))) {
 		return null;
 	}
 	const title = updating ? "Updating the server…" : "Refreshing…";

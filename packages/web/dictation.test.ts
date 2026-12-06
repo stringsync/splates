@@ -49,6 +49,33 @@ describe("Dictation", () => {
 		expect(microphone.open).toBe(true);
 	});
 
+	it("shows opening before the mic starts and finishing before it stops", async () => {
+		const seen: string[] = [];
+		class WatchedMicrophone extends FakeMicrophone {
+			override async start(
+				sink: Parameters<FakeMicrophone["start"]>[0],
+			): ReturnType<FakeMicrophone["start"]> {
+				seen.push(`start:${dictation.state.phase}`);
+				const recording = await super.start(sink);
+				return {
+					...recording,
+					cue: (cue) => recording.cue(cue),
+					dispose: () => {
+						seen.push(`dispose:${dictation.state.phase}`);
+						recording.dispose();
+					},
+				};
+			}
+		}
+		dictation.dispose();
+		microphone = new WatchedMicrophone();
+		dictation = new Dictation(microphone, async () => link);
+		const { session } = listen();
+		await until(() => dictation.state.phase === "recording");
+		await session.stop();
+		expect(seen).toEqual(["start:opening", "dispose:finishing"]);
+	});
+
 	it("cues the start when audio arrives and the stop when the take ends", async () => {
 		const { session } = listen();
 		expect(microphone.cues).toEqual([]);

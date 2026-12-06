@@ -187,16 +187,17 @@ export async function dev(
 			{ host: portsHost },
 		);
 	}
+	const pages = new Pages(assets);
 	const gate = new HostGate(
 		tunnel === null ? hosts : [...hosts, tunnel.host],
 		log,
 		access === null ? null : new Access(access),
+		pages.build,
 	);
 	const { guarded, local } = gate;
 	const talk = local;
 	/** Where the agents' own `splates` reaches this server, once it listens. */
 	let url: string | null = null;
-	const pages = new Pages(assets);
 
 	// By root, each opened on its first request: the focused one at once,
 	// every other registered one only when a page asks for it.

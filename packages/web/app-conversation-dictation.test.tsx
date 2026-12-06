@@ -287,6 +287,12 @@ describe("App's composer mic", () => {
 			fireEvent.click(view.getByRole("button", { name: "Send message" }));
 			fireEvent.click(view.getByRole("button", { name: "Send message" }));
 		});
+		const pending = view.getByRole("button", {
+			name: "Send message",
+		}) as HTMLButtonElement;
+		expect(pending.disabled).toBe(true);
+		expect(pending.getAttribute("aria-busy")).toBe("true");
+		expect(pending.querySelector(".lucide-loader-circle")).not.toBeNull();
 		expect(testing.posted(`/api/conversations/${talk.id}/prompt`)).toEqual([]);
 		await act(async () => finish("fix this."));
 		await waitFor(() =>

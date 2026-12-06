@@ -139,8 +139,23 @@ describe("the pop-out's questions and the steps' versions", () => {
 			title: "Rotate the secret",
 			checked: 1,
 			count: 3,
+			note: "",
 		});
 		expect(readDone("Done with it.")).toBeNull();
+	});
+
+	it("sends a note below the Done line and reads it back", () => {
+		const sent = doneFrom(STEPS, 3, "  Rolled it.\nOld one revoked. ");
+
+		expect(sent).toBe(
+			'(Done with the steps "Rotate the secret": 3 of 3 checked off)\n\nRolled it.\nOld one revoked.',
+		);
+		expect(readDone(sent.replaceAll("\n", "\r\n"))).toEqual({
+			title: "Rotate the secret",
+			checked: 3,
+			count: 3,
+			note: "Rolled it.\nOld one revoked.",
+		});
 	});
 
 	it("marks the newest version finished by a Done after it, and a newer version starts over", () => {

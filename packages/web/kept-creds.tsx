@@ -36,10 +36,10 @@ import { usePendingWrites } from "./pending";
 const DEFAULT_POLICY: CredPolicy = { kind: "keep" };
 
 /**
- * A kept cred: its name, scope, and live-since time, with History and Replace,
- * plus How, Expiry, Clear value, and Remove. Ephemeral creds carry an amber
- * timer icon and an always-visible bottom strip showing their countdown/task
- * and a Clear value action on both desktop and phone.
+ * A kept cred: its name, scope, and live-since time, with Replace and a quiet
+ * overflow menu (How, History, Expiry, Clear value, Remove) on desktop, or the
+ * overflow menu alone on phone. Ephemeral creds carry an amber timer icon and
+ * an always-visible bottom strip showing their countdown/task and Clear value.
  */
 export function KeptRow({
 	name,
@@ -136,13 +136,77 @@ export function KeptRow({
 	);
 	const open =
 		replacing || showing || showingHistory || editingPolicy || removing;
+	const actionsMenu = (
+		<DropdownMenu>
+			<DropdownMenuTrigger
+				render={
+					<Button
+						variant="ghost"
+						size={wide ? "icon-sm" : "icon"}
+						aria-label={`Actions on ${name}`}
+						className={
+							wide
+								? "shrink-0 text-muted-foreground/70 hover:text-foreground group-focus-within/gallery-card:text-muted-foreground group-hover/gallery-card:text-muted-foreground"
+								: "-mr-1.5 size-10 shrink-0 text-muted-foreground"
+						}
+					/>
+				}
+			>
+				<EllipsisIcon />
+			</DropdownMenuTrigger>
+			<DropdownMenuContent
+				align="end"
+				className={wide ? "w-44" : `w-44 ${touchItems}`}
+			>
+				{request !== undefined && (
+					<DropdownMenuItem onClick={() => setShowing(!showing)}>
+						{showing ? "Hide how" : "How to get it"}
+					</DropdownMenuItem>
+				)}
+				<DropdownMenuItem onClick={() => setShowingHistory(!showingHistory)}>
+					{showingHistory ? "Hide history" : "History"}
+				</DropdownMenuItem>
+				<DropdownMenuItem onClick={toggleEditingPolicy}>
+					Expiry
+				</DropdownMenuItem>
+				{(!wide || !ephemeral) && (
+					<DropdownMenuItem disabled={busy} onClick={clearValue}>
+						Clear value
+					</DropdownMenuItem>
+				)}
+				{!wide && (
+					<DropdownMenuItem
+						onClick={() => {
+							setRemoving(false);
+							setEditingPolicy(false);
+							setNextPolicy(policy);
+							setReplacing(true);
+						}}
+					>
+						Replace
+					</DropdownMenuItem>
+				)}
+				<DropdownMenuItem
+					variant="destructive"
+					onClick={() => {
+						setReplacing(false);
+						setEditingPolicy(false);
+						setRemoving(true);
+					}}
+				>
+					Remove
+				</DropdownMenuItem>
+			</DropdownMenuContent>
+		</DropdownMenu>
+	);
+
 	return (
 		<Card
 			render={<li />}
 			aria-label={name}
 			data-cred={name}
 			className={cn(
-				"group/gallery-card interactive-surface flex min-w-0 flex-col gap-2 overflow-visible px-3.5 py-3 text-sm shadow-none",
+				"group/gallery-card interactive-surface flex min-w-0 flex-col gap-2 px-3.5 py-3 text-sm shadow-none",
 				picked && "ring-2 ring-ring",
 				// Open, it takes the grid's whole row, so its field or trail has room.
 				open && "sm:col-span-2",
@@ -187,63 +251,7 @@ export function KeptRow({
 						</span>
 					) : (
 						<span className="flex shrink-0 items-center gap-1">
-							<span
-								className={cn(
-									"flex shrink-0 items-center",
-									// Out of the way until hovered, so the name has the room.
-									!open &&
-										"hidden group-focus-within/gallery-card:flex group-hover/gallery-card:flex",
-								)}
-							>
-								{request !== undefined && (
-									<Button
-										variant="ghost"
-										size="sm"
-										className="text-muted-foreground"
-										aria-expanded={showing}
-										onClick={() => setShowing(!showing)}
-									>
-										How
-									</Button>
-								)}
-								<Button
-									variant="ghost"
-									size="sm"
-									className="text-muted-foreground"
-									aria-expanded={editingPolicy}
-									onClick={toggleEditingPolicy}
-								>
-									Expiry
-								</Button>
-								{!ephemeral && (
-									<Button
-										variant="ghost"
-										size="sm"
-										className="text-muted-foreground"
-										disabled={busy}
-										onClick={clearValue}
-									>
-										Clear value
-									</Button>
-								)}
-								<Button
-									variant="ghost"
-									size="sm"
-									className="text-muted-foreground hover:text-destructive"
-									onClick={() => setRemoving(true)}
-								>
-									Remove
-								</Button>
-							</span>
-							<Button
-								variant={showingHistory ? "secondary" : "ghost"}
-								size="sm"
-								className={cn(!showingHistory && "text-muted-foreground")}
-								aria-expanded={showingHistory}
-								onClick={() => setShowingHistory(!showingHistory)}
-							>
-								History
-							</Button>
+							{actionsMenu}
 							<GalleryCardAction
 								aria-expanded={replacing}
 								onClick={toggleReplacing}
@@ -253,58 +261,7 @@ export function KeptRow({
 						</span>
 					)
 				) : (
-					<DropdownMenu>
-						<DropdownMenuTrigger
-							render={
-								<Button
-									variant="ghost"
-									size="icon"
-									aria-label={`Actions on ${name}`}
-									className="-mr-1.5 size-10 shrink-0 text-muted-foreground"
-								/>
-							}
-						>
-							<EllipsisIcon />
-						</DropdownMenuTrigger>
-						<DropdownMenuContent align="end" className={`w-44 ${touchItems}`}>
-							{request !== undefined && (
-								<DropdownMenuItem onClick={() => setShowing(!showing)}>
-									{showing ? "Hide how" : "How to get it"}
-								</DropdownMenuItem>
-							)}
-							<DropdownMenuItem
-								onClick={() => setShowingHistory(!showingHistory)}
-							>
-								{showingHistory ? "Hide history" : "History"}
-							</DropdownMenuItem>
-							<DropdownMenuItem onClick={toggleEditingPolicy}>
-								Expiry
-							</DropdownMenuItem>
-							<DropdownMenuItem disabled={busy} onClick={clearValue}>
-								Clear value
-							</DropdownMenuItem>
-							<DropdownMenuItem
-								onClick={() => {
-									setRemoving(false);
-									setEditingPolicy(false);
-									setNextPolicy(policy);
-									setReplacing(true);
-								}}
-							>
-								Replace
-							</DropdownMenuItem>
-							<DropdownMenuItem
-								variant="destructive"
-								onClick={() => {
-									setReplacing(false);
-									setEditingPolicy(false);
-									setRemoving(true);
-								}}
-							>
-								Remove
-							</DropdownMenuItem>
-						</DropdownMenuContent>
-					</DropdownMenu>
+					actionsMenu
 				)}
 			</div>
 			{ephemeral && (

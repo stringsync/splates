@@ -124,7 +124,8 @@ export function ShipsPage({
 	const mounted = useRef(true);
 	const opened = useRef(run !== null || openingRun !== null);
 	const readRuns = useRef(false);
-	const loadedPicker = useRef(false);
+	const wasShowingPicker = useRef(false);
+	const pickerSeq = useRef(0);
 	const shownRun = run ?? openingRun;
 	const shouldLoadPicker = shownRun === null && !history && !checkingActive;
 	useShipHistory(flow, depth);
@@ -212,40 +213,89 @@ export function ShipsPage({
 		};
 	}, [flow, onRun, readUnderWay]);
 	useEffect(() => {
-		if (!shouldLoadPicker || loadedPicker.current) {
+		if (!shouldLoadPicker) {
+			wasShowingPicker.current = false;
 			return;
 		}
-		loadedPicker.current = true;
+		if (wasShowingPicker.current) {
+			return;
+		}
+		wasShowingPicker.current = true;
+		const seq = ++pickerSeq.current;
+		const isCurrent = () => mounted.current && pickerSeq.current === seq;
 		shipTargets().then(
 			(listing) => {
+				if (!isCurrent()) {
+					return;
+				}
 				flow.listed(listing);
 				// The server's last listing shows at once; the fresh one replaces it.
 				if (listing.stale) {
 					shipTargets({ fresh: true }).then(
-						(fresh) => flow.listed(fresh),
+						(fresh) => {
+							if (isCurrent()) {
+								flow.listed(fresh);
+							}
+						},
 						() => {},
 					);
 				}
 			},
-			(error: unknown) => flow.unlisted(error),
+			(error: unknown) => {
+				if (isCurrent()) {
+					flow.unlisted(error);
+				}
+			},
 		);
 		// Counted apart, so a slow or failing count never holds the targets.
 		shipUnshipped().then(
-			(counts) => flow.counted(counts),
-			() => flow.counted({}),
+			(counts) => {
+				if (isCurrent()) {
+					flow.counted(counts);
+				}
+			},
+			() => {
+				if (isCurrent()) {
+					flow.counted({});
+				}
+			},
 		);
 		// Read apart too: a slow registry never holds the targets or a ship.
 		shipCurrent().then(
-			(versions) => flow.versioned(versions),
-			() => flow.versioned({}),
+			(versions) => {
+				if (isCurrent()) {
+					flow.versioned(versions);
+				}
+			},
+			() => {
+				if (isCurrent()) {
+					flow.versioned({});
+				}
+			},
 		);
 		shipVersions().then(
-			(versions) => flow.shippables(versions),
-			() => flow.shippables({}),
+			(versions) => {
+				if (isCurrent()) {
+					flow.shippables(versions);
+				}
+			},
+			() => {
+				if (isCurrent()) {
+					flow.shippables({});
+				}
+			},
 		);
 		shipSuggestions().then(
-			(found) => flow.suggested(found),
-			() => flow.suggested({}),
+			(found) => {
+				if (isCurrent()) {
+					flow.suggested(found);
+				}
+			},
+			() => {
+				if (isCurrent()) {
+					flow.suggested({});
+				}
+			},
 		);
 		if (!readRuns.current) {
 			readUnderWay(false);
