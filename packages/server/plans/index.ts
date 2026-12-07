@@ -42,6 +42,7 @@ export {
 	taskNumberReference,
 	taskReference,
 	UNTRIAGED,
+	worktreeRemovedReference,
 } from "./prompts";
 export type { Answer } from "./reply";
 export { shapeBounce, shapeProblems } from "./shape";

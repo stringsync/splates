@@ -24,7 +24,7 @@ A config wrapping its export in `defineConfig(...)` is from before
 `sh -c`. When an option here is missing or seems out of date, the `Config`
 interface in `@stringsync/splates/config` (`packages/server/config/config.ts`
 in the splates repository) documents each one, and its defaults are in
-`load.ts` beside it.
+`config-files.ts` beside it.
 
 ## Branches and worktrees
 

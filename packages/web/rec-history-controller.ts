@@ -28,7 +28,14 @@ export class RecHistoryController
 	private searchRuns = 0;
 	private debounce: Resource | undefined = undefined;
 
-	constructor(private readonly timer: Timer = DEFAULT_TIMER) {}
+	constructor(
+		private readonly timer: Timer = DEFAULT_TIMER,
+		private readonly last: { store: RecSessions | undefined } = {
+			store: undefined,
+		},
+	) {
+		this.store = last.store;
+	}
 
 	/** Reads the saved Rec sessions from the server. */
 	load(): void {
@@ -38,6 +45,7 @@ export class RecHistoryController
 					return;
 				}
 				this.store = store;
+				this.last.store = store;
 				this.failed = false;
 				this.dispatcher.dispatch("changed");
 			},

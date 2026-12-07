@@ -247,8 +247,12 @@ export interface Served extends AsyncResource {
 	rigStart: Handler;
 	/** Stops a run, or dismisses an exited one. */
 	rigStop: Handler;
+	/** Stops a run and starts it again with the same options. */
+	rigRestart: Handler;
 	/** A run's log after a line. */
 	rigLog: Handler;
+	/** The logo a rig declares. */
+	rigLogo: Handler;
 	/** Saves or drops a preset of a rig's options. */
 	rigPresets: Handler;
 	/** One page of the project folders' changelogs, for the Changelog page. */

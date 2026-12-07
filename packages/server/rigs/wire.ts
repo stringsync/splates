@@ -65,6 +65,8 @@ export const RIG = z
 		ports: z.array(NAME).min(1).default(["web"]),
 		/** How splates exposes its ports; `tunnel` when left out. */
 		exposure: EXPOSURE.default("tunnel"),
+		/** An image (png, svg or ico) shown beside it, relative to the folder `describe` runs in. */
+		logo: z.string().min(1).optional(),
 		health: HEALTH.optional(),
 		options: z.array(OPTION).default([]),
 	})

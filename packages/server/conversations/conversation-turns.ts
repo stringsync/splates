@@ -404,9 +404,10 @@ export class ConversationTurns {
 		if (error !== null) {
 			this.interrupt();
 		}
+		const leaving = host.leavingWorktree;
 		host.set({ status: "idle", ...(error === null ? {} : { error }) });
 		host.flag(true);
-		if (!this.held && state.messages.some((each) => each.queued)) {
+		if (!leaving && !this.held && state.messages.some((each) => each.queued)) {
 			this.send([]);
 		}
 		// Still idle: the checkpoint was in the turn that ended, not queued.
@@ -437,6 +438,11 @@ export class ConversationTurns {
 		host.log.write({ kind: "interrupted", at });
 		turn.interrupted = at;
 		return true;
+	}
+
+	/** Whether the person cancelled the last turn, holding queued messages. */
+	get isHeld(): boolean {
+		return this.held;
 	}
 
 	/** Whether a checkpoint has ended and nothing has been said since. */

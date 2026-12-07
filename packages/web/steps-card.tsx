@@ -6,12 +6,7 @@ import { Button } from "#web/components/ui/button.tsx";
 import { InMessage } from "./card-reply";
 import { CardBody, CardShell } from "./card-shell";
 import { canPopOut } from "./pop-out";
-import {
-	changedSteps,
-	type Finished,
-	finishedOf,
-	versionsOf,
-} from "./steps-asked";
+import { type Finished, finishedOf, versionsOf } from "./steps-asked";
 import { StepsBody } from "./steps-body";
 import { DoneBar } from "./steps-done";
 import { useStepsPlace } from "./steps-place";
@@ -48,8 +43,6 @@ export function StepsCard({
 	finished?: Finished | null;
 }): JSX.Element {
 	const newest = versions.at(-1) ?? steps;
-	const before = versions.at(-2) ?? null;
-	const changed = useMemo(() => changedSteps(before, newest), [before, newest]);
 	const [done, place, move] = useStepsPlace(newest);
 	const [preview, togglePreview] = useStepPreview(done, newest.steps.length);
 	const title = steps.title === "" ? "Steps" : `Steps: ${steps.title}`;
@@ -123,7 +116,6 @@ export function StepsCard({
 				move={move}
 				preview={preview}
 				togglePreview={togglePreview}
-				changed={changed}
 				hint
 			/>
 			<DoneBar

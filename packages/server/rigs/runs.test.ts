@@ -312,6 +312,62 @@ describe("RigRuns", () => {
 			["api", "https://api.custom.test"],
 		]);
 	});
+
+	it("reports a stopping state after stop until the process exits and kills once", async () => {
+		const main = await mkdtemp(join(tmpdir(), "rig-main-"));
+		dirs.push(main);
+		const ps = new NodePs();
+		let kills = 0;
+		let finishExit!: (code: number) => void;
+		const launcher: Launcher = {
+			launch: () => ({
+				pid: 1234,
+				handle: null,
+				input: new WritableStream(),
+				output: new ReadableStream({
+					start(controller) {
+						controller.close();
+					},
+				}),
+				ack: () => {},
+				exited: new Promise<number>((resolve) => {
+					finishExit = resolve;
+				}),
+				kill: () => {
+					kills += 1;
+				},
+				stderr: () => "",
+			}),
+			resume: () => {
+				throw new Error("unused");
+			},
+		};
+		runs = new RigRuns({
+			listing: () => new RigCommands([fixture], ps, import.meta.dir).list(),
+			trees: async () => [{ name: "main", path: main }],
+			launcher,
+			kept: new MemoryStorage().document<KeptRun[]>("rig-runs.json"),
+			ps,
+			base: "ports.example",
+			every: { starting: 50, running: 100 },
+		});
+		const started = await runs.start({
+			group: "fixture",
+			rig: "echo",
+			tree: "main",
+		});
+
+		expect(runs.stop(started.id)).toBe(true);
+		expect(runs.stop(started.id)).toBe(true);
+		expect(kills).toBe(1);
+		expect(of(runs, started.id)?.state).toBe("stopping");
+
+		finishExit(0);
+		await until(
+			() => (of(runs as RigRuns, started.id) === undefined ? true : undefined),
+			"run removed after exit",
+		);
+	});
 });
 
 /** Stands in for the worker, which keeps each process it starts by its channel through a restart. */

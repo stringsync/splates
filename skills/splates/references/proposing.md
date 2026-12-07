@@ -1,19 +1,8 @@
 # Proposing
 
-Plan substantial changes while they are easy to revise. Write `## Before`
-and `## After` in `SPLATES.md` first, then use a `## 📝 Plan: <title>` card
-with its ordinary questions at the bottom. The card adds its own decision question, so never ask for approval in the plan's questions. **Approve** accepts the answers. **Approve & review** does the same and asks to see the result before it lands: add `- [ ] Show the user before merging` under `## Next`, build, then ask for a review as SKILL.md (step 6) says; `splates merge` refuses with `review` until the user approves it. **Not yet** (sent as `Not yet:`; older cards sent `Request changes:`) holds the plan back for a question, a change or a discussion: answer without building yet, and when it carries no words, ask what the user is waiting for rather than guessing. Only a Plan card in the previous turn can be approved; older folded plans cannot. Whenever a plan still needs approval and is not already in the previous turn, re-post the full, updated Plan card reflecting everything settled in the discussion (in the same reply once you answer, whenever nothing else is open to ask), then end your turn and wait for approval (Approve or Approve & review) before editing.
-This applies to queue-started tasks too unless the task qualifies for the skip-plan Exception in SKILL.md, step 2 (including a child task whose choices are recorded in a `Settled:` block from an approved lane plan or prior Q&A, which builds directly unless code inspection reveals a visual choice, cleanup/one-way risk, or unexpected tradeoff not covered by `Settled:`).
+Include ordinary questions at the bottom of the Plan card. The page supplies the approval question. **Approve & review** adds an unchecked `Show the user before merging` step. **Not yet** holds the plan for discussion. Ask what needs resolving if the reply gives no reason. Only the previous turn’s plan can be approved. After discussion, repost the updated plan when no questions remain.
 
-## Building on the plan
-
-Post the Plan card so the user can read the approach and weigh in, then end
-your turn and wait for approval before editing anything (`splates merge`
-refuses while a posted Plan card has no user approval). Never build on your
-picks in the same turn: work the user does not want wastes their time and
-tokens. This holds for every plan, a lane (`## 📝 Plan: lane <name>`)
-included.
-
+On card-check coaching for an overcomplicated plan, simplify it or add a simpler option, then repost.
 Use the following shape for a plan card, keeping the colons inside `**Goal:**`,
 `**Details:**`, and `**Tags:**` so the card splits each section. Include what
 could change the user's decision.
@@ -89,9 +78,7 @@ first, then write the reply. A small change needs none.
 
 ## Ending the turn and reading the answer
 
-Start building only once the user approves. Read any accompanying note and
-question answers, and if the user changes the plan, incorporate those changes
-before continuing.
+Incorporate accompanying notes and question answers before building.
 `[SPLATES APPROVE]` is plan feedback. `[SPLATES MERGE]` approves a merge
 review.
 

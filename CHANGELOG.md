@@ -1,5 +1,59 @@
 # Changelog
 
+## 2.7.0 (2026-12-07)
+
+### Added
+
+- **Marked-up image chips show a pink dot.** In the composer, an image chip gets a small pink dot once its image is marked up, so it stands apart from plain images.
+
+- **Active rig pages show the rig's logo.** A rig that declares a `logo` (a png, svg or ico path relative to the repository or its project folder) now shows it as a small tile beside its title; rigs without one look as before.
+
+- **Restart a running rig from its page.** A Restart button beside Stop stops the run and starts it again on the same branch with the same options and preset, and the log starts fresh for the new run.
+
+  ![After: Restart sits beside Stop on the active rig page](changelog/media/rig-restart-after.png)
+
+- **Stop a rig from the Rigs page.** Running rigs now sit in their own Active panel as cards. Each live card has a Stop button, so a rig stops in one click without opening its run page.
+
+  ![Rigs page with the Active panel and a Stop button on each live card](changelog/media/rigs-active-stop.png)
+
+- **One-click rig start on main.** Each rig card now carries a split Start button: clicking Start launches the rig on `main` with default options and opens its run page, while the chevron opens the branch and options dialog. Rigs already running on `main` switch the quick action to Open.
+
+  ![Rigs page with split Start and Open buttons at phone and desktop widths](changelog/media/rigs-quick-start.png)
+
+### Changed
+
+- **Active rig pages are calmer.** Running rigs now show a centered header with inline status and a quiet outline Stop pill instead of a full-width red bottom bar, clickable full-row links without empty option rows, and a theme-matched log that collapses to a one-line preview while healthy and expands automatically while starting, unhealthy, or exited.
+
+  ![Before: the active rig page had a redundant Run card with empty options, a dark terminal slab, and a full-width red sticky Stop bar](changelog/media/active-rig-before.png)
+
+  ![After: the active rig page uses a quiet header with an outline Stop pill, clickable link rows, and a collapsed log preview while healthy](changelog/media/active-rig-after.png)
+
+- **Calm skeletons on Rigs, Creds, Setup, Welcome, ship history and runs, signal detail and subscriptions.** These pages now hold layout-matched placeholders while they first load instead of bare text, spinners or a blank screen, and Rigs, Creds and ship history offer Try again when a read fails.
+
+- **The Next waiting bar dismisses with "Not now".** A quiet link beside Next replaces the X that sat behind a divider, so the bar reads as one surface.
+
+  ![The Next waiting bar with a quiet Not now link beside Next](changelog/media/next-bar-not-now.png)
+
+- **One action for the next conversation.** Click anywhere on the “Next ›” bar above the composer to open the waiting conversation.
+
+  ![The next conversation bar above the phone composer](changelog/media/next-conversation-bar.png)
+
+- **Rig Stop buttons show Stopping while shutting down.** Clicking Stop on an active rig card or its run page immediately disables the button, changes its label and status indicator to Stopping…, and keeps the run page open with its log expanded until the rig exits.
+
+  ![Before: Stop stays enabled and Healthy until the rig exits](changelog/media/rig-stop-before.png)
+
+  ![After: Stop disables as Stopping… with a muted status dot and expanded log](changelog/media/rig-stop-after.png)
+
+- **Pages remember what they last loaded.** Going back to Rigs, Ships, Changelog, Creds, Autopick or Rec shows what it showed before at once and refreshes quietly behind it; the loading skeleton appears only on a first visit or after switching projects.
+
+- **Consistent calm loading skeletons across the web app.** Lazy-loaded pages now show matching static skeletons while loading instead of a blank screen, project opening and the phone inbox replace bare text and spinners with calm skeletons, Ships and Signals share the same skeleton cards with slow-load countdowns, and Stats, Billing, Autopick, Rec and Changelog show matching skeletons instead of "Reading…" text or spinners, with Changelog gaining Try again after a failed read.
+
+- **Steps cards show only current steps.** When the agent changes a step, the card shows just its new wording, without the crossed-out old text or an "Updated" badge.
+
+### Fixed
+
+- **Merged conversations keep working in the main repository.** Replying after a task's worktree is removed now opens a fresh session in the main repository with the earlier transcript attached, and messages queued during a merge turn wait until the old process stops before running there.
+
 ## 2.6.0 (2026-12-06)
 
 ### Added

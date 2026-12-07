@@ -7,7 +7,7 @@ import type {
 import { useReactive, useResource } from "core/react";
 import {
 	BoxIcon,
-	ChevronRightIcon,
+	ChevronDownIcon,
 	GaugeIcon,
 	GlobeIcon,
 	LayersIcon,
@@ -17,15 +17,13 @@ import {
 } from "lucide-react";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { renderAnsiLine } from "./ansi-line";
-import { rigsPage, stopRun } from "./api/rigs";
-import { Card, CardList } from "./components/ui/card";
-import {
-	GalleryCard,
-	GalleryCardAction,
-	GalleryGrid,
-	type IconBadgeTone,
-} from "./gallery-card";
+import { restartRun, rigsPage, startRun, stopRun } from "./api/rigs";
+import { ReadFailed } from "./countdown";
+import { GalleryCard, GalleryGrid, type IconBadgeTone } from "./gallery-card";
+import { cn } from "./lib/utils";
+import { CardGridSkeleton } from "./loading-skeleton";
 import { PageHeaderIconButton } from "./page-header";
+import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
 import { FilterPill, FilterPills } from "./page-tabs";
 import { RigRunPage } from "./rig-run-page";
@@ -35,7 +33,7 @@ import { type RigsApi, RigsFlow } from "./rigs-flow";
 import { RouteTrail } from "./route-trail";
 import { TopBar } from "./top-bar";
 
-const SERVER: RigsApi = { rigsPage, stopRun };
+const SERVER: RigsApi = { rigsPage, startRun, stopRun, restartRun };
 
 /**
  * The Rigs page: the runs going now, each opening on its own page with its
@@ -49,16 +47,16 @@ export function RigsPage({
 	/** Where it reads and stops runs; the server's by default. */
 	api?: RigsApi;
 } = {}): JSX.Element {
-	const flow = useResource(() => new RigsFlow(api), [api]);
+	const last = useReading("rigs", () => ({
+		listing: null as RigsListing | null,
+	}));
+	const flow = useResource(() => new RigsFlow(api, last), [api, last]);
 	useEffect(() => {
 		const watching = flow.watch();
 		return () => watching.dispose();
 	}, [flow]);
-	const { listing, failed, starting } = useReactive(
-		flow,
-		(each) => each.state,
-		["changed"],
-	);
+	const { listing, failed, starting, quickStarting, stopping, refused } =
+		useReactive(flow, (each) => each.state, ["changed"]);
 	const open = useRunAddress();
 	const opened = listing?.runs.find((run) => run.id === open) ?? null;
 	const toList = () => {
@@ -83,10 +81,7 @@ export function RigsPage({
 							items={[
 								{ label: "Rigs", onClick: toList },
 								{
-									label:
-										opened === null
-											? "Run"
-											: `${opened.label} on ${opened.tree}`,
+									label: opened === null ? "Run" : opened.label,
 								},
 							]}
 						/>
@@ -134,18 +129,26 @@ export function RigsPage({
 			/>
 			<div className="flex w-full min-w-0 flex-col gap-6">
 				{failed !== null && listing === null && (
-					<p className="text-destructive text-sm">{failed}</p>
+					<ReadFailed error={failed} onRetry={refresh} />
 				)}
 				{listing === null && failed === null && (
-					<p className="text-muted-foreground text-sm">Reading the rigs…</p>
+					<CardGridSkeleton label="reading the rigs" />
 				)}
 				{listing !== null && open !== null && (
 					<RunOrGone
 						run={opened}
+						stopping={
+							opened !== null &&
+							(opened.state === "stopping" || stopping.includes(opened.id))
+						}
+						refused={refused}
 						onStop={(run) => {
-							toList();
+							if (run.state === "exited") {
+								toList();
+							}
 							void flow.stop(run.id);
 						}}
+						onRestart={(run) => flow.restart(run.id)}
 						onAgain={(run) => {
 							toList();
 							void flow.again(run);
@@ -156,7 +159,19 @@ export function RigsPage({
 					<Listing
 						listing={listing}
 						project={shown}
-						onStart={(group, rig) => flow.startForm(group, rig)}
+						quickStarting={quickStarting}
+						stopping={stopping}
+						refused={refused}
+						mainRun={(group, rig) => flow.mainRun(group, rig)}
+						onQuickStart={(group, rig) => {
+							void flow.quickStart(group, rig).then((id) => {
+								if (id !== null) {
+									location.hash = runAddress(id);
+								}
+							});
+						}}
+						onConfigure={(group, rig) => flow.startForm(group, rig)}
+						onStop={(run) => void flow.stop(run.id)}
 					/>
 				)}
 			</div>
@@ -195,11 +210,18 @@ function runIn(hash: string): string | null {
 /** The run the address names, or a line saying it is gone. */
 function RunOrGone({
 	run,
+	stopping,
+	refused,
 	onStop,
+	onRestart,
 	onAgain,
 }: {
 	run: RunView | null;
+	stopping: boolean;
+	/** Why the last restart was refused, if it was. */
+	refused: string | null;
 	onStop: (run: RunView) => void;
+	onRestart: (run: RunView) => Promise<void>;
 	onAgain: (run: RunView) => void;
 }): JSX.Element {
 	if (run === null) {
@@ -213,24 +235,44 @@ function RunOrGone({
 		);
 	}
 	return (
-		<RigRunPage
-			key={run.id}
-			run={run}
-			onStop={() => onStop(run)}
-			onAgain={() => onAgain(run)}
-		/>
+		<>
+			{refused !== null && (
+				<p className="text-destructive text-sm">{refused}</p>
+			)}
+			<RigRunPage
+				// A restart keeps the run's id, so its start time keys a fresh log.
+				key={`${run.id}:${run.startedAt}`}
+				run={run}
+				stopping={stopping}
+				onStop={() => onStop(run)}
+				onRestart={() => onRestart(run)}
+				onAgain={() => onAgain(run)}
+			/>
+		</>
 	);
 }
 
 function Listing({
 	listing,
 	project,
-	onStart,
+	quickStarting,
+	stopping,
+	refused,
+	mainRun,
+	onQuickStart,
+	onConfigure,
+	onStop,
 }: {
 	listing: RigsListing;
 	/** The project the pills picked, or null for all of them. */
 	project: string | null;
-	onStart: (group: Group, rig: Rig) => void;
+	quickStarting: readonly string[];
+	stopping: readonly string[];
+	refused: string | null;
+	mainRun: (group: string, rig: string) => RunView | null;
+	onQuickStart: (group: Group, rig: Rig) => void;
+	onConfigure: (group: Group, rig: Rig) => void;
+	onStop: (run: RunView) => void;
 }): JSX.Element {
 	const label = (name: string) =>
 		listing.groups.find((group) => group.name === name)?.label ?? name;
@@ -247,18 +289,22 @@ function Listing({
 	);
 	return (
 		<>
+			{refused !== null && (
+				<p
+					role="alert"
+					className="rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2 text-destructive text-sm"
+				>
+					{refused}
+				</p>
+			)}
 			{runs.length > 0 && (
-				<PageSection title={runsTitle(runs)}>
-					<Card>
-						<CardList>
-							{runs.map((run) => (
-								<li key={run.id}>
-									<RunRow run={run} group={label(run.group)} />
-								</li>
-							))}
-						</CardList>
-					</Card>
-				</PageSection>
+				<ActiveRuns
+					runs={runs}
+					groups={listing.groups}
+					stopping={stopping}
+					label={label}
+					onStop={onStop}
+				/>
 			)}
 			{listing.errors.map((each) => (
 				<p
@@ -281,7 +327,10 @@ function Listing({
 								(run) => run.group === group.name && run.state !== "exited",
 							).length
 						}
-						onStart={(rig) => onStart(group, rig)}
+						quickStarting={quickStarting}
+						mainRun={(rig) => mainRun(group.name, rig.name)}
+						onQuickStart={(rig) => onQuickStart(group, rig)}
+						onConfigure={(rig) => onConfigure(group, rig)}
 					/>
 				))
 			)}
@@ -289,8 +338,77 @@ function Listing({
 	);
 }
 
-/** A run going now, or exited, as a row opening its page. */
-function RunRow({ run, group }: { run: RunView; group: string }): JSX.Element {
+/** The runs going now, and the exited ones after them, in a panel of their own above the rigs. */
+function ActiveRuns({
+	runs,
+	groups,
+	stopping,
+	label,
+	onStop,
+}: {
+	runs: RunView[];
+	groups: readonly Group[];
+	stopping: readonly string[];
+	label: (group: string) => string;
+	onStop: (run: RunView) => void;
+}): JSX.Element {
+	const live = runs.filter((run) => run.state !== "exited").length;
+	return (
+		<PageSection
+			title={
+				<span className="inline-flex items-center gap-2 text-foreground">
+					{live > 0 && (
+						<span aria-hidden className="size-1.5 rounded-full bg-success" />
+					)}
+					Active
+				</span>
+			}
+			label="Active runs"
+			count={runsTitle(runs)}
+			className="rounded-2xl bg-muted/60 p-3.5"
+		>
+			<GalleryGrid as="ul">
+				{runs.map((run) => {
+					const rig = groups
+						.find((group) => group.name === run.group)
+						?.rigs.find((each) => each.name === run.rig) ?? {
+						name: run.rig,
+						label: run.label,
+					};
+					return (
+						<li key={run.id} className="list-none">
+							<RunCard
+								run={run}
+								group={label(run.group)}
+								icon={rigIcon(rig)}
+								tone={rigTone(rig)}
+								stopping={run.state === "stopping" || stopping.includes(run.id)}
+								onStop={() => onStop(run)}
+							/>
+						</li>
+					);
+				})}
+			</GalleryGrid>
+		</PageSection>
+	);
+}
+
+/** A run as a card opening its page, with Stop while it is live. */
+function RunCard({
+	run,
+	group,
+	icon,
+	tone,
+	stopping,
+	onStop,
+}: {
+	run: RunView;
+	group: string;
+	icon: ReactNode;
+	tone: IconBadgeTone;
+	stopping: boolean;
+	onStop: () => void;
+}): JSX.Element {
 	const link = run.ports[0];
 	const address =
 		link === undefined
@@ -298,45 +416,76 @@ function RunRow({ run, group }: { run: RunView; group: string }): JSX.Element {
 			: link.remote !== null
 				? `${run.slot === null ? "" : `${run.slot.emoji} `}${bare(link.remote)}`
 				: bare(link.local);
+	const state = stopping ? "stopping" : run.state;
 	const detail =
-		run.state === "exited"
+		state === "exited"
 			? `Exited${run.exitCode === null ? "" : ` ${run.exitCode}`} · ${plain(run.lastLine ?? "")}`
-			: run.state === "unhealthy"
-				? `Unhealthy · ${run.health ?? ""}`
-				: run.state === "starting"
-					? "Starting…"
-					: `Healthy${address === null ? "" : ` · ${address}`}`;
+			: state === "stopping"
+				? "Stopping…"
+				: state === "unhealthy"
+					? `Unhealthy · ${run.health ?? ""}`
+					: state === "starting"
+						? "Starting…"
+						: address;
+	const exited = state === "exited";
 	return (
-		<a
-			href={runAddress(run.id)}
-			aria-label={`${run.label} on ${run.tree}`}
-			className="flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-muted/40"
-		>
-			<RunDot state={run.state} />
-			<span className="flex min-w-0 flex-1 flex-col gap-0.5">
-				<span className="flex min-w-0 items-baseline gap-1.5 text-sm">
-					<span className="shrink-0 font-medium">{run.label}</span>
-					<span className="shrink-0 text-muted-foreground text-xs">on</span>
-					<span className="truncate font-mono text-[13px]">{run.tree}</span>
+		<GalleryCard
+			icon={icon}
+			tone={exited ? "neutral" : tone}
+			className={cn("hover:bg-muted/40", exited && "opacity-75")}
+			title={
+				// The link stretches over the whole card so Stop can sit inside it without nesting a button in a link.
+				<a
+					href={runAddress(run.id)}
+					aria-label={`${run.label} on ${run.tree}`}
+					className="outline-none after:absolute after:inset-0 after:rounded-xl focus-visible:after:ring-2 focus-visible:after:ring-ring"
+				>
+					{run.label}{" "}
+					<span className="font-normal text-muted-foreground text-xs">on</span>{" "}
+					<span className="font-mono font-normal text-[13px]">{run.tree}</span>
+				</a>
+			}
+			description={
+				<span className="inline-flex min-w-0 max-w-full items-center gap-1.5">
+					<RunDot state={state} />
+					<span className="truncate">
+						{group}
+						{detail === null ? "" : ` · ${detail}`}
+					</span>
 				</span>
-				<span className="truncate text-muted-foreground text-xs">
-					{group} · {detail}
-				</span>
-			</span>
-			<ChevronRightIcon className="size-3.5 shrink-0 text-muted-foreground" />
-		</a>
+			}
+			trailing={
+				exited ? undefined : (
+					<button
+						type="button"
+						aria-label={`Stop ${run.label} on ${run.tree}`}
+						disabled={stopping}
+						onClick={onStop}
+						className="relative z-10 inline-flex h-8 items-center whitespace-nowrap rounded-md border border-border bg-secondary/70 px-2.5 font-medium text-[12px] text-foreground outline-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 sm:h-7"
+					>
+						{stopping ? "Stopping…" : "Stop"}
+					</button>
+				)
+			}
+		/>
 	);
 }
 
-/** The rigs one command declares, as a calm gallery of cards each with Start. */
+/** The rigs one command declares, as a calm gallery of cards with split Start/options controls. */
 function RigGroup({
 	group,
 	running,
-	onStart,
+	quickStarting,
+	mainRun,
+	onQuickStart,
+	onConfigure,
 }: {
 	group: Group;
 	running: number;
-	onStart: (rig: Rig) => void;
+	quickStarting: readonly string[];
+	mainRun: (rig: Rig) => RunView | null;
+	onQuickStart: (rig: Rig) => void;
+	onConfigure: (rig: Rig) => void;
 }): JSX.Element {
 	const name = group.label ?? group.name;
 	return (
@@ -354,18 +503,80 @@ function RigGroup({
 							title={rig.label}
 							description={rig.description}
 							trailing={
-								<GalleryCardAction
-									aria-label={`Start ${rig.label}`}
-									onClick={() => onStart(rig)}
-								>
-									Start
-								</GalleryCardAction>
+								<RigSplitAction
+									rig={rig}
+									mainRun={mainRun(rig)}
+									starting={quickStarting.includes(`${group.name}/${rig.name}`)}
+									onQuickStart={() => onQuickStart(rig)}
+									onConfigure={() => onConfigure(rig)}
+								/>
 							}
 						/>
 					</li>
 				))}
 			</GalleryGrid>
 		</PageSection>
+	);
+}
+
+/** Split card control: quick-start on main (or Open when running there) plus a chevron for branch/options. */
+function RigSplitAction({
+	rig,
+	mainRun,
+	starting,
+	onQuickStart,
+	onConfigure,
+}: {
+	rig: Rig;
+	mainRun: RunView | null;
+	starting: boolean;
+	onQuickStart: () => void;
+	onConfigure: () => void;
+}): JSX.Element {
+	return (
+		<div
+			data-slot="gallery-card-action"
+			className="inline-flex h-8 shrink-0 items-stretch overflow-hidden rounded-md border border-border bg-secondary/70 sm:h-7"
+		>
+			{mainRun !== null ? (
+				<a
+					href={runAddress(mainRun.id)}
+					aria-label={`Open ${rig.label} on main`}
+					className="inline-flex items-center gap-1.5 whitespace-nowrap px-2.5 font-medium text-[12px] text-foreground outline-none transition-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+				>
+					<span
+						aria-hidden
+						className={cn(
+							"size-1.5 shrink-0 rounded-full",
+							mainRun.state === "healthy" && "bg-success",
+							mainRun.state === "starting" && "bg-info",
+							mainRun.state === "unhealthy" && "bg-warning",
+							mainRun.state === "stopping" && "bg-muted-foreground/60",
+						)}
+					/>
+					Open
+				</a>
+			) : (
+				<button
+					type="button"
+					aria-label={`Start ${rig.label} on main`}
+					disabled={starting}
+					onClick={onQuickStart}
+					className="inline-flex items-center justify-center whitespace-nowrap px-2.5 font-medium text-[12px] text-foreground outline-none transition-none hover:bg-secondary focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset disabled:pointer-events-none disabled:opacity-50"
+				>
+					{starting ? "Starting…" : "Start"}
+				</button>
+			)}
+			<button
+				type="button"
+				aria-label={`Options for ${rig.label}`}
+				title="Choose branch or options"
+				onClick={onConfigure}
+				className="inline-flex w-7 items-center justify-center border-border border-l text-muted-foreground outline-none transition-none hover:bg-secondary hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:w-6"
+			>
+				<ChevronDownIcon className="size-3.5" aria-hidden />
+			</button>
+		</div>
 	);
 }
 
@@ -379,7 +590,7 @@ const RIG_ICONS: [RegExp, ReactNode][] = [
 ];
 
 /** The icon a rig's name suggests, or a server. */
-function rigIcon(rig: Rig): ReactNode {
+function rigIcon(rig: Pick<Rig, "name" | "label">): ReactNode {
 	const words = `${rig.name} ${rig.label}`;
 	return (
 		RIG_ICONS.find(([pattern]) => pattern.test(words))?.[1] ?? <ServerIcon />
@@ -397,7 +608,7 @@ const RIG_TONES: IconBadgeTone[] = [
 ];
 
 /** A rig's tone, kept by its name. */
-function rigTone(rig: Rig): IconBadgeTone {
+function rigTone(rig: Pick<Rig, "name">): IconBadgeTone {
 	let hash = 0;
 	for (const char of rig.name) {
 		hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
@@ -432,14 +643,15 @@ function useRunAddress(): string | null {
 	return open;
 }
 
-/** "Running · 2", with "· 1 exited" after it when any has; "Exited · 1" when none runs. */
+/** "2 running", with "· 1 exited" after it when any has; "1 exited" when none runs. */
 function runsTitle(runs: RunView[]): string {
 	const exited = runs.filter((run) => run.state === "exited").length;
 	const live = runs.length - exited;
-	if (live === 0) {
-		return `Exited · ${exited}`;
-	}
-	return `Running · ${live}${exited > 0 ? ` · ${exited} exited` : ""}`;
+	const parts = [
+		...(live > 0 ? [`${live} running`] : []),
+		...(exited > 0 ? [`${exited} exited`] : []),
+	];
+	return parts.join(" · ");
 }
 
 /** `href` without its scheme. */

@@ -40,7 +40,7 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 	private readonly dispatcher = new Dispatcher<RecStartEvents>();
 	readonly events = this.dispatcher.events;
 
-	state: RecState | undefined = undefined;
+	#state: RecState | undefined;
 	name = "";
 	nameCustomized = false;
 	chosen: Record<string, boolean> = {};
@@ -63,7 +63,30 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 	private autoSendPending = 0;
 	private suggestSeq = 0;
 
-	constructor(private readonly timer: Timer = DEFAULT_TIMER) {}
+	// A state carried from a past visit shows at once but never counts as seen
+	// here, so the first poll still suggests a name once rec is available.
+	private polled = false;
+
+	constructor(
+		private readonly timer: Timer = DEFAULT_TIMER,
+		private readonly last: { state: RecState | undefined } = {
+			state: undefined,
+		},
+	) {
+		this.#state = last.state;
+	}
+
+	/** What rec said last, carried over from the page's last visit until it says again. */
+	get state(): RecState | undefined {
+		return this.#state;
+	}
+
+	set state(next: RecState | undefined) {
+		this.#state = next;
+		if (next !== undefined) {
+			this.last.state = next;
+		}
+	}
 
 	/** Starts reading history summary and polling Rec status until disposed. */
 	start(): Resource {
@@ -300,7 +323,8 @@ export class RecStartController implements Eventful<RecStartEvents>, Resource {
 	}
 
 	private applyState(next: RecState, isLive: () => boolean): void {
-		const wasAvailable = this.state?.available === true;
+		const wasAvailable = this.polled && this.state?.available === true;
+		this.polled = true;
 		this.state = next;
 		if (next.autoSend !== undefined && this.autoSendPending === 0) {
 			this.applyAutoSend(next.autoSend);

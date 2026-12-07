@@ -91,6 +91,31 @@ const VIEW: AutopickRulesView = {
 	],
 };
 
+describe("RulesEditor revisits", () => {
+	it("opens on the rules last read, and keeps an edit made before the next read lands", async () => {
+		const last = { view: null as AutopickRulesView | null };
+		await new RulesEditor(new FakeRulesStore(), last).load();
+
+		let answer = (_: AutopickRulesView) => {};
+		const fake = new FakeRulesStore();
+		const slow: RulesStore = {
+			read: () => new Promise((resolve) => (answer = resolve)),
+			save: (rules) => fake.save(rules),
+			reset: () => fake.reset(),
+		};
+		const again = new RulesEditor(slow, last);
+		expect(again.saved).toEqual(VIEW.rules);
+		const loading = again.load();
+		again.setPercent(12);
+		answer(VIEW);
+		await loading;
+		expect(again.percent).toBe(12);
+		expect(again.dirty).toBe(true);
+
+		expect(new RulesEditor(slow).saved).toBeNull();
+	});
+});
+
 class FakeRulesStore implements RulesStore {
 	readonly saved: AutopickRules[] = [];
 

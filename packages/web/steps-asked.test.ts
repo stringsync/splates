@@ -4,7 +4,6 @@ import type { Steps } from "@splates/server/plans/browser";
 import {
 	askedFrom,
 	askedOnly,
-	changedSteps,
 	doneFrom,
 	exchangesOf,
 	finishedOf,
@@ -109,24 +108,6 @@ describe("the pop-out's questions and the steps' versions", () => {
 		];
 
 		expect(versionsOf(messages, "Rotate the secret")).toEqual([STEPS, fixed]);
-	});
-
-	it("names the steps a version changed, with the words each had", () => {
-		const fixed = {
-			...STEPS,
-			steps: [
-				"Open the dashboard.",
-				"Open ⋯, choose Roll.",
-				"Store it.",
-				"Test it.",
-			],
-		};
-
-		expect([...changedSteps(STEPS, fixed)]).toEqual([
-			[1, "Press **Roll**.\nIt shows once."],
-			[3, null],
-		]);
-		expect([...changedSteps(null, fixed)]).toEqual([]);
 	});
 
 	it("says the person finished and how many steps they checked off, and reads back", () => {

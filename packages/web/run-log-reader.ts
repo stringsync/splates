@@ -42,9 +42,11 @@ export class RunLogReader implements Eventful<LogEvents>, Resource {
 				if (this.#timer === null) {
 					return;
 				}
-				this.#after = log.last;
-				if (log.lines.length > 0) {
-					this.lines = [...this.lines, ...log.lines].slice(-LOG_LINES);
+				// Reads overlap when one is slower than the interval, so a later answer may repeat lines.
+				const fresh = log.lines.filter((line) => line.n > this.#after);
+				this.#after = Math.max(this.#after, log.last);
+				if (fresh.length > 0) {
+					this.lines = [...this.lines, ...fresh].slice(-LOG_LINES);
 					this.#dispatcher.dispatch("changed");
 				}
 			} catch {

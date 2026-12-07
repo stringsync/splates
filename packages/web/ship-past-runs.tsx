@@ -1,9 +1,11 @@
 import type { RunState } from "@splates/server/ship";
 import { waitingIn } from "@splates/server/ship/browser";
 import { ChevronRightIcon } from "lucide-react";
-import { type JSX, useEffect, useState } from "react";
+import { type JSX, useCallback, useEffect, useState } from "react";
 import { shipRuns } from "./api/ship";
 import { Card, CardList } from "./components/ui/card";
+import { ReadFailed } from "./countdown";
+import { ListRowsSkeleton } from "./loading-skeleton";
 import { shipRunAddress } from "./page-address";
 import { PageSection } from "./page-section";
 
@@ -21,9 +23,11 @@ export function ShipPastRuns({
 	read?: () => Promise<RunState[]>;
 }): JSX.Element {
 	const [runs, setRuns] = useState<RunState[] | "failed" | null>(null);
-	useEffect(() => {
+	const load = useCallback(() => {
+		setRuns(null);
 		read().then(setRuns, () => setRuns("failed"));
 	}, [read]);
+	useEffect(load, [load]);
 	return (
 		<PageSection
 			label="Runs"
@@ -37,9 +41,9 @@ export function ShipPastRuns({
 			}
 		>
 			{runs === null ? (
-				<p className="text-muted-foreground text-sm">Reading runs…</p>
+				<ListRowsSkeleton label="reading runs" rows={4} />
 			) : runs === "failed" ? (
-				<p className="text-destructive text-sm">Could not read the runs.</p>
+				<ReadFailed error="Could not read the runs." onRetry={load} />
 			) : runs.length === 0 ? (
 				<p className="text-muted-foreground text-sm">No runs yet.</p>
 			) : (

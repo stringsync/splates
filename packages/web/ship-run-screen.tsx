@@ -30,6 +30,7 @@ import {
 } from "./api/ship";
 import { Card } from "./components/ui/card";
 import { cn } from "./lib/utils";
+import { DetailFeedSkeleton } from "./loading-skeleton";
 import { todoAddress } from "./page-address";
 import { PageSection } from "./page-section";
 import { Spinner } from "./pending";
@@ -132,7 +133,7 @@ export function ShipRunScreen({
 		);
 	}
 	if (run === null) {
-		return <p className="text-muted-foreground text-sm">Reading the run…</p>;
+		return <DetailFeedSkeleton label="reading the run" />;
 	}
 	if (run.status === "done" || run.status === "stopped") {
 		return (

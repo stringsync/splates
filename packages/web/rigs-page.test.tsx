@@ -5,6 +5,8 @@ import type {
 	RigsPage as Listing,
 	RunView,
 } from "@splates/server/rigs/browser";
+import { PageReadings, PageReadingsContext } from "./page-readings";
+import type { RigsApi } from "./rigs-flow";
 import { RigsPage } from "./rigs-page";
 import { cleanup, fireEvent, render, waitFor } from "./testing-library";
 import { TopBarFrame } from "./top-bar";
@@ -16,16 +18,42 @@ describe("RigsPage", () => {
 		location.hash = "";
 	});
 
-	it("shows each project's rigs as cards with Start, filtered by its pill", async () => {
+	it("opens a revisit on the last listing, and a new project on the skeleton", async () => {
+		const readings = new PageReadings();
+		const first = framed(api([]), readings);
+		await waitFor(() => first.getByRole("region", { name: "rigs of vexml" }));
+		first.unmount();
+
+		const never: RigsApi = {
+			...api([]),
+			rigsPage: () => new Promise(() => {}),
+		};
+		const again = framed(never, readings);
+		expect(again.getByRole("region", { name: "rigs of vexml" })).toBeTruthy();
+		again.unmount();
+
+		const fresh = framed(never, new PageReadings());
+		expect(fresh.getByLabelText("reading the rigs")).toBeTruthy();
+	});
+
+	it("shows each project's rigs with split controls, filtered by its pill", async () => {
 		const view = framed(api([run("vexml", "play")]));
 		await waitFor(() => view.getByRole("region", { name: "rigs of vexml" }));
 
 		expect(
 			view.getByRole("region", { name: "rigs of vexml" }).textContent,
 		).toContain("2 rigs · 1 running");
-		expect(view.getByRole("button", { name: "Start Playground" })).toBeTruthy();
 		expect(
-			view.getByRole("button", { name: "Start Static site" }),
+			view.getByRole("link", { name: "Open Playground on main" }),
+		).toBeTruthy();
+		expect(
+			view.getByRole("button", { name: "Options for Playground" }),
+		).toBeTruthy();
+		expect(
+			view.getByRole("button", { name: "Start Perf on main" }),
+		).toBeTruthy();
+		expect(
+			view.getByRole("button", { name: "Start Static site on main" }),
 		).toBeTruthy();
 		expect(view.getByRole("link", { name: "Playground on main" })).toBeTruthy();
 
@@ -33,11 +61,151 @@ describe("RigsPage", () => {
 		expect(view.queryByRole("region", { name: "rigs of vexml" })).toBeNull();
 		expect(view.queryByRole("link", { name: "Playground on main" })).toBeNull();
 		expect(
-			view.getByRole("button", { name: "Start Static site" }),
+			view.getByRole("button", { name: "Start Static site on main" }),
 		).toBeTruthy();
 
 		fireEvent.click(view.getByRole("tab", { name: "All" }));
 		expect(view.getByRole("region", { name: "rigs of vexml" })).toBeTruthy();
+	});
+
+	it("one-click starts a rig on main with defaults and opens its run page", async () => {
+		const started: unknown[] = [];
+		const view = framed(
+			api([], groups, {
+				startRun: async (request) => {
+					started.push(request);
+					return run(request.group, request.rig);
+				},
+			}),
+		);
+		await waitFor(() => view.getByRole("region", { name: "rigs of vexml" }));
+
+		fireEvent.click(view.getByRole("button", { name: "Start Perf on main" }));
+
+		await waitFor(() => {
+			expect(location.hash).toBe("#rigs/vexml%2Fperf%40main");
+		});
+		expect(started).toEqual([
+			{
+				group: "vexml",
+				rig: "perf",
+				tree: "main",
+				values: { pattern: "" },
+				preset: null,
+			},
+		]);
+	});
+
+	it("opens the start dialog from the split button chevron even when running on main", async () => {
+		const view = framed(api([run("vexml", "play")]));
+		await waitFor(() => view.getByRole("region", { name: "rigs of vexml" }));
+
+		fireEvent.click(
+			view.getByRole("button", { name: "Options for Playground" }),
+		);
+
+		await waitFor(() => {
+			expect(view.getByText("Start Playground")).toBeTruthy();
+		});
+	});
+
+	it("shows an inline alert when one-click start is refused", async () => {
+		const view = framed(
+			api([], groups, {
+				startRun: async () => {
+					throw new Error("No tunnel slots free");
+				},
+			}),
+		);
+		await waitFor(() => view.getByRole("region", { name: "rigs of vexml" }));
+
+		fireEvent.click(view.getByRole("button", { name: "Start Perf on main" }));
+
+		await waitFor(() => {
+			expect(view.getByRole("alert").textContent).toContain(
+				"No tunnel slots free",
+			);
+		});
+	});
+
+	it("stops a live run from its Active card in one click and transitions to disabled Stopping", async () => {
+		const stopped: string[] = [];
+		let runs = [run("vexml", "play")];
+		const view = framed(
+			api(runs, groups, {
+				rigsPage: async () => ({
+					groups,
+					errors: [],
+					runs,
+					trees: ["main"],
+					presets: {},
+				}),
+				stopRun: async (id) => {
+					stopped.push(id);
+					runs = [{ ...run("vexml", "play"), state: "stopping" }];
+				},
+			}),
+		);
+		await waitFor(() => view.getByRole("region", { name: "Active runs" }));
+
+		const button = view.getByRole("button", {
+			name: "Stop Playground on main",
+		}) as HTMLButtonElement;
+		fireEvent.click(button);
+
+		expect(button.disabled).toBe(true);
+		expect(button.textContent).toBe("Stopping…");
+		await waitFor(() => expect(stopped).toEqual(["vexml/play@main"]));
+		expect(button.disabled).toBe(true);
+		expect(button.textContent).toBe("Stopping…");
+		expect(
+			view.getByRole("region", { name: "Active runs" }).textContent,
+		).toContain("Stopping…");
+		expect(location.hash).toBe("");
+	});
+
+	it("stays on the run detail page while stopping and disables Stop and Restart", async () => {
+		let runs = [run("vexml", "play")];
+		location.hash = "#rigs/vexml%2Fplay%40main";
+		const view = framed(
+			api(runs, groups, {
+				rigsPage: async () => ({
+					groups,
+					errors: [],
+					runs,
+					trees: ["main"],
+					presets: {},
+				}),
+				stopRun: async () => {
+					runs = [{ ...run("vexml", "play"), state: "stopping" }];
+				},
+			}),
+		);
+		await waitFor(() => view.getByRole("button", { name: "Stop" }));
+
+		fireEvent.click(view.getByRole("button", { name: "Stop" }));
+
+		await waitFor(() => {
+			const stop = view.getByRole("button", {
+				name: "Stopping…",
+			}) as HTMLButtonElement;
+			const restart = view.getByRole("button", {
+				name: "Restart",
+			}) as HTMLButtonElement;
+			expect(stop.disabled).toBe(true);
+			expect(restart.disabled).toBe(true);
+		});
+		expect(location.hash).toBe("#rigs/vexml%2Fplay%40main");
+	});
+
+	it("offers no Stop on an exited run", async () => {
+		const view = framed(
+			api([{ ...run("vexml", "play"), state: "exited", exitCode: 1 }]),
+		);
+		await waitFor(() => view.getByRole("region", { name: "Active runs" }));
+		expect(
+			view.queryByRole("button", { name: "Stop Playground on main" }),
+		).toBeNull();
 	});
 
 	it("leaves out the pills for a single project", async () => {
@@ -48,13 +216,20 @@ describe("RigsPage", () => {
 });
 
 /** The page as the shell frames it, so its header and pills draw. */
-function framed(rigs: ReturnType<typeof api>) {
+function framed(rigs: ReturnType<typeof api>, readings?: PageReadings) {
 	const slot = document.createElement("header");
 	document.body.appendChild(slot);
-	return render(
+	const page = (
 		<TopBarFrame value={{ slot, area: { page: "rigs" } }}>
 			<RigsPage api={rigs} />
-		</TopBarFrame>,
+		</TopBarFrame>
+	);
+	return render(
+		readings === undefined ? (
+			page
+		) : (
+			<PageReadingsContext value={readings}>{page}</PageReadingsContext>
+		),
 	);
 }
 
@@ -71,7 +246,13 @@ const groups: Group[] = [
 	{
 		command: "bin/vexml rig",
 		name: "vexml",
-		rigs: [rig("play", "Playground"), rig("perf", "Perf")],
+		rigs: [
+			rig("play", "Playground"),
+			{
+				...rig("perf", "Perf"),
+				options: [{ name: "pattern", type: "string", default: "" }],
+			},
+		],
 	},
 	{
 		command: "bin/stringsync rig",
@@ -88,6 +269,7 @@ function run(group: string, name: string): RunView {
 		label: "Playground",
 		tree: "main",
 		exposure: "tunnel",
+		logo: false,
 		slot: null,
 		values: {},
 		preset: null,
@@ -101,7 +283,11 @@ function run(group: string, name: string): RunView {
 	};
 }
 
-function api(runs: RunView[], shown: Group[] = groups) {
+function api(
+	runs: RunView[],
+	shown: Group[] = groups,
+	overrides: Partial<RigsApi> = {},
+): RigsApi {
 	const listing: Listing = {
 		groups: shown,
 		errors: [],
@@ -109,5 +295,12 @@ function api(runs: RunView[], shown: Group[] = groups) {
 		trees: ["main"],
 		presets: {},
 	};
-	return { rigsPage: async () => listing, stopRun: async () => {} };
+	return {
+		rigsPage: async () => listing,
+		startRun: async (request: { group: string; rig: string }) =>
+			run(request.group, request.rig),
+		stopRun: async () => {},
+		restartRun: async () => run("fixture", "echo"),
+		...overrides,
+	};
 }

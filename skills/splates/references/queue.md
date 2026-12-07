@@ -304,16 +304,6 @@ queued; the page groups a reply's headings into one card:
 Why: the merge gate failed on it twice while landing this; one test file.
 ```
 
-A `## 🤖 Queued` block is never a turn ending by itself: still end the turn
-with your own task's outcome (`Merged`, `Removed`, `Blocked`, or `Done`), a
-user action (questions, Plan, Permission, Ready to merge, or Steps), or a
-visible `splates signal wait` card. When your open task must wait for the
-tasks you just queued to land, defer it with `splates defer <task>
---blocked-by <ids> --why "..." --detail "<findings and what's left>"`
-(put any findings in `--detail`, and never write `## ⏸ Blocked` without running
-`splates defer`), or use `splates signal wait` for a brief
-in-conversation wait.
-
 **The cap** is at most the number the setting names (default 5) queued from
 this conversation; `queue add` says when you reach it, and past it you card.
 

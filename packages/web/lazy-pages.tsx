@@ -12,6 +12,11 @@ import {
 } from "react";
 import { expiring, WAITS } from "./api";
 import { ReadFailed, StillWaiting } from "./countdown";
+import {
+	CardGridSkeleton,
+	DetailFeedSkeleton,
+	StackedBlocksSkeleton,
+} from "./loading-skeleton";
 
 const wallClock = new SystemWallClock();
 
@@ -22,6 +27,7 @@ const wallClock = new SystemWallClock();
  */
 export function onDemand<Props extends object>(
 	load: () => Promise<{ default: ComponentType<Props> }>,
+	fallback?: ReactNode,
 ): (props: Props) => JSX.Element {
 	let Loaded: ComponentType<Props> | null = null;
 	const loaded = () =>
@@ -56,7 +62,7 @@ export function onDemand<Props extends object>(
 					setTry({ Page: loaded(), attempt: attempt + 1, cached: false })
 				}
 			>
-				<Suspense fallback={<StillWaiting within={WAITS.load} />}>
+				<Suspense fallback={fallback ?? <StillWaiting within={WAITS.load} />}>
 					{/* biome-ignore lint/suspicious/noExplicitAny: Props only ties load to the component */}
 					<Page {...(props as any)} />
 				</Suspense>
@@ -120,42 +126,101 @@ class ChunkFailed extends Component<
 	}
 }
 
-export const BillingPage = onDemand(async () => ({
-	default: (await import("./billing")).BillingPage,
-}));
-export const SetupPage = onDemand(async () => ({
-	default: (await import("./setup-page")).SetupPage,
-}));
-export const StatsPage = onDemand(async () => ({
-	default: (await import("./stats")).StatsPage,
-}));
-export const ShipsPage = onDemand(async () => ({
-	default: (await import("./ships-page")).ShipsPage,
-}));
-export const ChangelogPage = onDemand(async () => ({
-	default: (await import("./changelog-page")).ChangelogPage,
-}));
-export const RigsPage = onDemand(async () => ({
-	default: (await import("./rigs-page")).RigsPage,
-}));
-export const RecPage = onDemand(async () => ({
-	default: (await import("./rec-page")).RecPage,
-}));
-export const SignalsPage = onDemand(async () => ({
-	default: (await import("./signals-page")).SignalsPage,
-}));
+export const BillingPage = onDemand(
+	async () => ({
+		default: (await import("./billing")).BillingPage,
+	}),
+	<StackedBlocksSkeleton
+		label="Loading billing"
+		waiting={{ within: WAITS.load }}
+	/>,
+);
+export const SetupPage = onDemand(
+	async () => ({
+		default: (await import("./setup-page")).SetupPage,
+	}),
+	<CardGridSkeleton label="Loading setup" waiting={{ within: WAITS.load }} />,
+);
+export const StatsPage = onDemand(
+	async () => ({
+		default: (await import("./stats")).StatsPage,
+	}),
+	<StackedBlocksSkeleton
+		label="Loading stats"
+		waiting={{ within: WAITS.load }}
+	/>,
+);
+export const ShipsPage = onDemand(
+	async () => ({
+		default: (await import("./ships-page")).ShipsPage,
+	}),
+	<CardGridSkeleton
+		label="Loading ships"
+		checkbox
+		waiting={{ within: WAITS.load }}
+	/>,
+);
+export const ChangelogPage = onDemand(
+	async () => ({
+		default: (await import("./changelog-page")).ChangelogPage,
+	}),
+	<DetailFeedSkeleton
+		label="Loading changelog"
+		waiting={{ within: WAITS.load }}
+	/>,
+);
+export const RigsPage = onDemand(
+	async () => ({
+		default: (await import("./rigs-page")).RigsPage,
+	}),
+	<CardGridSkeleton label="Loading rigs" waiting={{ within: WAITS.load }} />,
+);
+export const RecPage = onDemand(
+	async () => ({
+		default: (await import("./rec-page")).RecPage,
+	}),
+	<DetailFeedSkeleton
+		label="Loading recordings"
+		waiting={{ within: WAITS.load }}
+	/>,
+);
+export const SignalsPage = onDemand(
+	async () => ({
+		default: (await import("./signals-page")).SignalsPage,
+	}),
+	<CardGridSkeleton label="Loading signals" waiting={{ within: WAITS.load }} />,
+);
 
-export const BackgroundPane = onDemand(async () => ({
-	default: (await import("./background-pane")).BackgroundPane,
-}));
+export const BackgroundPane = onDemand(
+	async () => ({
+		default: (await import("./background-pane")).BackgroundPane,
+	}),
+	<DetailFeedSkeleton
+		label="Loading output"
+		blocks={1}
+		waiting={{ within: WAITS.load }}
+		className="p-4"
+	/>,
+);
 
-export const MergeOutputPane = onDemand(async () => ({
-	default: (await import("./background-pane")).MergeOutputPane,
-}));
+export const MergeOutputPane = onDemand(
+	async () => ({
+		default: (await import("./background-pane")).MergeOutputPane,
+	}),
+	<DetailFeedSkeleton
+		label="Loading merge output"
+		blocks={1}
+		waiting={{ within: WAITS.load }}
+		className="p-4"
+	/>,
+);
 
-export const Todos = onDemand(async () => ({
-	default: (await import("./todos")).Todos,
-}));
+export const Todos = onDemand(
+	async () => ({
+		default: (await import("./todos")).Todos,
+	}),
+	<CardGridSkeleton label="Loading board" waiting={{ within: WAITS.load }} />,
+);
 export const Lightbox = onDemand(async () => ({
 	default: (await import("./lightbox-dialog")).Lightbox,
 }));
@@ -163,6 +228,12 @@ export const Annotate = onDemand(async () => ({
 	default: (await import("./annotate-dialog")).Annotate,
 }));
 
-export const AutopickPage = onDemand(async () => ({
-	default: (await import("./autopick-page")).AutopickPage,
-}));
+export const AutopickPage = onDemand(
+	async () => ({
+		default: (await import("./autopick-page")).AutopickPage,
+	}),
+	<StackedBlocksSkeleton
+		label="Loading autopick"
+		waiting={{ within: WAITS.load }}
+	/>,
+);

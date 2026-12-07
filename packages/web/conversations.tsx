@@ -152,7 +152,6 @@ export const Conversations = memo(function Conversations({
 		if (next !== undefined) {
 			const id = openedBy(next);
 			return {
-				key: id,
 				title:
 					next.conversation === null
 						? (next.task?.task ?? "")
@@ -167,7 +166,6 @@ export const Conversations = memo(function Conversations({
 		const elsewhere = otherWaiting[0];
 		if (elsewhere !== undefined) {
 			return {
-				key: elsewhere.url,
 				title: elsewhere.title,
 				project: elsewhere.project,
 				go: () => navigation.show(elsewhere.url),

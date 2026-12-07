@@ -8,7 +8,12 @@ export interface RunTree {
 }
 
 /** How far a run has got. A stopped run is no longer listed. */
-export type RunState = "starting" | "healthy" | "unhealthy" | "exited";
+export type RunState =
+	| "starting"
+	| "healthy"
+	| "unhealthy"
+	| "stopping"
+	| "exited";
 
 /** The persistent animal slot a tunnel-exposed rig holds, as `cat` 😸. */
 export interface RunSlot {
@@ -35,6 +40,8 @@ export interface RunView {
 	tree: string;
 	/** How splates exposes this run: through its tunnel, local only, or self-reported. */
 	exposure: RigExposure;
+	/** Whether its rig declares a logo, which `GET /api/rigs/logo` serves. */
+	logo: boolean;
 	/** Animal slot held by a tunnel-exposed run when `--ports-host` is configured; null otherwise. */
 	slot: RunSlot | null;
 	values: OptionValues;

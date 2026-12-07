@@ -1163,7 +1163,11 @@ export async function dev(
 					"/api/rigs": { GET: scoped((project) => project.rigs) },
 					"/api/rigs/start": { POST: scoped((project) => project.rigStart) },
 					"/api/rigs/stop": { POST: scoped((project) => project.rigStop) },
+					"/api/rigs/restart": {
+						POST: scoped((project) => project.rigRestart),
+					},
 					"/api/rigs/log": { GET: scoped((project) => project.rigLog) },
+					"/api/rigs/logo": { GET: scoped((project) => project.rigLogo) },
 					"/api/rigs/presets": {
 						PUT: scoped((project) => project.rigPresets),
 						DELETE: scoped((project) => project.rigPresets),

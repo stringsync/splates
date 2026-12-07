@@ -93,8 +93,29 @@ describe("stretches", () => {
 	});
 
 	it("reads the skill's merge and remove reports", async () => {
-		const merged = await skillExample("## ✅ Merged");
-		const removed = await skillExample("## 🧹 Removed");
+		const guide = await Bun.file(
+			join(import.meta.dir, "../../../skills/splates/references/reporting.md"),
+		).text();
+		const mergedTitle = "## ✅ Merged <task> onto <base>";
+		const removedTemplate = "## 🧹 Removed <task>: <reason>";
+		expect(guide).toContain(`\`${mergedTitle}\``);
+		expect(guide).toContain(`\`${removedTemplate}\``);
+		const merged = [
+			mergedTitle,
+			"",
+			"Cards on a phone now drag on a long press. Restart `splates server` to pick it up.",
+			"",
+			"**Timeline:**",
+			"- **Tried shrinking the handle first.** Still conflicted with page scroll.",
+			"- Pivot: **Switched to a long-press gesture.** Keeps scrolling smooth on touchscreens.",
+			"- Decision: **Kept click-to-drag on desktop.** Preserves existing mouse behavior.",
+			"- Caveat: **Verified in mobile emulation only.** Not tested on physical iOS Safari.",
+		].join("\n");
+		const removed = [
+			removedTemplate.replace("<reason>", "superseded by a fix on main"),
+			"",
+			"The task set out to stop uploads retrying a 413.",
+		].join("\n");
 
 		expect(stretches(merged).map((each) => each.type)).toEqual(["report"]);
 		expect(stretches(merged)[0]).toEqual({
@@ -104,26 +125,8 @@ describe("stretches", () => {
 				task: "<task>",
 				base: "<base>",
 				reason: null,
-				body: [
-					"Cards on a phone now drag on a long press. Restart `splates server` to pick it up.",
-					"",
-					"**Timeline:**",
-					"- **Tried shrinking the handle first.** Still conflicted with page scroll.",
-					"- Pivot: **Switched to a long-press gesture.** Keeps scrolling smooth on touchscreens.",
-					"- Decision: **Kept click-to-drag on desktop.** Preserves existing mouse behavior.",
-					"- Caveat: **Verified in mobile emulation only.** Not tested on physical iOS Safari.",
-				].join("\n"),
-				source: [
-					"## ✅ Merged <task> onto <base>",
-					"",
-					"Cards on a phone now drag on a long press. Restart `splates server` to pick it up.",
-					"",
-					"**Timeline:**",
-					"- **Tried shrinking the handle first.** Still conflicted with page scroll.",
-					"- Pivot: **Switched to a long-press gesture.** Keeps scrolling smooth on touchscreens.",
-					"- Decision: **Kept click-to-drag on desktop.** Preserves existing mouse behavior.",
-					"- Caveat: **Verified in mobile emulation only.** Not tested on physical iOS Safari.",
-				].join("\n"),
+				body: merged.slice(mergedTitle.length + 2),
+				source: merged,
 			},
 		});
 		expect(stretches(removed)[0]).toEqual({

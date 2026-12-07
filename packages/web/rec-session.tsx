@@ -30,7 +30,6 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "#web/components/ui/tabs.tsx";
-import { LoadingState } from "#web/pending.tsx";
 import {
 	deleteRecSession,
 	openRecFolder,
@@ -38,6 +37,7 @@ import {
 	recVideoUrl,
 	renameRecSession,
 } from "./api";
+import { DetailFeedSkeleton } from "./loading-skeleton";
 import { PageSection } from "./page-section";
 import { bytesText, clock } from "./rec-format";
 import { RecSessionController } from "./rec-session-controller";
@@ -78,7 +78,7 @@ export function RecSession({
 				No session named {name}. It may have been deleted.
 			</p>
 		) : (
-			<LoadingState label="Loading session" />
+			<DetailFeedSkeleton label="Loading session" />
 		);
 	}
 	const seekSeconds = (seconds: number) => {

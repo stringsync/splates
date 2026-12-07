@@ -27,10 +27,10 @@ import {
 	startConversation,
 } from "./conversation-api";
 import type { ConversationFeed } from "./conversation-feed";
-import { ReadFailed, StillWaiting } from "./countdown";
+import { ReadFailed } from "./countdown";
+import { CardGridSkeleton } from "./loading-skeleton";
 import { Markdown } from "./markdown";
 import type { Move, SetupOpen } from "./page-address";
-import { Spinner } from "./pending";
 import { RouteTrail } from "./route-trail";
 import { RulesEditor } from "./rules-editor";
 import {
@@ -147,15 +147,7 @@ export function SetupPage({
  */
 function SetupLoading(): JSX.Element {
 	return (
-		<div role="status" className="flex flex-col gap-4">
-			<div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-				<p className="flex items-center gap-2 text-muted-foreground text-sm">
-					<Spinner className="size-4" />
-					Reading your setup…
-				</p>
-				<StillWaiting />
-			</div>
-		</div>
+		<CardGridSkeleton label="reading your setup" header={false} count={6} />
 	);
 }
 

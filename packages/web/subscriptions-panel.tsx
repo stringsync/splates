@@ -25,7 +25,8 @@ import { cn } from "#web/lib/utils.ts";
 import { AutomationDraft } from "./automation-draft";
 import { AutomationFace, type RunOpens } from "./automation-face";
 import { AutomationForm } from "./automation-form";
-import { ReadFailed, ReadingNow } from "./countdown";
+import { ReadFailed } from "./countdown";
+import { CardGridSkeleton } from "./loading-skeleton";
 import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
 import { listProjects } from "./project-api";
@@ -92,7 +93,7 @@ export function SubscriptionsPanel({
 	}, [read, own, onCount]);
 	if (!read) {
 		return refusal === null ? (
-			<ReadingNow label="Reading subscriptions…" />
+			<CardGridSkeleton label="reading subscriptions" />
 		) : (
 			<ReadFailed
 				error={refusal}

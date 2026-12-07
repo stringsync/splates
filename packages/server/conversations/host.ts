@@ -45,6 +45,8 @@ export interface ConversationHost {
 	readonly cwd: string | null;
 	/** Under way while the agent starts or comes back, for a prompt to wait on. */
 	readonly opening: Promise<void> | null;
+	/** Whether the conversation is stopping off a removed worktree once the turn ends. */
+	readonly leavingWorktree: boolean;
 	now(): string;
 	set(next: Partial<ConversationState>): void;
 	changed(): void;

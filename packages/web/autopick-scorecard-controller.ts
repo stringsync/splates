@@ -8,6 +8,12 @@ export type AutopickScorecardEvents = { changed: undefined };
 
 export type ScoreRead = { scores: AutopickScores } | { error: string };
 
+/** The period and scores a revisit of the scorecard opens on before reading again. */
+export type ScorecardShown = {
+	period: PeriodId;
+	scores: AutopickScores | undefined;
+};
+
 /**
  * Loads Autopick scorecard outcomes for the selected period, discarding stale
  * responses when the period, rules, or mount changes.
@@ -24,12 +30,21 @@ export class AutopickScorecardController
 	private disposed = false;
 	private runs = 0;
 
+	constructor(
+		private readonly last: ScorecardShown = { period: "7d", scores: undefined },
+	) {
+		this.period = last.period;
+		this.read = last.scores === undefined ? undefined : { scores: last.scores };
+	}
+
 	/** Switches to `period`, clears the shown scorecard, and reads the new period. */
 	setPeriod(period: PeriodId): void {
 		if (period === this.period) {
 			return;
 		}
 		this.period = period;
+		this.last.period = period;
+		this.last.scores = undefined;
 		this.reload();
 	}
 
@@ -49,6 +64,7 @@ export class AutopickScorecardController
 					return;
 				}
 				this.read = { scores };
+				this.last.scores = scores;
 				this.dispatcher.dispatch("changed");
 			},
 			(error: unknown) => {

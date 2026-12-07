@@ -1,5 +1,13 @@
 import { describe, expect, test } from "bun:test";
-import { parseEvent, parseLaser, pickFrame } from "./pointer-events";
+import { FakeFs } from "core/system/testing";
+import type { Cdp, CdpEvent } from "./cdp-socket";
+import {
+	EVENTS_FILE,
+	PointerEvents,
+	parseEvent,
+	parseLaser,
+	pickFrame,
+} from "./pointer-events";
 import { POINTER_BINDING, pointerSource } from "./pointer-script";
 import { Scrubber } from "./scrubber";
 import { eventPointers } from "./timeline";
@@ -396,4 +404,137 @@ test("a mark event is listed in the timeline where a spoken line would be, with 
 			text: "reproducing: step 2 of 3 -> frames/0001-mark.jpg",
 		},
 	]);
+});
+
+test("consecutive recordings detach stale sessions, remove scripts, and ignore foreign binding events", async () => {
+	const fs = new FakeFs();
+	const listeners = new Set<(event: CdpEvent) => void>();
+	const sent: {
+		method: string;
+		params: Record<string, unknown>;
+		sessionId?: string;
+	}[] = [];
+	let nextSession = 0;
+	let nextScript = 0;
+	const cdp = {
+		send: async (
+			method: string,
+			params: Record<string, unknown> = {},
+			sessionId?: string,
+		) => {
+			sent.push({ method, params, sessionId });
+			switch (method) {
+				case "Target.getTargets":
+					return {
+						targetInfos: [
+							{ targetId: "tab-1", type: "page", url: "https://example.test/" },
+						],
+					};
+				case "Target.attachToTarget":
+					return { sessionId: `session-${++nextSession}` };
+				case "Page.addScriptToEvaluateOnNewDocument":
+					return { identifier: `script-${++nextScript}` };
+				default:
+					return {};
+			}
+		},
+		on: (listener: (event: CdpEvent) => void) => {
+			listeners.add(listener);
+			return {
+				dispose() {
+					listeners.delete(listener);
+				},
+			};
+		},
+	} as unknown as Cdp;
+	const emit = (event: CdpEvent) => {
+		for (const listener of listeners) {
+			listener(event);
+		}
+	};
+
+	const first = await PointerEvents.start({
+		cdp,
+		fs,
+		dir: "/s1",
+		scrubber: new Scrubber(),
+		skip: { skips: () => false },
+		observer: { laser() {}, event() {} },
+	});
+	first.dispose();
+	await first.flush();
+
+	expect(sent).toContainEqual({
+		method: "Page.removeScriptToEvaluateOnNewDocument",
+		params: { identifier: "script-1" },
+		sessionId: "session-1",
+	});
+	expect(sent).toContainEqual({
+		method: "Target.detachFromTarget",
+		params: { sessionId: "session-1" },
+		sessionId: undefined,
+	});
+
+	const lasers: string[] = [];
+	const observed: unknown[] = [];
+	const second = await PointerEvents.start({
+		cdp,
+		fs,
+		dir: "/s2",
+		scrubber: new Scrubber(),
+		skip: { skips: () => false },
+		observer: {
+			laser: (mode) => lasers.push(mode),
+			event: (event) => observed.push(event),
+		},
+	});
+
+	const clickPayload = JSON.stringify({
+		at: START + 1000,
+		type: "click",
+		x: 10,
+		y: 20,
+	});
+	const laserPayload = JSON.stringify({
+		at: START + 1100,
+		type: "laser",
+		on: true,
+		shape: "arrow",
+	});
+
+	// Simulate a stale session delivering the same binding events alongside the active session.
+	for (const sessionId of ["session-1", "session-2"]) {
+		emit({
+			method: "Runtime.bindingCalled",
+			sessionId,
+			params: { name: POINTER_BINDING, payload: clickPayload },
+		});
+		emit({
+			method: "Runtime.bindingCalled",
+			sessionId,
+			params: { name: POINTER_BINDING, payload: laserPayload },
+		});
+	}
+
+	second.dispose();
+	await second.flush();
+
+	expect(lasers).toEqual(["arrow"]);
+	expect(observed).toHaveLength(1);
+	const lines = (await fs.read(`/s2/${EVENTS_FILE}`))
+		.trim()
+		.split("\n")
+		.map((line) => JSON.parse(line));
+	expect(lines).toHaveLength(1);
+	expect(lines[0]).toMatchObject({ type: "click", at: START + 1000 });
+	expect(sent).toContainEqual({
+		method: "Page.removeScriptToEvaluateOnNewDocument",
+		params: { identifier: "script-2" },
+		sessionId: "session-2",
+	});
+	expect(sent).toContainEqual({
+		method: "Target.detachFromTarget",
+		params: { sessionId: "session-2" },
+		sessionId: undefined,
+	});
 });

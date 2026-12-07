@@ -1,3 +1,5 @@
+import { extname, relative, resolve } from "node:path";
+import type { Fs } from "core/system";
 import { z } from "zod";
 import type { Document } from "../storage";
 import type { RigCommands, RigListing } from "./rig-commands";
@@ -25,12 +27,23 @@ interface RigRoutesDeps {
 	trees: () => Promise<RunTree[]>;
 	/** Where presets are saved. */
 	presets: Document<RigPresets>;
+	/** Where logos are read from, relative to `root`. */
+	fs: Pick<Fs, "readBytes">;
+	root: string;
 }
+
+const LOGO_TYPES: Record<string, string> = {
+	".png": "image/png",
+	".svg": "image/svg+xml",
+	".ico": "image/x-icon",
+};
 
 /**
  * What the Rigs page calls: `GET /api/rigs` lists the rigs, runs, trees and
- * presets; `POST /api/rigs/start` and `/api/rigs/stop` start and stop a run;
- * `GET /api/rigs/log?id=&after=` reads a run's log; `PUT` and `DELETE
+ * presets; `POST /api/rigs/start` and `/api/rigs/stop` start and stop a run,
+ * `/api/rigs/restart` restarts one;
+ * `GET /api/rigs/log?id=&after=` reads a run's log; `GET
+ * /api/rigs/logo?group=&rig=` serves the logo a rig declares; `PUT` and `DELETE
  * /api/rigs/presets` save and drop a preset.
  */
 export class RigRoutes {
@@ -110,6 +123,28 @@ export class RigRoutes {
 			: Response.json({ error: `no run ${body.data.id}` }, { status: 404 });
 	};
 
+	/** `POST /api/rigs/restart` with `{ id }`: stops a run and starts it again with the same options. */
+	readonly restart = async (request: Request): Promise<Response> => {
+		const body = ID.safeParse(await request.json().catch(() => null));
+		if (!body.success) {
+			return Response.json({ error: "send { id }" }, { status: 400 });
+		}
+		try {
+			const run = await this.#deps.runs.restart(body.data.id);
+			return run === undefined
+				? Response.json({ error: `no run ${body.data.id}` }, { status: 404 })
+				: Response.json(run);
+		} catch (error) {
+			if (error instanceof RunRefused) {
+				return Response.json(
+					{ error: error.message },
+					{ status: error.status },
+				);
+			}
+			throw error;
+		}
+	};
+
 	/** `GET /api/rigs/log?id=<run>&after=<n>`: its lines after line n. */
 	readonly log = async (request: Request): Promise<Response> => {
 		const params = new URL(request.url).searchParams;
@@ -120,6 +155,42 @@ export class RigRoutes {
 		return log === null
 			? Response.json({ error: "no such run" }, { status: 404 })
 			: Response.json(log);
+	};
+
+	/** `GET /api/rigs/logo?group=<group>&rig=<rig>`: only the file that rig declares, inside the root. */
+	readonly logo = async (request: Request): Promise<Response> => {
+		const params = new URL(request.url).searchParams;
+		const listing = await this.listing();
+		const group = listing.groups.find(
+			(each) => each.name === params.get("group"),
+		);
+		const logo = group?.rigs.find(
+			(rig) => rig.name === params.get("rig"),
+		)?.logo;
+		const type =
+			logo === undefined ? undefined : LOGO_TYPES[extname(logo).toLowerCase()];
+		if (group === undefined || logo === undefined || type === undefined) {
+			return new Response("no logo", { status: 404 });
+		}
+		for (const base of [
+			this.#deps.root,
+			resolve(this.#deps.root, group.name),
+		]) {
+			const path = resolve(base, logo);
+			const inside = relative(base, path);
+			if (inside.startsWith("..") || resolve(inside) === inside) {
+				continue;
+			}
+			try {
+				const bytes = await this.#deps.fs.readBytes(path);
+				return new Response(new Blob([new Uint8Array(bytes)]), {
+					headers: { "content-type": type, "cache-control": "no-cache" },
+				});
+			} catch {
+				// Fall through to the group's project folder when not at the repo root.
+			}
+		}
+		return new Response("no logo", { status: 404 });
 	};
 
 	/** `PUT /api/rigs/presets` with `{ group, rig, name, values }`; `DELETE` with no `values`. */

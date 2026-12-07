@@ -50,7 +50,9 @@ describe("App's reads that never answer", () => {
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: "Try again" })),
 		);
-		expect(view.getByText("Reading your setup…")).toBeTruthy();
+		expect(
+			view.getByRole("region", { name: "reading your setup" }),
+		).toBeTruthy();
 		await gaveUp();
 		testing.unhang();
 		await act(async () =>
@@ -68,16 +70,16 @@ describe("App's reads that never answer", () => {
 		const view = await openTab(/Billing$/);
 
 		await waitFor(() =>
-			expect(view.getByText("Reading budgets…")).toBeTruthy(),
+			expect(view.getByLabelText("Reading budgets")).toBeTruthy(),
 		);
 		await waitFor(() => expect(view.getByText(NO_ANSWER)).toBeTruthy());
-		expect(view.queryByText("Reading budgets…")).toBeNull();
+		expect(view.queryByLabelText("Reading budgets")).toBeNull();
 		testing.unhang();
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: "Try again" })),
 		);
 
 		await waitFor(() => expect(view.queryByText(NO_ANSWER)).toBeNull());
-		expect(view.queryByText("Reading budgets…")).toBeNull();
+		expect(view.queryByLabelText("Reading budgets")).toBeNull();
 	});
 });

@@ -3,6 +3,7 @@ import { type JSX, useContext, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { Input } from "#web/components/ui/input.tsx";
 import { cn } from "#web/lib/utils.ts";
+import { DetailFeedSkeleton } from "./loading-skeleton";
 import { NavigationContext } from "./navigation";
 import { addProject, commitProject } from "./project-api";
 import { projectUrl } from "./project-places";
@@ -159,11 +160,18 @@ export function Opening({
 		return <NoProject message={missing} />;
 	}
 	return waiting ? (
-		<div
-			role="status"
-			className="flex flex-1 items-center justify-center px-4 py-24 text-muted-foreground text-sm"
-		>
-			Opening {name}
+		<div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col px-5 pt-6 pb-10">
+			<DetailFeedSkeleton
+				label={`Opening ${name}`}
+				heading={
+					<p
+						role="status"
+						className="font-medium text-[13px] text-muted-foreground leading-snug"
+					>
+						Opening {name}
+					</p>
+				}
+			/>
 		</div>
 	) : null;
 }

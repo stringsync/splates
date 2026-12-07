@@ -36,8 +36,6 @@ export function moved(
 	}
 }
 
-const NONE_CHANGED: ReadonlyMap<number, string | null> = new Map();
-
 export function StepsBody({
 	steps,
 	done,
@@ -46,7 +44,6 @@ export function StepsBody({
 	preview,
 	togglePreview,
 	hint,
-	changed = NONE_CHANGED,
 }: {
 	steps: Steps;
 	done: number;
@@ -56,8 +53,6 @@ export function StepsBody({
 	togglePreview: (step: number) => void;
 	/** Whether the step they are on says how to mark it done. */
 	hint: boolean;
-	/** The steps the agent changed in its last version, with their old words. */
-	changed?: ReadonlyMap<number, string | null>;
 }): JSX.Element {
 	return (
 		<CopyableCode value>
@@ -69,7 +64,6 @@ export function StepsBody({
 				preview={preview}
 				togglePreview={togglePreview}
 				hint={hint}
-				changed={changed}
 			/>
 		</CopyableCode>
 	);
@@ -83,7 +77,6 @@ function StepsList({
 	preview,
 	togglePreview,
 	hint,
-	changed,
 }: {
 	steps: Steps;
 	done: number;
@@ -92,7 +85,6 @@ function StepsList({
 	preview: number | null;
 	togglePreview: (step: number) => void;
 	hint: boolean;
-	changed: ReadonlyMap<number, string | null>;
 }): JSX.Element {
 	const count = steps.steps.length;
 	return (
@@ -119,7 +111,6 @@ function StepsList({
 						at={i < done ? "past" : i === done ? "here" : "ahead"}
 						previewed={i === preview}
 						hint={hint}
-						was={changed.has(i) ? (changed.get(i) ?? null) : undefined}
 						onDone={() => place(i + 1)}
 						onUndo={() => place(i)}
 						onPreview={() => togglePreview(i)}
@@ -171,7 +162,6 @@ function Step({
 	at,
 	previewed,
 	hint,
-	was,
 	onDone,
 	onUndo,
 	onPreview,
@@ -181,8 +171,6 @@ function Step({
 	at: "past" | "here" | "ahead";
 	previewed: boolean;
 	hint: boolean;
-	/** What it said before the agent changed it: null for a new step, undefined for one unchanged. */
-	was: string | null | undefined;
 	onDone: () => void;
 	onUndo: () => void;
 	onPreview: () => void;
@@ -193,11 +181,6 @@ function Step({
 	const cut = text.indexOf("\n");
 	const line = cut === -1 ? text : text.slice(0, cut);
 	const detail = cut === -1 ? "" : text.slice(cut + 1).trim();
-	const updated = was !== undefined && (
-		<span className="shrink-0 rounded-full bg-violet-500/15 px-2 font-semibold text-[10px] text-violet-700 uppercase tracking-[0.04em] dark:text-violet-300">
-			Updated
-		</span>
-	);
 	return (
 		<li
 			aria-current={here ? "step" : undefined}
@@ -234,7 +217,6 @@ function Step({
 						>
 							{here ? "You are here" : "Preview"}
 						</span>
-						{open && updated}
 						{here && hint && (
 							<span className="ml-auto text-muted-foreground/80 text-xs @max-md:hidden">
 								tap the circle ·{" "}
@@ -273,7 +255,6 @@ function Step({
 								"line-through decoration-muted-foreground/40",
 						)}
 					/>
-					{!open && updated}
 					{!here && (
 						<ChevronDownIcon
 							aria-hidden
@@ -284,14 +265,8 @@ function Step({
 						/>
 					)}
 				</div>
-				{/* Its old words and what is indented under its line: detail, a command. */}
+				{/* What is indented under its line: detail, a command. */}
 				<Fold open={open}>
-					{was !== undefined && was !== null && (
-						<Markdown
-							text={was.split("\n")[0] ?? ""}
-							className="mt-0.5 text-[13px] text-muted-foreground line-through decoration-muted-foreground/50 [&_p]:my-0"
-						/>
-					)}
 					{detail !== "" && (
 						<Markdown
 							text={linkedUrls(detail)}

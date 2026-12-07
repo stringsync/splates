@@ -95,7 +95,16 @@ export class RulesEditor implements Eventful<RulesEditorEvents> {
 	/** Whether a save is still waiting on the server. */
 	saving = false;
 
-	constructor(private readonly store: RulesStore = HTTP_RULES) {}
+	private read = false;
+
+	constructor(
+		private readonly store: RulesStore = HTTP_RULES,
+		private readonly last: { view: AutopickRulesView | null } = { view: null },
+	) {
+		if (last.view !== null) {
+			this.take(last.view);
+		}
+	}
 
 	/** Whether the draft differs from what the server holds. */
 	get dirty(): boolean {
@@ -131,13 +140,19 @@ export class RulesEditor implements Eventful<RulesEditorEvents> {
 		return this.draft.holdout ?? DEFAULT_HOLDOUT;
 	}
 
-	/** Reads the rules, unless they were read already. */
+	/** Reads the rules, unless this editor read them already; edits made meanwhile stay. */
 	async load(): Promise<void> {
-		if (this.saved !== null) {
+		if (this.read) {
 			return;
 		}
+		this.read = true;
 		try {
-			this.take(await this.store.read());
+			const view = await this.store.read();
+			const draft = this.dirty ? this.draft : null;
+			this.take(view);
+			if (draft !== null) {
+				this.draft = draft;
+			}
 			this.loadProblem = null;
 		} catch (error) {
 			this.loadProblem = messageOf(error);
@@ -533,6 +548,7 @@ export class RulesEditor implements Eventful<RulesEditorEvents> {
 	}
 
 	private take(view: AutopickRulesView): void {
+		this.last.view = view;
 		this.saved = view.rules;
 		this.draft = view.rules;
 		this.agents = view.agents;

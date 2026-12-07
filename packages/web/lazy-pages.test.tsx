@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { Duration } from "core/time";
 import { onDemand } from "./lazy-pages";
+import { CardGridSkeleton } from "./loading-skeleton";
 import { act, cleanup, fireEvent, render, Testing, waitFor } from "./testing";
 
 describe("onDemand's page chunk", () => {
@@ -47,6 +48,19 @@ describe("onDemand's page chunk", () => {
 
 		expect(second.getByText("the page")).toBeTruthy();
 		expect(second.queryByRole("status")).toBeNull();
+	});
+
+	it("shows the matching skeleton fallback immediately while the chunk loads", () => {
+		const Page = onDemand(
+			() => new Promise<never>(() => {}),
+			<CardGridSkeleton label="Loading ships" waiting={false} />,
+		);
+		const view = render(<Page />);
+
+		expect(view.getByRole("region", { name: "Loading ships" })).toBeTruthy();
+		expect(
+			view.container.querySelector('[data-slot="loading-skeleton"]'),
+		).toBeTruthy();
 	});
 
 	it("says why a chunk that failed did", async () => {

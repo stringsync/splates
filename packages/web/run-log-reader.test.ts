@@ -24,4 +24,25 @@ describe("RunLogReader", () => {
 		expect(asked.slice(0, 3)).toEqual([0, 1, 2]);
 		expect(reader.lines.map((line) => line.text)).toEqual(["one", "two"]);
 	});
+
+	it("keeps each line once when reads overlap", async () => {
+		const reader = new RunLogReader(
+			{
+				runLog: async (_id, after) => {
+					await Bun.sleep(15);
+					return {
+						lines: [1, 2]
+							.filter((line) => line > after)
+							.map((line) => ({ n: line, text: `${line}` })),
+						last: 2,
+					};
+				},
+			},
+			"fixture/echo@main",
+		);
+		reader.watch(5);
+		await Bun.sleep(60);
+		reader.dispose();
+		expect(reader.lines.map((line) => line.text)).toEqual(["1", "2"]);
+	});
 });

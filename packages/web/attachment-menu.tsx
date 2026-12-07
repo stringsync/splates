@@ -205,7 +205,7 @@ export function AttachedMenu({
 							className="size-3 shrink-0 text-destructive"
 						/>
 					) : null}
-					<ChipFace {...placed} />
+					<ChipFace {...placed} marked={marks > 0} />
 				</DropdownMenuTrigger>
 				<DropdownMenuContent className="w-auto">
 					<DropdownMenuItem disabled={src === undefined} onClick={view}>

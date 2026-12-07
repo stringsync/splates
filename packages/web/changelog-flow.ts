@@ -32,6 +32,12 @@ export interface ChangelogState {
 	picked: string | undefined;
 }
 
+/** What a revisit of the Changelog page opens on before it reads again. */
+export type ChangelogShown = Pick<
+	ChangelogState,
+	"projects" | "feed" | "picked"
+>;
+
 /**
  * Reads the changelogs a page at a time: `read` loads the first page of the
  * project picked, `more` the next, and `pick` starts over for another.
@@ -52,7 +58,14 @@ export class ChangelogFlow implements Eventful<ChangelogEvents> {
 
 	constructor(
 		private readonly load: (query: ChangelogQuery) => Promise<ChangelogPage>,
-	) {}
+		private readonly last: ChangelogShown = {
+			projects: [],
+			feed: undefined,
+			picked: undefined,
+		},
+	) {
+		this.state = { ...this.state, ...last };
+	}
 
 	/** Reads the first page of the project picked; a failure shows as `failed`. */
 	async read(): Promise<void> {
@@ -135,6 +148,9 @@ export class ChangelogFlow implements Eventful<ChangelogEvents> {
 			return;
 		}
 		this.state = { ...this.state, ...change };
+		this.last.projects = this.state.projects;
+		this.last.feed = this.state.feed;
+		this.last.picked = this.state.picked;
 		this.#dispatcher.dispatch("changed");
 	}
 }

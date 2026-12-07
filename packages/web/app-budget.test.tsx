@@ -77,7 +77,7 @@ describe("App's budget", () => {
 		);
 
 		expect((await card(view, "som")).textContent).toContain("4.2m of 7m");
-		expect(view.queryByText("Reading budgets…")).toBeNull();
+		expect(view.queryByLabelText("Reading budgets")).toBeNull();
 		expect(
 			testing.asked.filter((path) => path.endsWith("/api/budgets")).length,
 		).toBe(asked + 1);

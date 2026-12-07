@@ -108,27 +108,6 @@ export function versionsOf(
 }
 
 /**
- * The steps of `next` that differ from `before`, by number from 0, each with
- * the words it had; a step `before` lacked has none.
- */
-export function changedSteps(
-	before: Steps | null,
-	next: Steps,
-): Map<number, string | null> {
-	const changed = new Map<number, string | null>();
-	if (before === null) {
-		return changed;
-	}
-	next.steps.forEach((text, i) => {
-		const was = before.steps[i];
-		if (was !== text) {
-			changed.set(i, was ?? null);
-		}
-	});
-	return changed;
-}
-
-/**
  * What the person sends from a Steps card's Done: that they are finished,
  * how many steps they checked off, which need not be all of them, and any
  * note they wrote, below.

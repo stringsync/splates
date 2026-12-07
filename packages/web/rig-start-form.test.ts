@@ -104,6 +104,7 @@ function run(tree: string): RunView {
 		label: "Echo server",
 		tree,
 		exposure: "tunnel",
+		logo: false,
 		slot: null,
 		values: {},
 		preset: null,

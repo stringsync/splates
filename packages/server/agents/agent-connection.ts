@@ -188,6 +188,11 @@ export class AgentConnection {
 		return this.session;
 	}
 
+	/** The directory where the current ACP session was created, or null before one opens. */
+	get sessionDirectory(): string | null {
+		return this.sessionCwd;
+	}
+
 	/** Whether the agent's process is up and speaking ACP. */
 	get connected(): boolean {
 		return this.connection !== null && !this.connection.signal.aborted;

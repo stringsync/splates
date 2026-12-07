@@ -2,6 +2,7 @@ import type { PlanView, SpendReport } from "@splates/server/spend";
 import { SystemWallClock } from "core/time";
 import type { JSX, ReactNode } from "react";
 import { Card } from "#web/components/ui/card.tsx";
+import { Skeleton } from "#web/components/ui/skeleton.tsx";
 import {
 	apiTotal,
 	missingPlans,
@@ -61,17 +62,19 @@ export function Headline({
 					<span className="flex items-center gap-1 text-muted-foreground text-sm">
 						{title}
 					</span>
-					{report === null ? (
+					{report === null && reading && !picking ? (
 						<span
-							role={reading ? "status" : undefined}
-							className="flex h-12 items-center gap-3 text-muted-foreground text-sm"
+							role="status"
+							aria-label="Reading spend"
+							aria-busy="true"
+							className="flex h-12 items-center gap-3"
 						>
-							{picking
-								? "Pick the first and last day to total."
-								: reading
-									? "Reading spend…"
-									: "Not read"}
-							{!picking && reading && <StillWaiting />}
+							<Skeleton className="h-10 w-36" />
+							<StillWaiting />
+						</span>
+					) : report === null ? (
+						<span className="flex h-12 items-center gap-3 text-muted-foreground text-sm">
+							{picking ? "Pick the first and last day to total." : "Not read"}
 						</span>
 					) : (
 						<span className="font-semibold text-5xl leading-none tracking-tight tabular-nums">

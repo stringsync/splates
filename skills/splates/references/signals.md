@@ -4,10 +4,7 @@ Do not poll in a background loop, sleep, schedule a wakeup with your harness's
 own tools, or hand the wait back to the user for a fact outside your own
 process (a site, a cloud deploy, another agent's work). Fire and wait on a named signal,
 `<project>.<name>`, which shows a card in the conversation and on the Signals
-page. Whenever a conversation stays open waiting on something, use
-`splates signal wait` so the user has a visible wait card; never end a turn in
-plain prose saying you are waiting for something to finish. Your own long
-command (a build or test run in the background) stays a background command:
+page. A build or test you started stays a background command until
 your harness wakes you when it exits.
 
 ## `#<project>.<name>` references

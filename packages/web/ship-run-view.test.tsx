@@ -200,7 +200,7 @@ describe("ShipRunScreen", () => {
 	test("shows the steps in order, each target waiting, then live as it runs", async () => {
 		const fake = fakeServer();
 		const view = render(<ShipRunScreen id="run-1" server={fake.server} />);
-		expect(view.getByText("Reading the run…")).toBeTruthy();
+		expect(view.getByRole("region", { name: "reading the run" })).toBeTruthy();
 		await fake.open(run());
 
 		const first = view.getByRole("region", { name: "Group 1" });

@@ -2,7 +2,8 @@ import { useReactive } from "core/react";
 import { type JSX, useEffect, useState } from "react";
 import { Card, CardList } from "#web/components/ui/card.tsx";
 import { quarantined } from "./api";
-import { ReadFailed, ReadingNow } from "./countdown";
+import { ReadFailed } from "./countdown";
+import { StackedBlocksSkeleton } from "./loading-skeleton";
 import { PageSection } from "./page-section";
 import { FilterPill, FilterPills } from "./page-tabs";
 import { TasksByBoard } from "./stats-boards";
@@ -70,7 +71,9 @@ export function StatsPage({ report }: { report: StatsReport }): JSX.Element {
 				<ReadFailed error={error} onRetry={() => void report.refresh()} />
 			)}
 			{stats === null ? (
-				error === null && <ReadingNow label="Reading stats…" />
+				error === null && (
+					<StackedBlocksSkeleton label="Reading stats" blocks={3} />
+				)
 			) : empty ? (
 				<p className="text-muted-foreground text-sm">
 					No task has ended since splates started counting. Each one merged or

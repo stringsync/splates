@@ -13,7 +13,7 @@ import { Switch } from "#web/components/ui/switch.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { LineupsTab } from "./autopick-lineups";
 import { RoutesTab } from "./autopick-routes";
-import { ReadingNow } from "./countdown";
+import { StackedBlocksSkeleton } from "./loading-skeleton";
 import { PageSection } from "./page-section";
 import { Refusal, useRefusal } from "./refusal";
 import type { RulesEditor } from "./rules-editor";
@@ -64,7 +64,7 @@ export function RulesEditorView({
 		);
 	}
 	if (saved === null) {
-		return <ReadingNow label="Reading your Autopick settings…" />;
+		return <StackedBlocksSkeleton label="Reading your Autopick settings" />;
 	}
 	return (
 		<div className="flex flex-col gap-6">

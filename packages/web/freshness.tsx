@@ -22,7 +22,8 @@ import {
 import { cn } from "#web/lib/utils.ts";
 import type { ConversationFeed } from "./conversation-feed";
 import type { Feed } from "./feed";
-import { LoadingState, Spinner } from "./pending";
+import { ListRowsSkeleton } from "./loading-skeleton";
+import { Spinner } from "./pending";
 import { SIGN_IN } from "./sign-in";
 import { WAKES } from "./wakes";
 
@@ -203,9 +204,8 @@ export function RefreshStatus({
 	);
 }
 
-/** Widths of each placeholder row's name, project and preview, in rems. */
 /**
- * Shows a spinner until the first listing arrives.
+ * Shows calm static list rows until the first listing arrives.
  * Pass `className` to fit the inbox layout.
  */
 export function InboxLoading({
@@ -213,7 +213,13 @@ export function InboxLoading({
 }: {
 	className?: string;
 }): JSX.Element {
-	return <LoadingState label="Loading inbox" className={className} />;
+	return (
+		<ListRowsSkeleton
+			label="Loading inbox"
+			role="status"
+			className={className}
+		/>
+	);
 }
 
 /**

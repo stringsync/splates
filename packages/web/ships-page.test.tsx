@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { PageReadings, PageReadingsContext } from "./page-readings";
 import { SHIP_BUS } from "./ship-run-bus";
 import { ShipsPage } from "./ships-page";
 import { cleanup, fireEvent, render, waitFor, within } from "./testing-library";
@@ -27,6 +28,31 @@ describe("ShipsPage", () => {
 		globalThis.fetch = (async () =>
 			Response.json(listing)) as unknown as typeof fetch;
 	};
+
+	test("opens a revisit on the last targets, and a new project on the skeleton", async () => {
+		serve({ targets: [plan("@stringsync/mdom", "patch")], errors: [] });
+		const shown = (readings: PageReadings) =>
+			render(
+				<PageReadingsContext value={readings}>
+					<ShipsPage />
+				</PageReadingsContext>,
+			);
+		const readings = new PageReadings();
+		const first = shown(readings);
+		expect(await first.findByText("@stringsync/mdom")).toBeTruthy();
+		first.unmount();
+
+		globalThis.fetch = (async (url: string) =>
+			String(url).includes("/runs")
+				? Response.json([])
+				: new Promise(() => {})) as unknown as typeof fetch;
+		const again = shown(readings);
+		expect(await again.findByText("@stringsync/mdom")).toBeTruthy();
+		again.unmount();
+
+		const fresh = shown(new PageReadings());
+		expect(await fresh.findByLabelText("reading the targets")).toBeTruthy();
+	});
 
 	test("lists every target flat, a deploy marked, and Next waits on a pick", async () => {
 		serve({

@@ -1,4 +1,4 @@
-import { recPrompt } from "@splates/server/rec/browser";
+import { type RecState, recPrompt } from "@splates/server/rec/browser";
 import { useDisposerEffect, useReactive, useResource } from "core/react";
 import { ChevronRightIcon, Circle, DicesIcon, HistoryIcon } from "lucide-react";
 import {
@@ -22,6 +22,8 @@ import { Switch } from "#web/components/ui/switch.tsx";
 import type { ConversationFeed } from "./conversation-feed";
 import { Dispatching } from "./dispatching";
 import { GalleryCard } from "./gallery-card";
+import { DetailFeedSkeleton } from "./loading-skeleton";
+import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
 import { RecAutoSendRow } from "./rec-auto-send-row";
 import { RecCloudLogs } from "./rec-cloud-logs";
@@ -121,7 +123,13 @@ const HISTORY = "history";
 /** What `#rec` shows: a name and what else to follow. */
 function RecStart(): JSX.Element {
 	const nameId = useId();
-	const controller = useResource(() => new RecStartController(), []);
+	const last = useReading("rec", () => ({
+		state: undefined as RecState | undefined,
+	}));
+	const controller = useResource(
+		() => new RecStartController(undefined, last),
+		[last],
+	);
 	useDisposerEffect(
 		(disposer) => disposer.use(controller.start()),
 		[controller],
@@ -212,7 +220,9 @@ function RecStart(): JSX.Element {
 					</p>
 				)}
 				{outcome !== undefined && <SavedRow outcome={outcome} />}
-				{running && state !== undefined ? (
+				{state === undefined ? (
+					<DetailFeedSkeleton label="Loading rec" />
+				) : running ? (
 					<Live
 						status={state.status}
 						host={state.host}

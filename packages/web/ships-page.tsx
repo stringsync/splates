@@ -18,11 +18,12 @@ import { PLANNER_COLUMN } from "./history-row";
 import { cn } from "./lib/utils";
 import { SHIP_HISTORY, shipRunAddress } from "./page-address";
 import { PageHeaderIconButton } from "./page-header";
+import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
 import { RouteTrail } from "./route-trail";
 import { ShipAgents } from "./ship-agents";
 import { ShipAutoApprove } from "./ship-auto-approve";
-import { ShipFlow } from "./ship-flow";
+import { ShipFlow, type ShipsRead } from "./ship-flow";
 import { ShipHeading } from "./ship-heading";
 import { backToShipDepth, shipDepth, useShipHistory } from "./ship-history";
 import { ShipNeededFirst } from "./ship-needed-first";
@@ -68,8 +69,9 @@ export function ShipsPage({
 	onRun?: (id: string) => void;
 	onClose?: () => void;
 }): JSX.Element | null {
+	const last = useReading<ShipsRead>("ships", () => ({}));
 	const [flow] = useState(() => {
-		const next = new ShipFlow({ plan: shipPlan, start: startShip });
+		const next = new ShipFlow({ plan: shipPlan, start: startShip }, last);
 		const known = knownShippedActive();
 		if (known !== null) {
 			if (known.status === "running") {

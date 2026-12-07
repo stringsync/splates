@@ -102,16 +102,31 @@ export function attachmentIn(href: string | undefined): Placed | null {
 		: { shelf: link[1] as Shelf, at: Number(link[2]) };
 }
 
-/** What an attachment's chip shows: its kind's icon, and its name. */
-export function ChipFace({ shelf, at }: Placed): JSX.Element {
+/**
+ * What an attachment's chip shows: its kind's icon, and its name, with a pink
+ * dot on the chip's corner when `marked` (an image marked up). The chip must
+ * be positioned, as `ATTACHMENT_CHIP` is.
+ */
+export function ChipFace({
+	shelf,
+	at,
+	marked = false,
+}: Placed & { marked?: boolean }): JSX.Element {
 	const Icon = shelf === "image" ? ImageIcon : FileIcon;
 	return (
 		<>
 			<Icon aria-hidden className="size-3 shrink-0 text-muted-foreground" />
 			{attachmentName(shelf, at - 1)}
+			{marked && (
+				<span
+					role="img"
+					aria-label="marked up"
+					className="-top-1 -right-1 absolute size-[7px] rounded-full bg-pink-500 ring-2 ring-background"
+				/>
+			)}
 		</>
 	);
 }
 
 export const ATTACHMENT_CHIP =
-	"inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 align-middle font-medium text-foreground/90 text-xs";
+	"relative inline-flex h-6 shrink-0 items-center gap-1 rounded-md border px-1.5 align-middle font-medium text-foreground/90 text-xs";

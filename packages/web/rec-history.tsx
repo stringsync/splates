@@ -8,8 +8,9 @@ import { SystemWallClock } from "core/time";
 import { SearchIcon, VideoIcon } from "lucide-react";
 import { type JSX, useEffect } from "react";
 import { Input } from "#web/components/ui/input.tsx";
-import { LoadingState } from "#web/pending.tsx";
 import { GalleryCard, GalleryGrid } from "./gallery-card";
+import { DetailFeedSkeleton } from "./loading-skeleton";
+import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
 import { bytesText, clock } from "./rec-format";
 import { RecHistoryController } from "./rec-history-controller";
@@ -23,7 +24,13 @@ const WEEK = 7 * 24 * 60 * 60 * 1000;
  * narrows them by name or by what was said, and each card opens its session.
  */
 export function RecHistory(): JSX.Element {
-	const controller = useResource(() => new RecHistoryController(), []);
+	const last = useReading("rec-history", () => ({
+		store: undefined as RecSessions | undefined,
+	}));
+	const controller = useResource(
+		() => new RecHistoryController(undefined, last),
+		[last],
+	);
 	const { store, failed, query, matches } = useReactive(
 		controller,
 		(each) => ({
@@ -65,7 +72,7 @@ export function RecHistory(): JSX.Element {
 						Rec's sessions could not be read. Is rec installed?
 					</p>
 				) : (
-					<LoadingState label="Loading sessions" />
+					<DetailFeedSkeleton label="Loading sessions" blocks={3} />
 				)
 			) : shown.length === 0 ? (
 				<p className="text-muted-foreground text-sm">

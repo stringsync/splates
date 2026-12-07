@@ -153,7 +153,7 @@ describe("StepsCard", () => {
 		expect(current(view.container)).toContain("Open the dashboard.");
 	});
 
-	it("marks the steps a newer version changed, with their old words, keeping the place", async () => {
+	it("shows only a newer version's words for a changed step, keeping the place", async () => {
 		localStorage.clear();
 		const first = render(<StepsCard steps={STEPS} />);
 		await act(async () =>
@@ -172,11 +172,9 @@ describe("StepsCard", () => {
 		const view = render(<StepsCard steps={fixed} versions={[STEPS, fixed]} />);
 
 		const here = view.container.querySelector('[aria-current="step"]');
-		expect(here?.textContent).toContain("Updated");
 		expect(here?.textContent).toContain("Copy it from the ⋯ menu.");
-		expect(here?.querySelector(".line-through")?.textContent).toBe(
-			"Copy the secret.",
-		);
+		expect(here?.textContent).not.toContain("Copy the secret.");
+		expect(here?.textContent).not.toContain("Updated");
 	});
 
 	it("folds a version a newer one replaced", () => {

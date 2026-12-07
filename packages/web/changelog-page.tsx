@@ -11,11 +11,17 @@ import {
 	changelogMediaUrl,
 	changelogPage,
 } from "./api/changelog";
-import { type ChangelogFeed, ChangelogFlow } from "./changelog-flow";
+import {
+	type ChangelogFeed,
+	ChangelogFlow,
+	type ChangelogShown,
+} from "./changelog-flow";
 import { Button } from "./components/ui/button";
-import { Skeleton } from "./components/ui/skeleton";
 import { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
+import { ReadFailed } from "./countdown";
 import { useNearEnd } from "./hooks/use-near-end";
+import { DetailFeedSkeleton } from "./loading-skeleton";
+import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
 import { TopBar } from "./top-bar";
 
@@ -32,7 +38,12 @@ export function ChangelogPage({
 }: {
 	load?: (query: ChangelogQuery) => Promise<ChangelogData>;
 } = {}): JSX.Element {
-	const flow = useResource(() => new ChangelogFlow(load), [load]);
+	const last = useReading<ChangelogShown>("changelog", () => ({
+		projects: [],
+		feed: undefined,
+		picked: undefined,
+	}));
+	const flow = useResource(() => new ChangelogFlow(load, last), [load, last]);
 	useEffect(() => {
 		void flow.read();
 	}, [flow]);
@@ -71,9 +82,11 @@ export function ChangelogPage({
 			/>
 			<div className="flex w-full min-w-0 flex-col">
 				{failed !== undefined && feed === undefined && (
-					<p className="text-destructive text-sm">{failed}</p>
+					<ReadFailed error={failed} onRetry={() => void flow.read()} />
 				)}
-				{feed === undefined && failed === undefined && <Loading />}
+				{feed === undefined && failed === undefined && (
+					<DetailFeedSkeleton label="Reading changelog" blocks={3} />
+				)}
 				{feed !== undefined && projects.length === 0 && (
 					<p className="text-muted-foreground text-sm">
 						No project keeps a <Code>changelog/</Code> folder yet.
@@ -87,16 +100,6 @@ export function ChangelogPage({
 				)}
 			</div>
 		</>
-	);
-}
-
-function Loading(): JSX.Element {
-	return (
-		<div className="flex flex-col gap-3 border-border border-t py-8">
-			<Skeleton className="h-4 w-24" />
-			<Skeleton className="h-4 w-3/4" />
-			<Skeleton className="h-40 w-full" />
-		</div>
 	);
 }
 

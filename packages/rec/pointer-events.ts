@@ -19,9 +19,13 @@ export class PointerEvents implements Resource {
 	private readonly attached = new Set<string>();
 	private readonly frames: Frame[] = [];
 	private readonly pending = new Set<Promise<void>>();
+	private readonly detaching = new Set<Promise<void>>();
 	private writing = Promise.resolve();
 	private stills = 0;
+	private disposed = false;
 	private readonly sessions = new Map<string, string>();
+	private readonly sessionTargets = new Map<string, string>();
+	private readonly scripts = new Map<string, string>();
 	private readonly snapshots: PageSnapshots;
 	counts = { events: 0, stills: 0 };
 
@@ -35,10 +39,7 @@ export class PointerEvents implements Resource {
 					return id ? this.sessions.get(id) : undefined;
 				},
 				saved: (event, session) =>
-					this.record(
-						event,
-						[...this.sessions].find(([, id]) => id === session)?.[0],
-					),
+					this.record(event, this.sessionTargets.get(session)),
 			}),
 		);
 		this.disposer.use(opts.cdp.on(this.receive));
@@ -85,14 +86,45 @@ export class PointerEvents implements Resource {
 		await this.snapshots.flush();
 		await Promise.all([...this.pending]);
 		await this.writing;
+		await Promise.all([...this.detaching]);
 	}
 
 	dispose(): void {
+		if (this.disposed) {
+			return;
+		}
+		this.disposed = true;
 		this.disposer.dispose();
+		for (const sessionId of this.sessionTargets.keys()) {
+			this.detach(sessionId, this.scripts.get(sessionId));
+		}
+		this.sessions.clear();
+		this.sessionTargets.clear();
+		this.scripts.clear();
+		this.attached.clear();
+	}
+
+	private detach(sessionId: string, scriptId?: string): void {
+		const { cdp } = this.opts;
+		const job = (async () => {
+			if (scriptId) {
+				await cdp
+					.send(
+						"Page.removeScriptToEvaluateOnNewDocument",
+						{ identifier: scriptId },
+						sessionId,
+					)
+					.catch(() => {});
+			}
+			await cdp.send("Target.detachFromTarget", { sessionId }).catch(() => {});
+		})();
+		this.detaching.add(job);
+		void job.finally(() => this.detaching.delete(job));
 	}
 
 	private async attach(info: TargetInfo): Promise<void> {
 		if (
+			this.disposed ||
 			info.type !== "page" ||
 			this.attached.has(info.targetId) ||
 			this.opts.skip.skips(info.url)
@@ -101,13 +133,21 @@ export class PointerEvents implements Resource {
 		}
 		this.attached.add(info.targetId);
 		const { cdp } = this.opts;
+		let sessionId: string | undefined;
+		let scriptId: string | undefined;
 		try {
-			const { sessionId } = await cdp.send<{ sessionId: string }>(
+			const attached = await cdp.send<{ sessionId: string }>(
 				"Target.attachToTarget",
 				{ targetId: info.targetId, flatten: true },
 			);
+			sessionId = attached.sessionId;
+			if (this.disposed) {
+				this.detach(sessionId);
+				return;
+			}
 			const source = pointerSource();
 			this.sessions.set(info.targetId, sessionId);
+			this.sessionTargets.set(sessionId, info.targetId);
 			await cdp.send("Runtime.enable", {}, sessionId);
 			await cdp.send(
 				"Runtime.addBinding",
@@ -115,15 +155,32 @@ export class PointerEvents implements Resource {
 				sessionId,
 			);
 			await cdp.send("Page.enable", {}, sessionId);
-			await cdp.send(
+			const added = await cdp.send<{ identifier?: string }>(
 				"Page.addScriptToEvaluateOnNewDocument",
 				{ source },
 				sessionId,
 			);
+			scriptId = added?.identifier;
+			if (scriptId) {
+				this.scripts.set(sessionId, scriptId);
+			}
+			if (this.disposed) {
+				this.sessions.delete(info.targetId);
+				this.sessionTargets.delete(sessionId);
+				this.scripts.delete(sessionId);
+				this.detach(sessionId, scriptId);
+				return;
+			}
 			await cdp.send("Runtime.evaluate", { expression: source }, sessionId);
 		} catch {
 			// The tab closed while it was being attached.
 			this.attached.delete(info.targetId);
+			if (sessionId) {
+				this.sessions.delete(info.targetId);
+				this.sessionTargets.delete(sessionId);
+				this.scripts.delete(sessionId);
+				this.detach(sessionId, scriptId);
+			}
 		}
 	}
 
@@ -136,7 +193,27 @@ export class PointerEvents implements Resource {
 			void this.attach(params.targetInfo as TargetInfo);
 			return;
 		}
+		if (method === "Target.detachedFromTarget") {
+			const detached =
+				typeof params.sessionId === "string" ? params.sessionId : undefined;
+			if (detached) {
+				const targetId = this.sessionTargets.get(detached);
+				this.sessionTargets.delete(detached);
+				this.scripts.delete(detached);
+				if (targetId && this.sessions.get(targetId) === detached) {
+					this.sessions.delete(targetId);
+					this.attached.delete(targetId);
+				}
+			}
+			return;
+		}
 		if (method !== "Runtime.bindingCalled" || params.name !== POINTER_BINDING) {
+			return;
+		}
+		const targetId = event.sessionId
+			? this.sessionTargets.get(event.sessionId)
+			: undefined;
+		if (!targetId) {
 			return;
 		}
 		const payload = String(params.payload);
@@ -153,10 +230,7 @@ export class PointerEvents implements Resource {
 			) {
 				this.snapshots.capture(event.sessionId, parsed.type, parsed.at);
 			}
-			this.record(
-				parsed,
-				[...this.sessions].find(([, id]) => id === event.sessionId)?.[0],
-			);
+			this.record(parsed, targetId);
 		}
 	};
 

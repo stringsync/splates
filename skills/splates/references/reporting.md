@@ -1,8 +1,6 @@
 # Reporting
 
-The Merged, Removed, Blocked and Done cards, and what any task outcome says,
-are in SKILL.md (step 7 and Core formats). This guide covers the rest. A few
-extras for those four:
+Use `## ✅ Merged <task> onto <base>`, `## 🧹 Removed <task>: <reason>`, or `## ✅ Done: <outcome>` for a completed task.
 
 - **Summary and Timeline (`Merged`, `Done`, `Removed`):** The card renders its
   opening paragraph(s) (along with the title's colon reason on `Removed` and
@@ -13,26 +11,9 @@ extras for those four:
   approach changed, `Decision:` for a notable choice or constraint settled, and
   `Caveat:` for an unverified case or limit (routine steps carry no prefix);
   unverified cases or edge-case caveats belong here with `Caveat:` rather than a
-  `## Checks` section. On `Merged` cards, `Before` and
-  `After` (from `SPLATES.md` and/or `#### Before` / `#### After`) bookend the
-  Timeline rail, reusing the lightbox gallery and Expected/Actual toggle.
-- **Visuals and diagrams:** A Merged card for a visual or flow change includes
-  Before and After as two separate, labelled visuals (`#### Before` and
-  `#### After`, each with its own attached screenshot or `d2` fence, never
-  combined into one and never only one side), with the After visual also under
-  `## After` in `SPLATES.md`; a Done whose result is something to see, such as
-  a flow you traced, puts a `d2` diagram under its colon line (see
-  [showing.md](showing.md), Pictures in plans), as two separate labelled Before
-  and After `d2` diagrams when it changed anything.
-- **Artifacts and blockers:** A merge report names any artifact the task made
-  as `Artifact: <name>` rather than inlining it. Never end a turn on prose or
-  `Queued` cards alone while waiting on blockers: defer the task with
-  `splates defer <task> --blocked-by <id> --why "..."` and a `## ⏸ Blocked`
-  card when waiting on queued tasks or a long wait, or pair a brief
-  in-conversation wait with a visible `splates signal wait` card (include a
-  queue permission card for any new blocker task that could not be
-  auto-queued). `splates defer --detail` rewrites a deferred task's detail for
-  whoever takes it next, as [queue.md](queue.md) says.
+  `## Checks` section.
+- For a Done report on a flow investigation, put a fenced `d2` diagram below its title.
+- Name a merge artifact as `Artifact: <name>`. For a deferred task, pass findings in `--detail` so the next session can resume.
 
 A turn that ends on questions, with a task open or not, needs no title: say in a line or two where the
 work stands, then end with every open question, those left open from earlier
@@ -102,8 +83,7 @@ line, a `Why not auto-queued:` line (see [queue.md](queue.md), Asking the user
 to queue), and a line or two on what it comes to. The page lists the tasks it
 queues and gives the user Now. The queue card ends your reply with work you
 added (see [queue.md](queue.md), Asking the user to queue), after any report, a
-merge or remove report too. The old `## 📥 Queue ...` titles still read as
-queue cards.
+merge or remove report too.
 
 Ask every question to the user as an item of a list numbered from 1 at the
 margin, outside code blocks, wherever you ask it, even a lone one as

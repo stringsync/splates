@@ -315,7 +315,7 @@ Cap upload retries
 		expect(location.hash).toBe("#conversations/c2");
 	});
 
-	it("pins a dismissable next-waiting bar above the composer while the open conversation works", async () => {
+	it("pins a next-waiting navigation bar above the composer while the open conversation works", async () => {
 		const view = await testing.openConversations(
 			newestFirst([
 				conversation({

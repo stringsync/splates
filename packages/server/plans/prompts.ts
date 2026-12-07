@@ -76,6 +76,14 @@ export function conversationHandOffReference(transcript: string): string {
 }
 
 /**
+ * What tells a fresh session opened in the main tree that its previous task's
+ * worktree was removed, with earlier messages at `transcript`.
+ */
+export function worktreeRemovedReference(transcript: string): string {
+	return `This conversation's previous task worktree was removed, so a fresh session started in the main repository. Earlier messages are in ${transcript}: read its end before replying.`;
+}
+
+/**
  * What opens a conversation handed off automatically because `fromAgent` ran
  * out of quota mid-turn, with its last turns at `transcript`.
  */

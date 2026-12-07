@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it } from "bun:test";
 import type { ChangelogPage as Data } from "@splates/server/changelog/browser";
 import type { ChangelogQuery } from "./api/changelog";
 import { ChangelogPage } from "./changelog-page";
+import { PageReadings, PageReadingsContext } from "./page-readings";
 import { cleanup, fireEvent, render, waitFor } from "./testing-library";
 import { TopBarFrame } from "./top-bar";
 
@@ -56,6 +57,63 @@ describe("ChangelogPage", () => {
 
 		fireEvent.click(view.getByRole("button", { name: "splates" }));
 		await waitFor(() => expect(rows()).toHaveLength(3));
+	});
+
+	it("opens a revisit on the last feed, and a new project on the skeleton", async () => {
+		const slot = document.createElement("header");
+		document.body.appendChild(slot);
+		const shown = (readings: PageReadings, with_: typeof load) =>
+			render(
+				<PageReadingsContext value={readings}>
+					<TopBarFrame value={{ slot, area: { page: "changelog" } }}>
+						<ChangelogPage load={with_} />
+					</TopBarFrame>
+				</PageReadingsContext>,
+			);
+		const readings = new PageReadings();
+		const first = shown(readings, load);
+		await waitFor(() => first.getByText("Maintenance release."));
+		first.unmount();
+
+		const never = () => new Promise<Data>(() => {});
+		const again = shown(readings, never);
+		expect(again.getByText("Maintenance release.")).toBeTruthy();
+		again.unmount();
+
+		const fresh = shown(new PageReadings(), never);
+		expect(fresh.getByLabelText("Reading changelog")).toBeTruthy();
+	});
+
+	it("shows a calm skeleton while reading, and Try again after a failed read", async () => {
+		const slot = document.createElement("header");
+		document.body.appendChild(slot);
+		let fail = true;
+		let release = () => {};
+		const gate = new Promise<void>((resolve) => {
+			release = resolve;
+		});
+		const flaky = async (query: ChangelogQuery): Promise<Data> => {
+			await gate;
+			if (fail) {
+				throw new Error("changelog unreadable");
+			}
+			return load(query);
+		};
+		const view = render(
+			<TopBarFrame value={{ slot, area: { page: "changelog" } }}>
+				<ChangelogPage load={flaky} />
+			</TopBarFrame>,
+		);
+		expect(
+			view.getByLabelText("Reading changelog").getAttribute("aria-busy"),
+		).toBe("true");
+		release();
+		const retry = await waitFor(() =>
+			view.getByRole("button", { name: /try again/i }),
+		);
+		fail = false;
+		fireEvent.click(retry);
+		await waitFor(() => view.getByText("Maintenance release."));
 	});
 });
 

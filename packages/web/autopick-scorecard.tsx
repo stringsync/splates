@@ -26,10 +26,15 @@ import { cn } from "#web/lib/utils.ts";
 import type { AutopickScores } from "./autopick-api";
 import { LineupDot } from "./autopick-looks";
 import { OverrideMoves, OverrideReview } from "./autopick-overrides";
-import { AutopickScorecardController } from "./autopick-scorecard-controller";
+import {
+	AutopickScorecardController,
+	type ScorecardShown,
+} from "./autopick-scorecard-controller";
 import { ScorecardEvidence } from "./autopick-scorecard-evidence";
-import { ReadFailed, ReadingNow } from "./countdown";
+import { ReadFailed } from "./countdown";
+import { StackedBlocksSkeleton } from "./loading-skeleton";
 import { ModelProviderMark } from "./model-provider-mark";
+import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
 import { cellKeyLabel, pickedCell } from "./rules-editor";
 import { PERIODS } from "./stats-report";
@@ -42,7 +47,14 @@ export function AutopickScorecard({
 	rules: AutopickRules;
 	onCell: (cell: string) => void;
 }): JSX.Element {
-	const controller = useResource(() => new AutopickScorecardController(), []);
+	const last = useReading<ScorecardShown>("autopick-scorecard", () => ({
+		period: "7d",
+		scores: undefined,
+	}));
+	const controller = useResource(
+		() => new AutopickScorecardController(last),
+		[last],
+	);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: the saved rules affect suggestions on the server.
 	useEffect(() => {
 		controller.refresh();
@@ -83,7 +95,7 @@ export function AutopickScorecard({
 		>
 			<OverrideReview />
 			{read === undefined ? (
-				<ReadingNow label="Reading Autopick scorecard…" />
+				<StackedBlocksSkeleton label="Reading Autopick scorecard" />
 			) : "error" in read ? (
 				<ReadFailed error={read.error} onRetry={() => controller.reload()} />
 			) : read.scores.rows.length === 0 &&

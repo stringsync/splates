@@ -230,7 +230,6 @@ function bare(props: Partial<Parameters<typeof Popped>[0]> = {}) {
 			move={() => {}}
 			preview={null}
 			togglePreview={() => {}}
-			changed={new Map()}
 			exchanges={[]}
 			last={null}
 			versions={1}

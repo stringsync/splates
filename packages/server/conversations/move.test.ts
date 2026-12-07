@@ -741,4 +741,88 @@ describe("Conversation move", () => {
 		expect(conv.state.archived).toBe(true);
 		expect(conv.state.task).toBeNull();
 	});
+
+	it("starts a fresh main-tree session with a saved transcript when the previous session's worktree is gone", async () => {
+		const seen: string[] = [];
+		agent.turn = async (client, sessionId, text) => {
+			seen.push(text);
+			if (seen.length === 1) {
+				await client.sessionUpdate({
+					sessionId,
+					update: say("## ✅ Merged login onto main\n\nLogin now works."),
+				});
+			}
+			return "end_turn";
+		};
+		const conv = await started();
+		await conv.prompt("merge it", [], undefined, { person: true });
+		await until(conv, "idle");
+
+		await fs.rm("/repo-splates/login", { recursive: true });
+		conv.move(null, "/repo", null, null, { merged: true });
+		await until(conv, "stopped");
+
+		await conv.prompt("fix the alignment", [], undefined, { person: true });
+		await until(conv, "idle");
+
+		expect(agent.launched.at(-1)?.cwd).toBe("/repo");
+		expect(agent.resumed).toEqual([]);
+		expect(seen[1]).toContain("fix the alignment");
+		expect(seen[1]).toContain("previous task worktree was removed");
+		const match = seen[1]?.match(/Earlier messages are in ([^:\n]+):/);
+		expect(match?.[1]).toBeDefined();
+		const transcript = await fs.read(match?.[1] ?? "");
+		expect(transcript).toContain("merge it");
+		expect(transcript).toContain("Login now works.");
+		expect(transcript).not.toContain("fix the alignment");
+		expect(
+			conv.state.messages
+				.filter((each) => each.role === "user")
+				.map((each) =>
+					each.parts
+						.map((part) => (part.type === "text" ? part.text : ""))
+						.join(""),
+				),
+		).toEqual(["merge it", "fix the alignment"]);
+
+		// Once reopened in the main tree, later stops resume normally.
+		await conv.stop();
+		await conv.prompt("one more thing", [], undefined, { person: true });
+		await until(conv, "idle");
+		expect(agent.resumed).toEqual(["s1"]);
+	});
+
+	it("delivers messages queued during a merge turn in a fresh main-tree session instead of the dying worktree process", async () => {
+		const release = Promise.withResolvers<void>();
+		const seen: { text: string; cwd: string | undefined }[] = [];
+		agent.turn = async (client, sessionId, text) => {
+			seen.push({ text, cwd: agent.launched.at(-1)?.cwd });
+			if (seen.length === 1) {
+				await release.promise;
+				await client.sessionUpdate({
+					sessionId,
+					update: say("## ✅ Merged login onto main\n\nLogin now works."),
+				});
+			}
+			return "end_turn";
+		};
+		const conv = await started();
+		await conv.prompt("merge it", [], undefined, { person: true });
+		await until(conv, "running");
+
+		await fs.rm("/repo-splates/login", { recursive: true });
+		conv.move(null, "/repo", null, null, { merged: true });
+		await conv.prompt("also check the spacing", [], undefined, {
+			person: true,
+		});
+		release.resolve();
+		await once(conv, () => seen.length === 2 && conv.state.status === "idle");
+
+		expect(seen[0]?.cwd).toBe("/repo-splates/login");
+		expect(seen[1]?.cwd).toBe("/repo");
+		expect(seen[1]?.text).toContain("also check the spacing");
+		expect(seen[1]?.text).toContain("previous task worktree was removed");
+		expect(agent.resumed).toEqual([]);
+		expect(conv.state.messages.some((each) => each.queued)).toBe(false);
+	});
 });

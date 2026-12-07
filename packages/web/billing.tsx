@@ -26,8 +26,9 @@ import { RangePills, SpendSection, useSpendController } from "./billing-spend";
 import { EditForm, ends, PauseForm, RaiseForm } from "./budget-forms";
 import { BudgetReading } from "./budget-reading";
 import type { ConversationFeed } from "./conversation-feed";
-import { ReadFailed, ReadingNow } from "./countdown";
+import { ReadFailed } from "./countdown";
 import { useMinute } from "./hooks/use-minute";
+import { StackedBlocksSkeleton } from "./loading-skeleton";
 import { METER_COLUMNS, Meter, toneOf } from "./meter";
 import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
@@ -89,7 +90,7 @@ export function BillingPage({ talk }: { talk: ConversationFeed }): JSX.Element {
 				)}
 				{budgets === null && error === null && (
 					// Each read runs the CLI, which takes a moment.
-					<ReadingNow label="Reading budgets…" />
+					<StackedBlocksSkeleton label="Reading budgets" />
 				)}
 				{budgets !== null && !budgets.declared && (
 					<div className="flex flex-col gap-1 rounded-lg border border-dashed p-4 text-sm">

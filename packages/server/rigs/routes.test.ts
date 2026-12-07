@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { join } from "node:path";
-import { NodePs } from "core/system";
+import { NodeFs, NodePs } from "core/system";
 import { launch, launcherOf } from "../agents/process";
 import { MemoryStorage } from "../storage/testing";
 import { RigCommands } from "./rig-commands";
@@ -34,6 +34,8 @@ describe("RigRoutes", () => {
 			trees,
 			presets: new MemoryStorage().document<RigPresets>("rig-presets.json"),
 			runs,
+			fs: new NodeFs(),
+			root: import.meta.dir,
 		});
 	}
 
@@ -62,6 +64,100 @@ describe("RigRoutes", () => {
 			200,
 		);
 		expect((await rigs.stop(post({ id: "nothing" }))).status).toBe(404);
+	});
+
+	it("serves only the logo a rig declares", async () => {
+		const rigs = routes();
+		const logo = (rig: string) =>
+			rigs.logo(new Request(`http://x/api/rigs/logo?group=fixture&rig=${rig}`));
+		const served = await logo("echo");
+		expect(served.status).toBe(200);
+		expect(served.headers.get("content-type")).toBe("image/svg+xml");
+		expect(await served.text()).toContain("<svg");
+		expect((await logo("fail")).status).toBe(404);
+	});
+
+	it("resolves a logo relative to its group's folder and rejects traversal", async () => {
+		const commands = {
+			list: async () => ({
+				groups: [
+					{
+						name: "fixtures",
+						command: "bin/fixtures rig",
+						rigs: [
+							{
+								name: "ui",
+								label: "UI",
+								logo: "logo.svg",
+								ports: ["web"],
+								exposure: "tunnel" as const,
+								options: [],
+							},
+						],
+					},
+					{
+						name: "other",
+						command: "bin/other rig",
+						rigs: [
+							{
+								name: "escape",
+								label: "Escape",
+								logo: "../fixtures/logo.svg",
+								ports: ["web"],
+								exposure: "tunnel" as const,
+								options: [],
+							},
+						],
+					},
+				],
+				errors: [],
+			}),
+		} as unknown as RigCommands;
+		const rigs = new RigRoutes({
+			commands,
+			trees: async () => [{ name: "main", path: import.meta.dir }],
+			presets: new MemoryStorage().document<RigPresets>("rig-presets.json"),
+			runs: {} as RigRuns,
+			fs: new NodeFs(),
+			root: import.meta.dir,
+		});
+		const served = await rigs.logo(
+			new Request("http://x/api/rigs/logo?group=fixtures&rig=ui"),
+		);
+		expect(served.status).toBe(200);
+		expect(served.headers.get("content-type")).toBe("image/svg+xml");
+		expect(await served.text()).toContain("<svg");
+
+		const escaped = await rigs.logo(
+			new Request("http://x/api/rigs/logo?group=other&rig=escape"),
+		);
+		expect(escaped.status).toBe(404);
+	});
+
+	it("restarts a run with the same options and refuses an unknown one", async () => {
+		const rigs = routes();
+		const start = {
+			group: "fixture",
+			rig: "echo",
+			tree: "main",
+			values: { loud: true },
+		};
+		const first = (await (await rigs.start(post(start))).json()) as {
+			startedAt: number;
+		};
+		const answer = await rigs.restart(post({ id: "fixture/echo@main" }));
+		expect(answer.status).toBe(200);
+		const again = (await answer.json()) as {
+			id: string;
+			state: string;
+			values: unknown;
+			startedAt: number;
+		};
+		expect(again.id).toBe("fixture/echo@main");
+		expect(again.state).not.toBe("exited");
+		expect(again.values).toEqual({ greeting: "hello", loud: true, mode: "a" });
+		expect(again.startedAt).toBeGreaterThanOrEqual(first.startedAt);
+		expect((await rigs.restart(post({ id: "nothing" }))).status).toBe(404);
 	});
 
 	it("refuses a value its rig does not take", async () => {

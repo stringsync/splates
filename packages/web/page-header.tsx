@@ -9,6 +9,7 @@ import { cn } from "#web/lib/utils.ts";
  * row below (such as `FilterPills`).
  */
 export function PageHeader({
+	leading,
 	title,
 	description,
 	utility,
@@ -16,6 +17,8 @@ export function PageHeader({
 	children,
 	className,
 }: {
+	/** Optional quiet mark, such as a logo tile, left of the title and subtitle. */
+	leading?: ReactNode;
 	/** Page title rendered as an `h1` when given as a string. */
 	title: ReactNode;
 	/** 1-line muted subtitle beneath the title. */
@@ -45,6 +48,7 @@ export function PageHeader({
 			className={cn("flex min-w-0 flex-col gap-3.5", className)}
 		>
 			<div className="flex min-w-0 items-start justify-between gap-4">
+				{leading}
 				<div className="flex min-w-0 flex-1 flex-col gap-1">
 					{typeof title === "string" ? (
 						<h1

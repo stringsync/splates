@@ -99,7 +99,12 @@ export class ShipFlow implements Eventful<ShipFlowEvents> {
 	/** Target names whose bump the user explicitly overrode, so late suggestions do not overwrite them. */
 	private readonly overridden = new Set<string>();
 
-	constructor(private readonly planner: Planner) {}
+	constructor(
+		private readonly planner: Planner,
+		private readonly last: ShipsRead = {},
+	) {
+		this.state = { ...this.state, ...last };
+	}
 
 	/** The targets as read, or why they could not be. */
 	listed(listing: Listing): void {
@@ -388,6 +393,11 @@ export class ShipFlow implements Eventful<ShipFlowEvents> {
 
 	private set(change: Partial<ShipFlowState>): void {
 		this.state = { ...this.state, ...change };
+		for (const key of READ) {
+			if (key in change) {
+				Object.assign(this.last, { [key]: this.state[key] });
+			}
+		}
 		this.dispatcher.dispatch("changed");
 	}
 }
@@ -421,3 +431,19 @@ export interface Planner {
 		autoApprove?: boolean,
 	): Promise<RunState>;
 }
+
+const READ = [
+	"listing",
+	"unshipped",
+	"counting",
+	"current",
+	"readingVersion",
+	"shippable",
+	"suggestions",
+	"readingSuggestions",
+] as const;
+
+/** What the Ships page last read, which a revisit opens on before reading again. */
+export type ShipsRead = Partial<{
+	[K in (typeof READ)[number]]: ShipFlowState[K];
+}>;

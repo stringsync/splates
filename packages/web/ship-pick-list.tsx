@@ -22,6 +22,7 @@ import {
 import { ToggleGroup, ToggleGroupItem } from "./components/ui/toggle-group";
 import { GalleryGrid, IconBadge, type IconBadgeTone } from "./gallery-card";
 import { cn } from "./lib/utils";
+import { CardGridSkeleton } from "./loading-skeleton";
 import { PageSection } from "./page-section";
 import { BumpToggle } from "./ship-bump-toggle";
 import { isBumpOverridden, nextVersion } from "./ship-version";
@@ -353,30 +354,7 @@ export function ShipPickList({
 
 /** Placeholder cards the size of the list's, held while the targets are first read so nothing shifts. */
 export function ShipPickLoading(): JSX.Element {
-	return (
-		<section
-			aria-label="reading the targets"
-			aria-busy="true"
-			className="flex flex-col gap-3"
-		>
-			<span className="h-[18px] w-20 rounded bg-muted" />
-			<GalleryGrid>
-				{[0, 1, 2, 3].map((each) => (
-					<Card
-						key={each}
-						className="flex h-[64px] flex-row items-center gap-3 px-3.5 shadow-none"
-					>
-						<span className="size-4 shrink-0 rounded bg-muted" />
-						<span className="size-9 shrink-0 rounded-[9px] bg-muted" />
-						<span className="flex flex-1 flex-col gap-1.5">
-							<span className="h-3 w-2/5 rounded bg-muted" />
-							<span className="h-2.5 w-3/5 rounded bg-muted/70" />
-						</span>
-					</Card>
-				))}
-			</GalleryGrid>
-		</section>
-	);
+	return <CardGridSkeleton label="reading the targets" checkbox />;
 }
 
 /** A target's icon and tint: a package for a release, a rocket for a deploy, an undo arrow for a rollback. */

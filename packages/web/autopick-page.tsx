@@ -1,3 +1,4 @@
+import type { AutopickRulesView } from "@splates/server/autopick";
 import type { TaskRecord } from "@splates/server/board/browser";
 import type { Details } from "@splates/server/tasks";
 import { Scroll } from "core/browser";
@@ -28,6 +29,7 @@ import { AutopickScorecard } from "./autopick-scorecard";
 import { IconBadge } from "./gallery-card";
 import { guardNavigation } from "./navigation-guard";
 import { PageHeaderCta } from "./page-header";
+import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
 import { cellKeyLabel, pickedCell, RulesEditor } from "./rules-editor";
 import { TopBar } from "./top-bar";
@@ -48,7 +50,10 @@ export function AutopickPage({
 	todos: readonly TaskRecord[];
 	opens: { todo: (id: number) => void; task: (task: string) => void };
 }): JSX.Element {
-	const [editor] = useState(() => new RulesEditor());
+	const last = useReading("autopick-rules", () => ({
+		view: null as AutopickRulesView | null,
+	}));
+	const [editor] = useState(() => new RulesEditor(undefined, last));
 	// Leaving with edits unsaved asks first, here and on a reload.
 	const [leaving, setLeaving] = useState<(() => void) | null>(null);
 	const pending = useReactive(editor, (each) => each.dirty || each.saving, [

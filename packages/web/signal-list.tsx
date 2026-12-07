@@ -14,9 +14,9 @@ import {
 	ZapIcon,
 } from "lucide-react";
 import { type JSX, type ReactNode, useState } from "react";
-import { Card } from "#web/components/ui/card.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { GalleryCard, GalleryGrid, type IconBadgeTone } from "./gallery-card";
+import { CardGridSkeleton } from "./loading-skeleton";
 import { PageSection } from "./page-section";
 import { ago } from "./signal-of";
 import { isLive, type SignalTone, statusOf } from "./signal-status";
@@ -119,29 +119,7 @@ function filtered(
 
 /** Placeholder cards the size of the index's, held while the signals are first read so nothing shifts. */
 export function SignalIndexLoading(): JSX.Element {
-	return (
-		<section
-			aria-label="reading signals"
-			aria-busy="true"
-			className="flex flex-col gap-3"
-		>
-			<span className="h-[18px] w-24 rounded bg-muted" />
-			<GalleryGrid>
-				{[0, 1, 2, 3].map((each) => (
-					<Card
-						key={each}
-						className="flex h-[62px] flex-row items-center gap-3 px-3.5 shadow-none"
-					>
-						<span className="size-9 shrink-0 rounded-[9px] bg-muted" />
-						<span className="flex flex-1 flex-col gap-1.5">
-							<span className="h-3 w-2/5 rounded bg-muted" />
-							<span className="h-2.5 w-3/5 rounded bg-muted/70" />
-						</span>
-					</Card>
-				))}
-			</GalleryGrid>
-		</section>
-	);
+	return <CardGridSkeleton label="reading signals" />;
 }
 
 function ProjectSection({

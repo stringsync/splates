@@ -42,6 +42,16 @@ export async function stopRun(id: string): Promise<void> {
 	await sent("/api/rigs/stop", "POST", { id });
 }
 
+/** Where the page loads the logo `rig` in `group` declares. */
+export function rigLogoUrl(group: string, rig: string): string {
+	return scoped(`/api/rigs/logo?${new URLSearchParams({ group, rig })}`);
+}
+
+/** Stops run `id` and starts it again with the same options, answering the new run. */
+export async function restartRun(id: string): Promise<RunView> {
+	return (await sent("/api/rigs/restart", "POST", { id })) as RunView;
+}
+
 /** Run `id`'s log lines after line `after`. */
 export async function runLog(id: string, after: number): Promise<RunLog> {
 	const query = new URLSearchParams({ id, after: String(after) });

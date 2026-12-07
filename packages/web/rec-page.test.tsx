@@ -3,6 +3,7 @@ import { ConversationFeed } from "./conversation-feed";
 import { Dispatch } from "./dispatch";
 import { Dispatching } from "./dispatching";
 import { Drafts, newDraft } from "./drafts";
+import { PageReadings, PageReadingsContext } from "./page-readings";
 import { RecPage } from "./rec-page";
 import { cleanup, fireEvent, render, waitFor, within } from "./testing-library";
 
@@ -170,6 +171,38 @@ describe("RecPage", () => {
 		expect(drafts.read(newDraft("shop"))).toContain("#rec:brave-otter");
 		expect(drafts.read(newDraft("shop"))).toEndWith("Keep my notes");
 		expect(requests.every((url) => !url.includes("conversations"))).toBe(true);
+	});
+
+	test("opens a revisit on what rec and its history said last, and a new project on the skeleton", async () => {
+		serve(undefined);
+		const shown = (readings: PageReadings) =>
+			render(
+				<PageReadingsContext value={readings}>
+					<RecPage />
+				</PageReadingsContext>,
+			);
+		const readings = new PageReadings();
+		const first = shown(readings);
+		await within(first.container).findByRole("button", { name: "Rec" });
+		first.unmount();
+		location.hash = "#rec/history";
+		const history = shown(readings);
+		await within(history.container).findByText("brave-otter");
+		history.unmount();
+
+		globalThis.fetch = (() => new Promise(() => {})) as unknown as typeof fetch;
+		const again = shown(readings);
+		expect(within(again.container).getByText("brave-otter")).toBeTruthy();
+		again.unmount();
+		location.hash = "";
+		const start = shown(readings);
+		expect(
+			within(start.container).getByRole("button", { name: "Rec" }),
+		).toBeTruthy();
+		start.unmount();
+
+		const fresh = shown(new PageReadings());
+		expect(within(fresh.container).getByLabelText("Loading rec")).toBeTruthy();
 	});
 
 	test("opens on the planner, with a History row and the Rec button", async () => {

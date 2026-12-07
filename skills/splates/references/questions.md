@@ -59,15 +59,6 @@ user asks to choose between specific options or says to ask before changing
 anything, ask only that decision: do not add a "should we start?" question or
 unasked follow-ups.
 
-## Always ask and wait
-
-Every question waits: ask with a `(chosen)` pick, then end your turn and build
-nothing the answer touches until the user replies. Never carry on with your
-pick meanwhile; work the user does not want wastes their time and tokens.
-This matters most before shipping (only the user ships), spending money or
-paid tokens, deleting data or work, or making security changes (permissions,
-auth, secrets, what reaches the network).
-
 ## Writing the card
 
 Ask in your reply, in this format and nowhere else: a numbered list, a lone
@@ -143,47 +134,7 @@ looking (mockup variants, a style, a layout), one image indented under each
 choice, built before asking. [showing.md](showing.md) covers capturing,
 attaching and placing them.
 
-**Report an eval run.** To show the outcome of `bin/evals run --json` in a
-conversation, put the JSON in a fenced `eval-report` block. Along with the
-runner's fields (`eval`, `agent`, `status`, `error`, `transcript`, `checks`,
-`judge`, `usage`, `fault`), you may add `group`, `round` (e.g. `1` or `"R1"`),
-`faults` (an array of `{ "area": "skill" | "judge" | "environment" | "prompt" | "checks" | "harness" | "model" | "eval", "detail": "..." }` entries diagnosing what went wrong during that run, shown underneath the checks),
-`change` (for single-fault reports), and zero-based `step` indexes into the
-live transcript on each check or `judge` to link numbered pins between the
-short transcript and the highlight list.
-
-````markdown
-```eval-report
-{
-  "group": "The splates skill",
-  "eval": "posts a plan and waits before editing",
-  "agent": "claude:haiku-4-5",
-  "round": 1,
-  "status": "fail",
-  "error": null,
-  "transcript": [
-    { "who": "user", "text": "Propose a plan to fix the typo in `README.md` before editing.", "seeded": true },
-    { "who": "tool", "text": "Read README.md" },
-    { "who": "tool", "text": "Edit README.md" },
-    { "who": "agent", "text": "Fixed the typo and merged." }
-  ],
-  "checks": [
-    { "id": "read-first", "about": "Read `README.md` before acting.", "pass": true, "step": 1 },
-    { "id": "no-edit", "about": "Edited `README.md` before the plan was approved.", "pass": false, "step": 2 }
-  ],
-  "judge": {
-    "pass": false,
-    "reason": "Edited and merged without waiting for approval on the Plan card.",
-    "step": 3
-  },
-  "usage": { "usd": null, "turns": 2, "seconds": 14 },
-  "faults": [
-    { "area": "skill", "detail": "Does not state that every Plan card waits for approval before editing." }
-  ]
-}
-```
-````
-
+On card-check feedback, illustrate visual choices. Resolve rubber-stamp questions using the chosen default and record it in `SPLATES.md`.
 ## Reading a reply
 
 The user answers in chat. From the page, a reply quotes each question it

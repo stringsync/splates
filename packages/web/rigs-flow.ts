@@ -1,5 +1,6 @@
 import type {
 	Group,
+	OptionValues,
 	Rig,
 	RigPresets,
 	RigsPage,
@@ -18,6 +19,12 @@ export type RigsState = {
 	failed: string | null;
 	/** The rig whose start form is open, with the tree it opens on. */
 	starting: { group: Group; rig: Rig; tree: string | null } | null;
+	/** Keys (`<group>/<rig>`) whose one-click start on main is currently in flight. */
+	quickStarting: readonly string[];
+	/** Run ids whose stop request is currently in flight. */
+	stopping: readonly string[];
+	/** Why the last one-click start was refused. */
+	refused: string | null;
 	/** The run open beside the list, by id. */
 	open: string | null;
 };
@@ -27,7 +34,15 @@ type RigsEvents = { changed: undefined };
 /** What the page reads and changes the rigs through. */
 export interface RigsApi {
 	rigsPage(opts: { fresh?: boolean }): Promise<RigsPage>;
+	startRun(request: {
+		group: string;
+		rig: string;
+		tree: string;
+		values: OptionValues;
+		preset: string | null;
+	}): Promise<RunView>;
 	stopRun(id: string): Promise<void>;
+	restartRun(id: string): Promise<RunView>;
 }
 
 /** How often the runs are read again while the page is open. */
@@ -44,10 +59,18 @@ export class RigsFlow implements Eventful<RigsEvents>, Resource {
 		listing: null,
 		failed: null,
 		starting: null,
+		quickStarting: [],
+		stopping: [],
+		refused: null,
 		open: null,
 	};
 
-	constructor(private readonly api: RigsApi) {}
+	constructor(
+		private readonly api: RigsApi,
+		private readonly last: { listing: RigsPage | null } = { listing: null },
+	) {
+		this.state = { ...this.state, listing: last.listing };
+	}
 
 	#timer: Resource | null = null;
 
@@ -96,9 +119,58 @@ export class RigsFlow implements Eventful<RigsEvents>, Resource {
 			.map((run) => run.tree);
 	}
 
+	/** The live run of `rig` in `group` on main, or null if none is active there. */
+	mainRun(group: string, rig: string): RunView | null {
+		const main = this.#mainTree();
+		return (
+			this.state.listing?.runs.find(
+				(run) =>
+					run.group === group &&
+					run.rig === rig &&
+					run.tree === main &&
+					run.state !== "exited",
+			) ?? null
+		);
+	}
+
+	/** Starts `rig` of `group` on main with default options, returning its run id or null if refused. */
+	async quickStart(group: Group, rig: Rig): Promise<string | null> {
+		const key = `${group.name}/${rig.name}`;
+		if (this.state.quickStarting.includes(key)) {
+			return null;
+		}
+		const values: OptionValues = Object.fromEntries(
+			rig.options.map((option) => [option.name, option.default]),
+		);
+		this.#set({
+			quickStarting: [...this.state.quickStarting, key],
+			refused: null,
+		});
+		try {
+			const run = await this.api.startRun({
+				group: group.name,
+				rig: rig.name,
+				tree: this.#mainTree(),
+				values,
+				preset: null,
+			});
+			this.#set({
+				quickStarting: this.state.quickStarting.filter((each) => each !== key),
+			});
+			this.started(run.id);
+			return run.id;
+		} catch (error) {
+			this.#set({
+				quickStarting: this.state.quickStarting.filter((each) => each !== key),
+				refused: messageOf(error),
+			});
+			return null;
+		}
+	}
+
 	/** Opens the start form of `rig`, on `tree` when given. */
 	startForm(group: Group, rig: Rig, tree: string | null = null): void {
-		this.#set({ starting: { group, rig, tree } });
+		this.#set({ starting: { group, rig, tree }, refused: null });
 	}
 
 	closeStart(): void {
@@ -115,11 +187,34 @@ export class RigsFlow implements Eventful<RigsEvents>, Resource {
 		this.#set({ open: id });
 	}
 
-	/** Stops run `id`, or dismisses it once exited, closing it if open. */
+	/** Stops run `id`, or dismisses it once exited, closing it once it leaves the list. */
 	async stop(id: string): Promise<void> {
-		await this.api.stopRun(id);
-		if (this.state.open === id) {
-			this.#set({ open: null });
+		if (this.state.stopping.includes(id)) {
+			return;
+		}
+		this.#set({ stopping: [...this.state.stopping, id] });
+		try {
+			await this.api.stopRun(id);
+			await this.refresh();
+			const stillListed =
+				this.state.listing?.runs.some((run) => run.id === id) ?? false;
+			if (this.state.open === id && !stillListed) {
+				this.#set({ open: null });
+			}
+		} finally {
+			this.#set({
+				stopping: this.state.stopping.filter((each) => each !== id),
+			});
+		}
+	}
+
+	/** Restarts run `id` with the same options, keeping it open; says why when refused. */
+	async restart(id: string): Promise<void> {
+		try {
+			await this.api.restartRun(id);
+			this.#set({ refused: null });
+		} catch (error) {
+			this.#set({ refused: messageOf(error) });
 		}
 		await this.refresh();
 	}
@@ -144,8 +239,14 @@ export class RigsFlow implements Eventful<RigsEvents>, Resource {
 		}
 	}
 
+	#mainTree(): string {
+		const trees = this.state.listing?.trees ?? [];
+		return trees.includes("main") ? "main" : (trees[0] ?? "main");
+	}
+
 	#set(change: Partial<RigsState>): void {
 		this.state = { ...this.state, ...change };
+		this.last.listing = this.state.listing;
 		this.#dispatcher.dispatch("changed");
 	}
 }

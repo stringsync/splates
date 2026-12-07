@@ -127,8 +127,7 @@
 			"includes": [
 				"splates/packages/web/components/ui/**",
 				"splates/packages/web/components/assistant-ui/**",
-				"splates/packages/web/hooks/**",
-				"studio/packages/web/components/ui/**"
+				"splates/packages/web/hooks/**"
 			],
 			"linter": {
 				"enabled": false

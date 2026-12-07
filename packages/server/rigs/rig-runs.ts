@@ -267,9 +267,38 @@ export class RigRuns {
 			this.#forget(id);
 			return true;
 		}
+		if (held.stopping) {
+			return true;
+		}
 		held.stopping = true;
+		this.#clear(held);
 		held.process.kill();
 		return true;
+	}
+
+	/**
+	 * Stops run `id`, waits for it to exit, and starts it again on the same
+	 * tree with the same options and preset; undefined for no such run.
+	 */
+	async restart(id: string): Promise<RunView | undefined> {
+		const held = this.#runs.get(id);
+		if (held === undefined) {
+			return undefined;
+		}
+		const request: RunRequest = {
+			group: held.group,
+			rig: held.rig.name,
+			tree: held.tree.name,
+			values: held.values,
+			preset: held.preset,
+		};
+		if (held.state !== "exited") {
+			held.stopping = true;
+			held.process.kill();
+			// Its own exit handler was registered first, so the run has left the list by now.
+			await held.process.exited;
+		}
+		return this.start(request);
 	}
 
 	/** Lines of run `id`'s log after line `after`; null for no such run. */
@@ -379,10 +408,11 @@ export class RigRuns {
 			label: held.rig.label,
 			tree: held.tree.name,
 			exposure: held.rig.exposure,
+			logo: held.rig.logo !== undefined,
 			slot: held.slot,
 			values: held.values,
 			preset: held.preset,
-			state: held.state,
+			state: held.stopping ? "stopping" : held.state,
 			health: held.health,
 			exitCode: held.exitCode,
 			startedAt: held.startedAt,

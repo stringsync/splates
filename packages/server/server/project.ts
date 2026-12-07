@@ -288,6 +288,8 @@ export async function serveProject(
 		trees: rigTrees,
 		presets: storage.document<RigPresets>("rig-presets.json"),
 		runs: rigRuns,
+		fs: project.fs,
+		root: service.git.root,
 	});
 	const shipComposer = new ShipComposer(shipCommands);
 	const shipEngine = new ShipEngine({
@@ -538,7 +540,9 @@ export async function serveProject(
 		rigs: rigRoutes.rigs,
 		rigStart: rigRoutes.start,
 		rigStop: rigRoutes.stop,
+		rigRestart: rigRoutes.restart,
 		rigLog: rigRoutes.log,
+		rigLogo: rigRoutes.logo,
 		rigPresets: rigRoutes.presets,
 		sendToAgent: async (subject: string, text: string) => {
 			if (conversations === null) {

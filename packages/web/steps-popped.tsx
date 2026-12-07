@@ -45,7 +45,6 @@ export function Popped({
 	move,
 	preview,
 	togglePreview,
-	changed,
 	exchanges,
 	last,
 	versions,
@@ -59,7 +58,6 @@ export function Popped({
 	move: (by: number) => void;
 	preview: number | null;
 	togglePreview: (step: number) => void;
-	changed: ReadonlyMap<number, string | null>;
 	exchanges: readonly Exchange[];
 	/** The first line of the newest answer, which the folded bar shows. */
 	last: string | null;
@@ -139,7 +137,6 @@ export function Popped({
 						move={move}
 						preview={preview}
 						togglePreview={togglePreview}
-						changed={changed}
 						hint={false}
 					/>
 				</div>

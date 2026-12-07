@@ -27,7 +27,6 @@ import { openPopOut, useFollowLook } from "./pop-out";
 import {
 	askedFrom,
 	askedOnly,
-	changedSteps,
 	exchangesOf,
 	finishedIn,
 	versionsIn,
@@ -217,8 +216,6 @@ function PoppedThread({
 		[thread.messages, card.title],
 	);
 	const newest = versions.at(-1) ?? card.steps;
-	const before = versions.at(-2) ?? null;
-	const changed = useMemo(() => changedSteps(before, newest), [before, newest]);
 	const [done, place, move] = useStepsPlace(newest);
 	const [preview, togglePreview] = useStepPreview(done, newest.steps.length);
 	// The pop-out's chat is the conversation's own thread, holding only what
@@ -260,7 +257,6 @@ function PoppedThread({
 						move={move}
 						preview={preview}
 						togglePreview={togglePreview}
-						changed={changed}
 						versions={versions.length}
 						finished={finished}
 						window={popped}
@@ -327,7 +323,6 @@ function Alone({
 					move={move}
 					preview={preview}
 					togglePreview={togglePreview}
-					changed={NO_CHANGES}
 					exchanges={[]}
 					last={null}
 					versions={1}
@@ -340,8 +335,6 @@ function Alone({
 }
 
 const NO_MESSAGES: ThreadMessageLike[] = [];
-
-const NO_CHANGES: ReadonlyMap<number, string | null> = new Map();
 
 /** The page's pop-out, for a card to open and close. */
 export function useStepsPopOut(): StepsPopOut | null {

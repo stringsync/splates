@@ -6,13 +6,16 @@ import { Card, CardList } from "#web/components/ui/card.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { dismissCred, type KeptCreds, keptCreds, saveCred } from "./api";
 import { ClearedRow } from "./cleared-creds";
+import { ReadFailed } from "./countdown";
 import { RequestBody } from "./cred-how";
 import { Paste } from "./cred-paste";
 import { PolicyPicker, policiesEqual } from "./cred-policy";
 import { ProviderPicker, ScopeChip } from "./cred-scope";
 import { GalleryGrid, IconBadge } from "./gallery-card";
 import { AddCred, KeptRow } from "./kept-creds";
+import { CardGridSkeleton } from "./loading-skeleton";
 import { PageHeaderCta } from "./page-header";
+import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
 import { usePendingWrites } from "./pending";
 import { TaskChip } from "./reference-chip";
@@ -139,17 +142,19 @@ export function CredsPage({
 	cred?: string | null;
 }): JSX.Element {
 	const open = openRequests(requests);
-	const [kept, setKept] = useState<KeptCreds | null>(null);
+	const last = useReading("creds", () => ({ kept: null as KeptCreds | null }));
+	const [kept, setKept] = useState(last.kept);
 	const [error, setError] = useState<string | null>(null);
 	const [adding, setAdding] = useState(false);
 	const read = useCallback(() => {
 		keptCreds()
 			.then((read) => {
+				last.kept = read;
 				setKept(read);
 				setError(null);
 			})
 			.catch((caught: Error) => setError(caught.message));
-	}, []);
+	}, [last]);
 	// Read again whenever a request moves, as one filled from a thread does.
 	const moved = JSON.stringify(requests);
 	// biome-ignore lint/correctness/useExhaustiveDependencies: `moved` is when to read again
@@ -235,10 +240,9 @@ export function CredsPage({
 						onRemoved={() => setAdding(false)}
 					/>
 				)}
-				{error !== null && (
-					<p role="alert" className="text-destructive text-sm">
-						{error}
-					</p>
+				{error !== null && <ReadFailed error={error} onRetry={read} />}
+				{kept === null && error === null && (
+					<CardGridSkeleton label="reading kept creds" header={false} />
 				)}
 				{kept !== null &&
 					(kept.kept.length === 0 ? (

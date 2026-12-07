@@ -4,6 +4,7 @@ import { Input } from "#web/components/ui/input.tsx";
 import { cleanUpSignals } from "./api/signals";
 import type { RunOpens } from "./automation-face";
 import { HiddenSignals } from "./hidden-signals";
+import { DetailFeedSkeleton } from "./loading-skeleton";
 import { PageHeaderCta, PageHeaderIconButton } from "./page-header";
 import { FilterPill, FilterPills, TopBarTab, TopBarTabs } from "./page-tabs";
 import { RouteTrail } from "./route-trail";
@@ -189,7 +190,9 @@ export function SignalsPage({
 						<p className="text-muted-foreground text-sm">
 							No signal {at.signal} in the last 7 days.
 						</p>
-					) : null
+					) : (
+						<DetailFeedSkeleton label="reading the signal" />
+					)
 				) : (
 					<SignalDetail
 						key={chosen.name}

@@ -18,6 +18,7 @@ import {
 	need,
 	RECONNECT,
 	taskReference,
+	worktreeRemovedReference,
 } from "../plans";
 import type { SignalProbe, SignalRaise, SignalWait } from "../signals/types";
 import type { Grant } from "../workers";
@@ -757,6 +758,17 @@ export class Conversation
 		const hint = this.pendingHint;
 		this.pendingHint = null;
 		return hint;
+	}
+
+	/** Whether the conversation is stopping off a removed worktree once the current turn ends. */
+	get leavingWorktree(): boolean {
+		return this.leftWorktreeDir !== null;
+	}
+
+	/** Appends a one-shot note delivered with the next prompt to the agent. */
+	private addOpeningHint(hint: string): void {
+		this.pendingHint =
+			this.pendingHint === null ? hint : `${this.pendingHint}\n\n${hint}`;
 	}
 
 	/**
@@ -1633,9 +1645,16 @@ export class Conversation
 			if (armed && !archive) {
 				this.setArchiveAfterMerge(false);
 			}
-			void (archive ? this.finishArchiveAfterMerge() : this.stop()).then(() =>
-				this.deps.machine.stopUnder(left).catch(() => {}),
-			);
+			void (archive ? this.finishArchiveAfterMerge() : this.stop()).then(() => {
+				void this.deps.machine.stopUnder(left).catch(() => {});
+				if (
+					!archive &&
+					!this.turns.isHeld &&
+					this.state.messages.some((each) => each.queued)
+				) {
+					void this.turns.sayUnsaid().catch(() => {});
+				}
+			});
 		} else if (
 			(this.deferredForArchive ||
 				(this.state.archiveAfterMerge === true && this.landedForArchive)) &&
@@ -1860,6 +1879,23 @@ export class Conversation
 		try {
 			if (this.state.scratch === true) {
 				await this.deps.machine.scratch(agent.id, cwd);
+			}
+			// A session created in a worktree that has since been removed stays
+			// pinned to that deleted folder in harnesses that ignore cwd on
+			// resume, so start fresh in the main tree with a saved transcript.
+			const sessionCwd = this.connection.sessionDirectory;
+			if (
+				this.connection.sessionId !== null &&
+				sessionCwd !== null &&
+				sessionCwd !== cwd &&
+				!(await this.there(sessionCwd))
+			) {
+				const prior = this.state.messages.filter((each) => !each.queued);
+				if (prior.length > 0) {
+					const transcript = await this.files.keepTranscript(prior);
+					this.addOpeningHint(worktreeRemovedReference(transcript));
+				}
+				this.connection.forgetSession();
 			}
 			const placement = await this.place(first);
 			if (placement === null) {

@@ -9,13 +9,14 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { Checkbox } from "#web/components/ui/checkbox.tsx";
+import { Skeleton } from "#web/components/ui/skeleton.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { useWide } from "./app-nav";
 import { BuddyLogo } from "./brand-logo";
 import { ShortcutSettings, useShortcutLabel } from "./hooks/use-shortcut";
 import type { Move } from "./page-address";
 import type { Page } from "./page-route";
-import { LoadingState, Spinner } from "./pending";
+import { Spinner } from "./pending";
 import { SetupContext } from "./setup-state";
 import { TopBar } from "./top-bar";
 
@@ -145,11 +146,22 @@ function WelcomeRow({
 	);
 }
 
-/** A spinner while the first read of setup, with nothing kept from an earlier one, is out. */
+/** Placeholder rows while the first read of setup, with nothing kept from an earlier one, is out. */
 function WelcomeLoading(): JSX.Element {
 	return (
-		<li>
-			<LoadingState label="Checking setup" />
+		<li
+			role="status"
+			aria-label="checking setup"
+			aria-busy="true"
+			data-slot="loading-skeleton"
+			className="flex flex-col gap-0.5"
+		>
+			{[0, 1].map((each) => (
+				<span key={each} className="flex items-center gap-4 px-3 py-3">
+					<Skeleton className="size-5 shrink-0 rounded" />
+					<Skeleton className="h-3.5 w-2/5" />
+				</span>
+			))}
 		</li>
 	);
 }

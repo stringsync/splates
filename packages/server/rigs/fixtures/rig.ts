@@ -18,6 +18,7 @@ if (verb === "describe") {
 				{
 					name: "echo",
 					label: "Echo server",
+					logo: "fixtures/logo.svg",
 					health: { http: "/healthz" },
 					options: [
 						{ name: "greeting", type: "string", default: "hello" },
