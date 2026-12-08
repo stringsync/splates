@@ -229,10 +229,10 @@ describe("RecPage", () => {
 		const group = await page.findByRole("switch", {
 			name: "Follow every container in api",
 		});
-		expect(page.getByText("0 of 2 on")).toBeTruthy();
+		expect(page.queryByText(/of 2/)).toBeNull();
 		fireEvent.click(group);
 
-		await waitFor(() => expect(page.getByText("2 of 2 on")).toBeTruthy());
+		await waitFor(() => expect(page.getByText("2 of 2")).toBeTruthy());
 		expect(
 			page
 				.getByRole("switch", { name: "Follow api-db-1" })

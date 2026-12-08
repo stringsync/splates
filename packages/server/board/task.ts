@@ -550,12 +550,33 @@ export interface GoneBlocker {
 	project?: string;
 }
 
+/** Why a signal-closing gate task stalled (its probe timed out or broke). */
+export interface StalledGate {
+	/** When it stalled, as an ISO time. */
+	at: string;
+	/** Why the probe failed (for example `probe timed out` or `probe exited 2`). */
+	reason: string;
+}
+
 /** The signal a task closes on, and the time from which a firing counts. */
 export interface ClosesOn {
 	/** The signal's name, `<project>.<name>`. */
 	signal: string;
 	/** A firing after this time, as an ISO time, closes the task. */
 	since: string;
+	/**
+	 * Mutually exclusive gate group: when any gate task in this group closes on
+	 * a firing, every other open gate task in the same group is removed unmerged
+	 * (dropping its blocked downstream tasks too). Absent for an independent gate.
+	 */
+	group?: string;
+	/**
+	 * Set when the signal's probe timed out or exited broken: excludes the gate
+	 * from active signal subscriptions and idle-cleanup holds while keeping it
+	 * and its blocked downstream tasks on the board. Cleared when `--closes-on`
+	 * is updated or a new probe starts on the signal.
+	 */
+	stalled?: StalledGate;
 }
 
 /** One firing of a signal, as it closed a task. */

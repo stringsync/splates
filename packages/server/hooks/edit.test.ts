@@ -98,6 +98,42 @@ describe("changed", () => {
 				.hook,
 		).toEqual({ kind: "agent", prompt: "hi", agent: "claude" });
 	});
+
+	it("updates once, recurring, and expires on signal hooks and rejects invalid combinations", () => {
+		const signalHook: Automation = {
+			id: "2",
+			trigger: { signal: "mdom.released" },
+			hook: { kind: "run", command: "notify" },
+			createdAt: "2026-12-08T10:00:00.000Z",
+		};
+		const now = Date.parse("2026-12-08T10:00:00.000Z");
+
+		expect(
+			changed(signalHook, { ...NONE, once: true, expires: "2h" }, now),
+		).toEqual({
+			trigger: signalHook.trigger,
+			hook: signalHook.hook,
+			once: true,
+			expiresAt: "2026-12-08T12:00:00.000Z",
+		});
+		expect(
+			changed(signalHook, { ...NONE, recurring: true, expires: "none" }, now),
+		).toEqual({
+			trigger: signalHook.trigger,
+			hook: signalHook.hook,
+			once: false,
+			expiresAt: null,
+		});
+		expect(() =>
+			changed(signalHook, { ...NONE, once: true, recurring: true }, now),
+		).toThrow("not both");
+		expect(() => changed(NOTIFY, { ...NONE, once: true }, now)).toThrow(
+			"apply only to signal hooks",
+		);
+		expect(() => changed(NOTIFY, { ...NONE, expires: "2h" }, now)).toThrow(
+			"apply only to signal hooks",
+		);
+	});
 });
 
 const NONE: HookChange = {

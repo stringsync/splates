@@ -28,10 +28,14 @@ export interface AutomationOn {
 	name: string | null;
 	signal: string;
 	paused: boolean;
-	/** Set once a one-time clock it is on fired. */
+	/** Set once a one-time clock or one-shot/expired signal hook finished. */
 	finished?: boolean;
+	/** Why splates paused it; absent when paused by the person. */
+	notice?: string;
 	/** The number of the board task that closes on the signal, when this is one rather than an automation. */
 	task?: number;
+	/** Set on a board task whose signal probe timed out or exited broken. */
+	stalled?: { at: string; reason: string };
 }
 
 /**
@@ -98,12 +102,16 @@ export function overview(input: {
 	}
 	for (const each of input.automations) {
 		if (each.task !== undefined) {
+			const stalled = each.stalled !== undefined;
 			row(each.signal).subscribers.push({
 				kind: "task",
 				id: String(each.task),
 				label: each.name ?? `Task ${each.task}`,
-				state: "open",
-				live: true,
+				state: stalled ? "stalled" : "open",
+				...(each.stalled === undefined
+					? {}
+					: { endedAt: each.stalled.at, reason: each.stalled.reason }),
+				live: !stalled,
 				project: each.project,
 			});
 			continue;
@@ -113,6 +121,7 @@ export function overview(input: {
 			id: each.id,
 			label: each.name ?? `Automation ${each.id}`,
 			state: each.finished ? "finished" : each.paused ? "paused" : "active",
+			...(each.notice === undefined ? {} : { reason: each.notice }),
 			live: !each.paused && !each.finished,
 			project: each.project,
 		});

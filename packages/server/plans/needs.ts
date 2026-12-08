@@ -349,7 +349,7 @@ function settledPlanPart(conversation: ConversationState): number {
  * removed), superseding an earlier plan in that turn even when a follow-up
  * permission card trails it.
  */
-function hasTerminalOutcome(
+export function hasTerminalOutcome(
 	parts: readonly ConversationState["messages"][number]["parts"][number][],
 ): boolean {
 	return parts.some(

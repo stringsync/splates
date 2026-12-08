@@ -2,6 +2,7 @@ import { basename } from "node:path";
 import {
 	addedFacts,
 	closesOnFrom,
+	groupNeedsSignal,
 	recordUpdate,
 	sinceNeedsSignal,
 	TaskEdits,
@@ -86,6 +87,11 @@ splatesTask
 		description:
 			"with --closes-on: also take a firing from before it was attached, as `signal wait --since` does: how long ago (30m, 2h, 1d) or an ISO time (default: only later firings count)",
 	})
+	.option("group", z.string(), {
+		default: "",
+		description:
+			"with --closes-on: mutually exclusive gate group; when one gate task in the group closes on a firing, every other open gate task in the same group is removed unmerged (dropping its blocked downstream tasks)",
+	})
 	.option("project", z.string(), {
 		default: "",
 		description:
@@ -158,6 +164,7 @@ splatesTask
 			);
 		}
 		sinceNeedsSignal(opts["closes-on"], opts.since);
+		groupNeedsSignal(opts["closes-on"], opts.group);
 		using boards = new OpenBoards(ctx, ctx.projects);
 		const { blockedBy, blockedElsewhere } = await blockerFlags({
 			boards,
@@ -188,6 +195,7 @@ splatesTask
 									opts["closes-on"],
 									opts.since,
 									wallClock.now(),
+									opts.group,
 								),
 							}),
 				}),
@@ -291,6 +299,11 @@ splatesTask
 		description:
 			"with --closes-on: also take a firing from before now, as `task add --since` says",
 	})
+	.option("group", z.string(), {
+		default: "",
+		description:
+			"with --closes-on: mutually exclusive gate group, as `task add --group` says",
+	})
 	.option("lane", z.string(), {
 		default: "",
 		description:
@@ -313,6 +326,7 @@ splatesTask
 	.action(async (opts, ctx) => {
 		const assignee = await assigneeIn(ctx, opts.agent, opts.model, opts.effort);
 		sinceNeedsSignal(opts["closes-on"], opts.since);
+		groupNeedsSignal(opts["closes-on"], opts.group);
 		using boards = new OpenBoards(ctx, ctx.projects);
 		const { blockedBy, blockedElsewhere, unblocked } = await blockerFlags({
 			boards,
@@ -345,6 +359,7 @@ splatesTask
 											opts["closes-on"],
 											opts.since,
 											wallClock.now(),
+											opts.group,
 										),
 						}),
 			}),

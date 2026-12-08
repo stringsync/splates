@@ -20,6 +20,8 @@ describe("Probes", () => {
 	let waiting: number;
 	let busy: boolean;
 	let expired: string[];
+	let failed: string[];
+	let started: string[];
 	let shown: SignalProbe[];
 	let probes: Probes;
 
@@ -45,6 +47,12 @@ describe("Probes", () => {
 				expired.push(`${name}: ${reason}`);
 				waiting = 0;
 			},
+			failed: async (name, reason) => {
+				failed.push(`${name}: ${reason}`);
+			},
+			started: async (name) => {
+				started.push(name);
+			},
 			show: async (probe) => {
 				shown.push(probe);
 			},
@@ -67,6 +75,8 @@ describe("Probes", () => {
 		waiting = 0;
 		busy = false;
 		expired = [];
+		failed = [];
+		started = [];
 		shown = [];
 		probes = make();
 	});
@@ -346,5 +356,97 @@ describe("Probes", () => {
 			checkedAt: "t",
 		});
 		expect(payloadOf("", "t")).toEqual({ checkedAt: "t" });
+	});
+
+	it("reaps an unsubscribed idle probe as orphaned after the 10-minute grace window", async () => {
+		await probes.start(ask);
+		expect(last()?.state).toBe("idle");
+
+		now += 10 * 60_000;
+		await tick();
+
+		expect(last()?.state).toBe("orphaned");
+		expect(ran).toEqual([]);
+		expect(expired).toEqual([]);
+		expect(failed).toEqual([]);
+	});
+
+	it("cancels the idle grace timer once a subscriber attaches", async () => {
+		await probes.start(ask);
+		waiting = 1;
+		await probes.subscribed(ask.name);
+
+		now += 10 * 60_000;
+		await tick();
+
+		expect(last()?.state).toBe("running");
+		expect(ran).toHaveLength(2);
+	});
+
+	it("reaps an overdue idle probe on arm after a restart", async () => {
+		await probes.start(ask);
+		probes.dispose();
+		now += 11 * 60_000;
+
+		probes = make();
+		await probes.arm();
+
+		expect(last()?.state).toBe("orphaned");
+	});
+
+	it("stops a broken probe (exit !== 0 && !== 1) and notifies failed", async () => {
+		waiting = 1;
+		exits = [2];
+		await probes.start(ask);
+
+		expect(last()?.state).toBe("stopped");
+		expect(expired).toEqual([`${ask.name}: probe exited 2`]);
+		expect(failed).toEqual([`${ask.name}: probe exited 2`]);
+		expect(timer.timeouts.filter((entry) => !entry.disposed)).toHaveLength(0);
+	});
+
+	it("notifies failed on timeout, but not on manual stop or replacement", async () => {
+		waiting = 1;
+		await probes.start(ask);
+		await probes.start({ ...ask, script: "check-stack --v2" });
+		await probes.stop(ask.name);
+		expect(failed).toEqual([]);
+
+		waiting = 1;
+		await probes.start(ask);
+		now += 6 * HOUR;
+		timer.fireTimeouts();
+		await tick();
+
+		expect(failed).toEqual([`${ask.name}: probe timed out`]);
+	});
+
+	it("notifies started before checking subscriptions so recovered gates immediately run the new probe", async () => {
+		let recovered = false;
+		const recovering = new Probes({
+			book,
+			shell: async (script, cwd) => {
+				ran.push(`${cwd}: ${script}`);
+				return { exitCode: 1, stdout: "", stderr: "" };
+			},
+			busy: async () => false,
+			raise: async () => {},
+			subscriptions: async () => (recovered ? 1 : 0),
+			remove: async () => {},
+			started: async () => {
+				recovered = true;
+			},
+			show: async (probe) => {
+				shown.push(probe);
+			},
+			now: () => now,
+			timer,
+			log: new MemoryLogger(),
+		});
+
+		await recovering.start(ask);
+
+		expect(last()?.state).toBe("running");
+		expect(ran).toHaveLength(1);
 	});
 });

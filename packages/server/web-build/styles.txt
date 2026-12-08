@@ -1021,9 +1021,6 @@
   .ml-1\.5 {
     margin-left: calc(var(--spacing) * 1.5);
   }
-  .ml-2 {
-    margin-left: calc(var(--spacing) * 2);
-  }
   .ml-4 {
     margin-left: calc(var(--spacing) * 4);
   }
@@ -9188,6 +9185,9 @@
       background-color: color-mix(in oklab, var(--color-violet-500) 20%, transparent);
     }
   }
+  .dark\:bg-white:is(.dark *) {
+    background-color: var(--color-white);
+  }
   .dark\:bg-white\/\[0\.12\]:is(.dark *) {
     background-color: color-mix(in srgb, #fff 12%, transparent);
     @supports (color: color-mix(in lab, red, red)) {
@@ -9229,6 +9229,9 @@
     @supports (color: color-mix(in lab, red, red)) {
       stroke: color-mix(in oklab, var(--color-white) 22%, transparent);
     }
+  }
+  .dark\:p-px:is(.dark *) {
+    padding: 1px;
   }
   .dark\:text-amber-300:is(.dark *) {
     color: var(--color-amber-300);

@@ -17,7 +17,13 @@ import {
 } from "lucide-react";
 import { type JSX, type ReactNode, useEffect, useState } from "react";
 import { renderAnsiLine } from "./ansi-line";
-import { restartRun, rigsPage, startRun, stopRun } from "./api/rigs";
+import {
+	restartRun,
+	rigLogoUrl,
+	rigsPage,
+	startRun,
+	stopRun,
+} from "./api/rigs";
 import { ReadFailed } from "./countdown";
 import { GalleryCard, GalleryGrid, type IconBadgeTone } from "./gallery-card";
 import { cn } from "./lib/utils";
@@ -322,11 +328,6 @@ function Listing({
 					<RigGroup
 						key={group.name}
 						group={group}
-						running={
-							listing.runs.filter(
-								(run) => run.group === group.name && run.state !== "exited",
-							).length
-						}
 						quickStarting={quickStarting}
 						mainRun={(rig) => mainRun(group.name, rig.name)}
 						onQuickStart={(rig) => onQuickStart(group, rig)}
@@ -474,25 +475,38 @@ function RunCard({
 /** The rigs one command declares, as a calm gallery of cards with split Start/options controls. */
 function RigGroup({
 	group,
-	running,
 	quickStarting,
 	mainRun,
 	onQuickStart,
 	onConfigure,
 }: {
 	group: Group;
-	running: number;
 	quickStarting: readonly string[];
 	mainRun: (rig: Rig) => RunView | null;
 	onQuickStart: (rig: Rig) => void;
 	onConfigure: (rig: Rig) => void;
 }): JSX.Element {
 	const name = group.label ?? group.name;
+	// A logo is declared per rig, but a project's rigs share one, so the heading takes the first.
+	const marked = group.rigs.find((rig) => rig.logo !== undefined);
 	return (
 		<PageSection
-			title={name}
+			title={
+				marked === undefined ? (
+					name
+				) : (
+					<span className="inline-flex items-center gap-2">
+						{/* A white backing in dark mode keeps dark marks such as vexml's note visible. */}
+						<img
+							src={rigLogoUrl(group.name, marked.name)}
+							alt=""
+							className="size-4.5 shrink-0 rounded-[5px] object-contain dark:bg-white dark:p-px"
+						/>
+						{name}
+					</span>
+				)
+			}
 			label={`rigs of ${name}`}
-			count={`${group.rigs.length} rig${group.rigs.length === 1 ? "" : "s"}${running > 0 ? ` · ${running} running` : ""}`}
 		>
 			<GalleryGrid as="ul">
 				{group.rigs.map((rig) => (

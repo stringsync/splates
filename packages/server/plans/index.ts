@@ -3,7 +3,7 @@ export { stretches } from "./asked";
 export { planHasInvasiveTag, planHasOneWayTag } from "./body";
 export { keptDecisions, madeByYou } from "./decided";
 export type { Need, Needing } from "./needs";
-export { need, needs, openedBy } from "./needs";
+export { hasTerminalOutcome, need, needs, openedBy } from "./needs";
 export type { PermissionProposal } from "./permission";
 export { PlanStore } from "./plan-store";
 export type { Decision, Question } from "./plans";

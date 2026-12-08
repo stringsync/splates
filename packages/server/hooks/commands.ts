@@ -2,7 +2,13 @@ import { color, type Logger } from "core/log";
 import { fail } from "../exit";
 import { pickLabel } from "../models";
 import { changed, type HookChange } from "./edit";
-import type { Automation, Hook, HookStore, Trigger } from "./hook-store";
+import type {
+	Automation,
+	AutomationLifecycle,
+	Hook,
+	HookStore,
+	Trigger,
+} from "./hook-store";
 
 /** What the hook commands work with. */
 interface HookDeps {
@@ -32,8 +38,9 @@ export async function hookAdd(
 	{ hooks, log }: HookDeps,
 	trigger: Trigger,
 	hook: Hook,
+	lifecycle?: AutomationLifecycle,
 ): Promise<void> {
-	const added = await hooks.add(trigger, hook);
+	const added = await hooks.add(trigger, hook, undefined, lifecycle);
 	log.info(`${color.green("hooked")} ${described(added)}`);
 }
 
@@ -49,8 +56,11 @@ export async function hookEdit(
 			id,
 		});
 	}
-	const { trigger, hook } = changed(was, change);
-	const edited = await hooks.edit(id, trigger, hook);
+	const { trigger, hook, once, expiresAt } = changed(was, change);
+	const edited = await hooks.edit(id, trigger, hook, was.name, {
+		...(once === undefined ? {} : { once }),
+		...(expiresAt === undefined ? {} : { expiresAt }),
+	});
 	log.info(`${color.green("edited")} ${described(edited)}`);
 }
 
@@ -94,7 +104,16 @@ export async function hookRun(
 
 /** `automation` in a line: its number, trigger and what it runs. */
 function described(automation: Automation): string {
-	return `${automation.id}. ${triggerLabel(automation.trigger)}: ${hookLabel(automation.hook)}${automation.paused === true ? " (paused)" : ""}`;
+	const notes = [
+		...(automation.once === true ? ["once"] : []),
+		...(automation.expiresAt === undefined
+			? []
+			: [`expires ${automation.expiresAt}`]),
+		...(automation.finishedAt === undefined ? [] : ["finished"]),
+		...(automation.paused === true ? ["paused"] : []),
+	];
+	const suffix = notes.length === 0 ? "" : ` (${notes.join(", ")})`;
+	return `${automation.id}. ${triggerLabel(automation.trigger)}: ${hookLabel(automation.hook)}${suffix}`;
 }
 
 /** `trigger` in a few words, as `task.created in available, lane 3` or `every 1h`. */

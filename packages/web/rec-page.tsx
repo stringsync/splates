@@ -1,15 +1,7 @@
 import { type RecState, recPrompt } from "@splates/server/rec/browser";
 import { useDisposerEffect, useReactive, useResource } from "core/react";
 import { ChevronRightIcon, Circle, DicesIcon, HistoryIcon } from "lucide-react";
-import {
-	Fragment,
-	type JSX,
-	useContext,
-	useEffect,
-	useId,
-	useState,
-} from "react";
-import { Badge } from "#web/components/ui/badge.tsx";
+import { type JSX, useContext, useEffect, useId, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { Card } from "#web/components/ui/card.tsx";
 import {
@@ -27,7 +19,8 @@ import { useReading } from "./page-readings";
 import { PageSection } from "./page-section";
 import { RecAutoSendRow } from "./rec-auto-send-row";
 import { RecCloudLogs } from "./rec-cloud-logs";
-import { groupSources } from "./rec-groups";
+import { FollowGroup, FollowRow } from "./rec-follow-group";
+import { groupSources, serviceLabel } from "./rec-groups";
 import { RecHistory } from "./rec-history";
 import { RecKeys } from "./rec-keys";
 import { Live } from "./rec-live";
@@ -183,6 +176,7 @@ function RecStart(): JSX.Element {
 
 	const available = state?.available === true;
 	const groups = groupSources(state?.sources ?? [], state?.project);
+	const files = followed.filter((each) => each.kind === "file");
 	const running = state?.status.running === true;
 
 	return (
@@ -261,93 +255,79 @@ function RecStart(): JSX.Element {
 							</div>
 							<div className="flex flex-col gap-2 text-sm">
 								<span className="font-medium">Also follow</span>
-								{followed.length > 0 && (
-									<ul className="flex flex-col divide-y rounded-md border px-3">
-										{groups.map((group) => {
-											const on = group.sources.filter(
-												(each) => chosen[`docker:${each.name}`] ?? false,
-											).length;
-											const all = on === group.sources.length;
-											return (
-												<Fragment key={`group:${group.project}`}>
-													<li className="-mx-3 flex items-center gap-3 bg-muted/40 px-3 py-2">
-														<Badge variant="secondary">
-															{group.project === "" ? "Docker" : "Compose"}
-														</Badge>
-														<span className="flex-1 truncate font-medium text-xs">
-															{group.project === "" ? "Other" : group.project}
-															<span className="ml-2 font-normal text-muted-foreground">
-																{on} of {group.sources.length} on
-															</span>
-														</span>
-														<Switch
-															aria-label={`Follow every container in ${group.project === "" ? "Other" : group.project}`}
-															checked={on > 0}
-															className={
-																on > 0 && !all ? "opacity-60" : undefined
-															}
-															onCheckedChange={() =>
-																controller.toggleGroup(
-																	group.sources.map((each) => each.name),
-																	!all,
-																)
-															}
-														/>
-													</li>
-													{group.sources.map((each) => (
-														<li
-															key={`docker:${each.name}`}
-															className="flex items-center gap-3 py-2 pl-3"
-														>
-															<Badge variant="secondary">Docker</Badge>
-															<span className="flex-1 truncate font-mono text-xs">
-																{each.name}
-															</span>
-															<Switch
-																aria-label={`Follow ${each.name}`}
-																checked={chosen[`docker:${each.name}`] ?? false}
-																onCheckedChange={(next) =>
-																	controller.setSource(
-																		`docker:${each.name}`,
-																		next,
-																	)
-																}
-															/>
-														</li>
-													))}
-												</Fragment>
-											);
-										})}
-										{followed
-											.filter((each) => each.kind === "file")
-											.map((each) => (
-												<li
-													key={`file:${each.name}`}
-													className="flex items-center gap-3 py-2"
-												>
-													<Badge variant="secondary">File</Badge>
-													<span className="flex-1 truncate font-mono text-xs">
-														{each.name}
-													</span>
+								<div className="flex flex-col gap-4 empty:hidden">
+									{groups.map((group) => {
+										const title =
+											group.project === "" ? "Other containers" : group.project;
+										const on = group.sources.filter(
+											(each) => chosen[`docker:${each.name}`] ?? false,
+										).length;
+										const all = on === group.sources.length;
+										return (
+											<FollowGroup
+												key={`group:${group.project}`}
+												title={title}
+												label={title}
+												note={
+													on > 0
+														? `${on} of ${group.sources.length}`
+														: undefined
+												}
+												aside={
 													<Switch
-														aria-label={`Follow ${each.name}`}
-														checked={each.on}
-														onCheckedChange={(next) =>
-															controller.setSource(`file:${each.name}`, next)
+														aria-label={`Follow every container in ${title}`}
+														checked={on > 0}
+														className={
+															on > 0 && !all ? "opacity-60" : undefined
+														}
+														onCheckedChange={() =>
+															controller.toggleGroup(
+																group.sources.map((each) => each.name),
+																!all,
+															)
 														}
 													/>
-												</li>
+												}
+											>
+												{group.sources.map((each) => (
+													<FollowRow
+														key={`docker:${each.name}`}
+														label={serviceLabel(each)}
+														hint={each.name}
+														switchLabel={`Follow ${each.name}`}
+														checked={chosen[`docker:${each.name}`] ?? false}
+														onCheckedChange={(next) =>
+															controller.setSource(`docker:${each.name}`, next)
+														}
+													/>
+												))}
+											</FollowGroup>
+										);
+									})}
+									{files.length > 0 && (
+										<FollowGroup title="Log files" label="Log files">
+											{files.map((each) => (
+												<FollowRow
+													key={`file:${each.name}`}
+													label={each.name}
+													switchLabel={`Follow ${each.name}`}
+													checked={each.on}
+													onCheckedChange={(next) =>
+														controller.setSource(`file:${each.name}`, next)
+													}
+												/>
 											))}
-									</ul>
-								)}
-								<RecCloudLogs
-									logs={state?.logs ?? []}
-									error={state?.logsError}
-									chosen={chosen}
-									choose={(sourceName, on) =>
-										controller.setSource(`logs:${sourceName}`, on)
-									}
-								/>
+										</FollowGroup>
+									)}
+									<RecCloudLogs
+										logs={state?.logs ?? []}
+										error={state?.logsError}
+										chosen={chosen}
+										choose={(sourceName, on) =>
+											controller.setSource(`logs:${sourceName}`, on)
+										}
+									/>
+								</div>
 								{state?.sourcesError !== undefined && (
 									<span className="text-muted-foreground text-xs">
 										Docker containers are not listed: {state.sourcesError}

@@ -70,7 +70,7 @@ export class TaskEdits {
 				project !== undefined
 					? `  offer it to the user to queue there: end your reply with \`## 🔐 Permission: queue ${project} #${task.id}: ${task.subject}\``
 					: closesOn !== undefined
-						? `  closes when ${closesOn.signal} is fired after ${closesOn.since}; the queue never starts it`
+						? `  closes when ${closesOn.signal} is fired after ${closesOn.since}${closesOn.group === undefined ? "" : ` (group ${closesOn.group})`}; the queue never starts it`
 						: blockers === ""
 							? `  start it: splates add ${task.state.slug ?? "<slug>"} --task ${task.id}`
 							: `  blocked by: ${blockers}, which merge first`,
@@ -178,7 +178,7 @@ export class TaskEdits {
 				...(updated.state.closesOn === undefined
 					? []
 					: [
-							`  closes when ${updated.state.closesOn.signal} is fired after ${updated.state.closesOn.since}`,
+							`  closes when ${updated.state.closesOn.signal} is fired after ${updated.state.closesOn.since}${updated.state.closesOn.group === undefined ? "" : ` (group ${updated.state.closesOn.group})`}`,
 						]),
 			].join("\n"),
 		);

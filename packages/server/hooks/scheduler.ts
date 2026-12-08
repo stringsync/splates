@@ -44,6 +44,7 @@ export class Scheduler implements Resource {
 	}
 
 	async #take(): Promise<void> {
+		await this.deps.sweep?.();
 		const now = this.deps.clock.now();
 		const runs = await this.deps.runs.read();
 		for (const automation of await this.deps.automations()) {
@@ -99,6 +100,8 @@ interface SchedulerDeps extends FireDeps {
 	/** Every automation set now. */
 	automations: () => Promise<Automation[]>;
 	clock: WallClock;
+	/** Runs on startup and on every tick before schedules are checked. */
+	sweep?: () => Promise<void>;
 }
 
 /** How often it looks for an automation come due: cron's own step. */

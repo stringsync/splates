@@ -25,3 +25,23 @@ export function groupSources(
 		)
 		.map(([project, grouped]) => ({ project, sources: grouped }));
 }
+
+/**
+ * A container's name as its group shows it: the Compose service, without the
+ * project prefix or a first replica's `-1`. Containers outside a project, or
+ * named by hand, keep their full name.
+ */
+export function serviceLabel(source: RecSource): string {
+	const project = source.project;
+	if (project === undefined || project === "") {
+		return source.name;
+	}
+	const rest = [`${project}-`, `${project}_`].find((prefix) =>
+		source.name.startsWith(prefix),
+	);
+	if (rest === undefined) {
+		return source.name;
+	}
+	const service = source.name.slice(rest.length).replace(/[-_]1$/, "");
+	return service === "" ? source.name : service;
+}

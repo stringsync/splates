@@ -20,10 +20,14 @@ import {
 import type { AgentPick } from "@splates/server/models";
 import { repository } from "@splates/server/records";
 import type { SplatesDeps } from "@splates/server/server";
+import { expirationOf } from "@splates/server/signals";
 import type { Storage } from "@splates/server/storage";
 import { cli } from "core/cmd";
+import { SystemWallClock } from "core/time";
 import { z } from "zod";
 import { assigneeIn } from "./flags";
+
+const wallClock = new SystemWallClock();
 
 /** `splates hook`, which the root cli mounts beside `splates queue`. */
 export const splatesHook = cli<SplatesDeps>("hook").description(
@@ -77,6 +81,21 @@ splatesHook
 		description:
 			"run once for each firing of a signal, as mdom.released, the payload in the prompt",
 	})
+	.option("once", z.boolean(), {
+		default: false,
+		description:
+			"finish this signal hook after it fires once (default when added from an agent conversation)",
+	})
+	.option("recurring", z.boolean(), {
+		default: false,
+		description:
+			"keep this signal hook running across firings (overrides the agent-conversation default)",
+	})
+	.option("expires", z.string(), {
+		default: "",
+		description:
+			"expire this signal hook after a duration (2h, 7d) or at a future ISO date/time",
+	})
 	.option("agent", z.string(), {
 		default: "",
 		description:
@@ -119,7 +138,45 @@ splatesHook
 				...(pick ?? {}),
 			};
 		}
-		await hookAdd({ hooks: storeOf(ctx), log: ctx.log }, triggerOf(opts), hook);
+		const trigger = triggerOf(opts);
+		if (opts.once && opts.recurring) {
+			fail("usage", "use --once or --recurring, not both", {});
+		}
+		const expiresText = opts.expires.trim();
+		if (
+			!("signal" in trigger) &&
+			(opts.once || opts.recurring || expiresText !== "")
+		) {
+			fail(
+				"usage",
+				"--once, --recurring and --expires apply only to --signal hooks",
+				{},
+			);
+		}
+		const inConversation = Boolean(ctx.ps.env("SPLATES_CONVERSATION")?.trim());
+		const once =
+			"signal" in trigger
+				? opts.once
+					? true
+					: opts.recurring
+						? false
+						: inConversation
+				: false;
+		const expiresAt =
+			expiresText === ""
+				? undefined
+				: expirationOf(expiresText, wallClock.now());
+		await hookAdd(
+			{ hooks: storeOf(ctx), log: ctx.log },
+			trigger,
+			hook,
+			"signal" in trigger
+				? {
+						...(once ? { once: true } : {}),
+						...(expiresAt === undefined ? {} : { expiresAt }),
+					}
+				: undefined,
+		);
 	});
 
 splatesHook
@@ -157,6 +214,19 @@ splatesHook
 		default: "",
 		description:
 			'run on a five-field cron line, in this machine\'s time, as "0 9 * * 1-5"',
+	})
+	.option("once", z.boolean(), {
+		default: false,
+		description: "finish this signal hook after it fires once",
+	})
+	.option("recurring", z.boolean(), {
+		default: false,
+		description: "keep this signal hook running across firings",
+	})
+	.option("expires", z.string(), {
+		default: "",
+		description:
+			"expire this signal hook after a duration (2h, 7d) or at a future ISO date/time, or `none` to clear",
 	})
 	.option("agent", z.string(), {
 		default: "",

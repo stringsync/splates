@@ -1,7 +1,6 @@
 import type { RecLogChoice } from "@splates/server/rec/browser";
 import type { JSX } from "react";
-import { Badge } from "#web/components/ui/badge.tsx";
-import { Switch } from "#web/components/ui/switch.tsx";
+import { FollowGroup, FollowRow } from "./rec-follow-group";
 
 /**
  * Lets the person pick which of the project's `rec.logs` sources rec fetches
@@ -31,35 +30,23 @@ export function RecCloudLogs({
 		return null;
 	}
 	return (
-		<ul
-			aria-label="Cloud logs"
-			className="flex flex-col divide-y rounded-md border px-3"
+		<FollowGroup
+			title="Cloud logs"
+			note="at Stop"
+			hint="Fetched at Stop for the recording's window"
+			label="Cloud logs"
 		>
-			<li className="-mx-3 flex items-center gap-3 bg-muted/40 px-3 py-2">
-				<span className="flex-1 truncate font-medium text-xs">
-					Cloud logs
-					<span className="ml-2 font-normal text-muted-foreground">
-						fetched at Stop for the recording's window
-					</span>
-				</span>
-			</li>
 			{logs.map((each) => (
-				<li
+				<FollowRow
 					key={each.name}
-					className="flex items-center gap-3 py-2"
-					title={each.command}
-				>
-					<Badge variant="secondary">Logs</Badge>
-					<span className="flex-1 truncate text-xs">
-						{each.label ?? <span className="font-mono">{each.name}</span>}
-					</span>
-					<Switch
-						aria-label={`Fetch ${each.label ?? each.name}`}
-						checked={chosen[`logs:${each.name}`] ?? false}
-						onCheckedChange={(next) => choose(each.name, next)}
-					/>
-				</li>
+					label={each.label ?? each.name}
+					mono={each.label === undefined}
+					hint={each.command}
+					switchLabel={`Fetch ${each.label ?? each.name}`}
+					checked={chosen[`logs:${each.name}`] ?? false}
+					onCheckedChange={(next) => choose(each.name, next)}
+				/>
 			))}
-		</ul>
+		</FollowGroup>
 	);
 }

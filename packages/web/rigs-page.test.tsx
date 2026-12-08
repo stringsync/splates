@@ -40,9 +40,11 @@ describe("RigsPage", () => {
 		const view = framed(api([run("vexml", "play")]));
 		await waitFor(() => view.getByRole("region", { name: "rigs of vexml" }));
 
+		// Only the Active panel counts runs; a project heading is its name alone.
 		expect(
-			view.getByRole("region", { name: "rigs of vexml" }).textContent,
-		).toContain("2 rigs · 1 running");
+			view.getByRole("region", { name: "rigs of vexml" }).querySelector("h2")
+				?.parentElement?.textContent,
+		).toBe("vexml");
 		expect(
 			view.getByRole("link", { name: "Open Playground on main" }),
 		).toBeTruthy();
@@ -66,6 +68,43 @@ describe("RigsPage", () => {
 
 		fireEvent.click(view.getByRole("tab", { name: "All" }));
 		expect(view.getByRole("region", { name: "rigs of vexml" })).toBeTruthy();
+	});
+
+	it("shows a project's logo in its heading only when one of its rigs declares one", async () => {
+		const view = framed(
+			api(
+				[],
+				[
+					{
+						command: "bin/vexml rig",
+						name: "vexml",
+						rigs: [
+							rig("play", "Playground"),
+							{ ...rig("perf", "Perf"), logo: "favicon.ico" },
+						],
+					},
+					{
+						command: "bin/stringsync rig",
+						name: "stringsync",
+						rigs: [rig("dev", "Static site")],
+					},
+				],
+			),
+		);
+		const vexml = await waitFor(() =>
+			view.getByRole("region", { name: "rigs of vexml" }),
+		);
+
+		const heading = vexml.querySelector("header img");
+		expect(heading?.getAttribute("src")).toContain(
+			"/api/rigs/logo?group=vexml&rig=perf",
+		);
+		expect(vexml.querySelectorAll("img")).toHaveLength(1);
+		expect(
+			view
+				.getByRole("region", { name: "rigs of stringsync" })
+				.querySelector("img"),
+		).toBeNull();
 	});
 
 	it("one-click starts a rig on main with defaults and opens its run page", async () => {

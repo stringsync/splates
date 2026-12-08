@@ -14,14 +14,17 @@ export function isOn(probe: SignalProbe): boolean {
 
 /**
  * Whether something still listens to `signal` or can fire it: a live
- * subscriber, a paused automation (pausing is the person's choice), a running
- * probe, or a removal deadline someone set.
+ * subscriber, a user-paused automation (pausing without a server notice is the
+ * person's choice), a running probe, or a removal deadline someone set.
  */
 export function listening(signal: SignalOverview): boolean {
 	return (
 		(signal.probe !== null && isOn(signal.probe)) ||
 		signal.expiresAt !== undefined ||
-		signal.subscribers.some((each) => each.live || each.state === "paused")
+		signal.subscribers.some(
+			(each) =>
+				each.live || (each.state === "paused" && each.reason === undefined),
+		)
 	);
 }
 

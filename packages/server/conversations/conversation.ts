@@ -15,6 +15,7 @@ import { finishObservation } from "../models";
 import {
 	conversationHandOffReference,
 	handOffReference,
+	hasTerminalOutcome,
 	need,
 	RECONNECT,
 	taskReference,
@@ -567,6 +568,17 @@ export class Conversation
 		// plan, so only theirs is checked against the latest one.
 		if (opts.person === true && opts.told === undefined) {
 			refuseStalePlanDecision(text, this.state);
+		}
+		// Any new user message cancels open waits silently so orphaned probes stop
+		// right away; server-sent directives and `splates tell` leave them alone.
+		if (
+			opts.told === undefined &&
+			!isServerDirective(text) &&
+			(text.trim() !== "" || files.length > 0)
+		) {
+			this.cancelWaitingSignals();
+		}
+		if (opts.person === true && opts.told === undefined) {
 			if (opts.archiveAfterMerge === true) {
 				const wasArmed = this.state.archiveAfterMerge === true;
 				this.landedForArchive = false;
@@ -700,6 +712,18 @@ export class Conversation
 	/** Ends wait `id` at the person's word. */
 	stopSignal(id: string): SignalWait {
 		return this.signals.stop(id);
+	}
+
+	/**
+	 * Silently cancels every open signal wait without waking the agent,
+	 * notifying listeners for each cancelled signal name so orphaned probes stop.
+	 */
+	cancelWaitingSignals(): string[] {
+		const names = this.signals.cancelWaiting();
+		for (const name of names) {
+			this.dispatcher.dispatch("signal-unsubscribed", name);
+		}
+		return names;
 	}
 
 	/** How many of its waits still subscribe to signal `name`. */
@@ -861,6 +885,7 @@ export class Conversation
 		// command's wakeup turn) ends, or right away when idle with nothing
 		// awaited, so the next prompt resumes in the new directory.
 		const oldDir = this.dir;
+		const oldTask = this.state.task;
 		const leftTask = task === null && this.state.task !== null;
 		const leaving = task === null && oldDir !== null && oldDir !== cwd;
 		const stopNow =
@@ -903,6 +928,11 @@ export class Conversation
 			lastBase: task === null ? this.state.lastBase : base,
 			lastCaller: callerAfter(this.state, task, caller),
 		});
+		if (task !== oldTask) {
+			for (const name of this.signals.waitingNames()) {
+				this.dispatcher.dispatch("signal-unsubscribed", name);
+			}
+		}
 		if (leaving) {
 			if (stopNow) {
 				const archiveNow =
@@ -1284,6 +1314,9 @@ export class Conversation
 			await this.deps.machine.stopUnder(this.dir).catch(() => {});
 		}
 		await put(this, { archived: true, with: withConversation });
+		for (const name of this.signals.waitingNames()) {
+			this.dispatcher.dispatch("signal-unsubscribed", name);
+		}
 		await this.artifacts.archive();
 	}
 
@@ -1678,6 +1711,16 @@ export class Conversation
 				this.setArchiveAfterMerge(false);
 			}
 		}
+		if (wasStatus === "running" && next.status === "idle") {
+			const last = this.state.messages.at(-1);
+			if (
+				this.state.error === null &&
+				last?.role === "agent" &&
+				hasTerminalOutcome(last.parts)
+			) {
+				this.cancelWaitingSignals();
+			}
+		}
 		if (wasStatus === "running" && next.status === "idle" && !leaving) {
 			this.endOnOutcome(hasQueued);
 		}
@@ -1999,6 +2042,13 @@ function isMergeCommand(command: string | null): boolean {
 
 const DONE_CARD = /^#{2,3}\s+✅\s+Done\b/m;
 const BLOCKED_CARD = /^#{2,3}\s+⏸\uFE0F?\s+Blocked\b/m;
+const SERVER_DIRECTIVE =
+	/^\s*\[SPLATES (?:SIGNAL|RESUME|CHECKPOINT|RECONNECT|CARD CHECK|EVAL CANCELLED)\b/;
+
+/** Whether `text` starts with a server-originated directive rather than a user message. */
+function isServerDirective(text: string): boolean {
+	return SERVER_DIRECTIVE.test(text);
+}
 
 /** The outcome card its agent's last words end on: Done or Blocked; null for neither. */
 function outcomeOf(state: ConversationState): "done" | "blocked" | null {

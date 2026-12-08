@@ -1,5 +1,27 @@
 # Changelog
 
+## 2.8.0 (2026-12-08)
+
+### Added
+
+- **Signal hooks self-expire by default.** `splates hook add --signal` and `splates hook edit` now accept `--once`, `--recurring`, and `--expires <duration|date>`, agent-created signal hooks default to one-shot unless `--recurring` is passed, and server-paused or finished hooks no longer block 24-hour idle signal cleanup.
+
+- **Signal waits and gate tasks follow work lifecycles.** Open conversation signal waits auto-cancel silently when a turn ends with a terminal card (`Done`, `Merged`, or `Removed`) or when a new user message arrives, stopping orphaned probes right away. Gate tasks created with `--closes-on` also accept `--group <name>` so when one branch fires, its mutually exclusive sibling gate tasks (and their blocked downstream tasks) are removed automatically.
+
+### Changed
+
+- **Rec groups containers by Compose project.** Each project, your log files and cloud logs now sit in their own quiet block, rows show the service name (`web`, not `mono-web-1`), and the badge on every row is gone.
+
+  ![Rec's Also follow picker with mono, another Compose project, log files and cloud logs as separate blocks](changelog/media/rec-compose-groups.png)
+
+- **Rig sections show their project's logo.** Each project heading on the Rigs page carries the logo its rigs declare and drops its rig count, so a project's rigs are quick to find while scanning; the Active panel still counts runs.
+
+  ![The Rigs page with vexml, sound2score, stringsync and encore logos before each section heading](changelog/media/rigs-section-logos.png)
+
+### Fixed
+
+- **Idle probes expire after 10 minutes and broken probes stall gate tasks.** Unsubscribed `idle` probes now end as `orphaned` after a 10-minute grace window instead of pinning a signal until their full timeout. When a probe times out or exits with a broken status (anything other than `0` or `1`), the server stops the probe and marks open `--closes-on` gate tasks on that signal stalled so they stop keeping probes alive and unblock 24-hour idle cleanup while keeping the gate and its blocked downstream tasks on the board until a new probe starts or `--closes-on` is updated.
+
 ## 2.7.0 (2026-12-07)
 
 ### Added

@@ -1,6 +1,6 @@
 import type { Resource } from "core/disposable";
 import { UuidProvider } from "core/id";
-import { SystemWallClock } from "core/time";
+import { SystemWallClock, type WallClock } from "core/time";
 import { startAutopick } from "../autopick";
 import { type Conversations, SERVER_TOLD } from "../conversations";
 import {
@@ -48,6 +48,7 @@ export class Automations implements Resource {
 		| undefined;
 	readonly #clocks: (() => ClockShelf | undefined) | undefined;
 	readonly #serverUrl: (() => string | null) | undefined;
+	readonly #clock: WallClock;
 	readonly #slug: () => Promise<string>;
 	readonly #store: HookStore;
 	readonly #runs: RunStore;
@@ -74,10 +75,13 @@ export class Automations implements Resource {
 		clocks?: () => ClockShelf | undefined,
 		/** The running server's local URL, passed to shell hooks as `SPLATES_DEV`. */
 		serverUrl?: () => string | null,
+		/** Clock for timestamps and expiration checks; defaults to the system wall clock. */
+		clock: WallClock = wallClock,
 	) {
 		this.#raise = raise;
 		this.#clocks = clocks;
 		this.#serverUrl = serverUrl;
+		this.#clock = clock;
 		this.#slug = slug;
 		this.#project = project;
 		this.#store = new HookStore(
@@ -132,17 +136,43 @@ export class Automations implements Resource {
 		if (event !== null && this.#taskDeps !== null) {
 			await fireTaskEvent(event, await this.all(), this.#taskDeps);
 		}
+		await this.expireOverdue();
 		const matching = await this.#onSignal(name);
 		for (const automation of matching) {
 			await fire(automation, { signal: name, by, payload }, deps);
-			// A one-time clock fires once: its subscription is then over.
-			if (isOneTimeClock(name) && automation.source === undefined) {
+			// A one-time clock or one-shot signal hook fires once: its subscription is then over.
+			if (
+				(isOneTimeClock(name) || automation.once === true) &&
+				automation.source === undefined
+			) {
 				await this.#store
-					.finish(automation.id, new Date(wallClock.now()).toISOString())
+					.finish(automation.id, new Date(this.#clock.now()).toISOString())
 					.catch((error: unknown) => this.#project.log.error(String(error)));
 			}
 		}
 		return matching.length;
+	}
+
+	/** Finishes any signal automation whose `expiresAt` has passed; how many finished. */
+	async expireOverdue(): Promise<number> {
+		const now = this.#clock.now();
+		const nowIso = new Date(now).toISOString();
+		let expired = 0;
+		for (const automation of await this.#store.read()) {
+			if (
+				automation.source === undefined &&
+				automation.finishedAt === undefined &&
+				"signal" in automation.trigger &&
+				automation.expiresAt !== undefined &&
+				Date.parse(automation.expiresAt) <= now
+			) {
+				await this.#store
+					.finish(automation.id, nowIso)
+					.catch((error: unknown) => this.#project.log.error(String(error)));
+				expired += 1;
+			}
+		}
+		return expired;
 	}
 
 	/**
@@ -222,17 +252,29 @@ export class Automations implements Resource {
 			signal: string;
 			paused: boolean;
 			finished: boolean;
+			notice?: string;
 		}[]
 	> {
+		const now = this.#clock.now();
 		const found = [];
-		for (const { id, name, trigger, paused, finishedAt } of await this.all()) {
+		for (const {
+			id,
+			name,
+			trigger,
+			paused,
+			notice,
+			finishedAt,
+			expiresAt,
+		} of await this.all()) {
 			if ("signal" in trigger) {
+				const expired = expiresAt !== undefined && Date.parse(expiresAt) <= now;
 				found.push({
 					id,
 					name: name ?? null,
 					signal: trigger.signal,
 					paused: paused === true,
-					finished: finishedAt !== undefined,
+					finished: finishedAt !== undefined || expired,
+					...(notice === undefined ? {} : { notice }),
 				});
 			}
 		}
@@ -240,10 +282,12 @@ export class Automations implements Resource {
 	}
 
 	async #onSignal(name: string) {
+		const now = this.#clock.now();
 		return (await this.all()).filter(
-			({ trigger, paused, finishedAt }) =>
+			({ trigger, paused, finishedAt, expiresAt }) =>
 				paused !== true &&
 				finishedAt === undefined &&
+				(expiresAt === undefined || Date.parse(expiresAt) > now) &&
 				"signal" in trigger &&
 				trigger.signal === name,
 		);
@@ -300,7 +344,10 @@ export class Automations implements Resource {
 		this.#scheduler = await Scheduler.start({
 			...fireDeps,
 			automations: this.all,
-			clock: { now: () => wallClock.now() },
+			clock: this.#clock,
+			sweep: async () => {
+				await this.expireOverdue();
+			},
 		});
 		// Asked to run from the command line, as `splates hook run`.
 		try {
@@ -391,7 +438,7 @@ export class Automations implements Resource {
 		};
 		return {
 			runs: this.#runs,
-			now: () => new Date(wallClock.now()).toISOString(),
+			now: () => new Date(this.#clock.now()).toISOString(),
 			log,
 			actions: {
 				run: async (command, fired, id, name) => {

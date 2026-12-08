@@ -67,6 +67,9 @@ export const PROBE_FLOOR_MS = 30_000;
 /** The longest one run of a probe's script may take before it counts as failing. */
 export const PROBE_RUN_MS = 2 * 60_000;
 
+/** How long an unsubscribed `idle` probe waits for its first subscriber before ending as orphaned. */
+export const PROBE_IDLE_GRACE_MS = 10 * 60_000;
+
 /** How many of its latest runs a probe keeps, for its card. */
 export const PROBE_RUNS_KEPT = 50;
 
@@ -157,8 +160,8 @@ export interface SignalSubscriber {
 	id: string;
 	/** What it waits for, or the automation's name. */
 	label: string;
-	/** How it stands: a wait's state, a task's `open`, or an automation's `active`, `paused` or `finished`. */
-	state: SignalState | "active" | "paused" | "finished" | "open";
+	/** How it stands: a wait's state, a task's `open` or `stalled`, or an automation's `active`, `paused` or `finished`. */
+	state: SignalState | "active" | "paused" | "finished" | "open" | "stalled";
 	endedAt?: string;
 	reason?: string;
 	/** Whether it still waits for a raise, or an automation is not paused. */

@@ -70,6 +70,10 @@ export interface Automation {
 	family?: string;
 	/** When a one-time clock it is set on fired, which ends it: it keeps its place and runs nothing. */
 	finishedAt?: string;
+	/** Whether a signal automation finishes after firing once. */
+	once?: boolean;
+	/** When a signal automation expires if it has not already finished, as an ISO time. */
+	expiresAt?: string;
 	/** When it was set, which a schedule counts its first run from. */
 	createdAt: string;
 	/** When its trigger last changed: its schedule counts from then, not from a run before. */
@@ -78,6 +82,14 @@ export interface Automation {
 	requestedAt?: string;
 	/** Where it comes from: the person, by default, or the project's config. */
 	source?: "config";
+}
+
+/** Lifecycle options for a signal automation (`once` and `expiresAt`). */
+export interface AutomationLifecycle {
+	/** Finish after firing once; `false` clears it on edit. */
+	once?: boolean;
+	/** ISO expiration time; `null` clears it on edit. */
+	expiresAt?: string | null;
 }
 
 /**
@@ -127,8 +139,14 @@ export class HookStore {
 	}
 
 	/** Adds an automation of `hook` on `trigger`, numbered after the others. */
-	async add(given: Trigger, hook: Hook, name?: string): Promise<Automation> {
+	async add(
+		given: Trigger,
+		hook: Hook,
+		name?: string,
+		lifecycle?: AutomationLifecycle,
+	): Promise<Automation> {
 		const trigger = checked(given, this.#functions());
+		checkLifecycle(trigger, lifecycle);
 		const checkedHook = hook;
 		const createdAt = new Date(wallClock.now()).toISOString();
 		let added: Automation | undefined;
@@ -139,6 +157,10 @@ export class HookStore {
 				...named(name),
 				trigger,
 				...this.#familyOf(trigger),
+				...(lifecycle?.once === true ? { once: true } : {}),
+				...(typeof lifecycle?.expiresAt === "string"
+					? { expiresAt: lifecycle.expiresAt }
+					: {}),
 				hook: checkedHook,
 				createdAt,
 			};
@@ -181,9 +203,12 @@ export class HookStore {
 		given: Trigger,
 		hook: Hook,
 		name?: string,
+		lifecycle?: AutomationLifecycle,
 	): Promise<Automation> {
 		const trigger = checked(given, this.#functions());
+		checkLifecycle(trigger, lifecycle);
 		const checkedHook = hook;
+		const isSignal = "signal" in trigger;
 		let found: Automation | undefined;
 		await this.change((automations) =>
 			automations.map((each) => {
@@ -196,17 +221,40 @@ export class HookStore {
 				const { name: _, ...kept } = each;
 				const { notice: __, finishedAt: ___, ...revived } = kept;
 				const { paused: ____, ...unpaused } = revived;
+				const extended =
+					each.finishedAt !== undefined && lifecycle?.expiresAt !== undefined;
 				const unnamed =
 					retriggered &&
 					(each.notice !== undefined || each.finishedAt !== undefined)
 						? unpaused
-						: kept;
-				const { family: _____, ...unfamilied } = unnamed;
+						: extended
+							? revived
+							: kept;
+				const {
+					family: _____,
+					once: prevOnce,
+					expiresAt: prevExpiresAt,
+					...base
+				} = unnamed;
+				const nextOnce = !isSignal
+					? undefined
+					: lifecycle?.once === undefined
+						? prevOnce
+						: lifecycle.once
+							? true
+							: undefined;
+				const nextExpiresAt = !isSignal
+					? undefined
+					: lifecycle?.expiresAt === undefined
+						? prevExpiresAt
+						: (lifecycle.expiresAt ?? undefined);
 				found = {
-					...unfamilied,
+					...base,
 					...named(name),
 					trigger,
 					...this.#familyOf(trigger),
+					...(nextOnce === true ? { once: true } : {}),
+					...(nextExpiresAt === undefined ? {} : { expiresAt: nextExpiresAt }),
 					hook: checkedHook,
 					...(retriggered
 						? { editedAt: new Date(wallClock.now()).toISOString() }
@@ -441,6 +489,23 @@ function checked(trigger: Trigger, functions: SignalFunctions): Trigger {
 		scheduleOf(trigger);
 	}
 	return trigger;
+}
+
+/** Refuses signal-only lifecycle options on a non-signal trigger. */
+function checkLifecycle(
+	trigger: Trigger,
+	lifecycle: AutomationLifecycle | undefined,
+): void {
+	if (lifecycle === undefined || "signal" in trigger) {
+		return;
+	}
+	if (lifecycle.once === true || typeof lifecycle.expiresAt === "string") {
+		fail(
+			"usage",
+			"--once, --recurring and --expires apply only to signal hooks",
+			{},
+		);
+	}
 }
 
 /** What a converted groomer is told, on each task added. */

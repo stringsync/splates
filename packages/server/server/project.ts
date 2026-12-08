@@ -119,6 +119,7 @@ export async function serveProject(
 		tasks: project.tasks,
 		raises: async () => (await context.signalTasks?.raises()) ?? {},
 		subscribed: async (name) => context.signalTasks?.subscribed(name),
+		unsubscribed: async (name) => context.signalTasks?.unsubscribed?.(name),
 		log,
 	});
 	const replicator = context.replicas.of(project);
@@ -639,6 +640,14 @@ export async function serveProject(
 			await signalTasks.sweep();
 			return fired;
 		},
+		probeFailed: async (name, reason) => {
+			await signalTasks.stall(name, reason);
+			watch.tick();
+		},
+		probeStarted: async (name) => {
+			await signalTasks.unstall(name);
+			watch.tick();
+		},
 		signalAutomations: async (name) =>
 			(await automations.on(name)) + (await signalTasks.on(name)),
 		signalAutomationList: async () => [
@@ -649,6 +658,7 @@ export async function serveProject(
 				signal: each.signal,
 				paused: false,
 				task: each.id,
+				...(each.stalled === undefined ? {} : { stalled: each.stalled }),
 			})),
 		],
 		snapshot: async () => Response.json(await watch.current()),

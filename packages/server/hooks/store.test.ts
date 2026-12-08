@@ -290,4 +290,35 @@ describe("HookStore", () => {
 		);
 		expect(hooks.remove("7")).rejects.toThrow("no automation 7");
 	});
+
+	it("stores, edits, and clears once and expiresAt on signal hooks and refuses them on non-signals", async () => {
+		const hooks = new HookStore(new MemoryStorage());
+		const run = { kind: "run" as const, command: "tidy" };
+
+		await hooks.add({ signal: "mdom.released" }, run, undefined, {
+			once: true,
+			expiresAt: "2026-12-10T00:00:00.000Z",
+		});
+		expect((await hooks.read())[0]).toMatchObject({
+			once: true,
+			expiresAt: "2026-12-10T00:00:00.000Z",
+		});
+
+		await hooks.edit("1", { signal: "mdom.released" }, run, undefined, {
+			once: false,
+			expiresAt: null,
+		});
+		const edited = (await hooks.read())[0];
+		expect(edited).not.toHaveProperty("once");
+		expect(edited).not.toHaveProperty("expiresAt");
+
+		expect(
+			hooks.add({ every: "1h" }, run, undefined, { once: true }),
+		).rejects.toThrow("apply only to signal hooks");
+		expect(
+			hooks.add({ event: "task.done" }, run, undefined, {
+				expiresAt: "2026-12-10T00:00:00.000Z",
+			}),
+		).rejects.toThrow("apply only to signal hooks");
+	});
 });

@@ -54,6 +54,7 @@ export {
 export { lanesFromTags } from "./lanes-from-tags";
 export {
 	closesOnFrom,
+	groupNeedsSignal,
 	SignalTasks,
 	signalTasks,
 	sinceNeedsSignal,

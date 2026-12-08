@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required in every splates repository, including read-only conversations comparing options, answering questions or showing artifacts. Covers task worktrees, plans, reply cards, queues, signals, verification and merging."
-version: 2.7.0
+version: 2.8.0
 ---
 
 # Using splates

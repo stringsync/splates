@@ -105,10 +105,11 @@ export interface DevContext {
 	readonly onRigSlotClaimed?: (slot: Slot) => Promise<void>;
 	/** What starts a ship's steps on a worker and takes them back after a restart; absent, each is a child of this server. */
 	readonly shipLauncher?: Launcher;
-	/** What tasks that close on a signal read of it: its raises, and a probe to run on subscribing; absent, as in a test of one project, none close. */
+	/** What tasks that close on a signal read of it: its raises, and probes to run or release on subscribing/unsubscribing; absent, as in a test of one project, none close. */
 	signalTasks?: {
 		raises(): Promise<Record<string, SignalRaise[]>>;
 		subscribed(name: string): Promise<void>;
+		unsubscribed?(name: string): Promise<void>;
 	};
 	/** Calls `listener` whenever the workers' slots change, until the call it gives back. */
 	onWorkerRoom(listener: () => void): () => void;
@@ -150,6 +151,10 @@ export interface Served extends AsyncResource {
 	/** Pauses its automations on a signal function not in `known`. */
 	retireFamilies: (known: Record<string, unknown>) => Promise<void>;
 	signalRaised: (name: string, by: string, payload: unknown) => Promise<number>;
+	/** Marks open gate tasks on `name` stalled after its probe timed out or broke. */
+	probeFailed: (name: string, reason: string) => Promise<void>;
+	/** Clears stalled state on open gate tasks for `name` when a new probe starts. */
+	probeStarted: (name: string) => Promise<void>;
 	/** How many of its automations, not paused, are set on signal `name`: each keeps a probe on it running. */
 	signalAutomations: (name: string) => Promise<number>;
 	/** Every automation set on a signal, paused or not. */
@@ -159,8 +164,12 @@ export interface Served extends AsyncResource {
 			name: string | null;
 			signal: string;
 			paused: boolean;
+			finished?: boolean;
+			notice?: string;
 			/** Set for a board task that closes on the signal. */
 			task?: number;
+			/** Set on a board task whose signal probe timed out or exited broken. */
+			stalled?: { at: string; reason: string };
 		}[]
 	>;
 	snapshot: Handler;

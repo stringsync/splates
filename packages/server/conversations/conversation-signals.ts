@@ -180,6 +180,33 @@ export class ConversationSignals {
 		return this.end(wait, "stopped", undefined, true);
 	}
 
+	/**
+	 * Silently ends every waiting signal wait without waking the agent,
+	 * returning the unique signal names that were cancelled.
+	 */
+	cancelWaiting(): string[] {
+		const waiting = this.host.state.signals.filter(
+			(each) => each.state === "waiting",
+		);
+		const names = new Set<string>();
+		for (const wait of waiting) {
+			this.end(wait, "stopped", undefined, false);
+			names.add(wait.name);
+		}
+		return [...names];
+	}
+
+	/** Unique signal names of waits currently in the `waiting` state. */
+	waitingNames(): string[] {
+		const names = new Set<string>();
+		for (const wait of this.host.state.signals) {
+			if (wait.state === "waiting") {
+				names.add(wait.name);
+			}
+		}
+		return [...names];
+	}
+
 	dispose(): void {
 		for (const timer of this.timers.values()) {
 			timer.dispose();

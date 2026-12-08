@@ -82,7 +82,11 @@ export type Lift = (
 	said: readonly Message[],
 ) => Promise<void>;
 
-export type ConversationEvents = { changed: undefined; chosen: string };
+export type ConversationEvents = {
+	changed: undefined;
+	chosen: string;
+	"signal-unsubscribed": string;
+};
 
 /** What every conversation in a repo is made with. */
 export interface ConversationDeps {
@@ -228,4 +232,5 @@ export type ConversationsEvents = {
 	changed: string;
 	ended: string;
 	removed: string;
+	"signal-unsubscribed": string;
 };

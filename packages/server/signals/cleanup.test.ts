@@ -71,29 +71,41 @@ describe("signal cleanup", () => {
 		expect(await shown()).toEqual(["mdom.released"]);
 	});
 
-	it("keeps a signal a paused automation is on, not one a finished clock was on", async () => {
+	it("keeps a signal a user-paused automation is on, but sweeps server-paused and finished ones", async () => {
 		const { clock, book, routes } = make([
 			{
 				project: "mono",
 				id: "1",
 				name: null,
-				signal: "a.paused",
+				signal: "a.user-paused",
 				paused: true,
 			},
 			{
 				project: "mono",
 				id: "2",
 				name: null,
+				signal: "a.server-paused",
+				paused: true,
+				notice: "Source removed: signal expired",
+			},
+			{
+				project: "mono",
+				id: "3",
+				name: null,
 				signal: "a.done",
 				paused: false,
 				finished: true,
 			},
 		]);
-		await book.raise("a.paused", "a", null);
+		await book.raise("a.user-paused", "a", null);
+		await book.raise("a.server-paused", "a", null);
 		await book.raise("a.done", "a", null);
 		clock.at += 2 * DAY;
 
-		expect(await routes.sweep()).toEqual(["a.done"]);
+		expect((await routes.sweep()).sort()).toEqual([
+			"a.done",
+			"a.server-paused",
+		]);
 	});
 
 	it("forgets a cleaned-up signal after 30 days", async () => {
@@ -104,5 +116,33 @@ describe("signal cleanup", () => {
 		clock.at += 2 * DAY;
 		expect(await book.swept()).toEqual({});
 		expect(await book.revive("mdom.released")).toBe(false);
+	});
+
+	it("keeps a signal an open gate task watches, but sweeps one whose gate task is stalled", async () => {
+		const stalledAt = "2026-11-18T12:00:00.000Z";
+		const { clock, book, routes } = make([
+			{
+				project: "mono",
+				id: "task-1",
+				name: "#1 open gate",
+				signal: "a.open-gate",
+				paused: false,
+				task: 1,
+			},
+			{
+				project: "mono",
+				id: "task-2",
+				name: "#2 stalled gate",
+				signal: "a.stalled-gate",
+				paused: false,
+				task: 2,
+				stalled: { at: stalledAt, reason: "probe exited 2" },
+			},
+		]);
+		await book.raise("a.open-gate", "a", null);
+		await book.raise("a.stalled-gate", "a", null);
+		clock.at += 2 * DAY;
+
+		expect(await routes.sweep()).toEqual(["a.stalled-gate"]);
 	});
 });

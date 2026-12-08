@@ -42,16 +42,22 @@ wait for:
 - **Wakeup**: The conversation wakes with `[SPLATES SIGNAL <name>]` and the
   payload when fired, or ending in `timeout`, `stopped` (the user pressed Stop
   waiting), or `removed: <why>` (its source disappeared). On `timeout`, decide
-  what to do without the fact, or ask the user.
+  what to do without the fact, or ask the user. Open conversation waits also
+  cancel silently when a turn ends with a terminal card (`Done`, `Merged`, or
+  `Removed`) or when a new user message arrives, stopping orphaned probes right
+  away.
 - **Probe**: For a fact only a check can see (a stack finishing, a page
   changing), attach a probe before waiting, with no approval:
   `splates signal poll aws.stack-ready --interval 5m --timeout 6h --description "The aws stack is up, so the deploy can verify it." -- <script>`.
   The server runs the script in the project's main tree once immediately when a
   wait begins and then every `--interval` (30s at the most often), firing the
   signal with its stdout when it exits 0 after failing. Exit 1 for not yet; any
-  other failing exit marks the check broken on the card. It stops when nothing
-  waits on it, at its timeout, or when stopped; probing the name again replaces
-  it. Then `splates signal wait` on the name.
+  other failing exit marks the check broken, stops the probe, ends waits on it
+  as removed, and stalls any `--closes-on` gate tasks watching that signal. An
+  unsubscribed `idle` probe expires as `orphaned` after a 10-minute grace
+  window if no subscriber attaches. It also stops when nothing waits on it, at
+  its timeout, or when stopped; probing the name again replaces it and clears
+  stalled gate tasks on that signal. Then `splates signal wait` on the name.
 - **Re-check**: A payload is the state when it was fired, not now: re-check
   before anything hard to undo (a purchase, a cutover, a deploy).
 - **Signal functions**: A signal may be a call with JSON5 arguments, such as
@@ -75,8 +81,9 @@ wait for:
   agent's quota will do, or add `window`
   (`'quota.low({ agent: "claude", window: "seven_day" })'`) for one window. For
   a one-off run or task waiting on spare quota, use `splates signal wait` or
-  `splates task add --closes-on`, never `splates hook add` (hooks are recurring
-  automations that keep firing on every future window reset). The
+  `splates task add --closes-on`, or a `--once` hook (`splates hook add --signal`
+  defaults to `--once` for agent-created hooks; pass `--recurring` for ongoing
+  automations, and `--expires <duration|date>` to auto-stop after a deadline). The
   payload holds the agent, window, share used, reset time, when the agent last
   reported it, and `lastUserMessageAt` (when someone last sent a user message to
   that agent across all conversations, or `null`).
@@ -87,15 +94,22 @@ wait for:
   `splates task add --closes-on mdom.released "mdom 2.4.0 on npm"` adds a task
   nobody works and the queue never starts, which ends as merged when the
   signal fires; `splates task update <n> --closes-on <signal>` (or `none`)
-  sets it on an existing task. Then `splates defer <task> --blocked-by <n>
+  sets it on an existing task. Pass `--group <name>` on mutually exclusive gate
+  tasks (for example pass vs. fail branches) so when one closes on a firing,
+  every other open gate task in the same group is removed unmerged along with
+  its blocked downstream tasks. Then `splates defer <task> --blocked-by <n>
   --why "..."` puts yours back on the board, resumed once the signal fires, and
   the reply ends with the `## ⏸ Blocked` card
   (SKILL.md, Core formats). A short wait (minutes) is a `splates signal wait`
   here instead, which puts a visible wait card in the conversation.
   Only firings after attachment
   count (`--since` includes earlier ones). The board keeps a probe running
-  while the task is open; timeout, broken check or expiration never closes
-  it: remove the task to give up.
+  while the task is open. If its probe times out or exits broken (anything
+  other than `0` or `1`), the probe stops and the gate task is marked stalled:
+  it stays on the board with its blocked downstream tasks, stops keeping the
+  probe alive, and stops blocking 24-hour idle cleanup. Restarting or replacing
+  the probe (or updating `--closes-on`) clears the stalled state; otherwise
+  remove the task to give up.
 - **Between agents**: One fires (`splates signal fire`) and another waits
   (`splates signal wait`) on the same name.
 
@@ -122,8 +136,13 @@ back or approve the next step.
 
   Wire the opposite branch the same way (firing e.g. `trial.failed` to close
   a queued fix task, or using `--prompt` on `--signal` to diagnose and fix a
-  failure directly). Set `splates signal expire <outcome> --on-fire` if the
-  outcome signal is one-off, or let idle cleanup hide it after 24 hours.
+  failure directly). Give both outcome gate tasks the same `--group <name>` so
+  the losing branch is cleaned up automatically when the winning branch fires.
+  Agent-created `--signal` hooks default to one-shot (`--once`) so they finish
+  after firing once; pass `--recurring` for hooks that should keep firing, and
+  `--expires <duration|date>` to bound how long a hook stays active. Set
+  `splates signal expire <outcome> --on-fire` if the outcome signal is one-off,
+  or let idle cleanup hide it after 24 hours.
 - **Act without approval cards**: in each follow-up task's detail (and any
   `--prompt` hook), state that the user already approved the rollout or
   remediation so the agent carries it out, verifies, and merges without a Plan
@@ -151,9 +170,10 @@ automations.
 ## Cleanup of idle signals
 
 The server hides a signal from the Signals page once nothing has listened to
-it or could fire it for 24 hours (no live wait, open task, active or paused
-automation, running probe, or deadline), at startup and then hourly;
-`splates signal cleanup` runs that sweep now. Hiding is soft: waits and
-automations are untouched, and firing, waiting on or probing the signal
-again brings it back, as does `splates signal revive <name>` for 30 days.
-Agents need not clean up after their own signals.
+it or could fire it for 24 hours (no live wait, open non-stalled gate task,
+active or user-paused automation, running probe, or deadline), at startup and
+then hourly; `splates signal cleanup` runs that sweep now. Server-paused or
+finished hooks and stalled gate tasks do not block cleanup. Hiding is soft:
+waits and automations are untouched, and firing, waiting on or probing the
+signal again brings it back, as does `splates signal revive <name>` for 30
+days. Agents need not clean up after their own signals.

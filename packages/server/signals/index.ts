@@ -8,7 +8,7 @@ export { dotted, SignalBook } from "./signal-book";
 export { SignalExpiration } from "./signal-expiration";
 export type { SignalHome } from "./signal-routes";
 export { raiseIn, SignalRoutes, subscriptionsIn } from "./signal-routes";
-export { durationMs } from "./time";
+export { durationMs, expirationOf } from "./time";
 export type {
 	ProbeRun,
 	ProbeStart,

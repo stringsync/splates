@@ -538,6 +538,9 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 		void this.limited
 			?.remember(conversation.state.agent, limits)
 			.catch(() => {});
+		conversation.events.on("signal-unsubscribed", (name) => {
+			this.dispatcher.dispatch("signal-unsubscribed", name);
+		});
 		conversation.events.on("changed", () => {
 			const { agent } = conversation.state;
 			// A turn ended: what the agent does not send is asked for.

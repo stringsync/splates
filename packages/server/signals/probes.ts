@@ -7,6 +7,7 @@ import type { SignalBook } from "./signal-book";
 import {
 	LONGEST_WAIT_MS,
 	PROBE_FLOOR_MS,
+	PROBE_IDLE_GRACE_MS,
 	PROBE_RUN_MS,
 	PROBE_RUNS_KEPT,
 	PROBE_STREAM_CHARS,
@@ -26,7 +27,7 @@ export class Probes {
 	private readonly on = new Map<string, SignalProbe>();
 	private readonly timers = new Map<
 		string,
-		{ next?: Resource; deadline?: Resource }
+		{ next?: Resource; deadline?: Resource; idle?: Resource }
 	>();
 	/** Each signal's runs, one after another. */
 	private readonly queue = new Map<string, Promise<void>>();
@@ -44,8 +45,17 @@ export class Probes {
 				await this.timeOut(probe.name);
 				continue;
 			}
+			if (
+				probe.state === "idle" &&
+				Date.parse(probe.startedAt) + PROBE_IDLE_GRACE_MS <= this.deps.now()
+			) {
+				await this.end(probe, "orphaned");
+				continue;
+			}
 			this.scheduleDeadline(probe);
-			if (probe.state === "running") {
+			if (probe.state === "idle") {
+				this.scheduleIdle(probe);
+			} else if (probe.state === "running") {
 				this.scheduleNext(
 					probe,
 					probe.next === undefined
@@ -108,6 +118,7 @@ export class Probes {
 		this.on.set(probe.name, probe);
 		await this.keep(probe);
 		this.scheduleDeadline(probe);
+		await this.deps.started?.(probe.name);
 		if ((await this.deps.subscriptions(probe.name)) > 0) {
 			const running: SignalProbe = {
 				...probe,
@@ -116,6 +127,8 @@ export class Probes {
 			};
 			this.on.set(probe.name, running);
 			await this.run(running, true, "wait");
+		} else {
+			this.scheduleIdle(probe);
 		}
 		return this.on.get(probe.name) ?? probe;
 	}
@@ -130,6 +143,7 @@ export class Probes {
 			if (probe === undefined) {
 				return;
 			}
+			this.timers.get(name)?.idle?.dispose();
 			const running: SignalProbe = {
 				...probe,
 				state: "running",
@@ -185,9 +199,10 @@ export class Probes {
 	}
 
 	dispose(): void {
-		for (const { next, deadline } of this.timers.values()) {
+		for (const { next, deadline, idle } of this.timers.values()) {
 			next?.dispose();
 			deadline?.dispose();
+			idle?.dispose();
 		}
 		this.timers.clear();
 	}
@@ -271,6 +286,13 @@ export class Probes {
 			].slice(-PROBE_RUNS_KEPT),
 		};
 		this.on.set(probe.name, ran);
+		if (exitCode !== 0 && exitCode !== 1) {
+			await this.end(ran, "stopped", {
+				reason: `probe exited ${exitCode}`,
+				failed: true,
+			});
+			return;
+		}
 		if (raising) {
 			await this.deps.raise(
 				probe.name,
@@ -321,21 +343,54 @@ export class Probes {
 		this.timers.set(probe.name, timers);
 	}
 
+	private scheduleIdle(probe: SignalProbe): void {
+		const timers = this.timers.get(probe.name) ?? {};
+		timers.idle?.dispose();
+		const left = Math.max(
+			0,
+			Date.parse(probe.startedAt) + PROBE_IDLE_GRACE_MS - this.deps.now(),
+		);
+		const startedAt = probe.startedAt;
+		timers.idle = this.deps.timer.setTimeout(() => {
+			if (this.on.get(probe.name)?.startedAt !== startedAt) {
+				return;
+			}
+			void this.serially(probe.name, () => this.reapIdle(probe.name)).catch(
+				(error: unknown) =>
+					this.deps.log.error(`probe ${probe.name}: ${String(error)}`),
+			);
+		}, Duration.ms(left));
+		this.timers.set(probe.name, timers);
+	}
+
+	private async reapIdle(name: string): Promise<void> {
+		const probe = this.on.get(name);
+		if (probe === undefined || probe.state !== "idle") {
+			return;
+		}
+		if ((await this.deps.subscriptions(name)) > 0) {
+			return;
+		}
+		await this.end(probe, "orphaned");
+	}
+
 	private async timeOut(name: string): Promise<void> {
 		const probe = this.on.get(name);
 		if (probe === undefined) {
 			return;
 		}
-		await this.end(probe, "timed out");
+		await this.end(probe, "timed out", { failed: true });
 	}
 
 	private async end(
 		probe: SignalProbe,
 		state: Exclude<ProbeState, "idle" | "running">,
+		{ reason, failed = false }: { reason?: string; failed?: boolean } = {},
 	): Promise<void> {
 		const timers = this.timers.get(probe.name);
 		timers?.next?.dispose();
 		timers?.deadline?.dispose();
+		timers?.idle?.dispose();
 		this.timers.delete(probe.name);
 		this.on.delete(probe.name);
 		const { next: _next, ...rest } = probe;
@@ -344,8 +399,12 @@ export class Probes {
 			state,
 			endedAt: new Date(this.deps.now()).toISOString(),
 		});
+		const why = reason ?? `probe ${state}`;
 		if (state === "stopped" || state === "replaced" || state === "timed out") {
-			await this.deps.remove(probe.name, `probe ${state}`);
+			await this.deps.remove(probe.name, why);
+		}
+		if (failed) {
+			await this.deps.failed?.(probe.name, why);
 		}
 	}
 
@@ -443,6 +502,10 @@ interface ProbeDeps {
 	subscriptions(name: string): Promise<number>;
 	/** Ends waits when their probe source disappears. */
 	remove(name: string, reason: string): Promise<void>;
+	/** Notifies listeners (e.g. gate tasks) when a probe times out or exits broken. */
+	failed?(name: string, reason: string): Promise<void>;
+	/** Notifies listeners (e.g. stalled gate tasks) when a new probe starts on `name`. */
+	started?(name: string): Promise<void>;
 	/** Shows `probe` on its card in the conversation that started it. */
 	show(probe: SignalProbe): Promise<void>;
 	now(): number;

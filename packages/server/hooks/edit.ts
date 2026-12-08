@@ -1,6 +1,8 @@
+import { SystemWallClock } from "core/time";
 import { commaList } from "../comma-list";
 import { fail } from "../exit";
 import type { AgentPick } from "../models";
+import { expirationOf } from "../signals";
 import type { TaskEventName } from "./events";
 import {
 	type Automation,
@@ -11,6 +13,8 @@ import {
 	type TaskFilter,
 	type Trigger,
 } from "./hook-store";
+
+const wallClock = new SystemWallClock();
 
 /**
  * What `splates hook edit` changes of an automation, each "" to leave it as
@@ -30,16 +34,50 @@ export interface HookChange {
 	run: string;
 	/** The agent to run in place of the one it runs, when given; null for Autopick. */
 	pick?: AgentPick | null;
+	/** Finish this signal automation after firing once. */
+	once?: boolean;
+	/** Keep this signal automation running across firings. */
+	recurring?: boolean;
+	/** Expire this signal automation after a duration or at an ISO date/time, or `none`/`clear`/`any` to clear. */
+	expires?: string;
 }
 
-/** `automation`'s trigger and hook with `change` made, refusing one that will not fit. */
+/** `automation`'s trigger, hook and lifecycle fields with `change` made, refusing one that will not fit. */
 export function changed(
 	automation: Automation,
 	change: HookChange,
-): { trigger: Trigger; hook: Hook } {
+	now = wallClock.now(),
+): { trigger: Trigger; hook: Hook; once?: boolean; expiresAt?: string | null } {
+	const trigger = retriggered(automation.trigger, change);
+	const hook = rehooked(automation.hook, change);
+	const onceFlag = change.once === true;
+	const recurringFlag = change.recurring === true;
+	const expiresText = (change.expires ?? "").trim();
+	if (onceFlag && recurringFlag) {
+		fail("usage", "use --once or --recurring, not both", {});
+	}
+	if (
+		(onceFlag || recurringFlag || expiresText !== "") &&
+		!("signal" in trigger)
+	) {
+		fail(
+			"usage",
+			"--once, --recurring and --expires apply only to signal hooks",
+			{},
+		);
+	}
+	const once = onceFlag ? true : recurringFlag ? false : undefined;
+	const expiresAt =
+		expiresText === ""
+			? undefined
+			: ["none", "clear", "any"].includes(expiresText)
+				? null
+				: expirationOf(expiresText, now);
 	return {
-		trigger: retriggered(automation.trigger, change),
-		hook: rehooked(automation.hook, change),
+		trigger,
+		hook,
+		...(once === undefined ? {} : { once }),
+		...(expiresAt === undefined ? {} : { expiresAt }),
 	};
 }
 

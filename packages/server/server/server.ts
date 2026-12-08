@@ -251,6 +251,14 @@ export async function dev(
 					service,
 					journal,
 				}) ?? null;
+			if (conversations !== null) {
+				const off = conversations.events.on("signal-unsubscribed", (name) => {
+					void probes.unsubscribed(name).catch((error: unknown) => {
+						log.error(`unsubscribing ${name}: ${String(error)}`);
+					});
+				});
+				disposer.defer(async () => off());
+			}
 			return conversations;
 		},
 		transcriberFor: transcriber,
@@ -274,6 +282,7 @@ export async function dev(
 		signalTasks: {
 			raises: () => signalHome.book.raises(),
 			subscribed: (name) => probes.subscribed(name),
+			unsubscribed: (name) => probes.unsubscribed(name),
 		},
 	};
 	const serve = (project: Project): Promise<Served> =>
@@ -684,6 +693,28 @@ export async function dev(
 				conversation.removeSignal(name, reason);
 			}
 		},
+		failed: async (name, reason) => {
+			for (const settled of await Promise.allSettled(served.values())) {
+				if (settled.status === "fulfilled") {
+					await settled.value
+						.probeFailed(name, reason)
+						.catch((error: unknown) =>
+							log.error(`stalling gate tasks on ${name}: ${String(error)}`),
+						);
+				}
+			}
+		},
+		started: async (name) => {
+			for (const settled of await Promise.allSettled(served.values())) {
+				if (settled.status === "fulfilled") {
+					await settled.value
+						.probeStarted(name)
+						.catch((error: unknown) =>
+							log.error(`unstalling gate tasks on ${name}: ${String(error)}`),
+						);
+				}
+			}
+		},
 		show: async (probe) => {
 			const owner = await findConversation(probe.conversation);
 			(
@@ -695,6 +726,17 @@ export async function dev(
 		log,
 	});
 	disposer.defer(async () => probes.dispose());
+	if (generalOption !== null) {
+		const off = generalOption.conversations.events.on(
+			"signal-unsubscribed",
+			(name) => {
+				void probes.unsubscribed(name).catch((error: unknown) => {
+					log.error(`unsubscribing ${name}: ${String(error)}`);
+				});
+			},
+		);
+		disposer.defer(async () => off());
+	}
 	void probes
 		.arm()
 		.catch((error: unknown) => log.error(`arming probes: ${String(error)}`));
@@ -726,7 +768,11 @@ export async function dev(
 					for (const automation of await settled.value
 						.signalAutomationList()
 						.catch(() => [])) {
-						if (!automation.paused) {
+						if (
+							!automation.paused &&
+							!automation.finished &&
+							automation.stalled === undefined
+						) {
 							names.add(automation.signal);
 						}
 					}
