@@ -88,9 +88,12 @@ know it:
   write a `Settled:` section in every child task's detail: the approved
   choices with the approved mock attached, or "no user-facing choices" for a
   mechanical child. A worker whose `Settled:` block covers the look and
-  behavior builds directly, visual or not, and shows the result once in
-  `Ready to merge`; a choice it does not cover becomes a queued `Design:`
-  task, and only One-way, Paid, Security or cleanup risk gets a Plan card.
+  behavior builds directly, visual or not, and merges autonomously once
+  checks and visual self-verification pass (embedding before/after
+  screenshots in the `Merged` card), stopping for `Ready to merge` only if
+  the built result deviates from the approved mock; a choice it does not
+  cover becomes a queued `Design:` task, and only One-way, Paid, Security or
+  cleanup risk gets a Plan card.
 - **The edges**: what is out of scope, and related tasks by number.
 
 A detail that only restates the subject fails, however long. A good one:

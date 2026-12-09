@@ -112,3 +112,9 @@ is stopped when the task merges or is removed.
 An exit is shown with its code and last lines; splates does not restart it.
 A run keeps going while the splates server restarts, though the lines it
 logged before the restart are not kept.
+
+## Conversation Widgets
+
+Run `splates attach-rig <group>/<rig>@<tree>` from a conversation to attach that active run. For example, `splates attach-rig encore/ui@main` shows Encore above Background in Widgets. The widget shows live status, the public link when available, and a link to the run in splates. A dot on the phone’s Widgets button marks an attachment.
+
+A Done, Merged, or Removed outcome or archiving the conversation releases its attachment. The run stops when the last attached conversation releases it. Replacing an attachment releases the previous run.

@@ -277,13 +277,47 @@ export async function serveProject(
 			return context.url;
 		},
 	});
-	void rigRuns
+	const resumedRigs = rigRuns
 		.resume()
 		.catch((error: unknown) =>
 			log.error(
 				`splates server could not take back the rig runs: ${String(error)}`,
 			),
 		);
+	if (conversations !== null) {
+		conversations.setAttachedRigPids(async () => {
+			await resumedRigs;
+			return (await conversations.list()).flatMap(({ state }) => {
+				const pid = state.rig ? rigRuns.processOf(state.rig) : null;
+				return pid === null ? [] : [pid];
+			});
+		});
+	}
+	const releaseRig = conversations?.events.on("rig-released", (rig) => {
+		void resumedRigs
+			.then(async () => {
+				const others = await conversations.list();
+				if (
+					others.some(
+						({ state }) =>
+							state.rig?.id === rig.id && state.rig.startedAt === rig.startedAt,
+					)
+				) {
+					return;
+				}
+				const run = rigRuns.list().find((each) => each.id === rig.id);
+				if (
+					run?.startedAt === rig.startedAt &&
+					run.state !== "exited" &&
+					run.state !== "stopping"
+				) {
+					rigRuns.stop(run.id);
+				}
+			})
+			.catch((error: unknown) =>
+				log.error(`could not release rig ${rig.id}: ${String(error)}`),
+			);
+	});
 	const rigRoutes = new RigRoutes({
 		commands: rigCommands,
 		trees: rigTrees,
@@ -507,6 +541,7 @@ export async function serveProject(
 		conversations,
 		context.everywhere,
 		null,
+		rigRuns,
 	);
 	const taskRoutes = new TaskRoutes(project, listed, watch, notifyCredsCleared);
 	return {
@@ -731,6 +766,7 @@ export async function serveProject(
 			finishedAbort.abort();
 			finishedSweep.dispose();
 			await sweepingFinished;
+			releaseRig?.();
 			rigRuns.dispose();
 			credSweep.dispose();
 			await reapingCreds;

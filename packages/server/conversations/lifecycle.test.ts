@@ -64,6 +64,20 @@ describe("Conversation lifecycle", () => {
 		return conversation;
 	};
 
+	it("keeps the attached rig through a reply and releases it once on archive", async () => {
+		const conversation = await started();
+		const rig = { id: "encore/ui@main", startedAt: 42, label: "Encore" };
+		const released: unknown[] = [];
+		conversations.events.on("rig-released", (ref) => released.push(ref));
+		conversation.attachRig(rig);
+		await conversation.prompt("hello");
+		await until(conversation, "idle");
+		expect(conversation.state.rig).toEqual(rig);
+		await conversation.archive();
+		expect(conversation.state.rig).toBeNull();
+		expect(released).toEqual([rig]);
+	});
+
 	it("takes a prompt while still starting, and says it once the session is open", async () => {
 		agent.turn = async (client, sessionId) => {
 			await client.sessionUpdate({ sessionId, update: say("Hi.") });
@@ -509,11 +523,13 @@ describe("Conversation lifecycle", () => {
 	});
 
 	it("archives by stopping what its task's worktree still has running", async () => {
-		const stopped: string[] = [];
-		const machine = new LocalWorkerMachine(new FakePs(), fs);
-		machine.stopUnder = async (path) => {
-			stopped.push(path);
-		};
+		const stopped: { path: string; exclude: readonly number[] }[] = [];
+		class ArchiveMachine extends LocalWorkerMachine {
+			override async stopUnder(path: string, exclude: readonly number[] = []) {
+				stopped.push({ path, exclude });
+			}
+		}
+		const machine = new ArchiveMachine(new FakePs(), fs);
 		const task = new Conversations(
 			"/repo/.git/splates/conversations",
 			[AGENT],
@@ -532,9 +548,10 @@ describe("Conversation lifecycle", () => {
 		});
 		await until(conversation, "idle");
 
+		task.setAttachedRigPids(async () => [42]);
 		await conversation.archive();
 
-		expect(stopped).toEqual(["/repo-splates/login"]);
+		expect(stopped).toEqual([{ path: "/repo-splates/login", exclude: [42] }]);
 		await task.disposeAsync();
 	});
 

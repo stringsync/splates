@@ -1,6 +1,6 @@
 import { AssistantRuntimeProvider } from "@assistant-ui/react";
 import { ChevronLeftIcon } from "lucide-react";
-import { type JSX, useLayoutEffect, useRef } from "react";
+import { type JSX, useLayoutEffect, useMemo, useRef } from "react";
 import { Thread as ThreadView } from "#web/components/assistant-ui/elements/thread.aui.tsx";
 import { Composing } from "#web/composing.tsx";
 import { AgentMark } from "./agent-icons";
@@ -13,6 +13,8 @@ import {
 	type Starting,
 	useNewConversation,
 } from "./conversation-home";
+import { type PendingMediaNote, pendingMediaNotes } from "./media-annotation";
+import { MediaNotesContext } from "./media-note-chips";
 import { NamedContext } from "./mentioned";
 import { Refusal } from "./refusal";
 import type { Terminals } from "./terminals";
@@ -48,6 +50,7 @@ export function PhoneHome({
 	const { agents, agent, auto, task, onOpen } = starting;
 	const {
 		runtime,
+		draft,
 		refusal,
 		project,
 		controls,
@@ -56,6 +59,22 @@ export function PhoneHome({
 		named,
 		starting: busy,
 	} = useNewConversation(starting);
+	const composing = useMemo(
+		() => ({
+			addAttachment: (file: File) =>
+				runtime.thread.composer.addAttachment(file),
+			addMediaNotes: (notes: readonly PendingMediaNote[]) =>
+				pendingMediaNotes.add(draft, notes),
+		}),
+		[runtime, draft],
+	);
+	const mediaNotesBinding = useMemo(
+		() => ({
+			key: draft,
+			store: pendingMediaNotes,
+		}),
+		[draft],
+	);
 	const section = useRef<HTMLElement>(null);
 	useLayoutEffect(() => {
 		if (launched && section.current !== null) {
@@ -88,47 +107,49 @@ export function PhoneHome({
 				}
 			/>
 			<AssistantRuntimeProvider runtime={runtime}>
-				<Composing.Provider value={runtime.thread.composer}>
-					<NamedContext value={named}>
-						<div className="min-h-0 flex-1">
-							<ThreadView
-								docked
-								autoFocus={false}
-								mentions={mentions}
-								references={references}
-								welcome={
-									<div className="fade-in animate-in fill-mode-both flex flex-col items-center gap-3 px-6 text-center duration-200">
-										{auto ? (
-											<AutopickBuddy size={72} />
-										) : (
-											<AgentMark
-												agent={agent}
-												name={name}
-												className="size-10"
-											/>
-										)}
-										<p className="font-medium text-2xl tracking-tight">
-											What should we work on?
-										</p>
-										{task !== null && (
-											<p className="text-muted-foreground">
-												In <span className="font-mono">{task}</span>
+				<MediaNotesContext value={mediaNotesBinding}>
+					<Composing.Provider value={composing}>
+						<NamedContext value={named}>
+							<div className="min-h-0 flex-1">
+								<ThreadView
+									docked
+									autoFocus={false}
+									mentions={mentions}
+									references={references}
+									welcome={
+										<div className="fade-in animate-in fill-mode-both flex flex-col items-center gap-3 px-6 text-center duration-200">
+											{auto ? (
+												<AutopickBuddy size={72} />
+											) : (
+												<AgentMark
+													agent={agent}
+													name={name}
+													className="size-10"
+												/>
+											)}
+											<p className="font-medium text-2xl tracking-tight">
+												What should we work on?
 											</p>
-										)}
-									</div>
-								}
-								above={
-									<>
-										<Refusal refusal={refusal} className="px-2" />
-										<ProjectLine>{project}</ProjectLine>
-									</>
-								}
-								controls={controls}
-								starting={busy}
-							/>
-						</div>
-					</NamedContext>
-				</Composing.Provider>
+											{task !== null && (
+												<p className="text-muted-foreground">
+													In <span className="font-mono">{task}</span>
+												</p>
+											)}
+										</div>
+									}
+									above={
+										<>
+											<Refusal refusal={refusal} className="px-2" />
+											<ProjectLine>{project}</ProjectLine>
+										</>
+									}
+									controls={controls}
+									starting={busy}
+								/>
+							</div>
+						</NamedContext>
+					</Composing.Provider>
+				</MediaNotesContext>
 			</AssistantRuntimeProvider>
 		</section>
 	);

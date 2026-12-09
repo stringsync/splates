@@ -1,7 +1,7 @@
 ---
 name: splates
-description: "Required in every splates repository, including read-only conversations comparing options, answering questions or showing artifacts. Covers task worktrees, plans, reply cards, queues, signals, verification and merging."
-version: 2.8.0
+description: "Required in every splates repository, including read-only conversations, quick code checks, comparing options, answering questions, showing artifacts, and ending fulfilled work with a Done card. Covers task worktrees, plans, reply cards, queues, signals, verification and merging."
+version: 2.9.0
 ---
 
 # Using splates
@@ -76,8 +76,9 @@ For board work, grooming, or a request spanning deliverables, read [the queue wo
         renames).
      3. **Non-visual or settled visual:** no UI layout, styling, copy, or UX
         feel, unless a `Settled:` block (with its approved mock) covers the
-        look and behavior; settled UI still shows its built result in a
-        `Ready to merge` card with screenshots before merging.
+        look and behavior; settled UI merges autonomously once checks and
+        visual self-verification pass (with before/after screenshots in the
+        `Merged` card), unless the built result deviates from the approved mock.
      4. **Bounded and automatically checkable:** `Targeted` or `Self-contained`
         inside one project, verified by automated tests or typecheck.
      Changes carrying `Cleanup`, `One-way`, `Invasive`, `Complex`, `Breaking`,
@@ -129,12 +130,15 @@ For board work, grooming, or a request spanning deliverables, read [the queue wo
 6. **Land or clean up.** Merge only while `After` is true and every `## Next`
    item and open question is resolved; keep working rather than landing part
    and queuing the rest (a follow-up is only for work outside the After).
-   - **Merge** verified work. Before merging a visual or flow change, check that `SPLATES.md` contains the original visual under `## Before` and the finished visual under `## After`. Embed screenshots as `![description](/absolute/path.png)` for UI changes and fenced `d2` diagrams for flows. In the final `## ✅ Merged <task> onto <base>` reply, include both visuals again under separate `#### Before` and `#### After` headings. Record checks under `## Verification`.
-   - **Ask for a review** when the change is invasive (reworks something the
+   - **Merge** verified work. Tasks whose Plan card received plain **Approve** (not **Approve & review**, and without **One-way** or **Invasive**) and `Settled:` UI tasks whose built result matches the approved mock merge autonomously once automated checks and visual self-verification pass. Before merging a visual or flow change, check that `SPLATES.md` contains the original visual under `## Before` and the finished visual under `## After`. Embed screenshots as `![description](/absolute/path.png)` for UI changes and fenced `d2` diagrams for flows. In the final `## ✅ Merged <task> onto <base>` reply, include both visuals again under separate `#### Before` and `#### After` headings. Record checks under `## Verification`.
+   - **Ask for a review** only when the change is invasive (reworks something the
      user relies on, or much of the project) or hard to reverse (a migration,
      data written, anything sent outside the repo), when the plan was approved
-     with **Approve & review** or carries the **One-way** or **Invasive** tag, or when a
-     `## Next` step asks to show the user. Send `Ready to merge`
+     with **Approve & review** or carries the **One-way** or **Invasive** tag,
+     when a `## Next` step asks to show the user, or when building a genuinely
+     unmocked new UI surface (or a `Settled:` UI result that deviates from its
+     approved mock). Do not stop for `Ready to merge` after a plain **Approve**
+     or on a `Settled:` UI task that matches its approved mock. Send `Ready to merge`
      ([references/reporting.md](references/reporting.md)) only when nothing
      beyond merge approval is still open: if any other decision or question
      remains open, send a plain questions card first and wait to send
@@ -154,7 +158,10 @@ For board work, grooming, or a request spanning deliverables, read [the queue wo
    superseded, `cd "$(splates path)"` and run
    `splates remove <task> --reason <done|nothing|moot|superseded>` (`done` and
    `nothing` keep and unblock downstream tasks; `moot` and `superseded` remove
-   them too). To set work
+   them too). When you fulfilled the task's request (`--reason done` or
+   `--reason nothing`), end with a `## ✅ Done: <outcome>` card; reserve
+   `## 🧹 Removed <task>: <reason>` for tasks discarded as `moot` or
+   `superseded`. To set work
    aside and return it to the queue or board (blocked or to redo later), run
    `splates defer <task> --why "<reason>"` with `--blocked-by <ids>`,
    `--queue`, or `--board`.
@@ -222,10 +229,17 @@ queue card when they could not be auto-queued.
 The task set out to stop uploads retrying a 413; it is back on the board.
 ```
 
-Done ends work with no task to merge or remove (a question looked into, a
-setup step, an automation's run), never a finding that leaves something to
-do: that ends on the finding and a question. It carries no screenshot; send
-one in an earlier reply.
+Done (`## ✅ Done: <outcome>`) ends any fulfilled work that did not merge code,
+whether or not a task was attached: work with no task (a behavior checked, an
+investigation, a setup step, an automation's run) and fulfilled non-code tasks
+closed with `splates remove <task> --reason done` or `--reason nothing` (such
+as a `Design:` task). Never use it for a finding that leaves something to do:
+that ends on the finding and a question. It carries no screenshot; send one in
+an earlier reply.
+
+Removed (`## 🧹 Removed <task>: <reason>`) is only for a task discarded rather
+than fulfilled: superseded by other work or no longer wanted by the user
+(`splates remove <task> --reason moot` or `superseded`).
 
 ```markdown
 ## ✅ Done: two merged tasks reviewed, nothing to fix

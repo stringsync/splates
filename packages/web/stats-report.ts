@@ -206,6 +206,16 @@ export class StatsReport implements Eventful<StatsReportEvents> {
 		return previous === null ? null : previous.merged + previous.removed;
 	}
 
+	/** Share of Plan gates approved cleanly on the first try; null when none were answered. */
+	get planFirstTryShare(): number | null {
+		return planFirstTryShare(combine(this.stats?.buckets ?? []));
+	}
+
+	/** Share of Ready to merge gates approved cleanly on the first try; null when none were answered. */
+	get reviewFirstTryShare(): number | null {
+		return reviewFirstTryShare(combine(this.stats?.buckets ?? []));
+	}
+
 	get models(): Row[] {
 		return (this.stats?.models ?? []).map((each) =>
 			row(each.model ?? "Unknown", each),
@@ -259,6 +269,10 @@ export interface Row {
 	removedShare: number | null;
 	/** Of the questions offering the agent's pick, the share you answered otherwise. */
 	overturnedShare: number | null;
+	/** Of answered Plan gates, the share approved cleanly on the first try. */
+	planFirstTryShare: number | null;
+	/** Of answered Ready to merge gates, the share approved cleanly on the first try. */
+	reviewFirstTryShare: number | null;
 	/** Dollars a task cost, over those whose agent said; null when none did. */
 	costPerTask: number | null;
 	/** Milliseconds from add to end, averaged over tasks with recorded timing. */
@@ -303,6 +317,8 @@ function row(name: string, tally: Tally): Row {
 		reviewsPerTask: ended === 0 ? null : tally.reviewRounds / ended,
 		removedShare: removedShare(tally),
 		overturnedShare: overturnedShare(tally),
+		planFirstTryShare: planFirstTryShare(tally),
+		reviewFirstTryShare: reviewFirstTryShare(tally),
 		costPerTask: tally.costed === 0 ? null : tally.cost / tally.costed,
 		durationPerTask: tally.timed === 0 ? null : tally.spentMs / tally.timed,
 		workedPerTask: tally.used === 0 ? null : tally.workedMs / tally.used,
@@ -325,6 +341,16 @@ function overturnedShare(tally: Tally): number | null {
 	return tally.picksAsked === 0
 		? null
 		: tally.picksOverturned / tally.picksAsked;
+}
+
+function planFirstTryShare(tally: Tally): number | null {
+	return tally.plansAsked === 0 ? null : tally.plansFirstTry / tally.plansAsked;
+}
+
+function reviewFirstTryShare(tally: Tally): number | null {
+	return tally.reviewsAsked === 0
+		? null
+		: tally.reviewsFirstTry / tally.reviewsAsked;
 }
 
 function questionsPerTask(tally: Tally): number | null {

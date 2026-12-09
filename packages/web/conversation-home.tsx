@@ -13,6 +13,7 @@ import {
 	type ReactNode,
 	useContext,
 	useEffect,
+	useMemo,
 	useRef,
 	useState,
 } from "react";
@@ -55,10 +56,17 @@ import {
 	type AgentChoice,
 	agentName,
 	type ConversationFeed,
+	SEEN,
 } from "./conversation-feed";
 import { type Drafts, newDraft } from "./drafts";
 import { useTouch } from "./hooks/use-touch";
 import { Orphaned } from "./list-rows";
+import {
+	formatMediaNotesForMessage,
+	type PendingMediaNote,
+	pendingMediaNotes,
+} from "./media-annotation";
+import { MediaNotesContext } from "./media-note-chips";
 import { NamedContext } from "./mentioned";
 import type { Move } from "./page-address";
 import {
@@ -174,14 +182,24 @@ export function useNewConversation({
 		convertMessage: (message: ThreadMessageLike) => message,
 		adapters,
 		onNew: async (message) => {
-			const text = said(message);
-			const files = filesOf(message);
+			const rawText = said(message);
+			const rawFiles = filesOf(message);
+			const pending = pendingMediaNotes.take(draft);
+			const imageCount = rawFiles.filter((file) =>
+				SEEN.includes(file.type),
+			).length;
+			const formatted = formatMediaNotesForMessage(pending, imageCount);
+			const files = [...rawFiles, ...formatted.files];
+			const text = [rawText, formatted.text]
+				.filter((each) => each !== "")
+				.join("\n\n");
 			// Back in its composer, as one start at a time goes.
 			const keep = () => {
 				if (!drafts.holds(draft)) {
-					drafts.attach(draft, files);
-					drafts.write(draft, text);
+					drafts.attach(draft, rawFiles);
+					drafts.write(draft, rawText);
 				}
+				pendingMediaNotes.restore(draft, pending);
 			};
 			if (busy.current) {
 				keep();
@@ -371,6 +389,7 @@ export function useNewConversation({
 		quotaModel:
 			modelSetting === undefined ? (requested ?? "") : current(modelSetting),
 		runtime,
+		draft,
 		refusal: refusals.get(draft) ?? null,
 		project,
 		starting,
@@ -401,6 +420,7 @@ export function Home({
 	}, [touch]);
 	const {
 		runtime,
+		draft,
 		refusal,
 		project,
 		controls,
@@ -410,6 +430,22 @@ export function Home({
 		starting: busy,
 		quotaModel,
 	} = useNewConversation(starting);
+	const composing = useMemo(
+		() => ({
+			addAttachment: (file: File) =>
+				runtime.thread.composer.addAttachment(file),
+			addMediaNotes: (notes: readonly PendingMediaNote[]) =>
+				pendingMediaNotes.add(draft, notes),
+		}),
+		[runtime, draft],
+	);
+	const mediaNotesBinding = useMemo(
+		() => ({
+			key: draft,
+			store: pendingMediaNotes,
+		}),
+		[draft],
+	);
 	// Only tasks no agent is left on: a conversation, or a task an agent is
 	// on, is in the sidebar already, to open from there.
 	const orphans = tasks
@@ -435,83 +471,88 @@ export function Home({
 				}
 			/>
 			<AssistantRuntimeProvider runtime={runtime}>
-				<Composing.Provider value={runtime.thread.composer}>
-					<NamedContext value={named}>
-						<ThreadView
-							mentions={mentions}
-							references={references}
-							above={
-								<>
-									<Refusal refusal={refusal} className="px-2" />
-									<ProjectLine>{project}</ProjectLine>
-								</>
-							}
-							welcome={
-								<div className="fade-in slide-in-from-bottom-1 animate-in fill-mode-both mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 font-medium text-2xl tracking-tight duration-200">
-									{auto && <AutopickBuddy size={48} />}
-									<span>Start a conversation with</span>
-									{auto ? (
-										<span className="flex items-center gap-2">
-											<AutoIcon colored className="size-[1em]" />
-											{AUTOPICK_NAME}
-										</span>
-									) : (
-										<AgentBrand agent={agent} name={agentName(agents, agent)} />
-									)}
-									{task !== null && (
-										<span>
-											in <span className="font-mono text-xl">{task}</span>
-										</span>
-									)}
-								</div>
-							}
-							below={
-								<>
-									{auto && (
-										<AgentQuotas
-											agents={agents}
-											conversations={conversations}
-										/>
-									)}
-									{!auto && (
-										<PlanLimits
-											paced
-											limits={
-												agent === "antigravity"
-													? antigravityModelLimits(
-															limitsOf(agents, conversations, agent),
-															quotaModel,
-														)
-													: limitsOf(agents, conversations, agent)
-											}
-										/>
-									)}
-									{orphans.length > 0 && (
-										<section
-											aria-label="pick back up"
-											className="mt-4 flex flex-col gap-1 px-2"
-										>
-											{
-												<h3 className="pl-3 font-medium text-muted-foreground text-xs">
-													Pick back up
-												</h3>
-											}
-											<ul className="flex flex-col">
-												{orphans.map((each) => (
-													<li key={each.task}>
-														<OrphanedTask task={each.task} />
-													</li>
-												))}
-											</ul>
-										</section>
-									)}
-								</>
-							}
-							controls={controls}
-							starting={busy}
-						/>
-					</NamedContext>
-				</Composing.Provider>
+				<MediaNotesContext value={mediaNotesBinding}>
+					<Composing.Provider value={composing}>
+						<NamedContext value={named}>
+							<ThreadView
+								mentions={mentions}
+								references={references}
+								above={
+									<>
+										<Refusal refusal={refusal} className="px-2" />
+										<ProjectLine>{project}</ProjectLine>
+									</>
+								}
+								welcome={
+									<div className="fade-in slide-in-from-bottom-1 animate-in fill-mode-both mb-6 flex flex-wrap items-center gap-x-3 gap-y-1 px-2 font-medium text-2xl tracking-tight duration-200">
+										{auto && <AutopickBuddy size={48} />}
+										<span>Start a conversation with</span>
+										{auto ? (
+											<span className="flex items-center gap-2">
+												<AutoIcon colored className="size-[1em]" />
+												{AUTOPICK_NAME}
+											</span>
+										) : (
+											<AgentBrand
+												agent={agent}
+												name={agentName(agents, agent)}
+											/>
+										)}
+										{task !== null && (
+											<span>
+												in <span className="font-mono text-xl">{task}</span>
+											</span>
+										)}
+									</div>
+								}
+								below={
+									<>
+										{auto && (
+											<AgentQuotas
+												agents={agents}
+												conversations={conversations}
+											/>
+										)}
+										{!auto && (
+											<PlanLimits
+												paced
+												limits={
+													agent === "antigravity"
+														? antigravityModelLimits(
+																limitsOf(agents, conversations, agent),
+																quotaModel,
+															)
+														: limitsOf(agents, conversations, agent)
+												}
+											/>
+										)}
+										{orphans.length > 0 && (
+											<section
+												aria-label="pick back up"
+												className="mt-4 flex flex-col gap-1 px-2"
+											>
+												{
+													<h3 className="pl-3 font-medium text-muted-foreground text-xs">
+														Pick back up
+													</h3>
+												}
+												<ul className="flex flex-col">
+													{orphans.map((each) => (
+														<li key={each.task}>
+															<OrphanedTask task={each.task} />
+														</li>
+													))}
+												</ul>
+											</section>
+										)}
+									</>
+								}
+								controls={controls}
+								starting={busy}
+							/>
+						</NamedContext>
+					</Composing.Provider>
+				</MediaNotesContext>
 			</AssistantRuntimeProvider>
 		</section>
 	);

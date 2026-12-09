@@ -104,6 +104,13 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 	url: string | null = null;
 	/** What looks again at what the person says in a conversation Autopick started; null for nothing. */
 	lift: Lift | null = null;
+	/** Attached rig processes to preserve during the worktree sweep on archive. */
+	private attachedRigPids?: () => Promise<number[]>;
+
+	/** Supplies the rig processes a conversation archive sweep must preserve. */
+	setAttachedRigPids(read: () => Promise<number[]>): void {
+		this.attachedRigPids = read;
+	}
 	/** Decision model for checking outgoing Plan and Question cards; null skips the check. */
 	private judge: JudgeFor | null;
 
@@ -171,6 +178,8 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 			get url() {
 				return conversations.url;
 			},
+			attachedRigPids: async () =>
+				(await conversations.attachedRigPids?.()) ?? [],
 			get lift() {
 				return conversations.lift;
 			},
@@ -538,6 +547,9 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 		void this.limited
 			?.remember(conversation.state.agent, limits)
 			.catch(() => {});
+		conversation.events.on("rig-released", (rig) => {
+			this.dispatcher.dispatch("rig-released", rig);
+		});
 		conversation.events.on("signal-unsubscribed", (name) => {
 			this.dispatcher.dispatch("signal-unsubscribed", name);
 		});

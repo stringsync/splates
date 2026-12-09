@@ -1,6 +1,6 @@
 import type { CompleteAttachment } from "@assistant-ui/react";
 import { EyeIcon, PencilIcon } from "lucide-react";
-import { createContext, type JSX, use } from "react";
+import { createContext, type JSX, use, useContext } from "react";
 import {
 	ATTACHMENT_CHIP,
 	ATTACHMENT_REFERENCE,
@@ -16,9 +16,11 @@ import {
 	DropdownMenuItem,
 	DropdownMenuTrigger,
 } from "./components/ui/dropdown-menu";
+import { Composing } from "./composing";
 import { SEEN } from "./conversation-feed";
 import { type Shown, useLightbox, useSendBack } from "./lightbox";
 import { outsideCode } from "./markdown";
+import { useMediaAnnotate } from "./media-annotate";
 
 /** A file a sent message carries, where the page loads it from. */
 export interface Sent {
@@ -102,6 +104,8 @@ export function SentAttachmentChip({
 	];
 	const { show, lightbox } = useLightbox();
 	const sendBack = useSendBack();
+	const composer = useContext(Composing);
+	const mediaAnnotator = useMediaAnnotate();
 	if (attachment === undefined) {
 		return (
 			<span className={ATTACHMENT_CHIP}>
@@ -110,19 +114,40 @@ export function SentAttachmentChip({
 		);
 	}
 	const kind = kindOf(attachment.type, attachment.contentType);
-	const viewable = sent.filter(
-		(each) => kindOf(each.type, each.contentType) !== "file",
-	);
+	const viewable = sent.filter((each) => {
+		const eachKind = kindOf(each.type, each.contentType);
+		return eachKind !== "file" && eachKind !== "audio";
+	});
 	const view = () => {
-		if (kind === "file") {
+		if (kind === "file" || kind === "audio") {
 			window.open(attachment.src, "_blank", "noreferrer");
 		} else {
 			show(viewable.map(shownOf), viewable.indexOf(attachment));
 		}
 	};
 	const markUp = sendBack.markUp;
+	const mediaMarkable =
+		composer?.addMediaNotes !== undefined &&
+		(kind === "video" || kind === "audio");
 	const markable =
-		markUp !== null && kind === "image" && !SVG.test(attachment.name);
+		(markUp !== null && kind === "image" && !SVG.test(attachment.name)) ||
+		mediaMarkable;
+	const onMarkUp = async () => {
+		if (mediaMarkable && (kind === "video" || kind === "audio")) {
+			const notes = await mediaAnnotator.open({
+				kind,
+				title: attachment.name,
+				url: attachment.src,
+			});
+			if (notes.length > 0) {
+				composer?.addMediaNotes?.(notes);
+			}
+			return;
+		}
+		if (markUp !== null) {
+			await markUp(shownOf(attachment));
+		}
+	};
 	return (
 		// Its menu, the lightbox and the annotator open from the chip, rather
 		// than open the message it sits in: their events come up through it.
@@ -145,9 +170,7 @@ export function SentAttachmentChip({
 						View
 					</DropdownMenuItem>
 					{markable && (
-						<DropdownMenuItem
-							onClick={() => void markUp(shownOf(attachment)).catch(() => {})}
-						>
+						<DropdownMenuItem onClick={() => void onMarkUp().catch(() => {})}>
 							<PencilIcon />
 							Mark up
 						</DropdownMenuItem>
@@ -156,6 +179,7 @@ export function SentAttachmentChip({
 			</DropdownMenu>
 			{lightbox}
 			{sendBack.annotate}
+			{mediaAnnotator.annotate}
 		</span>
 	);
 }

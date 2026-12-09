@@ -1,6 +1,7 @@
 import { agents } from "@splates/server/agents";
 import { attach } from "@splates/server/artifacts";
 import { commaList } from "@splates/server/comma-list";
+import { conversationOf } from "@splates/server/conversations";
 import { exits, fail } from "@splates/server/exit";
 import { DEFAULT_COUNT, log as showLog } from "@splates/server/log";
 import { merge, mergeOnServer } from "@splates/server/merge";
@@ -690,6 +691,37 @@ splates
 	)
 	.action(async (_opts, ctx) => {
 		await checkpoint(ctx, ctx.ps.cwd());
+	});
+
+splates
+	.command("attach-rig")
+	.use(repository({ needs: "own" }))
+	.description(
+		"attach an active rig run to this conversation's Widgets until the conversation ends",
+	)
+	.arg("run", z.string(), { description: "run id, such as encore/ui@main" })
+	.option("conversation", z.string(), {
+		default: "",
+		description: "conversation id (defaults to SPLATES_CONVERSATION)",
+	})
+	.action(async (opts, ctx) => {
+		const id = await conversationOf(ctx.service, opts.conversation);
+		const server = await serverOf(ctx);
+		if (!server) {
+			fail("not_found", "no splates server for this conversation");
+		}
+		const response = await server.send(
+			`${server.url}/api/conversations/${encodeURIComponent(id)}/rig`,
+			{
+				method: "PUT",
+				headers: { origin: server.url, "content-type": "application/json" },
+				body: JSON.stringify({ id: opts.run }),
+			},
+		);
+		if (!response.ok) {
+			fail("usage", `could not attach rig: ${await response.text()}`);
+		}
+		return response.json();
 	});
 
 splates

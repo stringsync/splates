@@ -428,7 +428,6 @@ export class WorktreeService {
 		}
 		const escalations = state.escalations ?? [];
 		const endedAt = new Date(wallClock.now()).toISOString();
-		const asked = picks(ending.plan);
 		const reviews = escalations.filter((each) => each.review).length;
 		const legacy = escalations.length > 0;
 		// A dispatched task names its conversation once `splates server` started
@@ -449,6 +448,18 @@ export class WorktreeService {
 				: await taskLog(log, state.createdAt, endedAt, {
 						catalog: () => outcomes.prices.catalog(),
 					});
+		// Questions live in conversations; fall back to SPLATES.md only when no
+		// conversation log exists.
+		const asked =
+			worked !== null
+				? {
+						asked: worked.questionsAsked,
+						picked: worked.picksAsked,
+						overturned: worked.picksOverturned,
+						amended: worked.picksAmended,
+					}
+				: picks(ending.plan);
+		const made = worked !== null ? worked.decisions : decisions(ending.plan);
 		const judged =
 			conversation === null || this.adherence === null
 				? null
@@ -475,7 +486,13 @@ export class WorktreeService {
 			picksAsked: asked.picked,
 			picksOverturned: asked.overturned,
 			picksAmended: asked.amended,
-			decisions: decisions(ending.plan),
+			decisions: made,
+			...(worked?.planApprovedFirstTry === undefined
+				? {}
+				: { planApprovedFirstTry: worked.planApprovedFirstTry }),
+			...(worked?.reviewApprovedFirstTry === undefined
+				? {}
+				: { reviewApprovedFirstTry: worked.reviewApprovedFirstTry }),
 			...(state.autoPick === undefined || !worked?.overrides.length
 				? {}
 				: {

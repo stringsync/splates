@@ -119,13 +119,13 @@ describe("QuotaCard", () => {
 			name: "Antigravity",
 			models: [
 				{ id: "gemini-4-neon", name: "Gemini 4 Neon" },
-				{ id: "gemini-4-carbon", name: "Gemini 4 Carbon" },
+				{ id: "gemini-4-hydrogen", name: "Gemini 4 Hydrogen" },
 			],
 			settings: [],
 			limits: [
 				limit("All Models · Gemini 4 Neon (Low)", 0.2, at),
 				limit("All Models · Gemini 4 Neon (High)", 0.35, at),
-				limit("All Models · Gemini 4 Carbon (Medium)", 0.9, at),
+				limit("All Models · Gemini 4 Hydrogen (Medium)", 0.9, at),
 			],
 		};
 		expect(

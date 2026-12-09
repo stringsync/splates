@@ -19,7 +19,6 @@ import { Dialog } from "#web/components/ui/dialog.tsx";
 import { Composing } from "#web/composing.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { useWidgets, WIDGETS_ROOM, Widgets } from "./actions";
-import { useAged } from "./aged";
 import { FailedUI } from "./agent-failed";
 import { AgentQueuedUI } from "./agent-queued-card";
 import { ArchiveAfterMergeBanner } from "./archive-after-merge-banner";
@@ -72,6 +71,8 @@ import {
 	ImagePreviewsContext,
 	useConversationImagePreviews,
 } from "./image-previews";
+import { pendingMediaNotes } from "./media-annotation";
+import { MediaNotesContext } from "./media-note-chips";
 import { NamedContext } from "./mentioned";
 import { MergeCardContext } from "./merge-card";
 import { newestMerges, supersededMerges } from "./merge-events";
@@ -92,7 +93,7 @@ import { ReferencesCard } from "./references-card";
 import { Refusal } from "./refusal";
 import { ReportUI } from "./report-cards";
 import { ReviewUI } from "./review-panel";
-import { heldAfter, queuesNow } from "./sending";
+import { RigWidget } from "./rig-widget";
 import { SignalUI, SignalWaits } from "./signal-card";
 import { QueueBar } from "./start-queue";
 import { StepsConversation, StepsUI } from "./steps-card";
@@ -108,7 +109,7 @@ import {
 	PossiblyStuckBar,
 	SlowPauseBar,
 } from "./thread-status-bars";
-import { PendingRow, UnsentActionsContext } from "./unsent";
+import { QueuedActionsContext, UnsentActionsContext } from "./unsent";
 import { WaitBar, WaitSight } from "./wait-bar";
 import {
 	CompactionUI,
@@ -211,19 +212,32 @@ function Conversation({
 		runtime,
 		stopping,
 		send,
+		sendPendingNotes,
 		retry,
 		edit: editUnsent,
 	} = useThreadRuntime(conversation, feed, drafts, thread, refused);
+	const composing = useMemo(
+		() => ({
+			addAttachment: (file: File) =>
+				runtime.thread.composer.addAttachment(file),
+			addMediaNotes: (
+				notes: readonly import("./media-annotation").PendingMediaNote[],
+			) => pendingMediaNotes.add(id, notes),
+		}),
+		[runtime, id],
+	);
+	const mediaNotesBinding = useMemo(
+		() => ({
+			key: id,
+			store: pendingMediaNotes,
+			sendOnlyNotes: sendPendingNotes,
+		}),
+		[id, sendPendingNotes],
+	);
 	const unsent = useReactive(feed, (feed) => feed.unsent.get(id), ["changed"]);
 	const sending = useReactive(feed, (feed) => feed.sending.get(id), [
 		"changed",
 	]);
-	const { aged: agedSending } = useAged(
-		feed,
-		sending ?? [],
-		(each) => each.at,
-		heldAfter(queuesNow(conversation)),
-	);
 	const unsentActions = useMemo(
 		() => ({
 			retry: (message: string) => {
@@ -271,6 +285,16 @@ function Conversation({
 		discard,
 		busy: queueBusy,
 	} = useQueueEdits(id, runtime, section, refused);
+	const queuedActions = useMemo(
+		() =>
+			heldEdits(conversation, {
+				sendNow,
+				edit,
+				discard,
+				busy: queueBusy,
+			}),
+		[conversation, sendNow, edit, discard, queueBusy],
+	);
 	const touch = useTouch();
 	const { actions, archive, pause } = useThreadActions(
 		conversation,
@@ -421,312 +445,312 @@ function Conversation({
 					</Dialog>
 				)}
 				<ImagePreviewsContext value={imagePreviews.expanded}>
-					<Composing.Provider value={runtime.thread.composer}>
-						<ArtifactViewer
-							conversation={conversation.id}
-							artifacts={conversation.artifacts}
-						>
-							<PhoneSheets
-								conversation={id}
-								on={onBack !== null}
-								whole={summary !== true}
+					<MediaNotesContext value={mediaNotesBinding}>
+						<Composing.Provider value={composing}>
+							<ArtifactViewer
+								conversation={conversation.id}
+								artifacts={conversation.artifacts}
 							>
-								<div
-									className="relative min-h-0 flex-1"
-									style={{
-										["--thread-inset-end" as string]:
-											widgets.roomy && widgets.open ? WIDGETS_ROOM : "0px",
-									}}
+								<PhoneSheets
+									conversation={id}
+									on={onBack !== null}
+									whole={summary !== true}
 								>
-									<MergeCardContext value={mergeCard}>
-										<SignalWaits
-											value={{ conversation: id, waits: conversation.signals }}
-										>
-											<ProbeCards value={conversation.probes ?? []}>
-												<EvalRuns
-													value={{
-														conversation: id,
-														runs: conversation.evals ?? [],
-													}}
-												>
-													<WaitSight>
-														<AssistantRuntimeProvider runtime={runtime}>
-															<QueueSummaryFor value={conversation}>
-																<QuestionsUI />
-																<ReviewUI />
-																<ReportUI />
-																<PermissionUI />
-																<AgentQueuedUI />
-																<StepsUI />
-																<WorkUI />
-																<EventUI />
-																<SlotEventUI />
-																<StoppedUI />
-																<CompactionUI />
-																<BackgroundUI />
-																<SignalUI />
-																<ProbeUI />
-																<EvalRunUI />
-																<InterruptedUI />
-																<FailedUI />
-																<StepsConversation value={id}>
-																	<ArchiveConversation
-																		value={archivable ? fileAway : null}
-																	>
-																		<ArchiveOfferProvider value={offer}>
-																			<UnsentActionsContext
-																				value={unsentActions}
-																			>
-																				<ReplyContext value={reply}>
-																					<NamedContext value={named}>
-																						<HiddenTalkTask
-																							value={queuedTask.todoId}
-																						>
-																							<ChainProvider
-																								conversation={id}
-																								active={summary !== true}
-																								arrivedTask={arrivedTask}
-																								onOpen={onOpen}
-																							>
-																								<ThreadView
-																									agent={{
-																										id: conversation.agent,
-																										name: agent,
-																									}}
-																									docked
-																									occupied={
-																										(sending?.length ?? 0) >
-																											0 || queued.length > 0
-																									}
-																									historyFailure={
-																										historyFailure
-																									}
-																									onRead={onRead}
-																									autoFocus={
-																										summary !== true &&
-																										(!asking || typed)
-																									}
-																									stopping={stopping}
-																									mentions={
-																										mentions ?? undefined
-																									}
-																									references={references}
-																									commands={
-																										commands ?? undefined
-																									}
-																									placeholder={
-																										archived
-																											? "Send a message to unarchive and continue"
-																											: conversation.queue ===
-																														null &&
-																													conversation.status ===
-																														"stopped" &&
-																													conversation.stoppedIdle !==
-																														null
-																												? `Stopped after ${IDLE_STOP.mins}m idle. Send a message to continue.`
-																												: undefined
-																									}
-																									welcome={
-																										queuedTask.todoId === null
-																											? undefined
-																											: null
-																									}
-																									before={
-																										<>
-																											{summary !== true && (
+									<div
+										className="relative min-h-0 flex-1"
+										style={{
+											["--thread-inset-end" as string]:
+												widgets.roomy && widgets.open ? WIDGETS_ROOM : "0px",
+										}}
+									>
+										<MergeCardContext value={mergeCard}>
+											<SignalWaits
+												value={{
+													conversation: id,
+													waits: conversation.signals,
+												}}
+											>
+												<ProbeCards value={conversation.probes ?? []}>
+													<EvalRuns
+														value={{
+															conversation: id,
+															runs: conversation.evals ?? [],
+														}}
+													>
+														<WaitSight>
+															<AssistantRuntimeProvider runtime={runtime}>
+																<QueueSummaryFor value={conversation}>
+																	<QuestionsUI />
+																	<ReviewUI />
+																	<ReportUI />
+																	<PermissionUI />
+																	<AgentQueuedUI />
+																	<StepsUI />
+																	<WorkUI />
+																	<EventUI />
+																	<SlotEventUI />
+																	<StoppedUI />
+																	<CompactionUI />
+																	<BackgroundUI />
+																	<SignalUI />
+																	<ProbeUI />
+																	<EvalRunUI />
+																	<InterruptedUI />
+																	<FailedUI />
+																	<StepsConversation value={id}>
+																		<ArchiveConversation
+																			value={archivable ? fileAway : null}
+																		>
+																			<ArchiveOfferProvider value={offer}>
+																				<UnsentActionsContext
+																					value={unsentActions}
+																				>
+																					<QueuedActionsContext
+																						value={queuedActions}
+																					>
+																						<ReplyContext value={reply}>
+																							<NamedContext value={named}>
+																								<HiddenTalkTask
+																									value={queuedTask.todoId}
+																								>
+																									<ChainProvider
+																										conversation={id}
+																										active={summary !== true}
+																										arrivedTask={arrivedTask}
+																										onOpen={onOpen}
+																									>
+																										<ThreadView
+																											agent={{
+																												id: conversation.agent,
+																												name: agent,
+																											}}
+																											docked
+																											occupied={
+																												(sending?.length ?? 0) >
+																													0 || queued.length > 0
+																											}
+																											historyFailure={
+																												historyFailure
+																											}
+																											onRead={onRead}
+																											autoFocus={
+																												summary !== true &&
+																												(!asking || typed)
+																											}
+																											stopping={stopping}
+																											mentions={
+																												mentions ?? undefined
+																											}
+																											references={references}
+																											commands={
+																												commands ?? undefined
+																											}
+																											placeholder={
+																												archived
+																													? "Send a message to unarchive and continue"
+																													: conversation.queue ===
+																																null &&
+																															conversation.status ===
+																																"stopped" &&
+																															conversation.stoppedIdle !==
+																																null
+																														? `Stopped after ${IDLE_STOP.mins}m idle. Send a message to continue.`
+																														: undefined
+																											}
+																											welcome={
+																												queuedTask.todoId ===
+																												null
+																													? undefined
+																													: null
+																											}
+																											before={
 																												<>
-																													<ChainBanner
-																														conversation={id}
-																														onOpen={onOpen}
-																													/>
-																													<AutoHandoffBranchIn
+																													{summary !== true && (
+																														<>
+																															<ChainBanner
+																																conversation={
+																																	id
+																																}
+																																onOpen={onOpen}
+																															/>
+																															<AutoHandoffBranchIn
+																																conversation={
+																																	conversation
+																																}
+																																agents={
+																																	feed.agents
+																																}
+																																onOpen={onOpen}
+																															/>
+																														</>
+																													)}
+																													{queuedTask.before}
+																												</>
+																											}
+																											after={
+																												summary !== true &&
+																												conversation.handedOffTo !==
+																													undefined ? (
+																													<AutoHandoffBranchOut
 																														conversation={
 																															conversation
 																														}
 																														agents={feed.agents}
 																														onOpen={onOpen}
 																													/>
-																												</>
-																											)}
-																											{queuedTask.before}
-																										</>
-																									}
-																									after={
-																										summary !== true &&
-																										conversation.handedOffTo !==
-																											undefined ? (
-																											<AutoHandoffBranchOut
-																												conversation={
-																													conversation
-																												}
-																												agents={feed.agents}
-																												onOpen={onOpen}
-																											/>
-																										) : undefined
-																									}
-																									controls={
-																										<ThreadControls
-																											conversation={
-																												conversation
+																												) : undefined
 																											}
-																											refused={refused}
-																										/>
-																									}
-																									above={
-																										<>
-																											<div className="flex flex-col gap-2 empty:hidden">
-																												{queuedTask.signal}
-																												<NeedsYouBar />
-																												<WaitBar />
-																												{queuedTask.todoId ===
-																													null && (
-																													<BlockerWaitBar
-																														conversation={
-																															conversation
-																														}
-																													/>
-																												)}
-																												<BackgroundWaitBar
-																													conversation={
-																														conversation
-																													}
-																												/>
-																												<MergeWaitBar
-																													task={task}
-																												/>
-																												{conversation.queue !==
-																													null && (
-																													<QueueBar
-																														id={conversation.id}
-																														spot={
-																															conversation.queue
-																														}
-																														held={
-																															conversation.heldForTask
-																														}
-																													/>
-																												)}
-																												<SlowPauseBar
-																													conversation={
-																														conversation
-																													}
-																												/>
-																												<PossiblyStuckBar
+																											controls={
+																												<ThreadControls
 																													conversation={
 																														conversation
 																													}
 																													refused={refused}
 																												/>
-																												<BudgetPauseBar
-																													conversation={
-																														conversation
-																													}
-																													resuming={
-																														pause.resuming
-																													}
-																													onResume={
-																														pause.resume
-																													}
-																												/>
-																												{offer !== null &&
-																													barred && (
-																														<ArchiveBar
-																															offer={offer}
+																											}
+																											above={
+																												<>
+																													<div className="flex flex-col gap-2 empty:hidden">
+																														{queuedTask.signal}
+																														<NeedsYouBar />
+																														<WaitBar />
+																														{queuedTask.todoId ===
+																															null && (
+																															<BlockerWaitBar
+																																conversation={
+																																	conversation
+																																}
+																															/>
+																														)}
+																														<BackgroundWaitBar
+																															conversation={
+																																conversation
+																															}
+																														/>
+																														<MergeWaitBar
+																															task={task}
+																														/>
+																														{conversation.queue !==
+																															null && (
+																															<QueueBar
+																																id={
+																																	conversation.id
+																																}
+																																spot={
+																																	conversation.queue
+																																}
+																																held={
+																																	conversation.heldForTask
+																																}
+																															/>
+																														)}
+																														<SlowPauseBar
+																															conversation={
+																																conversation
+																															}
+																														/>
+																														<PossiblyStuckBar
+																															conversation={
+																																conversation
+																															}
+																															refused={refused}
+																														/>
+																														<BudgetPauseBar
+																															conversation={
+																																conversation
+																															}
+																															resuming={
+																																pause.resuming
+																															}
+																															onResume={
+																																pause.resume
+																															}
+																														/>
+																														{offer !== null &&
+																															barred && (
+																																<ArchiveBar
+																																	offer={offer}
+																																/>
+																															)}
+																														<QuotaHandoffBar
+																															conversation={
+																																conversation
+																															}
+																															agent={agent}
+																															feed={feed}
+																															refused={refused}
+																														/>
+																														<NextWaitingBar />
+																													</div>
+																													<Refusal
+																														refusal={refusal}
+																														className="px-2"
+																													/>
+																													{conversation.ask !==
+																														null && (
+																														<AskPanel
+																															key={
+																																conversation.ask
+																																	.id
+																															}
+																															drafts={drafts}
+																															conversation={
+																																conversation
+																															}
+																															agent={agent}
+																															ask={
+																																conversation.ask
+																															}
 																														/>
 																													)}
-																												<QuotaHandoffBar
-																													conversation={
-																														conversation
-																													}
-																													agent={agent}
-																													feed={feed}
-																													refused={refused}
-																												/>
-																												<NextWaitingBar />
-																											</div>
-																											<Refusal
-																												refusal={refusal}
-																												className="px-2"
-																											/>
-																											<PendingRow
-																												messages={agedSending}
-																												held={queued}
-																												running={
-																													conversation.status ===
-																													"running"
-																												}
-																												queues={queuesNow(
-																													conversation,
-																												)}
-																												edits={heldEdits(
-																													conversation,
-																													{
-																														sendNow,
-																														edit,
-																														discard,
-																														busy: queueBusy,
-																													},
-																												)}
-																											/>
-																											{conversation.ask !==
-																												null && (
-																												<AskPanel
-																													key={
-																														conversation.ask.id
-																													}
-																													drafts={drafts}
-																													conversation={
-																														conversation
-																													}
-																													agent={agent}
-																													ask={conversation.ask}
-																												/>
-																											)}
-																										</>
-																									}
-																								/>
-																							</ChainProvider>
-																						</HiddenTalkTask>
-																					</NamedContext>
-																				</ReplyContext>
-																			</UnsentActionsContext>
-																		</ArchiveOfferProvider>
-																	</ArchiveConversation>
-																</StepsConversation>
-															</QueueSummaryFor>
-														</AssistantRuntimeProvider>
-													</WaitSight>
-												</EvalRuns>
-											</ProbeCards>
-										</SignalWaits>
-									</MergeCardContext>
-									<Widgets
-										phone={onBack !== null}
-										roomy={widgets.roomy}
-										open={widgets.open}
-										onClose={widgets.close}
-										actions={where === null ? actions : [where, ...actions]}
-									>
-										<QuotaCard
-											conversation={conversation}
-											agent={agent}
-											feed={feed}
+																												</>
+																											}
+																										/>
+																									</ChainProvider>
+																								</HiddenTalkTask>
+																							</NamedContext>
+																						</ReplyContext>
+																					</QueuedActionsContext>
+																				</UnsentActionsContext>
+																			</ArchiveOfferProvider>
+																		</ArchiveConversation>
+																	</StepsConversation>
+																</QueueSummaryFor>
+															</AssistantRuntimeProvider>
+														</WaitSight>
+													</EvalRuns>
+												</ProbeCards>
+											</SignalWaits>
+										</MergeCardContext>
+										<Widgets
+											phone={onBack !== null}
+											roomy={widgets.roomy}
 											open={widgets.open}
-										/>
-										<BackgroundCard
-											conversation={id}
-											background={conversation.background}
-										/>
-										<ArtifactsCard
-											conversation={id}
-											artifacts={conversation.artifacts}
-										/>
-										<ReferencesCard conversation={conversation} />
-									</Widgets>
-								</div>
-							</PhoneSheets>
-						</ArtifactViewer>
-					</Composing.Provider>
+											onClose={widgets.close}
+											actions={where === null ? actions : [where, ...actions]}
+										>
+											<QuotaCard
+												conversation={conversation}
+												agent={agent}
+												feed={feed}
+												open={widgets.open}
+											/>
+											{conversation.rig && <RigWidget rig={conversation.rig} />}
+											<BackgroundCard
+												conversation={id}
+												background={conversation.background}
+											/>
+											<ArtifactsCard
+												conversation={id}
+												artifacts={conversation.artifacts}
+											/>
+											<ReferencesCard conversation={conversation} />
+										</Widgets>
+									</div>
+								</PhoneSheets>
+							</ArtifactViewer>
+						</Composing.Provider>
+					</MediaNotesContext>
 				</ImagePreviewsContext>
 			</section>
 		</>

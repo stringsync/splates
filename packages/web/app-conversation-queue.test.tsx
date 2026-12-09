@@ -253,7 +253,7 @@ describe("App's composer queue", () => {
 		expect(location.hash).toBe("#conversations/c2");
 	});
 
-	it("looks sent in the thread, not held above the composer, until it has waited past the delay", async () => {
+	it("looks sent in the thread until it has waited past the delay, then softens into the inline queued state", async () => {
 		setHeldAfterMs(400);
 		const state = conversation({
 			id: "c1",
@@ -268,7 +268,7 @@ describe("App's composer queue", () => {
 			],
 		});
 		const view = await testing.openConversations([state], "c1");
-		expect(view.queryByRole("list", { name: "messages sending" })).toBeNull();
+		expect(view.container.querySelector('[data-queued="true"]')).toBeNull();
 		expect(view.getByText("later note")).toBeTruthy();
 		await act(async () => {
 			testing.wall.advance(Duration.ms(400));
@@ -278,12 +278,16 @@ describe("App's composer queue", () => {
 				),
 			);
 		});
-		const row = view.getByRole("list", { name: "messages sending" });
+		const row = view.container.querySelector(
+			'[data-queued="true"]',
+		) as HTMLElement;
+		expect(row).toBeTruthy();
 		expect(within(row).getByText("later note")).toBeTruthy();
+		expect(within(row).getByText("Queued · sends once ready")).toBeTruthy();
 		expect(view.getAllByText("later note")).toHaveLength(1);
 	});
 
-	it("lists a prompt waiting on a starting agent above the composer, to edit or discard but not send now", async () => {
+	it("shows a prompt waiting on a starting agent inline as queued, to edit or discard but not send now", async () => {
 		const state = conversation({
 			id: "c1",
 			title: "Fix login",
@@ -297,18 +301,22 @@ describe("App's composer queue", () => {
 			],
 		});
 		const view = await testing.openConversations([state], "c1");
-		const bar = await view.findByRole("complementary", {
-			name: "Queued messages",
-		});
-		const queued = within(bar).getByRole("list", {
-			name: "messages sending",
+		const queued = await waitFor(() => {
+			const el = view.container.querySelector(
+				'[data-queued="true"]',
+			) as HTMLElement | null;
+			expect(el).toBeTruthy();
+			return el as HTMLElement;
 		});
 		expect(within(queued).getByText("Fix login")).toBeTruthy();
+		expect(within(queued).getByText("Queued · sends once ready")).toBeTruthy();
 		expect(within(queued).getByRole("button", { name: /Edit/ })).toBeTruthy();
 		expect(
 			within(queued).getByRole("button", { name: /Discard/ }),
 		).toBeTruthy();
-		expect(within(bar).queryByRole("button", { name: /Send now/ })).toBeNull();
+		expect(
+			within(queued).queryByRole("button", { name: /Send now/ }),
+		).toBeNull();
 	});
 
 	it("sends while the agent works, offering Send over Stop once something is typed", async () => {
@@ -350,8 +358,12 @@ describe("App's composer queue", () => {
 			"c1",
 		);
 
-		const queued = await view.findByRole("list", {
-			name: "messages sending",
+		const queued = await waitFor(() => {
+			const el = view.container.querySelector(
+				'[data-queued="true"]',
+			) as HTMLElement | null;
+			expect(el).toBeTruthy();
+			return el as HTMLElement;
 		});
 		expect(within(queued).getByTitle("[SPLATES TASK alpha]").textContent).toBe(
 			"Taskalpha",
@@ -375,8 +387,12 @@ describe("App's composer queue", () => {
 			"c1",
 		);
 
-		const queued = await view.findByRole("list", {
-			name: "messages sending",
+		const queued = await waitFor(() => {
+			const el = view.container.querySelector(
+				'[data-queued="true"]',
+			) as HTMLElement | null;
+			expect(el).toBeTruthy();
+			return el as HTMLElement;
 		});
 		const chip = within(queued).getByTitle("[SPLATES LANE 2]");
 		expect(chip.textContent).toBe("Lane 2");
@@ -399,33 +415,35 @@ describe("App's composer queue", () => {
 			"c1",
 		);
 
-		const queued = await view.findByRole("list", {
-			name: "messages sending",
+		const queued = await waitFor(() => {
+			const el = view.container.querySelector(
+				'[data-queued="true"]',
+			) as HTMLElement | null;
+			expect(el).toBeTruthy();
+			return el as HTMLElement;
 		});
 		expect(within(queued).getByTitle("[SPLATES CHECKPOINT]").textContent).toBe(
 			"Checkpoint",
 		);
 	});
 
-	it("holds a queued message above the composer to send now, interrupting the turn", async () => {
+	it("shows a queued message inline in the thread to send now, interrupting the turn", async () => {
 		const view = await testing.openConversations([working], "c1");
-		const bar = await view.findByRole("complementary", {
-			name: "Queued messages",
-		});
-		const queued = within(bar).getByRole("list", {
-			name: "messages sending",
+		const queued = await waitFor(() => {
+			const el = view.container.querySelector(
+				'[data-queued="true"]',
+			) as HTMLElement | null;
+			expect(el).toBeTruthy();
+			return el as HTMLElement;
 		});
 
-		expect(within(bar).getByText("Message queued")).toBeTruthy();
-		expect(within(bar).getByText("· sends after this turn")).toBeTruthy();
 		expect(
-			within(queued)
-				.getAllByRole("listitem")
-				.map((each) => each.textContent),
-		).toEqual([expect.stringContaining("the second note")]);
+			within(queued).getByText("Queued · sends after this turn"),
+		).toBeTruthy();
+		expect(queued.textContent).toContain("the second note");
 		expect(view.getAllByText(/the second note/)).toHaveLength(1);
 		await act(async () =>
-			fireEvent.click(within(bar).getByRole("button", { name: /Send now/ })),
+			fireEvent.click(within(queued).getByRole("button", { name: /Send now/ })),
 		);
 		expect(testing.posted("/api/conversations/c1/send-now")).toHaveLength(1);
 
@@ -444,22 +462,20 @@ describe("App's composer queue", () => {
 		expect(testing.posted("/api/conversations/c1/send-now")).toHaveLength(3);
 	});
 
-	it("shows a message sent mid-turn in the same row as the queue, without sending the queue", async () => {
+	it("shows a message sent mid-turn inline behind the queued message, without sending the queue", async () => {
 		const view = await testing.openConversations([working], "c1");
 		await type(view, "more");
 		await act(async () => fireEvent.keyDown(box(view), { key: "Enter" }));
 		await waitFor(() => expect(textIn(box(view))).toBe(""));
 
-		const queued = await view.findByRole("list", {
-			name: "messages sending",
+		const items = await waitFor(() => {
+			const found = [...view.container.querySelectorAll("[data-queued]")];
+			expect(found).toHaveLength(2);
+			return found;
 		});
-		expect(
-			within(queued)
-				.getAllByRole("listitem")
-				.map((each) => each.textContent),
-		).toEqual([
-			expect.stringContaining("more"),
+		expect(items.map((each) => each.textContent)).toEqual([
 			expect.stringContaining("the second note"),
+			expect.stringContaining("more"),
 		]);
 		expect(testing.posted("/api/conversations/c1/send-now")).toEqual([]);
 	});
@@ -469,8 +485,12 @@ describe("App's composer queue", () => {
 		await type(view, "still typing");
 		testing.holdWrites();
 		testing.refuseWrites = { reason: "not_found", message: "already sent" };
-		const queued = await view.findByRole("list", {
-			name: "messages sending",
+		const queued = await waitFor(() => {
+			const el = view.container.querySelector(
+				'[data-queued="true"]',
+			) as HTMLElement | null;
+			expect(el).toBeTruthy();
+			return el as HTMLElement;
 		});
 
 		await act(async () =>
@@ -483,11 +503,15 @@ describe("App's composer queue", () => {
 		expect(view.getByText("Not taken back: already sent")).toBeTruthy();
 	});
 
-	it("throws a queued message away with Trash, leaving the composer as it was", async () => {
+	it("throws a queued message away with Discard, leaving the composer as it was", async () => {
 		const view = await testing.openConversations([working], "c1");
 		await type(view, "still typing");
-		const queued = await view.findByRole("list", {
-			name: "messages sending",
+		const queued = await waitFor(() => {
+			const el = view.container.querySelector(
+				'[data-queued="true"]',
+			) as HTMLElement | null;
+			expect(el).toBeTruthy();
+			return el as HTMLElement;
 		});
 		testing.reply = { text: "the second note", files: [] };
 
@@ -505,22 +529,24 @@ describe("App's composer queue", () => {
 		expect(textIn(box(view))).toBe("still typing");
 	});
 
-	it("lists a stopped conversation's queued message above the composer to edit or discard, with Send now", async () => {
+	it("shows a stopped conversation's queued message inline in the thread to edit or discard, with Send now", async () => {
 		const view = await testing.openConversations(
 			[{ ...working, status: "stopped" }],
 			"c1",
 		);
-		const bar = await view.findByRole("complementary", {
-			name: "Queued messages",
-		});
-		const queued = within(bar).getByRole("list", {
-			name: "messages sending",
+		const queued = await waitFor(() => {
+			const el = view.container.querySelector(
+				'[data-queued="true"]',
+			) as HTMLElement | null;
+			expect(el).toBeTruthy();
+			return el as HTMLElement;
 		});
 
 		expect(within(queued).getByText("the second note")).toBeTruthy();
+		expect(within(queued).getByText("Queued · waiting to send")).toBeTruthy();
 		expect(within(queued).getByRole("button", { name: /Edit/ })).toBeTruthy();
 		await act(async () =>
-			fireEvent.click(within(bar).getByRole("button", { name: /Send now/ })),
+			fireEvent.click(within(queued).getByRole("button", { name: /Send now/ })),
 		);
 		expect(testing.posted("/api/conversations/c1/send-now")).toHaveLength(1);
 
@@ -583,7 +609,7 @@ describe("App's composer queue", () => {
 		expect(view.getByText("Not taken back: already sent")).toBeTruthy();
 	});
 
-	it("shows a single queue-level Send now header for multiple queued messages and renders attached files", async () => {
+	it("shows Send now only on the first inline queued message and renders attached files", async () => {
 		const view = await testing.openConversations(
 			[
 				conversation({
@@ -627,16 +653,46 @@ describe("App's composer queue", () => {
 			},
 		);
 
-		const bar = await view.findByRole("complementary", {
-			name: "Queued messages",
+		const items = await waitFor(() => {
+			const found = [
+				...view.container.querySelectorAll<HTMLElement>('[data-queued="true"]'),
+			];
+			expect(found).toHaveLength(2);
+			return found;
 		});
-		expect(within(bar).getByText("2 messages queued")).toBeTruthy();
 		expect(
-			within(bar).getAllByRole("button", { name: /Send now/ }),
-		).toHaveLength(1);
-		expect(within(bar).getByTitle("[SPLATES TASK #12]").textContent).toContain(
-			"Fix sticky composer footer overlap on narrow viewports",
+			within(items[0] as HTMLElement).getByText(
+				"Queued · sends after this turn",
+			),
+		).toBeTruthy();
+		expect(
+			within(items[0] as HTMLElement).getByRole("button", { name: /Send now/ }),
+		).toBeTruthy();
+		expect(within(items[1] as HTMLElement).getByText("Queued")).toBeTruthy();
+		expect(
+			within(items[1] as HTMLElement).queryByRole("button", {
+				name: /Send now/,
+			}),
+		).toBeNull();
+		expect(view.getAllByRole("button", { name: /Send now/ })).toHaveLength(1);
+		expect(
+			within(items[0] as HTMLElement).getByTitle("[SPLATES TASK #12]")
+				.textContent,
+		).toContain("Fix sticky composer footer overlap on narrow viewports");
+		expect(
+			within(items[1] as HTMLElement).getByTitle("audit-report.pdf"),
+		).toBeTruthy();
+		// No synthetic Working indicator appears after the queued user messages.
+		const trailingIndicators = [
+			...view.container.querySelectorAll(
+				'[data-slot="aui_assistant-message-indicator"]',
+			),
+		].filter(
+			(indicator) =>
+				((items[0] as HTMLElement).compareDocumentPosition(indicator) &
+					Node.DOCUMENT_POSITION_FOLLOWING) >
+				0,
 		);
-		expect(within(bar).getByTitle("audit-report.pdf")).toBeTruthy();
+		expect(trailingIndicators).toHaveLength(0);
 	});
 });

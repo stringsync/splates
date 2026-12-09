@@ -365,14 +365,24 @@ export interface Outcome {
 	 * value can mean there were no conflicts or file counts are unavailable.
 	 */
 	conflictedFiles?: Record<string, number>;
-	/** The questions its plan asked under `## Blocked`. Absent from older lines. */
+	/** Questions asked in conversation cards (or legacy `## Blocked`). Absent from older lines. */
 	questionsAsked?: number;
-	/** Of those, the ones that offered a `(chosen)` pick and were answered with a choice. */
+	/** Of those, the ones that offered a `(chosen)` pick and were answered. */
 	picksAsked?: number;
-	/** Of `picksAsked`, those answered with another choice than the agent's. */
+	/** Of `picksAsked`, those answered with another choice or custom text. */
 	picksOverturned?: number;
-	/** Of `picksAsked`, those answered with the agent's choice but with words added. */
+	/** Of `picksAsked`, those answered with the agent's choice plus words added. */
 	picksAmended?: number;
+	/**
+	 * Whether the task's first Plan card was approved cleanly without changes,
+	 * notes, or overturned/amended picks. Absent when no Plan card was answered.
+	 */
+	planApprovedFirstTry?: boolean;
+	/**
+	 * Whether the task's first Ready to merge card was approved cleanly without
+	 * requested changes. Absent when no Ready to merge card was answered.
+	 */
+	reviewApprovedFirstTry?: boolean;
 	/**
 	 * Each time the person set the model or effort of a conversation Autopick
 	 * started, with the pick it overrode. Absent from older lines, and for a

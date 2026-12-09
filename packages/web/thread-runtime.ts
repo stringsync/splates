@@ -22,8 +22,12 @@ import {
 	promptConversation,
 	sendQueuedNow,
 } from "./conversation-api";
-import type { ConversationFeed } from "./conversation-feed";
+import { type ConversationFeed, SEEN } from "./conversation-feed";
 import type { Drafts } from "./drafts";
+import {
+	formatMediaNotesForMessage,
+	pendingMediaNotes,
+} from "./media-annotation";
 import { SEND_TIMEOUT, type Sending } from "./sending";
 import type { ThreadMessages } from "./thread-messages";
 
@@ -114,19 +118,43 @@ export function useThreadRuntime(
 	);
 	// Set once the runtime is made, which `say` is handed to.
 	const dictated = useRef<() => boolean>(() => false);
+	const notesKey = draft ?? id;
 	const say = useCallback(
 		(message: AppendMessage) => {
 			const files = filesOf(message);
 			const text = said(message);
-			const words = named(text, files);
+			const pending = pendingMediaNotes.take(notesKey);
+			const imageCount = files.filter((file) =>
+				SEEN.includes(file.type),
+			).length;
+			const formatted = formatMediaNotesForMessage(pending, imageCount);
+			const allFiles = [...files, ...formatted.files];
+			const combined = [text, formatted.text]
+				.filter((each) => each !== "")
+				.join("\n\n");
+			const words = named(combined, allFiles);
 			return send(
 				asked === undefined ? words : asked(words),
-				files,
+				allFiles,
 				text !== "" && dictated.current(),
 			);
 		},
-		[send, asked],
+		[send, asked, notesKey],
 	);
+	const sendPendingNotes = useCallback(() => {
+		const pending = pendingMediaNotes.take(notesKey);
+		if (pending.length === 0) {
+			return;
+		}
+		const formatted = formatMediaNotesForMessage(pending, 0);
+		const words = named(formatted.text, formatted.files);
+		void send(
+			asked === undefined ? words : asked(words),
+			formatted.files,
+		).catch(() => {
+			pendingMediaNotes.restore(notesKey, pending);
+		});
+	}, [send, asked, notesKey]);
 	const adapters = useAdapters();
 	const runtime = useExternalStoreRuntime({
 		isLoading: conversation.summary === true,
@@ -191,7 +219,14 @@ export function useThreadRuntime(
 		},
 		[id, feed, runtime],
 	);
-	return { runtime, send, retry, edit, stopping: stopping && running };
+	return {
+		runtime,
+		send,
+		sendPendingNotes,
+		retry,
+		edit,
+		stopping: stopping && running,
+	};
 }
 
 /** How a thread other than the conversation's own sends and keeps drafts. */
@@ -209,6 +244,8 @@ export interface ThreadRuntime {
 	stopping: boolean;
 	/** Sends `text` and `files` as the person's next message, said into the mic when `dictated`. */
 	send: (text: string, files: File[], dictated?: boolean) => Promise<void>;
+	/** Sends any pending media notes when the composer text itself is empty. */
+	sendPendingNotes: () => void;
 	/** Sends a message the server refused again. */
 	retry: (message: Sending) => void;
 	/** Puts a message the server refused back in the composer. */

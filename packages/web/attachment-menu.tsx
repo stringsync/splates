@@ -48,6 +48,8 @@ import { useFileSrc } from "./hooks/use-file-src";
 import { useBinding, useShortcutLabel } from "./hooks/use-shortcut";
 import { cn } from "./lib/utils";
 import { useLightbox } from "./lightbox";
+import { useMediaAnnotate } from "./media-annotate";
+import { usePendingMediaNotes } from "./media-note-chips";
 import { Spinner } from "./pending";
 import { matches } from "./shortcuts";
 
@@ -130,11 +132,28 @@ export function AttachedMenu({
 	const [editor] = useLexicalComposerContext();
 	const { file, name, kind, failed, uploading } = attached;
 	const src = useFileSrc(file);
+	const isMedia = kind === "video" || kind === "audio";
 	const markable = attached.image && file !== undefined && !SVG.test(name);
+	const mediaMarkable = isMedia && src !== undefined;
 	// Marked up, the keyboard goes back to writing.
 	const input = useRef<HTMLElement | null>(null);
 	const annotator = useAnnotate(input);
+	const mediaAnnotator = useMediaAnnotate(input);
+	const { add: addMediaNotes } = usePendingMediaNotes();
 	const markUp = async () => {
+		if (mediaMarkable && (kind === "video" || kind === "audio")) {
+			input.current = editor.getRootElement();
+			const notes = await mediaAnnotator.open({
+				kind,
+				title: name,
+				url: src,
+			});
+			if (notes.length > 0) {
+				addMediaNotes(notes);
+				input.current?.focus();
+			}
+			return;
+		}
 		if (file === undefined) {
 			return;
 		}
@@ -170,7 +189,7 @@ export function AttachedMenu({
 		markUp,
 	);
 	const view = () => {
-		if (kind === "file") {
+		if (kind === "file" || kind === "audio") {
 			window.open(src, "_blank", "noreferrer");
 		} else if (chip.current !== null) {
 			open(chip.current);
@@ -184,7 +203,7 @@ export function AttachedMenu({
 			<DropdownMenu>
 				<DropdownMenuTrigger
 					ref={chip}
-					{...(src !== undefined && kind !== "file"
+					{...(src !== undefined && kind !== "file" && kind !== "audio"
 						? shown(src, name, kind)
 						: {})}
 					title={failed === undefined ? name : `${name}: ${failed}`}
@@ -212,7 +231,7 @@ export function AttachedMenu({
 						<EyeIcon />
 						View
 					</DropdownMenuItem>
-					{markable && (
+					{(markable || mediaMarkable) && (
 						<DropdownMenuItem onClick={() => void markUp()}>
 							<PencilIcon />
 							Mark up
@@ -235,6 +254,7 @@ export function AttachedMenu({
 			</Tooltip>
 			{lightbox}
 			{annotator.annotate}
+			{mediaAnnotator.annotate}
 			<Dialog open={asking} onOpenChange={setAsking}>
 				<DialogContent showCloseButton={false}>
 					<DialogHeader>

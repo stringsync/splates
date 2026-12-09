@@ -52,7 +52,7 @@ describe("RulesEditor", () => {
 		const editor = new RulesEditor(new FakeRulesStore());
 		await editor.load();
 		editor.addPick("main", "antigravity", "gemini-4-neon");
-		expect(editor.has("main", "antigravity", "gemini-4-carbon")).toBe(true);
+		expect(editor.has("main", "antigravity", "gemini-4-hydrogen")).toBe(true);
 		expect(editor.has("main", "antigravity", undefined)).toBe(true);
 		expect(editor.has("main", "antigravity", "claude-opus-5-5")).toBe(false);
 		editor.addPick("main", "antigravity", "claude-opus-5-5");

@@ -135,7 +135,8 @@ export function ThreadHeader({
 					icon: widgets.open ? <PanelRightCloseIcon /> : <PanelRightIcon />,
 					run: widgets.toggle,
 					expanded: widgets.open,
-					busy: backgrounded(conversation),
+					busy:
+						backgrounded(conversation) || (phone && conversation.rig != null),
 					shortcut: key,
 				},
 				{

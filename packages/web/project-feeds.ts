@@ -1,12 +1,17 @@
 import type { EverywhereProject } from "@splates/server/projects";
 import type { Snapshot } from "@splates/server/tasks";
+import { Disposer, type Resource } from "core/disposable";
 import type { IdProvider } from "core/id";
 import type { Duration, Timer, WallClock } from "core/time";
+import { type CacheLimits, ConversationCache } from "./conversation-cache";
 import { ConversationFeed } from "./conversation-feed";
+import { ConversationPreloader } from "./conversation-preloader";
 import type { EverywhereFeed } from "./everywhere-feed";
 import { Feed } from "./feed";
 import { IndexedPageCopies, type PageCopies } from "./indexed-page-copies";
 import { KeptPage } from "./kept-page";
+import { LANDED } from "./landed-outcomes";
+import { warmConversions } from "./thread-messages";
 
 /** A project's feeds. */
 export interface Feeds {
@@ -20,7 +25,12 @@ export interface Feeds {
  * it again, and a project not shown before starts from what the page holds
  * of it already, so a switch draws at once.
  */
-export class ProjectFeeds {
+export class ProjectFeeds implements Resource {
+	/** Shared bounded full-conversation cache surviving project switches. */
+	readonly cache: ConversationCache;
+	/** Opportunistically preloads turn-finished conversations across all sidebar projects. */
+	readonly preloader: ConversationPreloader;
+	private readonly disposer = new Disposer();
 	/** By slug, and "" for the focused one. */
 	private readonly kept = new Map<string, Feeds>();
 	/** The project `of` last gave the feeds of. */
@@ -32,6 +42,27 @@ export class ProjectFeeds {
 		private readonly everywhere: EverywhereFeed,
 		private readonly opts: ProjectFeedsOptions = {},
 	) {
+		this.cache = new ConversationCache(opts.cacheLimits);
+		this.preloader = this.disposer.use(
+			new ConversationPreloader(everywhere, this.cache),
+		);
+		this.disposer.defer(
+			this.preloader.events.on("loaded", ({ project, state }) => {
+				warmConversions(state);
+				const direct = this.kept.get(project)?.talk;
+				if (direct?.current(state.id)?.summary === true) {
+					direct.put(state);
+				}
+				const focused = this.kept.get("");
+				if (
+					focused !== undefined &&
+					focused.feed.snapshot?.project === project &&
+					focused.talk.current(state.id)?.summary === true
+				) {
+					focused.talk.put(state);
+				}
+			}),
+		);
 		this.copies =
 			opts.copies !== undefined
 				? opts.copies
@@ -47,16 +78,29 @@ export class ProjectFeeds {
 		// other project's by the time the address names none again.
 		if (feeds === undefined || (project === "" && this.shown !== "")) {
 			const kept = KeptPage.open(project, this.copies, this.opts.timer);
+			const feed = new Feed({
+				offlineAfter: this.opts.offlineAfter,
+				copy: kept?.snapshot,
+				project,
+			});
+			if (project === "") {
+				const off = feed.events.on("changed", () => {
+					const slug = feed.snapshot?.project;
+					if (slug !== undefined && slug !== "") {
+						this.cache.migrateScope("", slug);
+						off();
+					}
+				});
+				this.disposer.defer(off);
+			}
 			feeds = {
-				feed: new Feed({
-					offlineAfter: this.opts.offlineAfter,
-					copy: kept?.snapshot,
-					project,
-				}),
+				feed,
 				talk: new ConversationFeed(this.opts.timer, this.opts.wall, undefined, {
 					copy: kept?.listing,
 					project,
 					conversationIds: this.opts.conversationIds,
+					cache: this.cache,
+					scope: () => this.scopeOf(project),
 				}),
 			};
 			this.seed(feeds, project);
@@ -64,6 +108,20 @@ export class ProjectFeeds {
 		}
 		this.shown = project;
 		return feeds;
+	}
+
+	/** Releases preloader and feed listeners when the page unmounts. */
+	dispose(): void {
+		this.disposer.dispose();
+		LANDED.clear();
+	}
+
+	/** Canonical cache scope for `project`, resolving `""` once the focused snapshot names its slug. */
+	private scopeOf(project: string): string {
+		if (project !== "") {
+			return project;
+		}
+		return this.kept.get("")?.feed.snapshot?.project ?? "";
 	}
 
 	/**
@@ -100,6 +158,8 @@ export interface ProjectFeedsOptions {
 	wall?: WallClock;
 	/** What names each conversation the page starts; random UUIDs by default. */
 	conversationIds?: IdProvider;
+	/** Optional override for the shared conversation cache's count and byte limits. */
+	cacheLimits?: CacheLimits;
 }
 
 /**

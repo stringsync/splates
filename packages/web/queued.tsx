@@ -5,7 +5,7 @@ import type { RefObject } from "react";
 import { focusComposer } from "./composer-editor";
 import { sendQueuedNow, unqueueConversation } from "./conversation-api";
 import { useExpect, usePendingConversation } from "./expecting";
-import type { HeldEdits } from "./unsent";
+import type { QueuedActions } from "./unsent";
 
 /** Send queued messages now, take one back to edit, or throw one away. */
 export function useQueueEdits(
@@ -64,13 +64,12 @@ export function useQueueEdits(
 	return { sendNow, edit, discard, busy: pending };
 }
 
-/** What the row above the composer does with what the server holds for the agent. */
+/** What the inline footer under each queued message does with what the server holds. */
 export function heldEdits(
 	state: ConversationState,
 	edits: QueueEdits,
-): HeldEdits {
+): QueuedActions {
 	return {
-		conversation: state.id,
 		onEdit: (index, message) => void edits.edit(index, message),
 		onDiscard: (index) => void edits.discard(index),
 		// Not while the agent is held for a task or starting: there is no turn to stop.
@@ -78,6 +77,7 @@ export function heldEdits(
 			state.status === "starting" || state.heldForTask !== null
 				? null
 				: () => void edits.sendNow(),
+		running: state.status === "running",
 		busy: edits.busy,
 	};
 }

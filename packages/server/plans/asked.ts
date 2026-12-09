@@ -157,8 +157,9 @@ export type Ending = "merged" | "done" | "removed" | "deferred" | "escalated";
 
 /**
  * A report the skill titles `## ✅ Merged <task> onto <base>`, `## ✅ Done:
- * <what came of it>` (work over with no task, such as an automation's run), `## 🧹 Removed
- * <task>: <why>`, `## ⏸ Blocked <task>: <what it waits on>`, `## ⚠️ Escalated <task>: <what it needs>`.
+ * <what came of it>` (fulfilled work that did not merge code, with or without a
+ * task), `## 🧹 Removed <task>: <why>`, `## ⏸ Blocked <task>: <what it waits on>`,
+ * `## ⚠️ Escalated <task>: <what it needs>`.
  */
 export interface TaskReport {
 	ending: Ending;

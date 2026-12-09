@@ -1539,6 +1539,9 @@ export async function dev(
 					"/api/conversations/:id/visit": {
 						PUT: talk(owned((project) => project.visitConversation)),
 					},
+					"/api/conversations/:id/rig": {
+						PUT: talk(owned((project) => project.attachRig)),
+					},
 					"/api/conversations/:id/pinned": {
 						PUT: talk(owned((project) => project.pinConversation)),
 					},

@@ -1,6 +1,6 @@
 # Reporting
 
-Use `## ✅ Merged <task> onto <base>`, `## 🧹 Removed <task>: <reason>`, or `## ✅ Done: <outcome>` for a completed task.
+Use `## ✅ Merged <task> onto <base>` for merged code, `## ✅ Done: <outcome>` for any fulfilled work that did not merge code (whether or not a task was attached, including non-code tasks like `Design:` closed with `splates remove <task> --reason done` or `--reason nothing`), and `## 🧹 Removed <task>: <reason>` only when a task is discarded as moot, superseded, or no longer wanted.
 
 - **Summary and Timeline (`Merged`, `Done`, `Removed`):** The card renders its
   opening paragraph(s) (along with the title's colon reason on `Removed` and
@@ -33,14 +33,20 @@ The board can now mark a stale task, once you pick how.
      ![stale badge](/abs/path/badge.png)
 ```
 
-Use a `Ready to merge` review card only when the sole remaining decision is
-whether to merge as-is. If any other question or behavior call is still open,
-do not send a `Ready to merge` card and never put questions, choices, or
-unresolved calls in it: send a plain questions card first, settle them,
-and send `Ready to merge` only once nothing else is open. A review asks no
-numbered question and ends on nothing to reply: the page
-shows its Merge button under the card, and the user approves there or asks
-for changes.
+Reserve a `Ready to merge` review card for tasks that actually need pre-merge
+review: plans approved with **Approve & review**, **One-way** or **Invasive**
+changes, an explicit `## Next` step asking to show the user, genuinely unmocked
+new UI surfaces, or a `Settled:` UI build that deviates from its approved mock.
+Tasks that received plain **Approve** and `Settled:` UI tasks matching their
+approved mock merge autonomously instead, with before/after visuals in the
+`Merged` card. Even when a review is required, use `Ready to merge` only when
+the sole remaining decision is whether to merge as-is. If any other question or
+behavior call is still open, do not send a `Ready to merge` card and never put
+questions, choices, or unresolved calls in it: send a plain questions card
+first, settle them, and send `Ready to merge` only once nothing else is open. A
+review asks no numbered question and ends on nothing to reply: the page shows
+its Merge button under the card, and the user approves there or asks for
+changes.
 
 The card answers one question: what did you build? Open with one sentence on
 what was built, then a `**Changes:**` list: one bullet per change the user

@@ -192,3 +192,8 @@ then archived conversations', then live ones'); archiving a conversation also
 drops its removed and earlier versions, leaving a placeholder. When `add`
 stops on `too_large` it keeps nothing of that file: trim the file (a
 recording, say) rather than ask for more room.
+
+For a running rig the user should be able to revisit, use
+`splates attach-rig <group>/<rig>@<tree>` in its conversation. Widgets shows
+its live status and links. The last attached conversation to finish or archive
+stops the run.

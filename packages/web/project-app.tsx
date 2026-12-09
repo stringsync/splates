@@ -49,6 +49,13 @@ export function ProjectApp({
 	// Kept for the page too, so the switcher opens on a list already read.
 	const [projects] = useState(() => new ProjectList(everywhere));
 	useDisposerEffect((disposer) => disposer.use(projects.start()), [projects]);
+	useDisposerEffect(
+		(disposer) => {
+			disposer.use(feeds.preloader.start());
+			disposer.use(feeds);
+		},
+		[feeds],
+	);
 	useEffect(() => {
 		if (project !== "") {
 			// Refreshed after, so every switcher marks it current at once.

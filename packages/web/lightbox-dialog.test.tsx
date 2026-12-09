@@ -249,4 +249,83 @@ describe("Unified Lightbox", () => {
 			within(dock).getByRole("link", { name: "open in a new tab" }).textContent,
 		).toContain("Open in new tab");
 	});
+
+	it("opens the video annotator in place from a chat video lightbox and sends notes to composer chips", async () => {
+		const collected: unknown[][] = [];
+		let closed = 0;
+		const page = render(
+			<Composing.Provider
+				value={{
+					addAttachment: async () => {},
+					addMediaNotes: (notes) => {
+						collected.push([...notes]);
+					},
+				}}
+			>
+				<Lightbox
+					items={[
+						{
+							url: "/api/conversations/c1/artifacts/render.mp4/1",
+							alt: "render.mp4",
+							video: true,
+							name: "render.mp4",
+						},
+					]}
+					index={0}
+					onIndex={() => {}}
+					onClose={() => {
+						closed += 1;
+					}}
+				/>
+			</Composing.Provider>,
+		);
+		const dialog = page.baseElement.querySelector<HTMLElement>(
+			'[data-slot="lightbox"]',
+		);
+		if (!dialog) {
+			throw new Error("lightbox did not open");
+		}
+		const markUp = within(dialog).getByRole("button", { name: "Mark up" });
+		fireEvent.click(markUp);
+
+		const annotator = await waitFor(() => {
+			const el = page.baseElement.querySelector<HTMLElement>(
+				'[data-slot="media-annotate"]',
+			);
+			if (!el) {
+				throw new Error("media annotator did not open");
+			}
+			return el;
+		});
+		const canvas = within(annotator).getByLabelText("render.mp4 frame canvas");
+		canvas.getBoundingClientRect = () =>
+			({
+				left: 0,
+				top: 0,
+				width: 400,
+				height: 300,
+				right: 400,
+				bottom: 300,
+				x: 0,
+				y: 0,
+				toJSON: () => {},
+			}) as DOMRect;
+		fireEvent.pointerDown(canvas, { clientX: 40, clientY: 40, pointerId: 1 });
+		fireEvent.pointerMove(canvas, { clientX: 160, clientY: 140, pointerId: 1 });
+		fireEvent.pointerUp(canvas, { clientX: 160, clientY: 140, pointerId: 1 });
+
+		const input = within(annotator).getByLabelText("Note on mark 1");
+		fireEvent.change(input, { target: { value: "Tighten this cut" } });
+
+		const commit = within(annotator).getByRole("button", {
+			name: "Add 1 note",
+		});
+		fireEvent.click(commit);
+
+		await waitFor(() => {
+			expect(collected).toHaveLength(1);
+		});
+		expect(collected[0]).toHaveLength(1);
+		expect(closed).toBe(1);
+	});
 });

@@ -30,10 +30,10 @@ describe("message conversion cache", () => {
 			),
 		).not.toBe(first);
 	});
-	it("bounds retained conversations to the five most recently visited", () => {
+	it("bounds retained conversations to the sixteen most recently visited", () => {
 		const message = source();
 		const first = like(message, 0, "evicted");
-		Array.from({ length: 5 }, (_, i) => like(source(), 0, `visit-${i}`));
+		Array.from({ length: 16 }, (_, i) => like(source(), 0, `visit-${i}`));
 		expect(like(message, 0, "evicted")).not.toBe(first);
 	});
 });

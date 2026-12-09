@@ -38,6 +38,12 @@ import {
 	LightboxHeader,
 	useNarrow,
 } from "./lightbox-shell";
+import {
+	handleMediaAnnotateKeyDown,
+	MediaAnnotateContent,
+	toggleMediaPlayback,
+} from "./media-annotate-board";
+import { MediaAnnotation, type PendingMediaNote } from "./media-annotation";
 
 /** Where an SVG is kept, which cannot be marked up. */
 const SVG = /\.svg$/i;
@@ -72,6 +78,13 @@ export function Lightbox({
 	const [editing, setEditing] = useState<Annotation | null>(null);
 	const editingRef = useRef<Annotation | null>(null);
 	editingRef.current = editing;
+	const [mediaEditing, setMediaEditing] = useState<MediaAnnotation | null>(
+		null,
+	);
+	const mediaEditingRef = useRef<MediaAnnotation | null>(null);
+	mediaEditingRef.current = mediaEditing;
+	const mediaVideoRef = useRef<HTMLVideoElement | null>(null);
+	const mediaAudioRefs = useRef<Map<string, HTMLAudioElement>>(new Map());
 	const openingMarkUp = useRef(false);
 	const onCloseRef = useRef(onClose);
 	onCloseRef.current = onClose;
@@ -99,26 +112,46 @@ export function Lightbox({
 
 	const narrow = useNarrow();
 	const annotateStyle = useAnnotatePopupStyle();
-	const markable =
+	const videoMarkable = Boolean(composer?.addMediaNotes && shown?.video);
+	const imageMarkable =
 		(composer !== null || markUpInPlace !== undefined) &&
 		shown !== undefined &&
 		!shown.video &&
 		!shown.html &&
 		!SVG.test(nameOf(shown));
+	const markable = imageMarkable || videoMarkable;
 
-	const startMarkUp = async (image: Shown) => {
-		if (openingMarkUp.current || editingRef.current !== null) {
+	const startMarkUp = async (item: Shown) => {
+		if (
+			openingMarkUp.current ||
+			editingRef.current !== null ||
+			mediaEditingRef.current !== null
+		) {
+			return;
+		}
+		if (item.video) {
+			if (composer?.addMediaNotes === undefined) {
+				return;
+			}
+			setFitControl(null);
+			setMediaEditing(
+				new MediaAnnotation({
+					kind: "video",
+					title: item.alt || nameOf(item),
+					url: item.url,
+				}),
+			);
 			return;
 		}
 		openingMarkUp.current = true;
 		try {
 			let file: File | null;
 			if (markUpInPlace !== undefined) {
-				file = await markUpInPlace.load(image);
+				file = await markUpInPlace.load(item);
 			} else {
-				const response = await answered(image.url, { within: WAITS.upload });
+				const response = await answered(item.url, { within: WAITS.upload });
 				const blob = await response.blob();
-				file = new File([blob], nameOf(image), { type: blob.type });
+				file = new File([blob], nameOf(item), { type: blob.type });
 			}
 			if (file === null) {
 				return;
@@ -129,6 +162,19 @@ export function Lightbox({
 		} finally {
 			openingMarkUp.current = false;
 		}
+	};
+
+	const commitMediaMarkUp = (notes: PendingMediaNote[]) => {
+		setMediaEditing(null);
+		onClose();
+		if (notes.length > 0) {
+			composer?.addMediaNotes?.(notes);
+		}
+	};
+
+	const cancelMediaMarkUp = () => {
+		setMediaEditing(null);
+		onClose();
 	};
 
 	const finishMarkUp = async () => {
@@ -160,6 +206,12 @@ export function Lightbox({
 			handleAnnotateKeyDown(event, editing, () => void finishMarkUp());
 			return;
 		}
+		if (mediaEditing !== null) {
+			handleMediaAnnotateKeyDown(event, mediaEditing, () =>
+				toggleMediaPlayback(mediaEditing, mediaVideoRef, mediaAudioRefs),
+			);
+			return;
+		}
 		if (event.key === "ArrowLeft") {
 			step(-1);
 		} else if (event.key === "ArrowRight") {
@@ -176,13 +228,16 @@ export function Lightbox({
 		}
 	};
 
-	const isOpen = shown !== undefined || editing !== null;
+	const isOpen =
+		shown !== undefined || editing !== null || mediaEditing !== null;
 	const closeBackdrop = (target: EventTarget, currentTarget: EventTarget) => {
 		if (target !== currentTarget) {
 			return;
 		}
 		if (editing !== null) {
 			void finishMarkUp();
+		} else if (mediaEditing !== null) {
+			cancelMediaMarkUp();
 		} else {
 			onClose();
 		}
@@ -201,6 +256,8 @@ export function Lightbox({
 					} else {
 						void finishMarkUp();
 					}
+				} else if (mediaEditing !== null) {
+					cancelMediaMarkUp();
 				} else {
 					onClose();
 				}
@@ -214,7 +271,13 @@ export function Lightbox({
 					className={LIGHTBOX_BACKDROP_CLASS}
 				/>
 				<DialogPrimitive.Popup
-					data-slot={editing !== null ? "annotate" : "lightbox"}
+					data-slot={
+						mediaEditing !== null
+							? "media-annotate"
+							: editing !== null
+								? "annotate"
+								: "lightbox"
+					}
 					ref={popup}
 					// The lightbox itself takes focus, so no control is ringed until
 					// the keyboard moves to it.
@@ -224,13 +287,31 @@ export function Lightbox({
 					// A click on the dimmed space around the media closes it, as a
 					// click on the backdrop would: the popup covers the backdrop.
 					onClick={(event) => closeBackdrop(event.target, event.currentTarget)}
-					style={editing !== null ? annotateStyle : undefined}
-					className={LIGHTBOX_POPUP_CLASS}
+					style={
+						editing !== null || mediaEditing !== null
+							? annotateStyle
+							: undefined
+					}
+					className={cn(
+						LIGHTBOX_POPUP_CLASS,
+						mediaEditing !== null && "bg-[#0d0d10] sm:bg-[#0d0d10]",
+					)}
 				>
 					{editing !== null ? (
 						<AnnotateContent
 							annotation={editing}
 							onDone={() => void finishMarkUp()}
+						/>
+					) : mediaEditing !== null ? (
+						<MediaAnnotateContent
+							annotation={mediaEditing}
+							videoRef={mediaVideoRef}
+							audioRefs={mediaAudioRefs}
+							onTogglePlayback={() =>
+								toggleMediaPlayback(mediaEditing, mediaVideoRef, mediaAudioRefs)
+							}
+							onCommit={commitMediaMarkUp}
+							onCancel={cancelMediaMarkUp}
 						/>
 					) : (
 						shown && (

@@ -120,7 +120,7 @@ it("falls back to a single collapsed row for legacy Enterprise per-model limits"
 	).toEqual([]);
 	expect(
 		antigravityPlanLimits([
-			{ ...row, window: "All Models · Gemini 4 Carbon (Medium)" },
+			{ ...row, window: "All Models · Gemini 4 Hydrogen (Medium)" },
 			{ ...row, used: 0.35, window: "All Models · Gemini 4 Neon (High)" },
 		]),
 	).toEqual([{ ...row, used: 0.35, window: "Antigravity quota" }]);

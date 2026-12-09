@@ -73,12 +73,20 @@ export interface Tally {
 	questionRounds: number;
 	reviewRounds: number;
 	failedMerges: number;
-	/** Questions that offered the agent's pick and were answered with a choice. */
+	/** Questions that offered the agent's pick and were answered. */
 	picksAsked: number;
-	/** Of `picksAsked`, those answered with another choice. */
+	/** Of `picksAsked`, those answered with another choice or custom text. */
 	picksOverturned: number;
 	/** Of `picksAsked`, those answered with the agent's choice and words added. */
 	picksAmended: number;
+	/** Tasks whose first Plan card was answered. */
+	plansAsked: number;
+	/** Of `plansAsked`, those approved cleanly on the first try. */
+	plansFirstTry: number;
+	/** Tasks whose first Ready to merge card was answered. */
+	reviewsAsked: number;
+	/** Of `reviewsAsked`, those approved cleanly on the first try. */
+	reviewsFirstTry: number;
 	/** Tasks whose time waiting on a person was kept; older ones were not. */
 	timed: number;
 	/** Of the `timed` tasks, how long they waited on a person, in milliseconds. */
@@ -304,6 +312,12 @@ function tally(outcomes: Outcome[]): Tally {
 	const workerCosted = outcomes.filter(
 		(each) => each.workerSpend !== undefined,
 	);
+	const planned = outcomes.filter(
+		(each) => each.planApprovedFirstTry !== undefined,
+	);
+	const reviewed = outcomes.filter(
+		(each) => each.reviewApprovedFirstTry !== undefined,
+	);
 	const removedFor = blank(["unsaid", ...REMOVE_REASONS]);
 	for (const each of outcomes) {
 		if (each.ended === "removed") {
@@ -339,6 +353,11 @@ function tally(outcomes: Outcome[]): Tally {
 		picksAsked: sum(outcomes, (each) => each.picksAsked ?? 0),
 		picksOverturned: sum(outcomes, (each) => each.picksOverturned ?? 0),
 		picksAmended: sum(outcomes, (each) => each.picksAmended ?? 0),
+		plansAsked: planned.length,
+		plansFirstTry: planned.filter((each) => each.planApprovedFirstTry).length,
+		reviewsAsked: reviewed.length,
+		reviewsFirstTry: reviewed.filter((each) => each.reviewApprovedFirstTry)
+			.length,
 		timed: timed.length,
 		waitedMs: sum(timed, (each) => each.waitedMs ?? 0),
 		spentMs: sum(
@@ -418,6 +437,10 @@ const SUMMED = [
 	"picksAsked",
 	"picksOverturned",
 	"picksAmended",
+	"plansAsked",
+	"plansFirstTry",
+	"reviewsAsked",
+	"reviewsFirstTry",
 	"timed",
 	"waitedMs",
 	"spentMs",

@@ -75,6 +75,17 @@ export class RigRuns {
 		this.#slots = deps.slots ?? RigSlots.memory();
 	}
 
+	/** Process of the specified run instance, while it is still alive. */
+	processOf({
+		id,
+		startedAt,
+	}: Pick<RunView, "id" | "startedAt">): number | null {
+		const run = this.#runs.get(id);
+		return run?.startedAt === startedAt && run.state !== "exited"
+			? run.process.pid
+			: null;
+	}
+
 	/** Every run, newest first. */
 	list(): RunView[] {
 		return [...this.#runs.values()]

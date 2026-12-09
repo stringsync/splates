@@ -11,7 +11,8 @@ const EVERY = Duration.secs(5);
  * listens, so a nav can mark Rigs from any page.
  */
 export class RigsRunning {
-	private running = false;
+	private runs: RigsPage["runs"] | null = null;
+	readonly snapshot = () => this.runs;
 	private readonly listeners = new Set<() => void>();
 	private tick: Resource | null = null;
 
@@ -35,19 +36,20 @@ export class RigsRunning {
 		};
 	};
 
-	readonly isRunning = (): boolean => this.running;
+	readonly isRunning = (): boolean =>
+		this.runs?.some((run) => run.state !== "exited") ?? false;
 
 	private async poll(): Promise<void> {
-		let next: boolean;
+		let next: RigsPage["runs"];
 		try {
-			next = (await this.read()).runs.some((run) => run.state !== "exited");
+			next = (await this.read()).runs;
 		} catch {
 			return;
 		}
-		if (this.tick === null || next === this.running) {
+		if (this.tick === null) {
 			return;
 		}
-		this.running = next;
+		this.runs = next;
 		for (const listener of this.listeners) {
 			listener();
 		}

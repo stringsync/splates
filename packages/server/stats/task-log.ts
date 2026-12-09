@@ -2,14 +2,29 @@ import type * as acp from "@agentclientprotocol/sdk";
 import { agentTurn, fold, tally } from "../agents";
 import type { AutopickSet, Entry, LiftReason, Pairing } from "../conversations";
 import {
+	afterDecision,
 	blank,
 	type ConversationState,
 	type Message,
+	planDecision,
 	runOn,
 	type Usage,
 } from "../conversations";
 import { modelValue } from "../models";
-import { PLAN_FILE, stretches } from "../plans";
+import {
+	type Answer,
+	APPROVE,
+	answerIn,
+	besides,
+	CARD_CHECK,
+	type Decision,
+	isEmpty,
+	isUpdate,
+	MERGE,
+	PLAN_FILE,
+	type Question,
+	stretches,
+} from "../plans";
 import { type Catalog, catalogKey, priced, type TurnTokens } from "../prices";
 import type { Log } from "../storage";
 
@@ -92,15 +107,42 @@ export async function taskLog(
 			agentTurn(state, entry.at).stopped = entry.at;
 		} else if (entry.kind === "interrupted") {
 			agentTurn(state, entry.at).interrupted = entry.at;
-		} else if (entry.kind === "prompt" && !entry.queued) {
-			// Its words stand for nothing here, but the next turn starts after them.
+		} else if (entry.kind === "prompt") {
 			state.messages.push({
 				role: "user",
-				parts: [],
+				parts: entry.text === "" ? [] : [{ type: "text", text: entry.text }],
 				plan: null,
 				at,
 				until: at,
+				...(entry.queued ? { queued: true } : {}),
+				...(entry.told === undefined ? {} : { told: entry.told }),
 			});
+		} else if (entry.kind === "sent") {
+			let left = entry.count ?? Number.POSITIVE_INFINITY;
+			for (const message of state.messages) {
+				if (left <= 0) {
+					break;
+				}
+				if (message.role === "user" && message.queued) {
+					delete message.queued;
+					if (at !== null) {
+						message.at = at;
+						message.until = at;
+					}
+					left -= 1;
+				}
+			}
+		} else if (entry.kind === "unqueue") {
+			let seen = 0;
+			const idx = state.messages.findIndex((message) => {
+				if (message.role !== "user" || !message.queued) {
+					return false;
+				}
+				return seen++ === entry.index;
+			});
+			if (idx !== -1) {
+				state.messages.splice(idx, 1);
+			}
 		}
 	}
 	turns.push(...observedTurns(state, since, until));
@@ -163,6 +205,26 @@ export interface TaskLog {
 	questionRounds: number;
 	/** Turns that ended asking the person to review the work. */
 	reviewRounds: number;
+	/** Questions asked in conversation cards during this task. */
+	questionsAsked: number;
+	/** Of those, questions offering a `(chosen)` pick that received an answer. */
+	picksAsked: number;
+	/** Of `picksAsked`, those answered with another choice or custom text. */
+	picksOverturned: number;
+	/** Of `picksAsked`, those answered with the `(chosen)` pick plus extra words. */
+	picksAmended: number;
+	/** Each question asked in conversation cards during this task, in order. */
+	decisions: Decision[];
+	/**
+	 * Whether the task's first Plan card was approved cleanly without changes,
+	 * notes, or overturned/amended picks; absent when no Plan card was answered.
+	 */
+	planApprovedFirstTry?: boolean;
+	/**
+	 * Whether the task's first Ready to merge card was approved cleanly without
+	 * requested changes; absent when no Ready to merge card was answered.
+	 */
+	reviewApprovedFirstTry?: boolean;
 	/**
 	 * How long those turns waited on the person, each until the next thing
 	 * they said, or the task's end.
@@ -307,6 +369,11 @@ function summed(
 		editedLines: 0,
 		questionRounds: 0,
 		reviewRounds: 0,
+		questionsAsked: 0,
+		picksAsked: 0,
+		picksOverturned: 0,
+		picksAmended: 0,
+		decisions: [],
 		waitedMs: 0,
 		overrides: [],
 		lifts: [],
@@ -340,7 +407,7 @@ function summed(
 			}
 			for (const edit of part.edits) {
 				if (![PLAN_FILE].some((name) => edit.path.endsWith(`/${name}`))) {
-					result.editedLines += lines(edit.old) + lines(edit.new);
+					result.editedLines += changedLines(edit.old, edit.new);
 				}
 			}
 		}
@@ -362,23 +429,300 @@ function asked(
 	const text = turn.parts
 		.flatMap((part) => (part.type === "text" ? [part.text] : []))
 		.join("\n\n");
-	const found = stretches(text).map((stretch) => stretch.type);
-	const questions = found.includes("questions");
-	const review = found.includes("review");
-	if (!questions && !review) {
+	const found = stretches(text);
+	const questions = found.flatMap((stretch) =>
+		stretch.type === "questions" ? stretch.questions : [],
+	);
+	const hasPlan = found.some((stretch) => stretch.type === "plan");
+	const hasReview = found.some((stretch) => stretch.type === "review");
+	if (questions.length === 0 && !hasPlan && !hasReview) {
 		return;
 	}
-	if (questions) {
+	const nextUser = after.find((each) => each.role === "user" && !each.queued);
+	// A bounced turn's cards are re-posted by the next turn, so skip counting it.
+	if (nextUser !== undefined && userText(nextUser).startsWith(CARD_CHECK)) {
+		return;
+	}
+	const replies = personRepliesBeforeNextTurn(after);
+	const replyText = replies.map(userText).join("\n\n").trim();
+
+	if (questions.length > 0) {
 		result.questionRounds += 1;
-	} else {
+	} else if (hasReview) {
 		result.reviewRounds += 1;
 	}
-	const answered =
-		after.find((each) => each.role === "user" && each.at !== null)?.at ?? until;
-	result.waitedMs += Math.max(
-		0,
-		Date.parse(answered) - Date.parse(turn.until ?? until),
-	);
+	if (questions.length > 0 || hasReview) {
+		const answered =
+			after.find(
+				(each) => each.role === "user" && !each.queued && each.at !== null,
+			)?.at ?? until;
+		result.waitedMs += Math.max(
+			0,
+			Date.parse(answered) - Date.parse(turn.until ?? until),
+		);
+	}
+
+	const turnDecisions: Decision[] = [];
+	for (const item of questions) {
+		const answer =
+			replyText === "" ? null : answerFor(replyText, item, questions.length);
+		const ended = classifyPick(item, answer);
+		turnDecisions.push({
+			number: item.number,
+			text: item.text,
+			size: item.size,
+			ended,
+		});
+		result.questionsAsked += 1;
+		if (ended !== null) {
+			result.picksAsked += 1;
+			if (ended === "overturned") {
+				result.picksOverturned += 1;
+			} else if (ended === "amended") {
+				result.picksAmended += 1;
+			}
+		}
+	}
+	result.decisions.push(...turnDecisions);
+
+	if (
+		hasPlan &&
+		result.planApprovedFirstTry === undefined &&
+		replyText !== ""
+	) {
+		result.planApprovedFirstTry = isCleanPlanApproval(
+			replyText,
+			questions,
+			turnDecisions,
+		);
+	}
+	if (
+		hasReview &&
+		result.reviewApprovedFirstTry === undefined &&
+		replyText !== ""
+	) {
+		result.reviewApprovedFirstTry = isCleanReviewApproval(replyText);
+	}
+}
+
+/** Person-authored user messages before the next agent turn (skipping queued, told, and system updates). */
+function personRepliesBeforeNextTurn(after: Message[]): Message[] {
+	const replies: Message[] = [];
+	for (const message of after) {
+		if (message.role === "agent") {
+			break;
+		}
+		if (message.queued || message.told !== undefined) {
+			continue;
+		}
+		const text = userText(message);
+		if (text === "" || isUpdate(text) || text.startsWith(CARD_CHECK)) {
+			continue;
+		}
+		replies.push(message);
+	}
+	return replies;
+}
+
+function userText(message: Message): string {
+	return message.parts
+		.map((part) => (part.type === "text" ? part.text : ""))
+		.join("\n")
+		.replace(/\r\n/g, "\n")
+		.trim();
+}
+
+/**
+ * Extracts the user's answer to `asked` from `replyText`, handling quote-and-reply,
+ * numbered hand-typed replies, and bare single-question replies (such as `a` or `(a)`).
+ */
+function answerFor(
+	replyText: string,
+	asked: Question,
+	cardCount: number,
+): Answer | null {
+	const parsed = answerIn(replyText, asked);
+	if (parsed !== null) {
+		return parsed;
+	}
+	if (cardCount !== 1) {
+		return null;
+	}
+	const body = (afterDecision(replyText) ?? replyText).trim();
+	if (
+		body === "" ||
+		body.startsWith("> **") ||
+		body.startsWith("[SPLATES ") ||
+		planDecision(replyText) !== null
+	) {
+		return null;
+	}
+	if (asked.choices.length > 0) {
+		const match = /^(?:- )?(?:\(([a-z])\)|([a-z])(?=[.,:\s]|$))(.*)$/is.exec(
+			body,
+		);
+		const key = (match?.[1] ?? match?.[2])?.toLowerCase();
+		if (
+			key !== undefined &&
+			asked.choices.some((choice) => choice.key === key)
+		) {
+			const words = (match?.[3] ?? "").replace(/^[:,.\s]+/, "").trim();
+			return { picks: [key], words };
+		}
+	}
+	return { picks: [], words: body };
+}
+
+/**
+ * Classifies how the user met the agent's `(chosen)` pick on `asked`:
+ * exact match (`kept`), match with extra note (`amended`), different choice
+ * or custom text (`overturned`), or `null` when no `(chosen)` pick applied.
+ */
+function classifyPick(
+	asked: Question,
+	answer: Answer | null,
+): Decision["ended"] {
+	const chosen = asked.choices.find((choice) => choice.chosen);
+	if (
+		chosen === undefined ||
+		asked.pick !== "one" ||
+		answer === null ||
+		isEmpty(answer)
+	) {
+		return null;
+	}
+	if (answer.picks.length === 0) {
+		return "overturned";
+	}
+	if (
+		answer.picks.length > 1 ||
+		answer.picks[0]?.toLowerCase() !== chosen.key
+	) {
+		return "overturned";
+	}
+	return answer.words.trim() === "" ? "kept" : "amended";
+}
+
+const BARE_PLAN_APPROVAL =
+	/^(?:approve|approved|lgtm|looks good|yes|go ahead|ship it)[.!]?$/i;
+const BARE_REVIEW_APPROVAL =
+	/^(?:merge|lgtm|looks good|approve|approved|yes|ship it)[.!]?$/i;
+
+/**
+ * True when the user approved a Plan card on the first try without requesting
+ * changes, adding extra freeform notes, or overturning/amending any pick.
+ */
+function isCleanPlanApproval(
+	replyText: string,
+	questions: Question[],
+	turnDecisions: Decision[],
+): boolean {
+	if (
+		turnDecisions.some(
+			(each) => each.ended === "overturned" || each.ended === "amended",
+		)
+	) {
+		return false;
+	}
+	const decision = planDecision(replyText);
+	if (decision !== null) {
+		if (decision.action === "revise") {
+			return false;
+		}
+		const rest = afterDecision(replyText) ?? "";
+		return besides(rest, questions) === "";
+	}
+	if (replyText === APPROVE) {
+		return true;
+	}
+	return BARE_PLAN_APPROVAL.test(replyText);
+}
+
+/**
+ * True when the user approved a Ready to merge card cleanly without requesting
+ * changes or adding extra conditions.
+ */
+function isCleanReviewApproval(replyText: string): boolean {
+	return replyText === MERGE || BARE_REVIEW_APPROVAL.test(replyText);
+}
+
+/**
+ * Counts lines removed and added between `oldText` and `newText`, ignoring
+ * unchanged surrounding or interior lines so full-file edit payloads (such as
+ * antigravity's `edit_file`) measure actual diff size rather than file length.
+ */
+function changedLines(oldText: string | null, newText: string): number {
+	if (oldText === null || oldText === "") {
+		return lines(newText);
+	}
+	if (newText === "") {
+		return lines(oldText);
+	}
+	if (oldText === newText) {
+		return 0;
+	}
+	const before = oldText.split("\n");
+	const after = newText.split("\n");
+	let start = 0;
+	while (
+		start < before.length &&
+		start < after.length &&
+		before[start] === after[start]
+	) {
+		start += 1;
+	}
+	let beforeEnd = before.length - 1;
+	let afterEnd = after.length - 1;
+	while (
+		beforeEnd >= start &&
+		afterEnd >= start &&
+		before[beforeEnd] === after[afterEnd]
+	) {
+		beforeEnd -= 1;
+		afterEnd -= 1;
+	}
+	const beforeSlice = before.slice(start, beforeEnd + 1);
+	const afterSlice = after.slice(start, afterEnd + 1);
+	if (beforeSlice.length === 0 || afterSlice.length === 0) {
+		return beforeSlice.length + afterSlice.length;
+	}
+	const common = lcsLength(beforeSlice, afterSlice);
+	return beforeSlice.length - common + (afterSlice.length - common);
+}
+
+/** Longest common subsequence length for two line slices, with an O(M+N) fallback for very large slices. */
+function lcsLength(left: string[], right: string[]): number {
+	if (left.length * right.length > 250_000) {
+		const counts = new Map<string, number>();
+		for (const line of left) {
+			counts.set(line, (counts.get(line) ?? 0) + 1);
+		}
+		let overlap = 0;
+		for (const line of right) {
+			const remaining = counts.get(line) ?? 0;
+			if (remaining > 0) {
+				overlap += 1;
+				counts.set(line, remaining - 1);
+			}
+		}
+		return overlap;
+	}
+	const [short, long] =
+		left.length <= right.length ? [left, right] : [right, left];
+	let prev = new Uint32Array(short.length + 1);
+	let curr = new Uint32Array(short.length + 1);
+	for (let i = 0; i < long.length; i += 1) {
+		const line = long[i];
+		for (let j = 0; j < short.length; j += 1) {
+			curr[j + 1] =
+				line === short[j]
+					? (prev[j] as number) + 1
+					: Math.max(prev[j + 1] as number, curr[j] as number);
+		}
+		[prev, curr] = [curr, prev];
+		curr.fill(0);
+	}
+	return prev[short.length] as number;
 }
 
 function lines(text: string | null): number {

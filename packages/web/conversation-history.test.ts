@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "bun:test";
 import { listed } from "@splates/server/conversations/browser";
+import { ConversationCache } from "./conversation-cache";
 import { ConversationFeed } from "./conversation-feed";
 import { conversation, message, Testing, waitFor } from "./testing";
 
@@ -153,5 +154,95 @@ describe("Complete conversation reads", () => {
 			title: "Renamed",
 			commands,
 		});
+	});
+
+	it("never shows stale cached messages when a newer summary revision arrives", () => {
+		const old = conversation({
+			id: "c1",
+			revision: "tok:1",
+			messages: [message("agent", "Old reply")],
+		});
+		feed.put(old);
+		const newer = listed(
+			conversation({
+				id: "c1",
+				revision: "tok:2",
+				messages: [message("agent", "New reply")],
+			}),
+		);
+		feed.put(newer);
+		const shown = feed.history.shown(newer);
+		expect(shown.summary).toBe(true);
+		expect(shown.messages).toEqual(newer.messages);
+		expect(feed.history.kept("c1")).toBeUndefined();
+	});
+
+	it("demotes LRU-evicted conversations back to summaries while keeping the pinned one full", () => {
+		const cache = new ConversationCache({
+			maxEntries: 2,
+			maxBytes: 10_000_000,
+		});
+		const bounded = new ConversationFeed(undefined, undefined, undefined, {
+			cache,
+			project: "mono",
+		});
+		try {
+			const c1 = conversation({
+				id: "c1",
+				revision: "r:1",
+				messages: [message("agent", "One")],
+			});
+			const c2 = conversation({
+				id: "c2",
+				revision: "r:1",
+				messages: [message("agent", "Two")],
+			});
+			const c3 = conversation({
+				id: "c3",
+				revision: "r:1",
+				messages: [message("agent", "Three")],
+			});
+			bounded.put(c1);
+			bounded.history.pin("c1");
+			bounded.put(c2);
+			bounded.put(c3);
+
+			expect(bounded.current("c1")?.summary).toBeUndefined();
+			expect(bounded.current("c2")?.summary).toBe(true);
+			expect(bounded.current("c3")?.summary).toBeUndefined();
+		} finally {
+			bounded.dispose();
+		}
+	});
+
+	it("hydrates matching summaries immediately from a shared cache after project switch", () => {
+		const cache = new ConversationCache({
+			maxEntries: 16,
+			maxBytes: 16 * 1024 * 1024,
+		});
+		const full = conversation({
+			id: "c1",
+			revision: "r:3",
+			messages: [message("agent", "Full body")],
+		});
+		const first = new ConversationFeed(undefined, undefined, undefined, {
+			cache,
+			project: "wren",
+		});
+		first.put(full);
+		first.dispose();
+
+		// Switching back to wren seeds summaries; matching revision hydrates immediately.
+		const returned = new ConversationFeed(undefined, undefined, undefined, {
+			cache,
+			project: "wren",
+		});
+		try {
+			returned.seed([listed(full)]);
+			expect(returned.current("c1")?.summary).toBeUndefined();
+			expect(returned.current("c1")?.messages).toEqual(full.messages);
+		} finally {
+			returned.dispose();
+		}
 	});
 });

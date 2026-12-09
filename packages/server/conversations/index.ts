@@ -9,6 +9,7 @@ export { capturedMedia } from "./conversation-media";
 export { ConversationRoutes } from "./conversation-routes";
 export type { ConversationsHeard } from "./conversation-stream";
 export { Conversations } from "./conversations";
+export { afterDecision, planDecision } from "./decision";
 export type { Pairing } from "./entry";
 export { conversationOf } from "./given";
 export type {

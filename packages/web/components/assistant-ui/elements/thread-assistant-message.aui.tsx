@@ -85,6 +85,26 @@ const MessageError: FC = () => {
 		</MessagePrimitive.Error>
 	);
 };
+/** Whether assistant-ui synthesized an empty trailing reply after an unsent or queued user message. */
+function isSyntheticAfterQueued(
+	messages: readonly {
+		role: string;
+		content: readonly unknown[];
+		metadata: { custom: Record<string, unknown> };
+	}[],
+	index: number,
+): boolean {
+	const entry = messages[index];
+	if (entry?.role !== "assistant" || entry.content.length > 0) {
+		return false;
+	}
+	const prev = messages[index - 1]?.metadata.custom;
+	return (
+		prev?.pending === true ||
+		prev?.queued != null ||
+		prev?.queuedPending === true
+	);
+}
 export const AssistantMessage: FC = () => {
 	const {
 		AssistantText = MarkdownText,
@@ -105,10 +125,17 @@ export const AssistantMessage: FC = () => {
 	const isSlotOnly = useAuiState(
 		(s) => s.message.metadata.custom.slot === true,
 	);
+	const syntheticAfterQueued = useAuiState((s) =>
+		isSyntheticAfterQueued(s.thread.messages, s.message.index),
+	);
 	const isLatestAssistant = useAuiState((s) => {
 		for (let i = s.thread.messages.length - 1; i >= 0; i--) {
 			const entry = s.thread.messages[i];
-			if (entry?.role === "assistant" && entry.metadata.custom.slot !== true) {
+			if (
+				entry?.role === "assistant" &&
+				entry.metadata.custom.slot !== true &&
+				!isSyntheticAfterQueued(s.thread.messages, i)
+			) {
 				return i === s.message.index;
 			}
 		}
@@ -167,7 +194,11 @@ export const AssistantMessage: FC = () => {
 	const lastIsReasoning = useAuiState(
 		(s) => s.message.parts.at(-1)?.type === "reasoning",
 	);
-	const running = useAuiState((s) => s.message.status?.type === "running");
+	const running = useAuiState(
+		(s) =>
+			s.message.status?.type === "running" ||
+			s.message.metadata.custom.going === true,
+	);
 	// A card it ended on that only the user can answer.
 	const asking = useAuiState((s) =>
 		s.message.parts.some(
@@ -193,6 +224,10 @@ export const AssistantMessage: FC = () => {
 	const showIndicator =
 		liveRunning && !hasWorkingRow && !lastIsReasoning && !streaming && !sending;
 	const showFooterBuddy = buddy !== null && !hasWorkingRow && !showIndicator;
+
+	if (syntheticAfterQueued) {
+		return null;
+	}
 
 	if (isSlotOnly) {
 		return (

@@ -105,7 +105,10 @@ describe("App's sending messages", () => {
 		);
 		const thread = view.getByRole("region", { name: "first note" });
 		expect(within(thread).getAllByText("first note")).toHaveLength(1);
-		const pending = view.getByRole("list", { name: "messages sending" });
+		const pending = thread.querySelector(
+			'[data-queued="pending"]',
+		) as HTMLElement;
+		expect(pending).toBeTruthy();
 		expect(within(pending).getByText("second note")).toBeTruthy();
 	});
 
@@ -158,7 +161,7 @@ describe("App's sending messages", () => {
 		);
 	});
 
-	it("shows the first message in the new conversation's thread and row while its agent starts, then as the server has it", async () => {
+	it("shows the first message inline in the new conversation's thread while its agent starts, then as the server has it", async () => {
 		const view = await testing.openConversations([], null);
 		await newWith(view, "Claude");
 		testing.reply = conversation({ id: "c9", status: "starting" });
@@ -167,11 +170,11 @@ describe("App's sending messages", () => {
 
 		await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
 
-		// The message waits in the pending row, the thread yet to have it.
-		const pending = await waitFor(() =>
-			view.getByRole("list", { name: "messages sending" }),
+		// The message waits inline in the thread while on its way.
+		await waitFor(() =>
+			expect(view.container.querySelector('[aria-busy="true"]')).toBeTruthy(),
 		);
-		expect(within(pending).getByText("fix the login")).toBeTruthy();
+		expect(view.getByText("fix the login")).toBeTruthy();
 
 		await testing.say(
 			conversation({
@@ -195,7 +198,7 @@ describe("App's sending messages", () => {
 			).toBeTruthy(),
 		);
 		expect(within(thread).getByText("fix the login")).toBeTruthy();
-		expect(view.queryByRole("list", { name: "messages sending" })).toBeNull();
+		expect(view.container.querySelector('[aria-busy="true"]')).toBeNull();
 		expect(view.getByRole("heading", { name: "fix the login" })).toBeTruthy();
 	});
 
@@ -211,12 +214,10 @@ describe("App's sending messages", () => {
 
 		await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
 
-		const pending = await waitFor(() =>
-			view.getByRole("list", { name: "messages sending" }),
+		await waitFor(() =>
+			expect(view.getByRole("button", { name: "Image 1" })).toBeTruthy(),
 		);
-		expect(pending.querySelector("img")?.getAttribute("src")).toStartWith(
-			"blob:",
-		);
+		expect(view.container.querySelector('[aria-busy="true"]')).toBeTruthy();
 
 		await testing.say(
 			conversation({
@@ -237,7 +238,7 @@ describe("App's sending messages", () => {
 				view.getByRole("button", { name: "Image 1" }).getAttribute("title"),
 			).toBe("ab12.png"),
 		);
-		expect(view.queryByRole("list", { name: "messages sending" })).toBeNull();
+		expect(view.container.querySelector('[aria-busy="true"]')).toBeNull();
 	});
 
 	it("shows a message to a stopped conversation in its thread while its agent resumes, then as the server has it", async () => {
@@ -251,13 +252,12 @@ describe("App's sending messages", () => {
 
 		await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
 
-		const pending = await waitFor(() =>
-			view.getByRole("list", { name: "messages sending" }),
+		await waitFor(() =>
+			expect(within(thread).getAllByText("and the logout")).toHaveLength(1),
 		);
-		expect(within(pending).getAllByText("and the logout")).toHaveLength(1);
+		expect(thread.querySelector('[aria-busy="true"]')).toBeTruthy();
 		expect(thread.textContent).toContain("Done.");
-		// Nothing in the thread, or saying the agent works, before the server does.
-		expect(within(thread).getAllByText("and the logout")).toHaveLength(1);
+		// Nothing saying the agent works before the server does.
 		expect(within(thread).queryByText(/^Working/)).toBeNull();
 
 		await testing.say(
@@ -415,12 +415,11 @@ describe("App's sending messages", () => {
 		).toBeTruthy();
 		expect(within(thread).queryByRole("alert")).toBeNull();
 		expect(textIn(box)).toBe("");
-		// Directly under its bubble in the thread, not in the row above the composer.
+		// Directly under its bubble in the thread, with no composer queue card.
 		const bubbles = thread.querySelectorAll('[data-role="user"]');
 		expect(bubbles).toHaveLength(1);
 		expect(bubbles[0]?.textContent).toContain("and the logout");
 		expect(bubbles[0]?.textContent).toContain("Couldn't send");
-		expect(view.queryByRole("list", { name: "messages sending" })).toBeNull();
 
 		testing.refuseWrites = null;
 		await act(async () =>
@@ -429,13 +428,10 @@ describe("App's sending messages", () => {
 
 		expect(testing.posted("/api/conversations/c1/prompt")).toHaveLength(2);
 		expect(within(thread).queryByText("Couldn't send")).toBeNull();
-		// On its way again, apart from the thread until the server has it.
-		expect(thread.querySelectorAll('[data-role="user"]')).toHaveLength(0);
-		expect(
-			within(view.getByRole("list", { name: "messages sending" })).getByText(
-				"and the logout",
-			),
-		).toBeTruthy();
+		// On its way again inline in the thread until the server has it.
+		expect(thread.querySelectorAll('[data-role="user"]')).toHaveLength(1);
+		expect(thread.querySelector('[aria-busy="true"]')).toBeTruthy();
+		expect(within(thread).getByText("and the logout")).toBeTruthy();
 	});
 
 	/** Says "and the logout" to a running conversation whose server will take it as `taking`. */
@@ -454,17 +450,19 @@ describe("App's sending messages", () => {
 		return view;
 	}
 
-	it("immediately shows a message awaiting queue confirmation as sending", async () => {
+	it("immediately shows a message awaiting queue confirmation inline in the muted queued style", async () => {
 		setHeldAfterMs(5000);
 		const view = await sayMidTurn("queue");
 
-		const pending = view.getByRole("list", { name: "messages sending" });
+		const pending = view.container.querySelector(
+			'[data-queued="pending"]',
+		) as HTMLElement;
+		expect(pending).toBeTruthy();
 		expect(within(pending).getAllByText("and the logout")).toHaveLength(1);
-		expect(view.queryByRole("region", { name: "queued messages" })).toBeNull();
 		expect(view.queryByText(/^Queued \d+s$/)).toBeNull();
 	});
 
-	it("immediately shows a confirmed queue for an agent without steering", async () => {
+	it("immediately shows a confirmed queue inline for an agent without steering", async () => {
 		setHeldAfterMs(5000);
 		const view = await testing.openConversations([
 			conversation({
@@ -481,12 +479,18 @@ describe("App's sending messages", () => {
 				],
 			}),
 		]);
-		const queue = view.getByRole("list", { name: "messages sending" });
+		const queue = view.container.querySelector(
+			'[data-queued="true"]',
+		) as HTMLElement;
+		expect(queue).toBeTruthy();
 		expect(within(queue).getByText("and the logout")).toBeTruthy();
+		expect(
+			within(queue).getByText("Queued · sends after this turn"),
+		).toBeTruthy();
 		expect(view.getAllByText("and the logout")).toHaveLength(1);
 	});
 
-	it("shows a message sent while the agent is starting as sent in the thread, not held above the composer", async () => {
+	it("shows a message sent while the agent is starting as sent in the thread, not muted as queued", async () => {
 		setHeldAfterMs(5000);
 		const view = await testing.openConversations([
 			conversation({
@@ -500,38 +504,32 @@ describe("App's sending messages", () => {
 		await typeIn(box, "and the logout");
 		await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
 
-		expect(view.queryByRole("list", { name: "messages sending" })).toBeNull();
+		expect(view.container.querySelector("[data-queued]")).toBeNull();
 		expect(view.getAllByText("and the logout")).toHaveLength(1);
 	});
 
-	it("shows a message sent mid-turn in the same pending row when the server will steer it in", async () => {
+	it("keeps a message sent mid-turn inline in the thread when the server will steer it in", async () => {
 		const view = await sayMidTurn("steer");
 
-		const pending = view.getByRole("list", { name: "messages sending" });
-		expect(within(pending).getAllByText("and the logout")).toHaveLength(1);
+		expect(view.container.querySelector("[data-queued]")).toBeNull();
+		expect(view.container.querySelector('[aria-busy="true"]')).toBeTruthy();
 		expect(view.getAllByText("and the logout")).toHaveLength(1);
 		expect(view.queryByText(/^Queued \d+s$/)).toBeNull();
 	});
 
-	it("shows a message just sent in the thread as sent, with a small Sending line, until it has waited a few seconds, then holds it above the composer", async () => {
+	it("keeps a message just sent inline in the thread with SendingLine even after waiting a few seconds", async () => {
 		setHeldAfterMs(5000);
 		const view = await sayMidTurn("steer");
 
-		expect(view.queryByRole("list", { name: "messages sending" })).toBeNull();
 		expect(view.getAllByText("and the logout")).toHaveLength(1);
 
 		await act(async () => {
 			testing.wall.advance(Duration.secs(5));
-			testing.timer.fireTimeout(
-				testing.timer.timeouts.findIndex(
-					(each) => !each.disposed && each.delay.ms === 5000,
-				),
-			);
+			testing.timer.fireTimeouts();
 		});
 
-		const held = view.getByRole("list", { name: "messages sending" });
-		expect(within(held).getAllByText("and the logout")).toHaveLength(1);
 		expect(view.getAllByText("and the logout")).toHaveLength(1);
+		expect(view.getByText(/Sending… times out in/)).toBeTruthy();
 	});
 
 	it("names the layout each message is sent from, for the Stats page", async () => {
@@ -710,13 +708,10 @@ describe("App's sending messages", () => {
 				body: { text: "[SPLATES RECONNECT]" },
 			},
 		]);
-		// Shown as sending, apart from the thread until the server echoes it,
-		// with its directive already rendered as a chip.
-		expect(
-			within(view.getByRole("list", { name: "messages sending" })).getByTitle(
-				"[SPLATES RECONNECT]",
-			).textContent,
-		).toBe("Reconnect");
+		// Shown inline in the thread while sending, with its directive already rendered.
+		expect(within(thread).getByTitle("[SPLATES RECONNECT]").textContent).toBe(
+			"Reconnect",
+		);
 	});
 
 	it("leaves the turn a lost connection cut short as it ended while the agent comes back", async () => {

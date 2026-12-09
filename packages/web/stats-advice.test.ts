@@ -44,6 +44,51 @@ describe("advise", () => {
 		).toBeNull();
 	});
 
+	it("flags first-try Plan and Ready to merge rubber-stamping once enough gates are answered", () => {
+		expect(
+			card(
+				"Approved on first try",
+				period({
+					plansAsked: 6,
+					plansFirstTry: 6,
+					reviewsAsked: 4,
+					reviewsFirstTry: 3,
+				}),
+			),
+		).toMatchObject({
+			id: "approvals",
+			figure: "90%",
+			detail:
+				"9 of 10 Plan and Ready to merge gates approved without changes (6/6 plans, 3/4 reviews)",
+			act: expect.stringContaining("settled and reversible"),
+			short: null,
+		});
+		expect(
+			card(
+				"Approved on first try",
+				period({
+					plansAsked: 4,
+					plansFirstTry: 2,
+					reviewsAsked: 2,
+					reviewsFirstTry: 1,
+				}),
+			),
+		).toMatchObject({
+			figure: "50%",
+			act: null,
+		});
+		expect(
+			card(
+				"Approved on first try",
+				period({ plansAsked: 3, plansFirstTry: 3 }),
+			),
+		).toMatchObject({
+			figure: "100%",
+			act: null,
+			short: "Needs 2 more Plan or review gates to say",
+		});
+	});
+
 	it("says how much more each card needs before it can say anything", () => {
 		const few = period({ merged: 3, picksAsked: 4, timed: 3 });
 

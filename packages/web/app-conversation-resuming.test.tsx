@@ -35,7 +35,7 @@ describe("App's sending to a stopped conversation", () => {
 		setHeldAfterMs(5000);
 	});
 
-	it("holds each message to a stopped conversation in the pending row while its agent resumes, until the server has them", async () => {
+	it("shows each message to a stopped conversation inline in the thread while its agent resumes, until the server has them", async () => {
 		await typeIn(box, "and the logout");
 		await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
 		await typeIn(box, "and the signup");
@@ -45,12 +45,8 @@ describe("App's sending to a stopped conversation", () => {
 			expect(within(thread).getAllByText("and the logout")).toHaveLength(1),
 		);
 		expect(within(thread).getAllByText("and the signup")).toHaveLength(1);
-		// Both wait in the pending row, whichever way the server will place them.
-		expect(
-			within(view.getByRole("list", { name: "messages sending" })).getAllByRole(
-				"listitem",
-			),
-		).toHaveLength(2);
+		// Both stay inline in the thread while on their way.
+		expect(thread.querySelectorAll('[aria-busy="true"]')).toHaveLength(2);
 		await testing.say(
 			conversation({
 				title: "Login",

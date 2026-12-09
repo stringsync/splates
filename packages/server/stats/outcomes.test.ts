@@ -75,7 +75,16 @@ describe("outcomes", () => {
 		await merge(deps, worktree);
 
 		expect(await deps.outcomes.list()).toMatchObject([
-			{ questionRounds: 1, reviewRounds: 1, waitedMs: 40 },
+			{
+				questionRounds: 1,
+				reviewRounds: 1,
+				questionsAsked: 1,
+				picksAsked: 1,
+				picksOverturned: 0,
+				picksAmended: 0,
+				reviewApprovedFirstTry: true,
+				waitedMs: 40,
+			},
 		]);
 	});
 

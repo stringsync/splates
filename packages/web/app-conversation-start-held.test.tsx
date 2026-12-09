@@ -53,8 +53,8 @@ describe("App's new conversation, held in its composer until the server answers"
 		await waitFor(() =>
 			expect(testing.posted("/api/conversations/c9/prompt")).toHaveLength(1),
 		);
-		// Named once the server has the message, which waits in the pending row.
-		expect(view.getByRole("list", { name: "messages sending" })).toBeTruthy();
+		// Named once the server has the message, which stays inline in the thread while sending.
+		expect(view.getByText("fix the login")).toBeTruthy();
 		await testing.say(
 			conversation({
 				id: "c9",

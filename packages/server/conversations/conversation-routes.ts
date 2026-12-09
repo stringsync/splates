@@ -6,6 +6,7 @@ import {
 } from "../artifacts";
 import { fail } from "../exit";
 import { Everywhere } from "../projects";
+import type { RigRuns } from "../rigs";
 import type { Project } from "../server/shared";
 import {
 	body,
@@ -41,6 +42,7 @@ export class ConversationRoutes {
 	/** Each change to them, to pages and other listeners; null while they are off. */
 	readonly #stream: ConversationStream | null;
 	/** The parent of each projectless conversation's workspace; null in a project. */
+	readonly #rigRuns: Pick<RigRuns, "list"> | undefined;
 	readonly #scratchRoot: string | null;
 
 	constructor(
@@ -48,7 +50,9 @@ export class ConversationRoutes {
 		conversations: Conversations | null,
 		everywhere: Everywhere | null = null,
 		scratchRoot: string | null = null,
+		rigRuns?: Pick<RigRuns, "list">,
 	) {
+		this.#rigRuns = rigRuns;
 		this.#project = project;
 		this.#conversations = conversations;
 		this.#listing = conversations ?? new NoopConversations();
@@ -520,6 +524,31 @@ export class ConversationRoutes {
 		const { card } = await body(request);
 		await conversation.visit(reminderCardOf(card));
 		return Response.json(conversation.state);
+	};
+
+	readonly attachRig = async (request: Request): Promise<Response> => {
+		const conversation = await this.conversationAt(request);
+		const { id } = await body(request);
+		const run = this.#rigRuns?.list().find((each) => each.id === id);
+		if (!run || run.state === "exited" || run.state === "stopping") {
+			return Response.json(
+				{ error: "No active run with that id" },
+				{ status: 404 },
+			);
+		}
+		if (conversation.state.archived) {
+			return Response.json(
+				{ error: "Conversation is archived" },
+				{ status: 409 },
+			);
+		}
+		conversation.attachRig({
+			id: run.id,
+			label: run.label,
+			startedAt: run.startedAt,
+		});
+		await conversation.log.flush();
+		return Response.json(conversation.state.rig);
 	};
 
 	readonly pinConversation = async (request: Request): Promise<Response> => {

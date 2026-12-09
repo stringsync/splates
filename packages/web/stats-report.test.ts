@@ -24,6 +24,7 @@ describe("StatsReport", () => {
 		expect(report.lead.map((each) => each.id)).toEqual(["course"]);
 		expect(report.rest.map((each) => each.id)).toEqual([
 			"picks",
+			"approvals",
 			"waiting",
 			"failures",
 			"removals",
@@ -98,6 +99,8 @@ describe("StatsReport", () => {
 				reviewsPerTask: 0.5,
 				removedShare: 0.5,
 				overturnedShare: null,
+				planFirstTryShare: null,
+				reviewFirstTryShare: null,
 				costPerTask: null,
 				durationPerTask: null,
 				workedPerTask: null,
@@ -167,6 +170,41 @@ describe("StatsReport", () => {
 			dollars: 0.75,
 			slotHours: 3,
 			estimate: true,
+		});
+	});
+
+	it("computes first-try Plan and Ready to merge shares for the period and each row", async () => {
+		const base = stats.models[0] as (typeof stats.models)[number];
+		const report = new StatsReport(
+			new FakeSource({
+				...stats,
+				buckets: [
+					bar("2026-10-13T12:00:00.000Z", {
+						plansAsked: 4,
+						plansFirstTry: 3,
+						reviewsAsked: 2,
+						reviewsFirstTry: 2,
+					}),
+				],
+				models: [
+					{
+						...base,
+						plansAsked: 4,
+						plansFirstTry: 3,
+						reviewsAsked: 2,
+						reviewsFirstTry: 1,
+					},
+				],
+			}),
+		);
+
+		await report.refresh();
+
+		expect(report.planFirstTryShare).toBe(0.75);
+		expect(report.reviewFirstTryShare).toBe(1);
+		expect(report.models[0]).toMatchObject({
+			planFirstTryShare: 0.75,
+			reviewFirstTryShare: 0.5,
 		});
 	});
 

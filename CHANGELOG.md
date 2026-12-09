@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.9.0 (2026-12-09)
+
+### Added
+
+- **Annotate chat media.** Open any video or image an agent shows in chat (inline recordings, video artifacts, or sent attachments) in the lightbox with Mark up available, switching into the annotator in place and sending notes as pending chips to the composer for the next message.
+
+- **Video and audio in the annotator.** Mark paused video frames with arrows or boxes, drag ranges across a timeline, annotate audio across one waveform row per stem, and collect notes as pending composer chips that travel with the next message or mid-turn steer.
+
+  ![Video annotator with a pink frame box, timeline pins, range stretch, and bottom note bar](changelog/media/annotator-video-audio.png)
+
+- **Rigs appear in conversation Widgets.** The hard-hat icon matches Rigs in the sidebar. Open an attached rig’s public link or check its run in splates. The run stops when its last attached conversation finishes or is archived.
+
+  ![The attached rig’s live status and links above Background in phone Widgets.](changelog/media/conversation-rig-widget.png)
+
+### Changed
+
+- **Plain Approve and Settled UI tasks merge autonomously.** Tasks whose Plan card received plain Approve and Settled UI tasks matching their approved mock now merge directly once checks and visual self-verification pass, embedding before/after screenshots in the Merged card instead of stopping for a second Ready to merge gate. Ready to merge is reserved for Approve & review, One-way/Invasive changes, explicit review steps, unmocked new UI surfaces, or builds that deviate from the approved mock.
+
+- **Queued messages now appear inline in the thread.** When an agent runs without steering, enqueued messages render at the bottom of the conversation as muted, dashed user bubbles with quiet plain-text Send now, Edit, and Discard links instead of a floating card above the composer. Messages transition in place once sent without jumping.
+
+  ![Before: queued messages in a detached card above the composer](changelog/media/inline-queued-messages-before.png)
+
+  ![After: queued messages inline in the thread on phone and desktop](changelog/media/inline-queued-messages-after.png)
+
+- **Turn-finished conversations preload for faster switching.** Splates web now preloads full conversation history, report stats, and parsed messages into a shared revision-checked LRU cache (up to 16 conversations / 16 MB on desktop and 8 / 6 MB on phone) whenever a turn finishes or yields for an ask across sidebar projects, surviving project switches without showing stale history.
+
+### Fixed
+
+- **Fulfilled work uses the Done card.** Agents now end any fulfilled work that did not merge code with a `Done` card, whether or not a task was attached (including `Design:` tasks closed with `--reason done`), reserving `Removed` cards for superseded or dropped tasks.
+
+- **Decision picks and churn counts stay accurate.** Task outcomes now parse `(chosen)` picks, overturns, amendments, and first-try Plan and Ready to merge approval rates from conversation logs, and edit churn measures changed lines rather than full-file payloads.
+
 ## 2.8.0 (2026-12-08)
 
 ### Added

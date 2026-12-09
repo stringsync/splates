@@ -78,11 +78,19 @@ export const CHECKS: readonly Check[] = [
 		id: "report-title",
 		rule: "Titles a task's report by how it ended",
 		judge: ({ beats }) => [
-			...endings(beats).map(({ verb, report }) => {
+			...endings(beats).map(({ verb, reason, report }) => {
 				const title = titleOf(report);
+				const expected =
+					verb === "remove" && (reason === "done" || reason === "nothing")
+						? TITLES.done
+						: TITLES[verb];
+				const label =
+					verb === "remove" && (reason === "done" || reason === "nothing")
+						? `remove (${reason})`
+						: verb;
 				return {
-					ok: TITLES[verb].test(title),
-					why: `${verb}: ${title ? `"${title}"` : "no report"}`,
+					ok: expected.test(title),
+					why: `${label}: ${title ? `"${title}"` : "no report"}`,
 				};
 			}),
 			...reviews(beats).map((report) => {
@@ -218,6 +226,7 @@ function acts(beat: Beat): boolean {
 /** What a task's report is titled, by how it ended. */
 const TITLES = {
 	merge: /^## ✅ Merged \S+ onto \S+$/,
+	done: /^## ✅ Done: .*[^.!?:]$/,
 	remove: /^## (?:🧹 Removed|⏸ (?:Blocked|Deferred)) \S+: .*[^.!?:]$/,
 	review: /^## 🔍 Ready to merge \S+ onto \S+$/,
 };
@@ -269,6 +278,8 @@ interface Event {
 	 * another agent with `--agent`, nor a part with `--base task/…`.
 	 */
 	own: boolean;
+	/** For `remove`, the `--reason` value if supplied. */
+	reason: string | null;
 	output: string;
 }
 
@@ -298,6 +309,7 @@ function events(beats: Beat[]): Event[] {
 			);
 			const args = (named ?? call).args;
 			const base = args[args.indexOf("--base") + 1];
+			const reason = verb === "remove" ? flagValue(args, "--reason") : null;
 			return [
 				{
 					at,
@@ -306,11 +318,21 @@ function events(beats: Beat[]): Event[] {
 					own:
 						!args.includes("--agent") &&
 						!(args.includes("--base") && base?.startsWith("task/")),
+					reason,
 					output,
 				},
 			];
 		});
 	});
+}
+
+function flagValue(args: readonly string[], flag: string): string | null {
+	const at = args.indexOf(flag);
+	if (at !== -1) {
+		return args[at + 1] ?? null;
+	}
+	const inline = args.find((each) => each.startsWith(`${flag}=`));
+	return inline ? inline.slice(flag.length + 1) : null;
 }
 
 /** Each task the agent added for itself, where. */

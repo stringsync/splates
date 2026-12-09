@@ -2,6 +2,7 @@ import type * as acp from "@agentclientprotocol/sdk";
 import type { Resource } from "core/disposable";
 import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
+import { UuidProvider } from "core/id";
 import { Duration } from "core/time";
 import type { Agent, AgentProcess, ProcessHandle } from "../agents";
 import { AgentConnection, endBackground, fold } from "../agents";
@@ -88,6 +89,9 @@ const RECONNECT_WAIT = Duration.secs(2);
  */
 const LEAVE_SWEEP_WAIT = Duration.secs(2);
 
+/** Fresh per-instance token generator for monotonic conversation revisions. */
+const revisionIds = new UuidProvider();
+
 /**
  * One conversation with one agent. Live, it holds the agent's process; read
  * back from its log, it is what was said, and resumes on the next prompt.
@@ -171,6 +175,9 @@ export class Conversation
 	private kept: Ask | null = null;
 	/** Stops hearing of workers that start draining; null with no placer. */
 	private readonly unlistenDrain: (() => void) | null;
+	/** Per-instance prefix and counter so revisions never collide across restarts. */
+	private readonly revisionToken = revisionIds.next().slice(0, 8);
+	private revisionSeq = 0;
 
 	private constructor(
 		readonly state: ConversationState,
@@ -233,6 +240,7 @@ export class Conversation
 					void (this.grant.replaces() ? this.moveOff() : this.free());
 				}
 			}) ?? null;
+		this.bumpRevision();
 	}
 
 	/**
@@ -1311,9 +1319,13 @@ export class Conversation
 		await this.stop();
 		// What it left running in its task's worktree, reparented away from it.
 		if (this.state.task !== null && this.dir !== null) {
-			await this.deps.machine.stopUnder(this.dir).catch(() => {});
+			const protectedPids = await this.deps.attachedRigPids?.();
+			await this.deps.machine
+				.stopUnder(this.dir, protectedPids)
+				.catch(() => {});
 		}
 		await put(this, { archived: true, with: withConversation });
+		this.attachRig(null);
 		for (const name of this.signals.waitingNames()) {
 			this.dispatcher.dispatch("signal-unsubscribed", name);
 		}
@@ -1331,6 +1343,19 @@ export class Conversation
 	/** Back on the list, stopped until the next prompt. */
 	async unarchive(): Promise<void> {
 		await put(this, { archived: false });
+	}
+
+	/** Attaches a specific run, releasing the former run when replaced or cleared. */
+	attachRig(rig: NonNullable<ConversationState["rig"]> | null): void {
+		const previous = this.state.rig;
+		if (previous?.id === rig?.id && previous?.startedAt === rig?.startedAt) {
+			return;
+		}
+		this.log.write({ kind: "rig", rig });
+		this.set({ rig });
+		if (previous) {
+			this.dispatcher.dispatch("rig-released", previous);
+		}
 	}
 
 	/** Keeps it atop the list, or lets it go back among the rest. */
@@ -1718,6 +1743,7 @@ export class Conversation
 				last?.role === "agent" &&
 				hasTerminalOutcome(last.parts)
 			) {
+				this.attachRig(null);
 				this.cancelWaitingSignals();
 			}
 		}
@@ -1799,8 +1825,13 @@ export class Conversation
 
 	changed(): void {
 		this.state.taking = this.turns.taking();
+		this.bumpRevision();
 		this.rest();
 		this.dispatcher.dispatch("changed");
+	}
+
+	private bumpRevision(): void {
+		this.state.revision = `${this.revisionToken}:${++this.revisionSeq}`;
 	}
 
 	private hasRunningMergeCommand(): boolean {

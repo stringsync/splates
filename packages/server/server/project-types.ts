@@ -374,6 +374,7 @@ export interface Served extends AsyncResource {
 	markUnread: Handler;
 	markRead: Handler;
 	visitConversation: Handler;
+	attachRig: Handler;
 	pinConversation: Handler;
 	setArchiveAfterMerge: Handler;
 	reparentConversation: Handler;

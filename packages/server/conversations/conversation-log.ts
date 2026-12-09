@@ -287,6 +287,8 @@ export class ConversationLog implements Eventful<ConversationLogEvents> {
 				state.name = entry.name;
 			} else if (entry.kind === "slot") {
 				applySlot(state, entry.event);
+			} else if (entry.kind === "rig") {
+				state.rig = entry.rig;
 			} else if (entry.kind === "pin") {
 				state.pinned = entry.pinned;
 			} else if (entry.kind === "parent") {

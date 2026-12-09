@@ -1,4 +1,11 @@
-import { afterEach, beforeEach, describe, expect, it } from "bun:test";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+} from "bun:test";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -34,7 +41,7 @@ describe("DevTaskPorts", () => {
 	let ports: DevTaskPorts;
 	let front: Bun.Server<Connection>;
 
-	beforeEach(async () => {
+	beforeAll(async () => {
 		dir = await mkdtemp(join(tmpdir(), "splates-task-ports-"));
 		worktree = join(dir, "alpha");
 		await mkdir(worktree);
@@ -72,7 +79,6 @@ describe("DevTaskPorts", () => {
 		reader.releaseLock();
 		appPort = Number(/(\d+)\s*$/.exec(Bun.stripANSI(said).trim())?.[1]);
 		fake = await FakeAccess.make();
-		rigTargets = { routes: [], excluded: new Set() };
 		ports = new DevTaskPorts({
 			worker: () => local,
 			owners: async () => ({
@@ -93,7 +99,11 @@ describe("DevTaskPorts", () => {
 		});
 	});
 
-	afterEach(async () => {
+	beforeEach(() => {
+		rigTargets = { routes: [], excluded: new Set() };
+	});
+
+	afterAll(async () => {
 		await front.stop(true);
 		app.kill();
 		await app.exited;

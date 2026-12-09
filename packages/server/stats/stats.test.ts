@@ -382,4 +382,23 @@ describe("summarize", () => {
 			mergeRanMs: 210_000,
 		});
 	});
+
+	it("totals first-try Plan and Ready to merge rubber-stamps over tasks that had each gate", () => {
+		const stats = summarize(
+			[
+				ended({ planApprovedFirstTry: true, reviewApprovedFirstTry: true }),
+				ended({ planApprovedFirstTry: false, reviewApprovedFirstTry: true }),
+				ended({ planApprovedFirstTry: true }),
+				ended({}),
+			],
+			{ now },
+		);
+
+		expect(combine(stats.buckets)).toMatchObject({
+			plansAsked: 3,
+			plansFirstTry: 2,
+			reviewsAsked: 2,
+			reviewsFirstTry: 2,
+		});
+	});
 });

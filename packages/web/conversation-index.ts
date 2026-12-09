@@ -73,7 +73,15 @@ function indexKey(conversation: ConversationState): string {
 	if (held !== undefined) {
 		return held;
 	}
-	const { messages, events, usage, artifacts, ...state } = conversation;
+	// Revision bumps on every streaming delta; omit it so sidebar rows stay stable while running.
+	const {
+		messages,
+		events,
+		usage,
+		artifacts,
+		revision: _,
+		...state
+	} = conversation;
 	const key = JSON.stringify([
 		state,
 		nameOf(conversation, []),

@@ -10,6 +10,7 @@ import type {
 	AutoHandoffFrom,
 	AutopickSet,
 	Checkpoint,
+	ConversationState,
 	Decision,
 	Device,
 	Image,
@@ -151,6 +152,7 @@ type Said =
 	| { kind: "read"; read: number }
 	| { kind: "visit"; at: string }
 	| { kind: "reminder"; reminder: Reminder }
+	| { kind: "rig"; rig: NonNullable<ConversationState["rig"]> | null }
 	| { kind: "pin"; pinned: boolean }
 	| { kind: "parent"; parent: { id: string | null } }
 	/** `at` is missing from logs written before the page showed how long things took. */

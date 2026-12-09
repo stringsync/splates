@@ -17,7 +17,10 @@ import {
 import type { AgentChoice } from "./agent-choice";
 import { answered, scoped } from "./api";
 import { type Expected, holds, unfiled } from "./conversation-expected";
-import { ConversationHistory } from "./conversation-history";
+import {
+	ConversationHistory,
+	type ReadHistoryOptions,
+} from "./conversation-history";
 import type { ConversationFeedOptions, Listing } from "./conversation-options";
 import { Draws } from "./draws";
 import { EARLY_READS } from "./early-reads";
@@ -83,6 +86,8 @@ export class ConversationFeed
 	/** Whether what it shows is what `seed` gave, the server not yet having said. */
 	private seeded = false;
 	private readonly streamed = new Map<string, ConversationState>();
+	/** Full streamed conversations whose baseline was dropped by LRU eviction. */
+	private readonly evictedStreamed = new Set<string>();
 	private readonly copy: PageCopy<Listing> | null;
 	private readonly conversationIds: IdProvider;
 	private readonly project: string | null;
@@ -105,7 +110,10 @@ export class ConversationFeed
 		this.draws = new Draws(this.timer, {
 			draw: () => this.shown(this.recorded),
 		});
-		this.history = new ConversationHistory(this, this.project);
+		this.history = new ConversationHistory(this, this.project, {
+			cache: opts.cache,
+			scope: opts.scope,
+		});
 		this.conversationIds = opts.conversationIds ?? new UuidProvider();
 	}
 
@@ -165,6 +173,7 @@ export class ConversationFeed
 		this.stream = null;
 		this.fresh = false;
 		this.streamed.clear();
+		this.evictedStreamed.clear();
 		for (const messages of this.sending.values()) {
 			messages.forEach(forget);
 		}
@@ -190,15 +199,37 @@ export class ConversationFeed
 		this.seeded = true;
 		// What the page holds of them from the server's streams, not a kept copy.
 		Object.assign(this, { available: true, loading: false, fresh: true });
-		this.show(conversations);
+		this.show(conversations.map((each) => this.history.hydrate(each)));
 	}
 
 	/** Updates a conversation from a whole state or a streamed delta, adding new ones first. */
 	put(update: ConversationState | ConversationDelta): void {
+		if ("changes" in update) {
+			if (this.evictedStreamed.has(update.id)) {
+				if (update.removed.includes("summary")) {
+					this.evictedStreamed.delete(update.id);
+				} else {
+					// Full baseline was evicted; refresh via listing instead of applying a full delta to a summary.
+					this.evictedStreamed.delete(update.id);
+					void this.list();
+					return;
+				}
+			}
+		} else if (update.summary !== true) {
+			this.evictedStreamed.delete(update.id);
+		}
 		const before =
 			this.streamed.get(update.id) ??
 			this.recorded.find((each) => each.id === update.id);
 		if ("changes" in update && before === undefined) {
+			return;
+		}
+		if (
+			"changes" in update &&
+			before?.summary === true &&
+			!update.removed.includes("summary")
+		) {
+			void this.list();
 			return;
 		}
 		const state =
@@ -212,6 +243,16 @@ export class ConversationFeed
 		// A summary of what is held whole says nothing new: taking it remounts the open thread.
 		if (at !== -1 && repeats(this.recorded[at], state)) {
 			return;
+		}
+		// Warm report outcomes when an active turn finishes on the live SSE stream.
+		const previous = at === -1 ? undefined : this.recorded[at];
+		if (
+			state.summary !== true &&
+			previous !== undefined &&
+			(previous.status === "running" || previous.status === "starting") &&
+			(state.status === "idle" || state.status === "stopped")
+		) {
+			this.history.warmOutcomes(state);
 		}
 		this.settle(state.id, Infinity, state);
 		this.changedAt.set(state.id, this.changes++);
@@ -231,8 +272,32 @@ export class ConversationFeed
 	 * Reads conversation `id` whole when the page holds only its summary, as
 	 * listings send, so its thread shows its tool calls and event details.
 	 */
-	whole(id: string): Promise<void> {
-		return this.history.read(id);
+	whole(id: string, opts?: ReadHistoryOptions): Promise<void> {
+		return this.history.read(id, opts);
+	}
+
+	/**
+	 * Demotes an LRU-evicted conversation back to its lightweight summary so
+	 * its full message/tool payload can be garbage collected.
+	 */
+	demote(id: string): void {
+		const at = this.recorded.findIndex((each) => each.id === id);
+		if (at === -1) {
+			return;
+		}
+		const current = this.recorded[at];
+		if (current === undefined || current.summary === true) {
+			return;
+		}
+		if (this.streamed.get(id)?.summary !== true && this.streamed.has(id)) {
+			this.streamed.delete(id);
+			this.evictedStreamed.add(id);
+		}
+		const summary = listed(current);
+		this.recorded = this.recorded.map((each, index) =>
+			index === at ? summary : each,
+		);
+		this.conversations = this.recorded;
 	}
 
 	/** The server's last copy of `id`. */
@@ -248,6 +313,8 @@ export class ConversationFeed
 	/** Drops conversation `id`, deleted as an older archived one. */
 	drop(id: string): void {
 		this.streamed.delete(id);
+		this.evictedStreamed.delete(id);
+		this.history.forget(id);
 		this.changedAt.set(id, this.changes++);
 		this.expected.delete(id);
 		this.shown(this.recorded.filter((each) => each.id !== id));
@@ -539,6 +606,7 @@ export class ConversationFeed
 				// is read again whole.
 				open: (again) => {
 					this.streamed.clear();
+					this.evictedStreamed.clear();
 					void this.reopened(again);
 				},
 				error: () => this.stale(),
@@ -636,7 +704,10 @@ export class ConversationFeed
 			...conversations.flatMap((each) =>
 				moved(each.id)
 					? this.recorded.filter((kept) => kept.id === each.id)
-					: [this.recorded.find((kept) => repeats(kept, each)) ?? each],
+					: [
+							this.recorded.find((kept) => repeats(kept, each)) ??
+								this.history.hydrate(each),
+						],
 			),
 		];
 		for (const each of next) {

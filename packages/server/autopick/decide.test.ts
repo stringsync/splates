@@ -8,7 +8,7 @@ import type { AutopickRules } from "./rules";
 import { routedTo, withCell } from "./testing";
 
 describe("decide", () => {
-	const gemini4 = ["carbon", "neon", "hydrogen", "argon"].map(
+	const gemini4 = ["neon", "hydrogen", "argon"].map(
 		(name) => `gemini-4-${name}`,
 	);
 	const offerings = (ids: string[]): Setting[] => [
@@ -55,7 +55,7 @@ describe("decide", () => {
 
 	it("uses an agent default when every explicit model is unavailable", () => {
 		const rules = routedTo([
-			{ agent: "antigravity", model: "gemini-4-carbon" },
+			{ agent: "antigravity", model: "gemini-4-neon", effort: "high" },
 		]);
 		const offered = { antigravity: offerings([]) };
 		expect(
@@ -73,13 +73,16 @@ describe("decide", () => {
 		"keeps model picks with %s offerings",
 		(state) => {
 			const rules = routedTo([
-				{ agent: "antigravity", model: "gemini-4-carbon" },
+				{ agent: "antigravity", model: "gemini-4-neon" },
 			]);
 			const offered: Record<string, Setting[]> =
 				state === "uncached" ? {} : { antigravity: [THOUGHT_LEVEL] };
 			expect(
 				decide({ ...BASE, rules, offered, classification: DESIGN }).pick,
-			).toEqual({ agent: "antigravity", model: "gemini-4-carbon" });
+			).toEqual({
+				agent: "antigravity",
+				model: "gemini-4-neon",
+			});
 		},
 	);
 

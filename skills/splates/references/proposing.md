@@ -1,6 +1,6 @@
 # Proposing
 
-Include ordinary questions at the bottom of the Plan card. The page supplies the approval question. **Approve & review** adds an unchecked `Show the user before merging` step. **Not yet** holds the plan for discussion. Ask what needs resolving if the reply gives no reason. Only the previous turn’s plan can be approved. After discussion, repost the updated plan when no questions remain.
+Include ordinary questions at the bottom of the Plan card. The page supplies the approval question. Plain **Approve** lets the task merge autonomously once automated checks and visual self-verification pass (with before/after visuals in the `Merged` card), unless the plan carries **One-way** or **Invasive**. **Approve & review** adds an unchecked `Show the user before merging` step so it stops for a `Ready to merge` review before landing. **Not yet** holds the plan for discussion. Ask what needs resolving if the reply gives no reason. Only the previous turn’s plan can be approved. After discussion, repost the updated plan when no questions remain.
 
 On card-check coaching for an overcomplicated plan, simplify it or add a simpler option, then repost.
 Use the following shape for a plan card, keeping the colons inside `**Goal:**`,

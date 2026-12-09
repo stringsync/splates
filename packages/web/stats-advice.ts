@@ -12,6 +12,7 @@ export function advise({ period, previous, span }: AdviseInput): Advice[] {
 	return [
 		course(period, before),
 		picks(period, before),
+		approvals(period, before),
 		waiting(period, before),
 		failures(period, before),
 		removals(period, before),
@@ -19,7 +20,13 @@ export function advise({ period, previous, span }: AdviseInput): Advice[] {
 }
 
 /** Which card an `Advice` is, for the page to rank it and give it its chart. */
-export type AdviceId = "course" | "picks" | "waiting" | "failures" | "removals";
+export type AdviceId =
+	| "course"
+	| "picks"
+	| "approvals"
+	| "waiting"
+	| "failures"
+	| "removals";
 
 /** One figure worth acting on, and what to do about it. */
 export interface Advice {
@@ -57,6 +64,9 @@ export const AGREE = 0.1;
 
 /** At or over this share overturned, agents are guessing without what they need. */
 export const DISAGREE = 0.3;
+
+/** At or over this share approved on the first try, gates are rubber-stamping settled work. */
+export const RUBBER_STAMP = 0.9;
 
 /** At or over this share of task time waiting on you, you set the pace. */
 export const WAITING = 0.5;
@@ -146,6 +156,17 @@ const OVERTURNED: Measure = {
 	shown: percent,
 };
 
+const FIRST_TRY_APPROVED: Measure = {
+	of: (tally) => {
+		const asked = tally.plansAsked + tally.reviewsAsked;
+		return asked === 0
+			? null
+			: (tally.plansFirstTry + tally.reviewsFirstTry) / asked;
+	},
+	count: (tally) => tally.plansAsked + tally.reviewsAsked,
+	shown: percent,
+};
+
 const WAITED: Measure = {
 	of: (tally) => (tally.spentMs === 0 ? null : tally.waitedMs / tally.spentMs),
 	count: (tally) => tally.timed,
@@ -214,6 +235,29 @@ function picks(period: Tally, before: Before): Advice {
 			"more questions offering a pick to say",
 		),
 		trend: before.trend(period, OVERTURNED),
+	};
+}
+
+function approvals(period: Tally, before: Before): Advice {
+	const { plansAsked, plansFirstTry, reviewsAsked, reviewsFirstTry } = period;
+	const asked = plansAsked + reviewsAsked;
+	const firstTry = plansFirstTry + reviewsFirstTry;
+	const share = FIRST_TRY_APPROVED.of(period);
+	return {
+		id: "approvals",
+		title: "Approved on first try",
+		figure: share === null ? null : percent(share),
+		detail: `${firstTry} of ${asked} Plan and Ready to merge gates approved without changes (${plansFirstTry}/${plansAsked} plans, ${reviewsFirstTry}/${reviewsAsked} reviews)`,
+		act:
+			share === null || asked < ENOUGH || share < RUBBER_STAMP
+				? null
+				: "You almost always approve on the first try: let agents build or merge directly when the work is settled and reversible.",
+		short: needs(
+			ENOUGH - asked,
+			"more Plan or review gate to say",
+			"more Plan or review gates to say",
+		),
+		trend: before.trend(period, FIRST_TRY_APPROVED),
 	};
 }
 

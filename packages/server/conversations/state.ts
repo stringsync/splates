@@ -150,6 +150,8 @@ export interface ConversationState {
 	archiveAfterMerge?: true;
 	/** Kept atop the list, archived or not, until unpinned. */
 	pinned: boolean;
+	/** The attached run instance. Older conversation snapshots omit this field. */
+	rig?: { id: string; startedAt: number; label: string } | null;
 	/**
 	 * Where the person nested it in the list, over where its task would:
 	 * under the conversation `id`, or at the top for a null `id`. Null until
@@ -282,6 +284,13 @@ export interface ConversationState {
 	 * commands.
 	 */
 	summary?: true;
+	/**
+	 * Monotonic revision stamped per conversation instance and carried on
+	 * summaries, so the page can verify in O(1) whether a cached full copy
+	 * still matches the server's latest state (including fields omitted from
+	 * summaries, and invalidating cleanly across server restarts).
+	 */
+	revision?: string;
 	/**
 	 * The person's automation that started it, by its id, as an agent hook
 	 * on a task event or a schedule, run by hand or not, so the page lists it
@@ -853,6 +862,7 @@ export function blank(
 		archivedAt: null,
 		archivedWith: null,
 		pinned: false,
+		rig: null,
 		parent: null,
 		startedBy,
 		skill: null,

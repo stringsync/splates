@@ -25,19 +25,15 @@ describe("Roster", () => {
 			const agy = DEFAULT_AGENTS.find(
 				(each) => each.id === "antigravity",
 			) as RosterAgent;
-			const newer = agy.models.filter((each) =>
-				each.id.startsWith("gemini-4-"),
-			);
-			expect(newer.map((each) => each.id)).toEqual([
-				"gemini-4-carbon",
-				"gemini-4-neon",
-				"gemini-4-hydrogen",
-				"gemini-4-argon",
-			]);
 			const ids =
 				account === "personal"
 					? ["gemini-3.8-flash"]
-					: agy.models.map((each) => each.id);
+					: [
+							"gemini-3.8-flash",
+							"gemini-4-neon",
+							"gemini-4-hydrogen",
+							"gemini-4-argon",
+						];
 			const storage = new MemoryStorage();
 			const roster = Roster.in(storage);
 			await storage.document("agents.json").write({

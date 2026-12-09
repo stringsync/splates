@@ -4,7 +4,7 @@ import { useEffect } from "react";
 import type { ConversationFeed } from "./conversation-feed";
 import { ThreadAction } from "./thread-action";
 
-/** Keeps a loaded thread visible while its summary is refreshed. */
+/** Keeps a loaded thread visible while its summary is refreshed, never painting stale history. */
 export function useThreadHistory(
 	conversation: ConversationState,
 	feed: ConversationFeed,
@@ -13,6 +13,18 @@ export function useThreadHistory(
 	const failure = useReactive(feed.history, (history) => history.failure(id), [
 		"changed",
 	]);
+	// Pin the open conversation against LRU eviction, and fetch if anything is
+	// missing or the live stream is not confirmed fresh on open.
+	useEffect(() => {
+		feed.history.pin(id);
+		const current = feed.current(id);
+		if (current?.summary === true || !feed.fresh) {
+			void feed.whole(id, { force: !feed.fresh });
+		} else if (current !== undefined) {
+			feed.history.warmOutcomes(current);
+		}
+		return () => feed.history.unpin(id);
+	}, [feed, id]);
 	useEffect(() => {
 		if (summary) {
 			void feed.whole(id);

@@ -275,7 +275,12 @@ export function isSoleCommand(text: string): boolean {
 
 /** Groups a message rendered as an event line with the turn around it. */
 export function carriesOn(message: ThreadMessageLike): boolean {
-	if (message.role !== "user" || typeof message.content === "string") {
+	if (
+		message.role !== "user" ||
+		typeof message.content === "string" ||
+		message.metadata?.custom?.queued != null ||
+		message.metadata?.custom?.queuedPending === true
+	) {
 		return false;
 	}
 	const [only, ...more] = message.content;

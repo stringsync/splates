@@ -58,6 +58,10 @@ import { DictationNotice, DictationStatus } from "#web/dictation-status.tsx";
 import { distinctNames } from "#web/file-chip.tsx";
 import { useTouch } from "#web/hooks/use-touch.ts";
 import { cn } from "#web/lib/utils.ts";
+import {
+	MediaNoteChips,
+	usePendingMediaNotes,
+} from "#web/media-note-chips.tsx";
 import { filesIn, NamedContext } from "#web/mentioned.tsx";
 import { PendingSpinner, useShowPending } from "#web/pending.tsx";
 
@@ -125,6 +129,7 @@ export const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 					/>
 				}
 			>
+				<MediaNoteChips />
 				<ForgetAttachment value={(at) => writer.current?.forget(at)}>
 					<FileNames value={names}>
 						<LexicalComposerInput
@@ -325,6 +330,9 @@ const ComposerAction: FC = () => {
 	const showStarting = useShowPending(starting);
 	const [sendDictation, transcribing] = useDictationSend();
 	const dictating = useAuiState((s) => s.composer.dictation != null);
+	const composerEmpty = useAuiState((s) => s.composer.isEmpty);
+	const { notes: pendingNotes, sendOnlyNotes } = usePendingMediaNotes();
+	const hasPendingNotes = pendingNotes.length > 0;
 
 	return (
 		<div className="aui-composer-action-wrapper relative flex min-h-10 min-w-0 basis-full flex-nowrap items-center justify-between gap-2">
@@ -371,38 +379,69 @@ const ComposerAction: FC = () => {
 					condition={(s) =>
 						!dictating &&
 						(!s.composer.canCancel ||
-							(s.thread.capabilities.queue && !s.composer.isEmpty) ||
+							(s.thread.capabilities.queue &&
+								(!s.composer.isEmpty || hasPendingNotes)) ||
 							(s.thread.voice !== undefined &&
 								s.composer.submission === undefined))
 					}
 				>
-					<ComposerPrimitive.Send
-						disabled={starting}
-						render={
-							<TooltipIconButton
-								tooltip={starting ? "Starting…" : "Send message"}
-								side="bottom"
-								type="button"
-								variant="default"
-								size="icon"
-								className="aui-composer-send size-7 rounded-full pointer-coarse:size-11"
-								aria-label={starting ? "Starting…" : "Send message"}
-								aria-busy={starting}
-							/>
-						}
-					>
-						{showStarting ? (
-							<PendingSpinner shown className="size-4 pointer-coarse:size-5" />
-						) : (
-							<ArrowUpIcon className="aui-composer-send-icon size-4 pointer-coarse:size-5" />
-						)}
-					</ComposerPrimitive.Send>
+					{composerEmpty && hasPendingNotes && sendOnlyNotes !== undefined ? (
+						<TooltipIconButton
+							tooltip={starting ? "Starting…" : "Send message"}
+							side="bottom"
+							type="button"
+							variant="default"
+							size="icon"
+							disabled={starting}
+							onClick={sendOnlyNotes}
+							className="aui-composer-send size-7 rounded-full pointer-coarse:size-11"
+							aria-label={starting ? "Starting…" : "Send message"}
+							aria-busy={starting}
+						>
+							{showStarting ? (
+								<PendingSpinner
+									shown
+									className="size-4 pointer-coarse:size-5"
+								/>
+							) : (
+								<ArrowUpIcon className="aui-composer-send-icon size-4 pointer-coarse:size-5" />
+							)}
+						</TooltipIconButton>
+					) : (
+						<ComposerPrimitive.Send
+							disabled={starting}
+							render={
+								<TooltipIconButton
+									tooltip={starting ? "Starting…" : "Send message"}
+									side="bottom"
+									type="button"
+									variant="default"
+									size="icon"
+									className="aui-composer-send size-7 rounded-full pointer-coarse:size-11"
+									aria-label={starting ? "Starting…" : "Send message"}
+									aria-busy={starting}
+								/>
+							}
+						>
+							{showStarting ? (
+								<PendingSpinner
+									shown
+									className="size-4 pointer-coarse:size-5"
+								/>
+							) : (
+								<ArrowUpIcon className="aui-composer-send-icon size-4 pointer-coarse:size-5" />
+							)}
+						</ComposerPrimitive.Send>
+					)}
 				</AuiIf>
 				<AuiIf
 					condition={(s) =>
 						!dictating &&
 						s.composer.canCancel &&
-						!(s.thread.capabilities.queue && !s.composer.isEmpty) &&
+						!(
+							s.thread.capabilities.queue &&
+							(!s.composer.isEmpty || hasPendingNotes)
+						) &&
 						(s.thread.voice === undefined ||
 							s.composer.submission !== undefined)
 					}

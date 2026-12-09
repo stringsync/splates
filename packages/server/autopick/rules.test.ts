@@ -116,7 +116,7 @@ describe("checkRules", () => {
 			checkRules(
 				single({
 					...ONE,
-					picks: [gemini, { agent: "antigravity", model: "gemini-4-carbon" }],
+					picks: [gemini, { agent: "antigravity", model: "gemini-4-hydrogen" }],
 				}),
 			),
 		).toEqual({

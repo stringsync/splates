@@ -227,6 +227,9 @@ export const Lightbox = onDemand(async () => ({
 export const Annotate = onDemand(async () => ({
 	default: (await import("./annotate-dialog")).Annotate,
 }));
+export const MediaAnnotate = onDemand(async () => ({
+	default: (await import("./media-annotate-dialog")).MediaAnnotate,
+}));
 
 export const AutopickPage = onDemand(
 	async () => ({

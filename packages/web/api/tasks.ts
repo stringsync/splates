@@ -64,10 +64,12 @@ export async function quarantined(): Promise<QuarantinedTest[]> {
 export async function taskOutcome(
 	task: string,
 	ended: "merged" | "removed" = "merged",
+	project?: string | null,
 ): Promise<Landed | null> {
 	const response = await answered(
 		scoped(
 			`/api/tasks/${encodeURIComponent(task)}/outcome${ended === "removed" ? "?ended=removed" : ""}`,
+			project,
 		),
 	);
 	if (!response.ok) {

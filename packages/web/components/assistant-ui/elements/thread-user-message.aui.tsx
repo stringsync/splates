@@ -7,6 +7,7 @@ import {
 	type TextMessagePartComponent,
 	useAuiState,
 } from "@assistant-ui/react";
+import type { Message } from "@splates/server/conversations";
 import {
 	afterDecision,
 	SERVER_TOLD,
@@ -66,7 +67,7 @@ import { SplatesEvent } from "#web/splates-event.tsx";
 import { Stamp, useStamps } from "#web/stamp.tsx";
 import { readAsked } from "#web/steps-asked.ts";
 import { QueueGoal } from "#web/task-goal-message.tsx";
-import { SendingLine, UnsentLine } from "#web/unsent.tsx";
+import { QueuedLine, SendingLine, UnsentLine } from "#web/unsent.tsx";
 import { USER_BUBBLE } from "./thread-user-bubble.aui";
 
 /**
@@ -164,6 +165,19 @@ export const UserMessage: FC = () => {
 			| undefined;
 		return from ?? null;
 	});
+	// Server-confirmed queued message waiting inline in the thread.
+	const queued = useAuiState((s) => {
+		const from = s.message.metadata.custom.queued as
+			| { index: number; first: boolean; message: Message }
+			| null
+			| undefined;
+		return from ?? null;
+	});
+	// Optimistic send to a conversation whose running turn will queue it.
+	const queuedPending = useAuiState(
+		(s) => s.message.metadata.custom.queuedPending === true,
+	);
+	const isQueued = queued !== null || queuedPending;
 	const nameOf = useNameOf();
 	const sole = useAuiState((s) => {
 		const [only, ...more] = s.message.parts;
@@ -187,6 +201,7 @@ export const UserMessage: FC = () => {
 	// Opening automatic quota handoff prompts are shown by `AutoHandoffBranchIn`
 	// atop the thread, so suppress the duplicate hairline event line.
 	if (
+		!isQueued &&
 		index === 0 &&
 		sent.length === 0 &&
 		sole === null &&
@@ -196,7 +211,7 @@ export const UserMessage: FC = () => {
 		return null;
 	}
 	const lines =
-		sent.length === 0 && sole === null
+		!isQueued && sent.length === 0 && sole === null
 			? told === SERVER_TOLD
 				? serverToldLines(text, board, at)
 				: handOffLines(text, at)
@@ -218,7 +233,7 @@ export const UserMessage: FC = () => {
 			</div>
 		);
 	}
-	if (sole !== null && sent.length === 0 && isBare(sole)) {
+	if (!isQueued && sole !== null && sent.length === 0 && isBare(sole)) {
 		// Not a primitive's root, which assistant-ui would anchor a reply's
 		// turn to: it carries on the turn it comes in (see `carriesOn`).
 		return (
@@ -232,7 +247,7 @@ export const UserMessage: FC = () => {
 			</div>
 		);
 	}
-	if (sole !== null && sent.length === 0 && unshown(sole)) {
+	if (!isQueued && sole !== null && sent.length === 0 && unshown(sole)) {
 		// Nothing to see, but still where its turn starts.
 		return (
 			<MessagePrimitive.Root
@@ -242,7 +257,7 @@ export const UserMessage: FC = () => {
 			/>
 		);
 	}
-	if (sole !== null && sent.length === 0) {
+	if (!isQueued && sole !== null && sent.length === 0) {
 		// A card, with nothing to stick atop its turn: what it asked is said once.
 		return (
 			<MessagePrimitive.Root
@@ -256,6 +271,7 @@ export const UserMessage: FC = () => {
 		);
 	}
 	if (
+		!isQueued &&
 		sent.length === 0 &&
 		wordsOf(text) === "" &&
 		afterDecision(text) !== null
@@ -274,7 +290,7 @@ export const UserMessage: FC = () => {
 	const body = (
 		<>
 			<Bubble pending={pending}>
-				<Clamped watch={`${id}\0${text}`} dictated={dictated}>
+				<Clamped watch={`${id}\0${text}`} dictated={dictated} muted={isQueued}>
 					{/* Only words: the files it carries are attachments, shown as
 				their chips. */}
 					<SentAttachments value={sent}>
@@ -283,56 +299,64 @@ export const UserMessage: FC = () => {
 					</SentAttachments>
 				</Clamped>
 			</Bubble>
-			{(steered || at !== null || told !== null || popped !== null) && (
-				<div
-					className={cn(
-						"text-muted-foreground -mt-1 flex items-center gap-1 ps-1 text-xs",
-						// The bubble sits at a phone's end; what is said of it
-						// sits under it, at the same end.
-						"max-sm:self-end max-sm:pe-3 max-sm:ps-0",
-					)}
-				>
-					{at !== null && <Stamp at={at} />}
-					{at !== null && popped !== null && <span aria-hidden>·</span>}
-					{popped !== null && (
-						<span data-slot="aui_user-message-popped">
-							Sent from the steps pop-out, on step {popped.step} of “
-							{popped.title}”
-						</span>
-					)}
-					{(at !== null || popped !== null) && told !== null && (
-						<span aria-hidden>·</span>
-					)}
-					{told !== null && (
-						<span data-slot="aui_user-message-told">
-							from{" "}
-							{told === SERVER_TOLD ? (
-								"splates server"
-							) : teller === undefined ? (
-								"another conversation"
-							) : (
-								<a
-									href={`#conversations/${teller.id}`}
-									className="underline-offset-2 hover:underline focus-visible:underline"
-								>
-									{nameOf(teller)}
-								</a>
-							)}
-						</span>
-					)}
-					{(at !== null || told !== null || popped !== null) && steered && (
-						<span aria-hidden>·</span>
-					)}
-					{steered && (
-						<span
-							data-slot="aui_user-message-steered"
-							className="flex items-center gap-1"
-						>
-							<CornerDownRightIcon className="size-3" aria-hidden />
-							Steered into the running turn
-						</span>
-					)}
-				</div>
+			{!isQueued &&
+				(steered || at !== null || told !== null || popped !== null) && (
+					<div
+						className={cn(
+							"text-muted-foreground -mt-1 flex items-center gap-1 ps-1 text-xs",
+							// The bubble sits at a phone's end; what is said of it
+							// sits under it, at the same end.
+							"max-sm:self-end max-sm:pe-3 max-sm:ps-0",
+						)}
+					>
+						{at !== null && <Stamp at={at} />}
+						{at !== null && popped !== null && <span aria-hidden>·</span>}
+						{popped !== null && (
+							<span data-slot="aui_user-message-popped">
+								Sent from the steps pop-out, on step {popped.step} of “
+								{popped.title}”
+							</span>
+						)}
+						{(at !== null || popped !== null) && told !== null && (
+							<span aria-hidden>·</span>
+						)}
+						{told !== null && (
+							<span data-slot="aui_user-message-told">
+								from{" "}
+								{told === SERVER_TOLD ? (
+									"splates server"
+								) : teller === undefined ? (
+									"another conversation"
+								) : (
+									<a
+										href={`#conversations/${teller.id}`}
+										className="underline-offset-2 hover:underline focus-visible:underline"
+									>
+										{nameOf(teller)}
+									</a>
+								)}
+							</span>
+						)}
+						{(at !== null || told !== null || popped !== null) && steered && (
+							<span aria-hidden>·</span>
+						)}
+						{steered && (
+							<span
+								data-slot="aui_user-message-steered"
+								className="flex items-center gap-1"
+							>
+								<CornerDownRightIcon className="size-3" aria-hidden />
+								Steered into the running turn
+							</span>
+						)}
+					</div>
+				)}
+			{queued !== null && (
+				<QueuedLine
+					index={queued.index}
+					first={queued.first}
+					message={queued.message}
+				/>
 			)}
 			{pending && (
 				<SendingLine since={typeof sending === "number" ? sending : null} />
@@ -340,6 +364,21 @@ export const UserMessage: FC = () => {
 			{unsent !== null && <UnsentLine id={unsent.id} why={unsent.why} />}
 		</>
 	);
+	if (isQueued) {
+		// Queued messages wait at the bottom of the thread with no reply beneath
+		// them yet, so they stay non-sticky and transition in place once sent.
+		return (
+			<MessagePrimitive.Root
+				data-slot="aui_user-message-root"
+				data-message-id={id}
+				data-queued={queued !== null ? "true" : "pending"}
+				className="mb-2 flex flex-col gap-y-2 px-2 max-sm:items-end"
+				data-role="user"
+			>
+				{body}
+			</MessagePrimitive.Root>
+		);
+	}
 	if (sent.length === 0 && isSoleCommand(text)) {
 		// A skill or command alone, which carries on the turn it comes in (see
 		// `carriesOn`): not a primitive's root, which assistant-ui would anchor
@@ -515,8 +554,10 @@ const Clamped: FC<
 		watch: string;
 		/** Whether the person said it into the mic, which a mic in its corner shows. */
 		dictated: boolean;
+		/** Whether the message is queued and waiting for the current turn to end. */
+		muted?: boolean;
 	}>
-> = ({ watch, dictated, children }) => {
+> = ({ watch, dictated, muted = false, children }) => {
 	const { ref, open, more, interactive, triggerProps } = useClamped(watch);
 	return (
 		<div
@@ -524,6 +565,8 @@ const Clamped: FC<
 			className={cn(
 				"aui-user-message-content outline-none focus-visible:ring-2 focus-visible:ring-ring",
 				USER_BUBBLE,
+				muted &&
+					"border-dashed border-foreground/15 bg-muted/45 text-foreground/75 dark:bg-muted/40 max-sm:border max-sm:border-dashed max-sm:border-foreground/15",
 				dictated && ["relative", DICTATED_BOX],
 				// Held for its menu on a phone, rather than iOS selecting
 				// a word with its own menu.

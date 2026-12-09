@@ -24,6 +24,10 @@ import { failed } from "./reply-endings";
 import { heldAfter, messageOf, queuesNow } from "./sending";
 import { probeId, signalId } from "./signal-of";
 import { supersedeQueues } from "./superseded-queues";
+import {
+	conversionCacheFor,
+	evictConversions,
+} from "./thread-conversion-cache";
 import { replied, withEscalation, withoutQueuedBars } from "./thread-reply";
 import { turnsOf } from "./thread-turns";
 import { unsentLikes } from "./unsent-likes";
@@ -49,11 +53,16 @@ export function useThreadMessages(
 	// it last ended, which a lost connection may have cut short.
 	const writing = status === "running";
 	// What waits for the turn's end, which the person can take back.
-	// Said a moment ago, it still looks sent, in the thread; held longer, it
-	// waits in the row above the composer.
+	// When the agent is starting (not running in queue mode), a prompt looks
+	// sent for a moment before softening to the inline queued state; when the
+	// agent is running without steering, it shows as queued right away.
+	const allQueued = useMemo(
+		() => conversation.messages.filter((each) => each.queued),
+		[conversation.messages],
+	);
 	const { young: youngQueued, aged: queued } = useAged(
 		feed,
-		conversation.messages.filter((each) => each.queued),
+		allQueued,
 		(each) => (each.at === null ? null : Date.parse(each.at)),
 		heldAfter(queuesNow(conversation)),
 	);
@@ -63,12 +72,6 @@ export function useThreadMessages(
 	const unsentNow = useReactive(feed, (feed) => feed.unsent.get(id), [
 		"changed",
 	]);
-	const { young: youngSending } = useAged(
-		feed,
-		sendingNow ?? [],
-		(each) => each.at,
-		heldAfter(queuesNow(conversation)),
-	);
 	// The latest words wait a moment to show as the reply: shown again once due.
 	const latest = conversation.messages.findLast((each) => !each.queued);
 	const due = writing && latest?.role === "agent" ? replyDue(latest) : null;
@@ -178,46 +181,81 @@ export function useThreadMessages(
 								happened[said.length],
 							),
 						];
-		// A running turn's queue sits above the composer once it has waited.
-		// Otherwise it follows the turn as sent, in the thread; held or
-		// starting, or stopped, it is listed above the composer too.
-		const waiting =
+		// Queued messages stay inline at the bottom of the thread in muted
+		// bubbles with quiet inline controls while the turn runs or the agent
+		// is starting, held, stopped, or failed.
+		const inlineQueued =
 			starting ||
 			held !== null ||
 			running ||
 			status === "stopped" ||
-			status === "failed"
-				? []
-				: conversation.messages.filter(
-						(each) => each.queued && !youngQueued.includes(each),
-					);
+			status === "failed";
 		const ended = failed(thread, conversation);
 		const slotted = withSlots(ended, conversation.id, conversation.slots ?? []);
 		const lined =
-			waiting.length === 0
+			queued.length === 0
 				? slotted
 				: [
 						...slotted,
-						...waiting.map((message, at) =>
-							like(message, slotted.length + at, conversation.id),
+						...queued.map((message, at) =>
+							like(
+								message,
+								slotted.length + at,
+								conversation.id,
+								true,
+								message.at,
+								now,
+								null,
+								[],
+								null,
+								false,
+								[],
+								false,
+								false,
+								inlineQueued
+									? {
+											index: allQueued.indexOf(message),
+											first: at === 0,
+											message,
+										}
+									: null,
+							),
 						),
 					];
-		// What the person just sent looks sent, the server yet to have said so.
+		// In-flight messages stay inline in the thread with SendingLine beneath;
+		// when the agent queues new sends, style them as muted queued bubbles
+		// immediately so confirming them never flickers or jumps.
+		const pendingQueues = queuesNow(conversation);
+		const sendingList = sendingNow ?? [];
 		const all = [
 			...lined,
-			...youngSending.map((each, at) =>
-				like(messageOf(each), lined.length + at, conversation.id),
+			...sendingList.map((each, at) =>
+				like(
+					messageOf(each),
+					lined.length + at,
+					conversation.id,
+					true,
+					null,
+					now,
+					null,
+					[],
+					null,
+					false,
+					[],
+					false,
+					false,
+					null,
+					pendingQueues,
+				),
 			),
 			// What the server refused stays under its bubble, saying why.
 			...unsentLikes(
 				unsentNow ?? [],
-				lined.length + youngSending.length,
+				lined.length + sendingList.length,
 				conversation.id,
 			),
 		];
-		const lingering = conversation.messages.some(
-			(each) => each.queued && !youngQueued.includes(each),
-		);
+		const lingering = queued.length > 0;
 		const lastNonSlot = (list: readonly ThreadMessageLike[]) =>
 			list.findLast((each) => each.metadata?.custom?.slot !== true);
 		return {
@@ -244,8 +282,10 @@ export function useThreadMessages(
 		shown,
 		feed,
 		status,
+		allQueued,
 		youngQueued,
-		youngSending,
+		queued,
+		sendingNow,
 		unsentNow,
 		conversation,
 	]);
@@ -356,12 +396,70 @@ export function windowStart(
 	return turns[Math.max(0, turns.indexOf(start) - earlier)] ?? 0;
 }
 
-// Bound retained conversions across unmounts, while allowing superseded source
-// messages to be collected as streaming replaces them.
-const conversions = new Map<
-	string,
-	WeakMap<Message, { args: unknown[]; value: ThreadMessageLike }>
->();
+export { evictConversions };
+
+/**
+ * Pre-populates settled message conversions for a preloaded conversation so
+ * opening it skips card parsing and work-stretch grouping. Skips user messages
+ * with attachments so attachment URLs always resolve against the active project.
+ */
+export function warmConversions(conversation: ConversationState): void {
+	if (conversation.summary === true || conversation.status === "running") {
+		return;
+	}
+	const kept = conversation.messages.filter((each) => !each.queued);
+	const said =
+		conversation.heldForTask === null
+			? kept
+			: [heldPrompt(conversation.heldForTask, conversation.createdAt), ...kept];
+	const happened = turnsOf(said, conversation.events);
+	const cardsIn = cardsOf(said, [
+		...conversation.signals.map((wait) => ({
+			id: signalId(wait.id),
+			startedAt: wait.startedAt,
+		})),
+		...(conversation.probes ?? []).map((probe) => ({
+			id: probeId(probe.name, probe.startedAt),
+			startedAt: probe.startedAt,
+		})),
+		...(conversation.evals ?? []).map((run) => ({
+			id: evalRunId(run.name),
+			startedAt: run.startedAt,
+		})),
+	]);
+	const waitBackground = conversation.background.some(
+		(each) => each.state === "running" && isWaitCommand(each.command),
+	);
+	for (let index = 0; index < said.length; index++) {
+		const message = said[index];
+		if (message === undefined) {
+			continue;
+		}
+		if (
+			message.role === "user" &&
+			message.parts.some(
+				(part) => part.type === "image" || part.type === "file",
+			)
+		) {
+			continue;
+		}
+		like(
+			message,
+			index,
+			conversation.id,
+			true,
+			said[index - 1]?.sentAt ?? said[index - 1]?.at ?? message.at,
+			Number.POSITIVE_INFINITY,
+			conversation.lastTask,
+			happened[index],
+			null,
+			said[index + 1]?.steered === true,
+			cardsIn[index],
+			waitBackground,
+			conversation.reconnecting === true && index === said.length - 1,
+		);
+	}
+}
 
 /** Reuse a source message's conversion until a displayed input changes. */
 export function like(...args: Parameters<typeof convert>): ThreadMessageLike {
@@ -378,19 +476,11 @@ export function like(...args: Parameters<typeof convert>): ThreadMessageLike {
 		cut = false,
 		cards = [],
 		waitBackground = false,
+		reconnecting = false,
+		queuedInfo = null,
+		queuedPending = false,
 	] = args;
-	let cache = conversions.get(conversation);
-	if (cache === undefined) {
-		cache = new WeakMap();
-	}
-	conversions.delete(conversation);
-	conversions.set(conversation, cache);
-	if (conversions.size > 5) {
-		const oldest = conversions.keys().next().value;
-		if (oldest !== undefined) {
-			conversions.delete(oldest);
-		}
-	}
+	const cache = conversionCacheFor(conversation);
 	const inputs = [
 		index,
 		settled,
@@ -400,6 +490,10 @@ export function like(...args: Parameters<typeof convert>): ThreadMessageLike {
 		waiting,
 		cut,
 		waitBackground,
+		reconnecting,
+		queuedInfo?.index ?? null,
+		queuedInfo?.first ?? false,
+		queuedPending,
 		cards.length,
 		...cards,
 		...events,
@@ -445,6 +539,10 @@ function convert(
 	/** Whether a backgrounded splates wait command is still running in this conversation. */
 	waitBackground = false,
 	reconnecting = false,
+	/** Server-confirmed queue metadata when this user message waits inline in the thread. */
+	queuedInfo: { index: number; first: boolean; message: Message } | null = null,
+	/** Optimistic in-flight send to a conversation whose running turn will queue it. */
+	queuedPending = false,
 ): ThreadMessageLike {
 	const id = String(index);
 	if (message.role === "user") {
@@ -472,6 +570,8 @@ function convert(
 					dictated: message.dictated ?? false,
 					sending: message.sending ?? null,
 					pending: message.sending !== undefined,
+					queued: queuedInfo,
+					queuedPending,
 				},
 			},
 		};
@@ -517,6 +617,7 @@ function convert(
 		metadata: {
 			custom: {
 				at: !going ? (message.until ?? message.at) : null,
+				going,
 			},
 		},
 		content: [

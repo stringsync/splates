@@ -85,11 +85,14 @@ export type Lift = (
 export type ConversationEvents = {
 	changed: undefined;
 	chosen: string;
+	"rig-released": NonNullable<ConversationState["rig"]>;
 	"signal-unsubscribed": string;
 };
 
 /** What every conversation in a repo is made with. */
 export interface ConversationDeps {
+	/** Run processes whose lifetime is managed by conversation attachments. */
+	attachedRigPids?: () => Promise<number[]>;
 	fs: Fs;
 	/** Kimi Code's home (`~/.kimi-code`), whose session logs supply its tokens. */
 	kimiHome?: string;
@@ -232,5 +235,6 @@ export type ConversationsEvents = {
 	changed: string;
 	ended: string;
 	removed: string;
+	"rig-released": NonNullable<ConversationState["rig"]>;
 	"signal-unsubscribed": string;
 };

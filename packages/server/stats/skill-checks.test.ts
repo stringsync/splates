@@ -50,9 +50,28 @@ describe("skill checks", () => {
 				run("splates remove old --reason moot", "removed old"),
 				say("## 🧹 Removed old: moot after the rewrite"),
 				user(),
+				run("splates remove design --reason done", "removed design"),
+				say("## ✅ Done: export menu layout settled"),
+				user(),
+				run("splates remove check --reason=nothing", "removed check"),
+				say("## ✅ Done: upload already stops on 413"),
+				user(),
 				say("## 🔍 Ready to merge next onto main\n\nChecks: `bun test`"),
 			]),
-		).toEqual([true, true, true]);
+		).toEqual([true, true, true, true, true]);
+	});
+
+	it("report-title: fails Removed card for --reason done and Done card for --reason moot", () => {
+		expect(
+			verdicts("report-title", [
+				user(),
+				run("splates remove design --reason done", "removed design"),
+				say("## 🧹 Removed design: settled the layout"),
+				user(),
+				run("splates remove old --reason moot", "removed old"),
+				say("## ✅ Done: dropped old task"),
+			]),
+		).toEqual([false, false]);
 	});
 
 	it("report-title: fails a review titled otherwise", () => {
