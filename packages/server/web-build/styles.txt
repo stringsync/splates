@@ -375,7 +375,7 @@
       --_overlay: var(--shimmer-color, white);
       --_fg: var(
       --shimmer-color,
-      oklch(from currentColor l c h / calc(alpha* 0.2))
+      oklch(from currentColor l c h / calc(alpha * 0.2))
     );
       @supports (background-clip: text) and (color: oklch(from red l c h)) {
         background-clip: text;

@@ -1,19 +1,13 @@
-import { Device } from "core/browser";
-import { TICK } from "core/dictate";
-import { useReactive } from "core/react";
+import { AnimationLoop, Device } from "core/browser";
+import { useDisposerEffect, useReactive } from "core/react";
+import { SystemClock } from "core/time";
 import { XIcon } from "lucide-react";
-import {
-	useContext,
-	useEffect,
-	useLayoutEffect,
-	useMemo,
-	useRef,
-	useState,
-} from "react";
+import { useContext, useMemo, useRef } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { COMPOSER, type Dictation, type DictationPhase } from "./dictation";
 import { DictationContext } from "./dictation-context";
+import { WaveformScroll } from "./waveform-scroll";
 
 /**
  * Screen-reader announcements for the mic state. Waiting states use the
@@ -46,6 +40,11 @@ export function DictationStatus({
 	);
 }
 
+const WAVEFORM_HEIGHT = 28;
+const BAR_STEP = 6;
+const BAR_WIDTH = 2.5;
+const DEFAULT_WAVEFORM_WIDTH = 160;
+
 function Status({
 	dictation,
 	expanded,
@@ -59,10 +58,6 @@ function Status({
 	const silent = useReactive(dictation, (each) => each.state.silent, [
 		"changed",
 	]);
-	const levels = useReactive(dictation, (each) => each.state.levels, [
-		"changed",
-	]);
-	const level = useReactive(dictation, (each) => each.state.level, ["changed"]);
 	const words = WORDS[phase];
 	if (words === undefined) {
 		return null;
@@ -76,21 +71,8 @@ function Status({
 			)}
 			data-phase={phase}
 		>
-			<Waveform levels={levels} expanded={expanded} />
-			<span
-				aria-hidden="true"
-				className={cn(
-					"dictation-level size-2.5 shrink-0 rounded-full transition-[opacity,transform] duration-75 motion-reduce:transition-none",
-					phase === "recording" ? "bg-destructive" : "bg-foreground",
-				)}
-				style={{
-					opacity: 0.2 + Math.sqrt(level) * 0.8,
-					// Transform leaves the strip and controls fixed as loudness changes; it
-					// only shrinks, so the loudest dot fills its box and never reaches the
-					// stop button.
-					transform: `scale(${0.4 + Math.sqrt(level) * 0.6})`,
-				}}
-			/>
+			<Waveform dictation={dictation} expanded={expanded} />
+			<LevelDot dictation={dictation} phase={phase} />
 			<span
 				aria-live="polite"
 				className={
@@ -111,80 +93,190 @@ function Status({
 	);
 }
 
-/** A dotted strip with fixed-size bars: new audio enters at the right. */
-function Waveform({
-	levels,
-	expanded,
+/** Loudness dot updated directly from dictation ticks so recording stays render-free. */
+function LevelDot({
+	dictation,
+	phase,
 }: {
-	levels: readonly number[];
-	expanded: boolean;
+	dictation: Dictation;
+	phase: DictationPhase;
 }) {
-	const strip = useRef<SVGSVGElement>(null);
-	const bars = useRef<SVGPathElement>(null);
-	const [width, setWidth] = useState(160);
-	useEffect(() => {
-		const element = strip.current;
-		if (element === null) {
-			return;
-		}
-		const measure = () =>
-			setWidth(Math.max(1, element.getBoundingClientRect().width));
-		measure();
-		const observer = new ResizeObserver(measure);
-		observer.observe(element);
-		return () => observer.disconnect();
-	}, []);
-	// Keep the same bars moving between the mic's 100 ms ticks instead of
-	// jumping six pixels each time. The newest bar enters from offscreen.
-	useLayoutEffect(() => {
-		const element = bars.current;
-		if (element === null || levels.length === 0) {
-			return;
-		}
-		const reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
-		if (reduced.matches) {
-			element.removeAttribute("transform");
-			return;
-		}
-		const start = performance.now();
-		let frame = 0;
-		const move = () => {
-			const progress = Math.min(1, (performance.now() - start) / TICK.ms);
-			element.setAttribute("transform", `translate(${6 * (1 - progress)} 0)`);
-			if (progress < 1) {
-				frame = requestAnimationFrame(move);
-			}
-		};
-		move();
-		return () => cancelAnimationFrame(frame);
-	}, [levels]);
-	const count = Math.ceil(width / 6) + 1;
-	const heard = levels.slice(-count);
-	const path = Array.from({ length: count }, (_, index) => {
-		const level = heard[index - (count - heard.length)] ?? 0;
-		const position = width - (count - index) * 6 + 3;
-		const height = Math.max(0.01, Math.sqrt(level) * 12);
-		return `M${position},${14 - height}V${14 + height}`;
-	}).join(" ");
+	const dot = useRef<HTMLSpanElement>(null);
+	useDisposerEffect(
+		(disposer) => {
+			const update = () => {
+				const element = dot.current;
+				if (element === null) {
+					return;
+				}
+				const root = Math.sqrt(dictation.state.level);
+				element.style.opacity = String(0.2 + root * 0.8);
+				// Transform leaves the strip and controls fixed as loudness changes; it
+				// only shrinks, so the loudest dot fills its box and never reaches the
+				// stop button.
+				element.style.transform = `scale(${0.4 + root * 0.6})`;
+			};
+			update();
+			disposer.defer(dictation.events.on("changed", update));
+		},
+		[dictation],
+	);
 	return (
-		<svg
-			ref={strip}
+		<span
+			ref={dot}
 			aria-hidden="true"
 			className={cn(
-				"dictation-waveform h-7 min-w-0 overflow-hidden opacity-70",
-				expanded ? "w-full" : "w-32",
+				"dictation-level size-2.5 shrink-0 rounded-full transition-[opacity,transform] duration-75 motion-reduce:transition-none",
+				phase === "recording" ? "bg-destructive" : "bg-foreground",
 			)}
-			viewBox={`0 0 ${width} 28`}
-		>
-			<path
-				ref={bars}
-				d={path}
-				stroke="currentColor"
-				strokeWidth="2.5"
-				strokeLinecap="round"
-			/>
-		</svg>
+		/>
 	);
+}
+
+/** A dotted strip with fixed-size bars: new audio enters at the right. */
+function Waveform({
+	dictation,
+	expanded,
+}: {
+	dictation: Dictation;
+	expanded: boolean;
+}) {
+	const frame = useRef<HTMLSpanElement>(null);
+	const strip = useRef<HTMLCanvasElement>(null);
+	useDisposerEffect(
+		(disposer) => {
+			const box = frame.current;
+			const canvas = strip.current;
+			if (box === null || canvas === null) {
+				return;
+			}
+			const scroll = new WaveformScroll();
+			const loop = disposer.use(new AnimationLoop(new SystemClock()));
+			const media =
+				typeof window.matchMedia === "function"
+					? window.matchMedia("(prefers-reduced-motion: reduce)")
+					: null;
+			let reduced = media?.matches ?? false;
+			let width = DEFAULT_WAVEFORM_WIDTH;
+			let dpr = window.devicePixelRatio || 1;
+			let color = readColor(canvas);
+
+			const draw = () => {
+				const ctx = canvas.getContext("2d");
+				if (ctx === null) {
+					return;
+				}
+				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+				ctx.clearRect(0, 0, width, WAVEFORM_HEIGHT);
+				ctx.strokeStyle = color;
+				ctx.lineWidth = BAR_WIDTH;
+				ctx.lineCap = "round";
+				ctx.beginPath();
+				const position = scroll.position();
+				const first = Math.floor(position) - Math.ceil(width / BAR_STEP) - 1;
+				const last = Math.ceil(position);
+				for (let index = first; index <= last; index++) {
+					const barX = width - (position - index) * BAR_STEP + BAR_STEP / 2;
+					if (barX < -BAR_WIDTH || barX > width + BAR_WIDTH) {
+						continue;
+					}
+					const half = Math.max(0.01, Math.sqrt(scroll.levelAt(index)) * 12);
+					ctx.moveTo(barX, WAVEFORM_HEIGHT / 2 - half);
+					ctx.lineTo(barX, WAVEFORM_HEIGHT / 2 + half);
+				}
+				ctx.stroke();
+			};
+
+			const measure = () => {
+				const rect = box.getBoundingClientRect();
+				width = Math.max(1, rect.width || DEFAULT_WAVEFORM_WIDTH);
+				dpr = window.devicePixelRatio || 1;
+				const nextWidth = Math.round(width * dpr);
+				const nextHeight = Math.round(WAVEFORM_HEIGHT * dpr);
+				if (canvas.width !== nextWidth) {
+					canvas.width = nextWidth;
+				}
+				if (canvas.height !== nextHeight) {
+					canvas.height = nextHeight;
+				}
+				color = readColor(canvas);
+				draw();
+			};
+
+			const sync = () => {
+				if (scroll.sync(dictation.state.levels, reduced)) {
+					loop.start();
+				} else {
+					loop.stop();
+					draw();
+				}
+			};
+
+			const onMotionChange = (event: MediaQueryListEvent) => {
+				reduced = event.matches;
+				sync();
+			};
+			if (media !== null) {
+				media.addEventListener("change", onMotionChange);
+				disposer.defer(() =>
+					media.removeEventListener("change", onMotionChange),
+				);
+			}
+
+			if (typeof ResizeObserver === "function") {
+				const resizeObserver = new ResizeObserver(measure);
+				resizeObserver.observe(box);
+				disposer.defer(() => resizeObserver.disconnect());
+			}
+
+			if (typeof MutationObserver === "function") {
+				// Theme changes toggle `class` on the root element without resizing the canvas.
+				const themeObserver = new MutationObserver(() => {
+					color = readColor(canvas);
+					draw();
+				});
+				themeObserver.observe(document.documentElement, {
+					attributes: true,
+					attributeFilter: ["class"],
+				});
+				disposer.defer(() => themeObserver.disconnect());
+			}
+
+			disposer.defer(
+				loop.events.on("frame", ({ dt }) => {
+					const more = scroll.advance(dt.ms);
+					draw();
+					if (!more) {
+						loop.stop();
+					}
+				}),
+			);
+			disposer.defer(dictation.events.on("changed", sync));
+
+			measure();
+			sync();
+		},
+		[dictation],
+	);
+	return (
+		<span
+			ref={frame}
+			aria-hidden="true"
+			className={cn(
+				"relative block h-7 min-w-0 overflow-hidden",
+				expanded ? "flex-1" : "w-32",
+			)}
+		>
+			<canvas
+				ref={strip}
+				className="dictation-waveform absolute inset-0 block size-full opacity-70"
+			/>
+		</span>
+	);
+}
+
+function readColor(element: Element): string {
+	return getComputedStyle(element).color || "currentColor";
 }
 
 /**

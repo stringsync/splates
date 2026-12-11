@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.9.1 (2026-12-11)
+
+### Fixed
+
+- **Dictation waveform scrolls without stuttering.** The live dictation strip now animates smoothly across audio chunk jitter without re-rendering the composer bar on every tick.
+
 ## 2.9.0 (2026-12-09)
 
 ### Added

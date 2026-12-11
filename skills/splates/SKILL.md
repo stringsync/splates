@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required in every splates repository, including read-only conversations, quick code checks, comparing options, answering questions, showing artifacts, and ending fulfilled work with a Done card. Covers task worktrees, plans, reply cards, queues, signals, verification and merging."
-version: 2.9.0
+version: 2.9.1
 ---
 
 # Using splates

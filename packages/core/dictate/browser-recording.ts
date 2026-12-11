@@ -1,6 +1,6 @@
-import { Disposer } from "core/disposable";
+import { Disposer, type Resource } from "core/disposable";
 import { Dispatcher } from "core/events";
-import { Duration, SystemTimer, sleep } from "core/time";
+import { Duration, SystemTimer, sleep, type Timer } from "core/time";
 import { type Cue, cueLength, playCue } from "./cue";
 import {
 	type AudioSink,
@@ -16,6 +16,15 @@ import type { TapChunk, TapControl } from "./tap-worklet";
  */
 const SETTLE = Duration.secs(1);
 
+/**
+ * How long without an audio chunk before `BrowserRecording` begins emitting
+ * `null` silence ticks. Longer than both one 100 ms worklet chunk (whose
+ * 128-sample audio quanta jitter around 98.7-101.3 ms) and the start cue's
+ * ~190 ms deafening window so normal recording never emits phantom `null`
+ * ticks.
+ */
+const STALL_WATCHDOG = Duration.ms(350);
+
 /** The level, in dBFS, that reads as silence and as full. */
 const FLOOR_DB = -60;
 const FULL_DB = -10;
@@ -25,10 +34,11 @@ export interface AudioSessionLike {
 	type: string;
 }
 
-/** Optional hooks for testing teardown timing and audio session routing. */
+/** Optional hooks for testing teardown timing, silence detection, and audio session routing. */
 export interface BrowserRecordingOptions {
 	afterPaint?: () => Promise<void>;
 	audioSession?: AudioSessionLike | undefined;
+	timer?: Timer;
 }
 
 /**
@@ -44,7 +54,8 @@ export class BrowserRecording implements Recording {
 	readonly events = this.dispatcher.events;
 	private readonly afterPaint: () => Promise<void>;
 	private readonly session: AudioSessionLike | undefined;
-	private heardSinceTick = false;
+	private readonly timer: Timer;
+	private watchdog: Resource | undefined;
 	private wakeLock: Promise<WakeLockSentinel | undefined>;
 	/** Whether to play the stop cue once the mic is let go. */
 	private stopCue = false;
@@ -68,15 +79,20 @@ export class BrowserRecording implements Recording {
 			opts !== undefined && "audioSession" in opts
 				? opts.audioSession
 				: browserAudioSession();
+		this.timer = opts?.timer ?? new SystemTimer();
+		this.disposer.defer(() => {
+			this.watchdog?.dispose();
+			this.watchdog = undefined;
+		});
 		tap.port.onmessage = ({ data }: MessageEvent<TapChunk>) => {
 			if (this.disposed) {
 				return;
 			}
 			sink.send(new Uint8Array(data.pcm));
-			this.heardSinceTick = true;
+			this.armWatchdog();
 			this.dispatcher.dispatch("tick", levelOf(data.squares, data.samples));
 		};
-		this.disposer.use(new SystemTimer().setInterval(this.tick, TICK));
+		this.armWatchdog();
 		this.wakeLock =
 			(typeof navigator !== "undefined"
 				? navigator.wakeLock?.request("screen").catch(() => undefined)
@@ -161,9 +177,25 @@ export class BrowserRecording implements Recording {
 		setAudioSessionType(this.session, "auto");
 	}
 
-	private readonly tick = (): void => {
-		if (this.heardSinceTick) {
-			this.heardSinceTick = false;
+	private armWatchdog(): void {
+		this.watchdog?.dispose();
+		this.watchdog = this.timer.setTimeout(this.stalled, STALL_WATCHDOG);
+	}
+
+	private readonly stalled = (): void => {
+		if (this.disposed) {
+			return;
+		}
+		this.watchdog = undefined;
+		this.dispatcher.dispatch("tick", null);
+		if (this.disposed) {
+			return;
+		}
+		this.watchdog = this.timer.setInterval(this.missing, TICK);
+	};
+
+	private readonly missing = (): void => {
+		if (this.disposed) {
 			return;
 		}
 		this.dispatcher.dispatch("tick", null);
