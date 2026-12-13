@@ -15,7 +15,7 @@ A `tests_failed` or `timeout` leaves the worktree rebased onto the base commit t
 - **`timeout`:** the gate hit its deadline without spending an attempt, so merge again.
 - **`blocked` (`index.lock`):** wait for the live Git operation to finish and merge again; never delete a live lock.
 - **`conflict`:** resolve the conflict in the worktree, `git add`, `git rebase --continue`, and merge again right away. Conflicts are expected: say nothing of them in `SPLATES.md`, a report, or a task. (A failed rebase with no unmerged paths is `merge_failed`, not `conflict`.)
-- **Recording failures:** note what `tests_failed` or `merge_failed` broke under the `## Next` step it concerns when needed to resume; otherwise commits and chat hold it.
+- **Recording failures:** note what `tests_failed` or `merge_failed` broke under `## Details` only when needed to resume; otherwise commits and chat hold it.
 
 ### Exhausted merge attempts (`budget_exhausted`)
 

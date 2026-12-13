@@ -96,4 +96,32 @@ describe("Dispatch", () => {
 			"[SPLATES TASK alpha]",
 		);
 	});
+
+	it("prepares a handoff draft in the right tree and returns its New conversation address", () => {
+		const drafts = new Drafts(nowhere);
+		const dispatch = new Dispatch(
+			drafts,
+			new ConversationFeed(),
+			"shop",
+			AGENTS,
+			[],
+			[],
+		);
+
+		expect(dispatch.prepareHandOff(null, "continue main")).toBe("new");
+		expect(drafts.read(newDraft("shop", null))).toBe("continue main");
+
+		expect(dispatch.prepareHandOff("alpha", "continue alpha")).toBe(
+			"new/claude/alpha",
+		);
+		expect(drafts.read(newDraft("shop", "alpha"))).toBe("continue alpha");
+
+		expect(
+			dispatch.prepareHandOff("beta", "pick codex", {
+				agent: "antigravity",
+				model: "claude-opus-5-5",
+			}),
+		).toBe("new/antigravity/beta?model=claude-opus-5-5");
+		expect(drafts.read(newDraft("shop", "beta"))).toBe("pick codex");
+	});
 });

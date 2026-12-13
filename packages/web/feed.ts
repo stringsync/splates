@@ -1,4 +1,5 @@
 import type { Snapshot } from "@splates/server/tasks";
+import type { WorkflowStreamEvent } from "@splates/server/workflows/browser";
 import type { Resource } from "core/disposable";
 import { messageOf } from "core/error";
 import { Dispatcher, type Eventful } from "core/events";
@@ -9,6 +10,7 @@ import type { SnapshotExpecter } from "./expecting";
 import { LiveStream } from "./live-stream";
 import { type KeptCopy, NoopPageCopy } from "./noop-page-copy";
 import { SHIP_BUS, type ShipBusEvents } from "./ship-run-bus";
+import { WORKFLOW_BUS } from "./workflow-bus";
 
 export type FeedEvents = { changed: undefined };
 
@@ -116,11 +118,18 @@ export class Feed implements Eventful<FeedEvents>, SnapshotExpecter, Resource {
 						"run",
 						JSON.parse(event.data) as ShipBusEvents["run"],
 					),
+				// A workflow run or template moved: conversation steppers and views refresh.
+				workflow: (event) =>
+					WORKFLOW_BUS.dispatch(
+						"changed",
+						JSON.parse(event.data) as WorkflowStreamEvent,
+					),
 			},
 			// Back after the stream dropped, or gave way to another as stale, what
 			// moved meanwhile was never said; the first read, still on its way, says it.
 			open: (again) => {
 				SHIP_BUS.dispatch("open", again);
+				WORKFLOW_BUS.dispatch("open", again);
 				return again || (!this.fresh && this.loading === null)
 					? void this.load()
 					: this.reached({});

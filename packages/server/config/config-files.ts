@@ -4,6 +4,11 @@ import { type Fs, NodeFs } from "core/system";
 import type { ArtifactLimits } from "../artifacts";
 import { Git } from "../git";
 import { checkSignalFunctions } from "../signals/call";
+import {
+	MAX_UPLOAD_BYTES,
+	MEDIA_CAPACITY,
+	MEDIA_RETENTION_MS,
+} from "../uploads";
 import type { Config } from "./config";
 import { checkOverlapIgnore } from "./overlap-ignore";
 import { recLogSources } from "./rec-logs";
@@ -135,6 +140,21 @@ function renamedSettings(
 		"finishedMediaCapacity",
 		"500 * 1024 * 1024",
 	);
+	checkPositiveNumber(
+		rest.maxUploadBytes,
+		"maxUploadBytes",
+		"2 * 1024 * 1024 * 1024",
+	);
+	checkPositiveNumber(
+		rest.mediaCapacity,
+		"mediaCapacity",
+		"5 * 1024 * 1024 * 1024",
+	);
+	checkPositiveNumber(
+		rest.mediaRetentionMs,
+		"mediaRetentionMs",
+		"14 * 24 * 60 * 60 * 1000",
+	);
 	recLogSources(rest.rec);
 	return todoStalenessMs === undefined || rest.taskStalenessMs !== undefined
 		? rest
@@ -223,6 +243,9 @@ function defaults(root: string, trunk: string): Config {
 		finishedRetentionMs: 30 * 24 * 60 * 60 * 1000,
 		finishedMediaRetentionMs: 14 * 24 * 60 * 60 * 1000,
 		finishedMediaCapacity: 500 * 1024 * 1024,
+		maxUploadBytes: MAX_UPLOAD_BYTES,
+		mediaCapacity: MEDIA_CAPACITY,
+		mediaRetentionMs: MEDIA_RETENTION_MS,
 		logCapacity: 1000,
 		taskStalenessMs: 30 * 24 * 60 * 60 * 1000,
 		attachmentCapacity: 100 * 1024 * 1024,

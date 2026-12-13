@@ -1,5 +1,6 @@
 import type { Attached, Image, Message } from "@splates/server/conversations";
 import { Duration } from "core/time";
+import type { UploadProgress } from "./api";
 
 /** How long a message goes unanswered before the page says it is still sending. */
 export const STILL_SENDING = Duration.secs(3);
@@ -49,6 +50,10 @@ export interface Sending {
 	dictated: boolean;
 	/** When it was sent, as epoch ms, to tell when it has gone unanswered for `STILL_SENDING`. */
 	at: number;
+	/** Chunked upload progress while large files are being uploaded; absent once uploaded. */
+	upload?: UploadProgress | null;
+	/** Cancels an in-flight upload when clicked from `SendingLine`. */
+	cancel?: () => void;
 }
 
 /** A message the server refused, with why: shown until sent again or taken back. */

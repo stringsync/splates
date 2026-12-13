@@ -126,6 +126,23 @@ describe("Git", () => {
 		expect(await env.git.diff("main", "feature", tree)).toBeNull();
 	});
 
+	it("excludes unrelated trunk commits from diff while a rebase is in progress", async () => {
+		await env.commit(env.root, "shared.txt", "base\n", "base");
+		const tree = join(dirname(env.root), "feature");
+		await env.gitCli(env.root, "worktree", "add", "-b", "feature", tree);
+		await env.commit(tree, "shared.txt", "feature\n", "feature edit");
+		await env.commit(env.root, "unrelated.txt", "a\nb\nc\n", "unrelated main");
+		await env.commit(env.root, "shared.txt", "main\n", "conflicting main");
+
+		const rebased = await env.git.rebase(tree, "main");
+		expect(rebased.code).not.toBe(0);
+
+		const during = await env.git.diff("main", "feature", tree);
+		expect(during).not.toBeNull();
+		expect(during?.text).not.toContain("unrelated.txt");
+		expect(during?.text).toContain("shared.txt");
+	});
+
 	it("names every path a branch and its worktree touch, a rename as both its paths", async () => {
 		await env.commit(env.root, "old name.txt", "kept\n", "add old");
 		const tree = join(dirname(env.root), "feature");

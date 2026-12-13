@@ -1,7 +1,7 @@
 ---
 name: splates
-description: "Required in every splates repository, including read-only conversations, quick code checks, comparing options, answering questions, showing artifacts, and ending fulfilled work with a Done card. Covers task worktrees, plans, reply cards, queues, signals, verification and merging."
-version: 2.9.1
+description: "Required in every splates repository, including read-only conversations, quick code checks, comparing options, answering questions, showing images, video, audio, or artifacts for review, and ending fulfilled work with a Done card. Covers task worktrees, plans, reply cards, queues, signals, verification and merging."
+version: 2.10.0
 ---
 
 # Using splates
@@ -56,7 +56,7 @@ For board work, grooming, or a request spanning deliverables, read [the queue wo
    there with `--lane <n>`. Resume with `splates claim <task>`. Set the base only when asked.
 
 2. **Plan while it is cheap.** After your first look, fill in `## Before`
-   and `## After` in `SPLATES.md` (plus `## Next` for several commits). A new
+   and `## After` in `SPLATES.md`. A new
    feature, behavior change, data deletion or API/design choice gets a Plan
    card ([references/proposing.md](references/proposing.md); never your
    harness's plan mode), even for a one-line diff:
@@ -90,7 +90,7 @@ For board work, grooming, or a request spanning deliverables, read [the queue wo
      and show them inline, mobile first, good at phone and desktop widths
      ([references/showing.md](references/showing.md)).
 
-3. **Commit each step** with a plain message and no attribution. Check off `## Next` as you go. Check `splates list --files` for overlap and use [Grooming and Do, split or drop](references/queue.md) for overlap and scope decisions.
+3. **Commit each step** with a plain message and no attribution. Check `splates list --files` for overlap and use [Grooming and Do, split or drop](references/queue.md) for overlap and scope decisions.
    Editing subagents share your worktree with distinct files, commit there,
    run no lifecycle `splates` commands, and return decisions for you to ask.
 
@@ -127,26 +127,24 @@ For board work, grooming, or a request spanning deliverables, read [the queue wo
    ([references/waiting.md](references/waiting.md)); `splates merge` refuses
    while a question card has no answer.
 
-6. **Land or clean up.** Merge only while `After` is true and every `## Next`
-   item and open question is resolved; keep working rather than landing part
+6. **Land or clean up.** Merge only while `After` is true and every open
+   question is resolved; keep working rather than landing part
    and queuing the rest (a follow-up is only for work outside the After).
    - **Merge** verified work. Tasks whose Plan card received plain **Approve** (not **Approve & review**, and without **One-way** or **Invasive**) and `Settled:` UI tasks whose built result matches the approved mock merge autonomously once automated checks and visual self-verification pass. Before merging a visual or flow change, check that `SPLATES.md` contains the original visual under `## Before` and the finished visual under `## After`. Embed screenshots as `![description](/absolute/path.png)` for UI changes and fenced `d2` diagrams for flows. In the final `## ✅ Merged <task> onto <base>` reply, include both visuals again under separate `#### Before` and `#### After` headings. Record checks under `## Verification`.
    - **Ask for a review** only when the change is invasive (reworks something the
      user relies on, or much of the project) or hard to reverse (a migration,
      data written, anything sent outside the repo), when the plan was approved
      with **Approve & review** or carries the **One-way** or **Invasive** tag,
-     when a `## Next` step asks to show the user, or when building a genuinely
+     when the user asked to see the work before merging, or when building a genuinely
      unmocked new UI surface (or a `Settled:` UI result that deviates from its
      approved mock). Do not stop for `Ready to merge` after a plain **Approve**
      or on a `Settled:` UI task that matches its approved mock. Send `Ready to merge`
      ([references/reporting.md](references/reporting.md)) only when nothing
      beyond merge approval is still open: if any other decision or question
      remains open, send a plain questions card first and wait to send
-     `Ready to merge` until it is settled. Keep an unchecked `- [ ] Show the
-     user before merging` under `## Next` and end your turn.
-     On `[SPLATES MERGE]` or approval in words, `splates claim <task>`, check
-     it off, and merge; on requested changes, `claim`, add them under
-     `## Next`, do them, and send the card again. For trying the work,
+     `Ready to merge` until it is settled. End your turn after sending the card.
+     On `[SPLATES MERGE]` or approval in words, `splates claim <task>` and
+     merge; on requested changes, `claim`, make them, and send the card again. For trying the work,
      name a rig the user can start on the Rigs page, if one fits.
    Queue follow-ups first, then run `splates merge --message "<what the base
    gains>"` (with a long timeout if your harness sets one) and `cd` to the
@@ -253,7 +251,7 @@ Both kept their tests; the notes needed no change.
   audits, surveys) are plain Markdown: a headline sentence and what
   helps, with no card title. Tables, quotes and fences draw as plain markdown;
   only a `d2` fence draws as a diagram.
-- For screenshots, recordings and visual choices, follow [Showing](references/showing.md). For comparisons across scenarios or systems with moving parts, create the [interactive HTML artifact](references/showing.md#artifacts) unasked.
+- For screenshots, images, video, audio, HTML artifacts, and visual choices, follow [Showing](references/showing.md): always embed any media you want the user to review inline by absolute path (`![caption](/abs/path)`) outside code blocks rather than leaving a bare path, plain link, or text summary. For comparisons across scenarios or systems with moving parts, create the [interactive HTML artifact](references/showing.md#artifacts) unasked.
 - **D2 diagrams:** Always use a fenced block tagged exactly `d2` (never
   untagged, `D2`, or `text`).
 - **Other cards:** For `Ready to merge`, `Run command`, `Queue` permission, and
@@ -265,7 +263,7 @@ Both kept their tests; the notes needed no change.
 from git (never mention it in commit messages). Questions live in the
 conversation, not here.
 
-Record the current behavior under `## Before` (empty for a new feature) and the user-visible outcome under `## After`. Add a screenshot or `d2` diagram for a visual or flow change. Use `## Next` checkboxes for multi-step work.
+Record the current behavior under `## Before` (empty for a new feature) and the user-visible outcome under `## After`. Add a screenshot or `d2` diagram for a visual or flow change. Do not maintain a standing to-do list; write handoff notes only when stopping mid-task (`[SPLATES CHECKPOINT]` or `splates defer`).
 
 Put approved mocks (*Expected*) and evidence under `## Verification`, extra
 context under `## Details`, and cheap local choices with their alternatives
@@ -289,8 +287,8 @@ was removed, or was blocked.
 | `[SPLATES RUN ALLOWED]` | Run the command your run-command card asked for, then carry on. |
 | `[SPLATES RUN DENIED]` | Skip that command; carry on without it or ask what to do instead. |
 | `[SPLATES RETRIED]` | Merge again ([references/merge.md](references/merge.md), When a merge fails). |
-| `[SPLATES CHECKPOINT]` | Your process is about to stop. Finish a running `splates merge`, start nothing new, note under the current `## Next` step what you were doing and what comes next, run `splates checkpoint` in a task (a `WIP: checkpoint` commit, pushed; squash it before merging), reply with one sentence on where you stand, and end your turn. |
-| `[SPLATES RESUME]` | Read `SPLATES.md` again and go on from where the current `## Next` step says you stopped (with no task, from what you were asked). |
+| `[SPLATES CHECKPOINT]` | Your process is about to stop. Finish a running `splates merge`, start nothing new, note under `## Details` what you were doing and what comes next, run `splates checkpoint` in a task (a `WIP: checkpoint` commit, pushed; squash it before merging), reply with one sentence on where you stand, and end your turn. |
+| `[SPLATES RESUME]` | Read `SPLATES.md` and `git log` again and go on from where the checkpoint note under `## Details` says you stopped (with no task, from what you were asked). |
 | `[SPLATES SIGNAL <name>]` | Handle the fired, timed-out, stopped, or removed signal ([references/signals.md](references/signals.md)). |
 | `[SPLATES EVAL CANCELLED <eval>]` | The user cancelled that running eval from its card: it ends with no report; do not rerun it unasked. Carry on without its result, or ask what to do instead. |
 | `[SPLATES RECONNECT]` | Check `git status` / `git log` for half-finished work, then continue silently with no interruption report. |
@@ -301,6 +299,9 @@ Read each triggered reference in full from its named path. Defer linked
 guides and later steps until needed. Read triggered references again in a
 new session.
 
+- **When authoring, discovering, or running `.agents/workflows/` processes
+  with `splates workflow` (`AGENTS.md` = Law, Workflows = Process, Skills = Craft):**
+  [references/workflows.md](references/workflows.md).
 - **When a change is user-facing in a project with a `changelog/` folder,
   or when writing or reading changelog entries:**
   [references/changelog.md](references/changelog.md).

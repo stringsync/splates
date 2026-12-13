@@ -212,7 +212,7 @@ describe.concurrent("merge, logging and checks", () => {
 
 			await expect(merge(deps, worktree)).toBail("blocked", {
 				message: "questions 1 unanswered",
-				data: { task: "alpha", blocked: ["1"], steps: [] },
+				data: { task: "alpha", blocked: ["1"] },
 			});
 
 			// Answered but not acted on: the agent checks it off once it has.
@@ -233,7 +233,7 @@ describe.concurrent("merge, logging and checks", () => {
 			).toContain("add alpha");
 		}));
 
-	it("refuses to land while a step under ## Next is unchecked", () =>
+	it("lands even when a legacy ## Next section has unchecked steps", () =>
 		few(async () => {
 			await using deps = await Testing.open();
 
@@ -246,15 +246,6 @@ describe.concurrent("merge, logging and checks", () => {
 				"# alpha\n\n## Next\n\n- [x] add alpha\n- [ ] add beta\n",
 			);
 
-			await expect(merge(deps, worktree)).toBail("blocked", {
-				message: "1 step unchecked under ## Next",
-				data: { task: "alpha", blocked: [], steps: ["add beta"] },
-			});
-
-			await deps.fs.write(
-				plan,
-				"# alpha\n\n## Next\n\n- [x] add alpha\n- [x] add beta\n",
-			);
 			await merge(deps, worktree);
 			expect(
 				await deps.gitCli(deps.root, "log", "--oneline", "main"),

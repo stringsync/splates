@@ -550,12 +550,24 @@ export const DEVICES: readonly Device[] = ["phone", "desktop"];
 /** The header a prompt from the page names its `Device` in. */
 export const FROM_HEADER = "splates-from";
 
-export interface Upload {
-	/** What the person called it. */
-	title: string;
-	mimeType: string;
-	bytes: Uint8Array;
-}
+export type Upload =
+	| {
+			/** What the person called it. */
+			title: string;
+			mimeType: string;
+			bytes: Uint8Array;
+	  }
+	| {
+			/** What the person called it. */
+			title: string;
+			mimeType: string;
+			/** Pre-staged file on disk from `/api/uploads`, moved without buffering in RAM. */
+			stagedPath: string;
+			sha256: string;
+			size: number;
+			/** Removes the staging directory once moved or discarded. */
+			dispose?: () => Promise<void>;
+	  };
 
 /** What the person sent with their words, as their message holds it. */
 export type Sent = Extract<Part, { type: "image" | "file" }>;

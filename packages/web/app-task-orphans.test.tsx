@@ -3,13 +3,13 @@ import {
 	AGENTS,
 	act,
 	cleanup,
-	clickShown,
 	conversation,
 	details,
 	fireEvent,
 	openQueueRow,
 	queueRow,
 	Testing,
+	textIn,
 	waitFor,
 	within,
 } from "./testing";
@@ -80,31 +80,34 @@ describe("App's orphaned tasks", () => {
 		);
 	});
 
-	it("hands a failed agent's task to a new conversation with the agent picked, sent the prompt that claims it", async () => {
+	it("hands a failed agent's task to the New conversation screen with the handoff prompt prefilled", async () => {
 		testing.talk = { agents: AGENTS, conversations: [failed] };
 		const { view, bar } = await openTask();
 		const prompt = "[SPLATES TASK beta]\n\nThe agent before you…";
-		// What hand-off answers, and as the conversation started next.
 		testing.reply = {
-			...conversation({ id: "c2", agent: "codex", task: "beta" }),
+			state: { ...failed, task: null, status: "stopped", archived: true },
 			prompt,
 		};
 
 		await act(async () =>
 			fireEvent.click(bar.getByRole("button", { name: /Hand to a new agent/ })),
 		);
-		await clickShown(() => view.getByRole("menuitem", { name: /Codex/ }));
 
 		await waitFor(() =>
-			expect(testing.posted("/api/conversations/c2/prompt")).toHaveLength(1),
+			expect(testing.posted("/api/conversations/c1/hand-off")).toHaveLength(1),
 		);
-		expect(testing.posted("/api/conversations/c1/hand-off")).toHaveLength(1);
-		expect(testing.posted("/api/conversations")[0]?.body).toMatchObject({
-			agent: "codex",
-			task: "beta",
-		});
+		await waitFor(() =>
+			expect(
+				view.getByRole("region", { name: "new conversation" }),
+			).toBeTruthy(),
+		);
+		expect(testing.posted("/api/conversations")).toHaveLength(0);
+		const box = view.getByRole("textbox", { name: "Message input" });
 		expect(
-			testing.posted("/api/conversations/c2/prompt")[0]?.body,
-		).toMatchObject({ text: prompt });
+			box.querySelector<HTMLElement>('[title="[SPLATES TASK beta]"]'),
+		).toBeTruthy();
+		expect(textIn(box)).toContain("The agent before you…");
+		expect(location.hash).toContain("#conversations/new/");
+		expect(location.hash).toContain("/beta");
 	});
 });

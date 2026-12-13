@@ -316,6 +316,9 @@ function pageIn(hash: string): Page {
 	if (hash === "#signals" || hash.startsWith("#signals/")) {
 		return "signals";
 	}
+	if (hash === "#workflows" || hash.startsWith("#workflows/")) {
+		return "workflows";
+	}
 	if (hash === "#billing" || hash === "#budget") {
 		return "billing";
 	}

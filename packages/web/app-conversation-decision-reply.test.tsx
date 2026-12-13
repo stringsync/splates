@@ -119,28 +119,27 @@ describe("App's plan decision replies", () => {
 		expect(await view.findByText("Approve")).toBeTruthy();
 	});
 
-	it("shows Review and Archive checkboxes upfront under Approve, preselecting Archive for small reversible self-contained plans", async () => {
+	it("preselects Archive without approving for small reversible self-contained plans", async () => {
 		const view = await testing.openConversations([
 			conversation({
 				title: "Uploads",
 				messages: [message("agent", SMALL_PLAN)],
 			}),
 		]);
-		const approve = (await view.findByRole("checkbox", {
-			name: "Approve",
+		const approve = (await view.findByRole("radio", {
+			name: "Approve & merge",
 		})) as HTMLInputElement;
-		// Always visible before Approve is checked, with tag defaults already reflected.
-		const reviewBox = view.getByRole("checkbox", {
-			name: "Review before merge",
+
+		const reviewBox = view.getByRole("radio", {
+			name: "Approve & review",
 		}) as HTMLInputElement;
-		const archiveBox = view.getByRole("checkbox", {
+		const archiveBox = view.getByRole("switch", {
 			name: "Archive after merge",
 		}) as HTMLInputElement;
 		expect(approve.checked).toBe(false);
 		expect(reviewBox.checked).toBe(false);
 		expect(archiveBox.checked).toBe(true);
 		expect(view.queryByRole("button", { name: "Not yet" })).toBeNull();
-		expect(view.getByText("Optional")).toBeTruthy();
 
 		await act(async () => fireEvent.click(approve));
 		expect(approve.checked).toBe(true);
@@ -168,37 +167,47 @@ describe("App's plan decision replies", () => {
 		expect(sent?.body.archiveAfterMerge).toBe("true");
 	});
 
-	it("auto-checks Approve in one tap when clicking Review before merge or Archive after merge while unchecked", async () => {
+	it("keeps archive independent and clears both choices only on returning to Reply only", async () => {
 		const view = await testing.openConversations([
 			conversation({
 				title: "Uploads",
-				messages: [message("agent", PLAN)],
+				messages: [message("agent", SMALL_PLAN)],
 			}),
 		]);
-		const approve = (await view.findByRole("checkbox", {
-			name: "Approve",
+		const reply = (await view.findByRole("radio", {
+			name: "Reply only",
 		})) as HTMLInputElement;
-		const reviewBox = view.getByRole("checkbox", {
-			name: "Review before merge",
+		const review = view.getByRole("radio", {
+			name: "Approve & review",
 		}) as HTMLInputElement;
-		const archiveBox = view.getByRole("checkbox", {
+		const merge = view.getByRole("radio", {
+			name: "Approve & merge",
+		}) as HTMLInputElement;
+		const archive = view.getByRole("switch", {
 			name: "Archive after merge",
 		}) as HTMLInputElement;
-		expect(approve.checked).toBe(false);
-		expect(reviewBox.checked).toBe(false);
-		expect(archiveBox.checked).toBe(false);
-
-		// Clicking Review before merge checks both Approve and Review before merge in one tap.
-		await act(async () => fireEvent.click(reviewBox));
-		expect(approve.checked).toBe(true);
-		expect(reviewBox.checked).toBe(true);
-
-		// Unchecking Approve leaves it optional again; clicking Archive after merge checks both Approve and Archive.
-		await act(async () => fireEvent.click(approve));
-		expect(approve.checked).toBe(false);
-		await act(async () => fireEvent.click(archiveBox));
-		expect(approve.checked).toBe(true);
-		expect(archiveBox.checked).toBe(true);
+		const select = async (element: HTMLElement) =>
+			act(async () => {
+				fireEvent.click(element);
+			});
+		await select(reply);
+		expect(archive.checked).toBe(true);
+		await select(archive);
+		expect(archive.checked).toBe(false);
+		await select(archive);
+		expect(reply.checked).toBe(true);
+		await select(review);
+		expect(archive.checked).toBe(true);
+		await select(reply);
+		expect(review.checked).toBe(false);
+		expect(archive.checked).toBe(false);
+		await select(review);
+		await select(archive);
+		await select(merge);
+		expect(merge.checked).toBe(true);
+		expect(archive.checked).toBe(true);
+		await select(reply);
+		expect(archive.checked).toBe(false);
 	});
 
 	it("shows the archive-after-merge banner with Don't archive while armed and sends PUT to disarm it", async () => {
@@ -260,23 +269,23 @@ describe("App's plan decision replies", () => {
 		).toBeNull();
 	});
 
-	it("allows Archive after merge together with Review before merge and sends archiveAfterMerge=true", async () => {
+	it("allows Archive after merge together with Approve & review and sends archiveAfterMerge=true", async () => {
 		const view = await testing.openConversations([
 			conversation({
 				title: "Uploads",
 				messages: [message("agent", SMALL_PLAN)],
 			}),
 		]);
-		// One tap on Review before merge checks Approve and Review while keeping Archive preselected.
+
 		await act(async () =>
 			fireEvent.click(
-				await view.findByRole("checkbox", { name: "Review before merge" }),
+				await view.findByRole("radio", { name: "Approve & review" }),
 			),
 		);
-		const approveBox = view.getByRole("checkbox", {
-			name: "Approve",
+		const approveBox = view.getByRole("radio", {
+			name: "Approve & review",
 		}) as HTMLInputElement;
-		const archiveBox = view.getByRole("checkbox", {
+		const archiveBox = view.getByRole("switch", {
 			name: "Archive after merge",
 		}) as HTMLInputElement;
 		expect(approveBox.checked).toBe(true);
@@ -305,26 +314,26 @@ describe("App's plan decision replies", () => {
 		expect(sent?.body.archiveAfterMerge).toBe("true");
 	});
 
-	it("locks Review before merge on for Invasive plans with a badge while keeping Archive toggleable", async () => {
+	it("disables merging without review on Invasive plans and keeps Archive independent", async () => {
 		const view = await testing.openConversations([
 			conversation({
 				title: "Uploads",
 				messages: [message("agent", INVASIVE_PLAN)],
 			}),
 		]);
-		const reviewBox = (await view.findByRole("checkbox", {
-			name: "Review before merge",
+		const merge = (await view.findByRole("radio", {
+			name: "Approve & merge",
 		})) as HTMLInputElement;
-		const archiveBox = view.getByRole("checkbox", {
+		const review = view.getByRole("radio", {
+			name: "Approve & review",
+		}) as HTMLInputElement;
+		const archiveBox = view.getByRole("switch", {
 			name: "Archive after merge",
 		}) as HTMLInputElement;
-		expect(view.getByText("Required by Invasive")).toBeTruthy();
-		expect(reviewBox.checked).toBe(true);
-		await act(async () =>
-			fireEvent.click(view.getByRole("checkbox", { name: "Approve" })),
-		);
-		expect(reviewBox.checked).toBe(true);
-		expect(reviewBox.disabled).toBe(true);
+		expect(merge.disabled).toBe(true);
+		expect(view.getByText("Review required for this plan")).toBeTruthy();
+		await act(async () => fireEvent.click(review));
+		expect(review.checked).toBe(true);
 		expect(archiveBox.checked).toBe(false);
 		expect(archiveBox.disabled).toBe(false);
 		await act(async () => fireEvent.click(archiveBox));

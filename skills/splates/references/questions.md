@@ -21,7 +21,7 @@ them. A small choice that is cheap to undo (a retry count, a timeout, a limit,
 a default between two plausible values, all local to the repo) is one of
 these however many values are open: "when in doubt, ask" does not reach it.
 Pick, never ask it, and in a task note the pick and its alternative in
-`SPLATES.md` (under the `## Next` step it belongs to, or under `## Details` or
+`SPLATES.md` (under `## Details` or
 as a `Decision:` bullet under `## Timeline`, e.g. `- retry limit 3; 5 is the alternative`), since whoever resumes
 needs to know it was a choice. Note any other call there only when whoever
 resumes would need it.

@@ -79,7 +79,7 @@ describe("MediaAnnotate UI", () => {
 		expect(committed[1]?.end).toBe(23);
 	});
 
-	test("uses compact phone Add button and hides desktop title on narrow screens", () => {
+	test("shows title, Undo, and top-right Close on phone with compact Add button", () => {
 		setNarrow(true);
 		const ann = new MediaAnnotation({
 			kind: "video",
@@ -103,8 +103,157 @@ describe("MediaAnnotate UI", () => {
 			/>,
 		);
 
-		expect(page.queryByText("Final 9:16 edit · v3")).toBeNull();
+		expect(page.getByText("Final 9:16 edit · v3")).toBeTruthy();
+		expect(page.getByRole("button", { name: "Undo" })).toBeTruthy();
+		expect(page.getByRole("button", { name: "close" })).toBeTruthy();
 		expect(page.getByRole("button", { name: "Add 1" })).toBeTruthy();
+	});
+
+	test("supports video transport (-1f/+1f/Loop), playhead scrub cap in Range mode, range edge resize, right-edge callout flip, and Enter vs Cmd+Enter", async () => {
+		setNarrow(false);
+		const ann = new MediaAnnotation({
+			kind: "video",
+			title: "Final 9:16 edit",
+			version: "v3",
+			url: "/edit-v3.mp4",
+			duration: 34,
+		});
+		ann.seek(12);
+		ann.use("box");
+		// Near right edge so desktop callout flips left.
+		ann.pressFrame(new Position(0.65, 0.4));
+		ann.moveFrame(new Position(0.95, 0.6));
+		ann.releaseFrame();
+		ann.write(0, "Right-edge caption");
+
+		ann.use("range");
+		ann.pressTimeline(18);
+		ann.moveTimeline(23);
+		ann.releaseTimeline();
+		ann.write(1, "Hold drop");
+		ann.select(0);
+
+		let committed: PendingMediaNote[] = [];
+		const page = render(
+			<MediaAnnotate
+				annotation={ann}
+				onCommit={(notes) => {
+					committed = notes;
+				}}
+				onCancel={() => {}}
+			/>,
+		);
+
+		const callout = page.baseElement.querySelector<HTMLElement>(
+			'[data-slot="frame-callout"]',
+		);
+		expect(callout?.dataset.side).toBe("left");
+
+		const beforeStep = ann.currentTime;
+		fireEvent.click(page.getByRole("button", { name: "Step forward 1 frame" }));
+		expect(ann.currentTime).toBeCloseTo(beforeStep + 1 / 30, 3);
+		fireEvent.click(page.getByRole("button", { name: "Step back 1 frame" }));
+		expect(ann.currentTime).toBeCloseTo(beforeStep, 3);
+
+		expect(page.queryByRole("button", { name: /Loop/ })).toBeNull();
+		fireEvent.click(page.getByRole("button", { name: "Select note 2" }));
+		const loopBtn = page.getByRole("button", { name: "Loop 0:18–0:23" });
+		expect(loopBtn.getAttribute("aria-pressed")).toBe("false");
+		fireEvent.click(loopBtn);
+		expect(loopBtn.getAttribute("aria-pressed")).toBe("true");
+
+		const timeline = page.getByRole("slider", { name: "Video timeline" });
+		timeline.getBoundingClientRect = () =>
+			({
+				left: 0,
+				top: 0,
+				width: 340,
+				height: 40,
+				right: 340,
+				bottom: 40,
+				x: 0,
+				y: 0,
+				toJSON: () => {},
+			}) as DOMRect;
+		const scrubCap = page.getByRole("slider", { name: "Scrub playhead" });
+		fireEvent.pointerDown(scrubCap, { clientX: 100, button: 0, pointerId: 1 });
+		fireEvent.pointerMove(scrubCap, { clientX: 100, buttons: 1, pointerId: 1 });
+		fireEvent.pointerUp(scrubCap, { pointerId: 1 });
+		expect(ann.currentTime).toBeCloseTo(10, 1);
+		expect(ann.marks).toHaveLength(2);
+
+		const endHandle = page.getByRole("slider", {
+			name: "Adjust end of note 2",
+		});
+		fireEvent.pointerDown(endHandle, { clientX: 230, button: 0, pointerId: 2 });
+		fireEvent.pointerMove(endHandle, {
+			clientX: 260,
+			buttons: 1,
+			pointerId: 2,
+		});
+		fireEvent.pointerUp(endHandle, { pointerId: 2 });
+		expect(ann.marks[1]?.end).toBeCloseTo(26, 1);
+
+		const input = page.getByLabelText("Note on mark 2");
+		fireEvent.keyDown(input, { key: "Enter" });
+		expect(committed).toHaveLength(0);
+		fireEvent.keyDown(input, { key: "Enter", metaKey: true });
+		await waitFor(() => expect(committed).toHaveLength(2));
+	});
+
+	test("renders single-clip audio full-width with scrub ruler, -5s/+5s transport, numbered range badge, and range handles", () => {
+		setNarrow(false);
+		const ann = new MediaAnnotation({
+			kind: "audio",
+			title: "Voiceover mix",
+			version: "v2",
+			url: "/voiceover.mp3",
+			duration: 42,
+		});
+		ann.use("point");
+		ann.pressTimeline(9);
+		ann.write(0, "Breath pop");
+		ann.use("range");
+		ann.pressTimeline(18);
+		ann.moveTimeline(26);
+		ann.releaseTimeline();
+		ann.write(1, "Duck music bed -3 dB");
+
+		const page = render(
+			<MediaAnnotate
+				annotation={ann}
+				onCommit={() => {}}
+				onCancel={() => {}}
+			/>,
+		);
+
+		expect(
+			page.getByRole("slider", { name: "Audio waveform timeline" }),
+		).toBeTruthy();
+		expect(page.getByRole("button", { name: "Note 2 badge" })).toBeTruthy();
+		expect(page.getByRole("button", { name: "Loop 0:18–0:26" })).toBeTruthy();
+
+		const ruler = page.getByRole("slider", { name: "Audio scrub ruler" });
+		ruler.getBoundingClientRect = () =>
+			({
+				left: 0,
+				top: 0,
+				width: 420,
+				height: 24,
+				right: 420,
+				bottom: 24,
+				x: 0,
+				y: 0,
+				toJSON: () => {},
+			}) as DOMRect;
+		fireEvent.pointerDown(ruler, { clientX: 140, button: 0, pointerId: 1 });
+		expect(ann.currentTime).toBeCloseTo(14, 1);
+		expect(ann.marks).toHaveLength(2);
+
+		fireEvent.click(page.getByRole("button", { name: "Forward 5 seconds" }));
+		expect(ann.currentTime).toBeCloseTo(19, 1);
+		fireEvent.click(page.getByRole("button", { name: "Back 5 seconds" }));
+		expect(ann.currentTime).toBeCloseTo(14, 1);
 	});
 
 	test("renders audio annotator with Point/Range tools and one row per stem", () => {

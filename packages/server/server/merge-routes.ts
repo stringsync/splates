@@ -204,7 +204,7 @@ export function unreviewedWhy(talks: readonly Conversation[]): string | null {
 			: hold === "invasive"
 				? "This plan carries the Invasive tag, so it lands only after the user approves a merge review"
 				: "The user approved this plan with Approve & review, so it lands only after they approve a merge review";
-	return `${lead}: send the Ready to merge report, keeping \`- [ ] Show the user before merging\` under \`## Next\`, and end your turn; merge once they reply \`[SPLATES MERGE]\`.`;
+	return `${lead}: send the Ready to merge report and end your turn; merge once they reply \`[SPLATES MERGE]\`.`;
 }
 
 /** Gives a task the server's merge holds back to the `splates merge` that asked. */

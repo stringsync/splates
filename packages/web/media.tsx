@@ -6,15 +6,21 @@ import {
 	type JSX,
 	type MouseEvent,
 	type ReactNode,
+	useContext,
 	useState,
 } from "react";
 import { fileUrl } from "./api";
+import { Composing } from "./composing";
 import { useImagePreviewsExpanded } from "./image-previews";
 import { InlineHtmlArtifact } from "./inline-artifact";
-import { ITEM, type Shown, useLightbox } from "./lightbox";
-
-/** The recordings a todo or a task may hold, by extension; `dev.ts` serves them. */
-const VIDEO = /\.(mp4|webm|mov)$/i;
+import {
+	InlineAudioCard,
+	InlineVideoCard,
+	isAudioPath,
+	isVideoPath,
+} from "./inline-media";
+import { ITEM, nameOf, type Shown, useLightbox } from "./lightbox";
+import { useMediaAnnotate } from "./media-annotate";
 
 /** How many thumbnails a gallery card shows before counting the rest. */
 const THUMBS = 3;
@@ -64,7 +70,9 @@ export function Gallery({
 	const [failed, setFailed] = useState<ReadonlySet<string>>(new Set());
 	const [sizes, setSizes] = useState<Readonly<Record<string, string>>>({});
 	const expanded = useImagePreviewsExpanded();
+	const composer = useContext(Composing);
 	const { open, lightbox } = useLightbox();
+	const mediaAnnotator = useMediaAnnotate();
 	const artifacts = items.flatMap((item) => {
 		const parsed = parseInlineArtifactRef(item.src);
 		return parsed === null ? [] : [{ ...parsed, alt: item.alt }];
@@ -75,11 +83,25 @@ export function Gallery({
 	const local = nonArtifacts.filter((item) => item.src.startsWith("/"));
 	const held = local.filter((item) => !failed.has(item.src));
 	const lost = local.filter((item) => failed.has(item.src));
-	const shown = held.map(
+	const playable = held
+		.filter((item) => isVideoPath(item.src) || isAudioPath(item.src))
+		.map((item) => ({
+			src: item.src,
+			shown: {
+				url: fileUrl(item.src),
+				alt: item.alt,
+				video: isVideoPath(item.src),
+				audio: isAudioPath(item.src),
+			} satisfies Shown,
+		}));
+	const heldImages = held.filter(
+		(item) => !isVideoPath(item.src) && !isAudioPath(item.src),
+	);
+	const shown = heldImages.map(
 		(item): Shown => ({
 			url: fileUrl(item.src),
 			alt: item.alt,
-			video: VIDEO.test(item.src),
+			video: false,
 		}),
 	);
 	const fail = (src: string) => setFailed((before) => new Set(before).add(src));
@@ -87,19 +109,31 @@ export function Gallery({
 		setSizes((before) =>
 			before[src] === size ? before : { ...before, [src]: size },
 		);
+	const annotateMedia = async (
+		item: Shown,
+		duration: number | undefined,
+	): Promise<void> => {
+		if (composer?.addMediaNotes === undefined) {
+			return;
+		}
+		const notes = await mediaAnnotator.open({
+			kind: item.audio ? "audio" : "video",
+			title: item.alt || nameOf(item),
+			url: item.url,
+			duration,
+		});
+		if (notes.length > 0) {
+			composer.addMediaNotes(notes);
+		}
+	};
 	const first = shown[0];
-	const firstSrc = held[0]?.src;
+	const firstSrc = heldImages[0]?.src;
 	const many = shown.length > 1;
-	const recordings = shown.every((item) => item.video);
-	const kind = recordings ? "recording" : "image";
-	const title = many
-		? `${shown.length} ${recordings ? "recordings" : "images"}`
-		: first?.alt || (first?.video ? "Recording" : "Image");
+	const kind = "image";
+	const title = many ? `${shown.length} images` : first?.alt || "Image";
 	const detail = many
 		? shown.map((item) => item.alt || kind).join(" · ")
-		: first?.video
-			? "Recording"
-			: ((firstSrc !== undefined ? sizes[firstSrc] : undefined) ?? "Image");
+		: ((firstSrc !== undefined ? sizes[firstSrc] : undefined) ?? "Image");
 	const onClick = (event: MouseEvent<HTMLElement>) => {
 		const thumb = event.currentTarget.querySelector(`[${ITEM}]`);
 		if (thumb) {
@@ -128,44 +162,31 @@ export function Gallery({
 					or too large to display.]
 				</span>
 			))}
+			{playable.map(({ src, shown: mediaItem }, at) =>
+				mediaItem.audio ? (
+					<InlineAudioCard
+						// biome-ignore lint/suspicious/noArrayIndexKey: a run may show one file twice, and it never reorders
+						key={`${src}:${at}`}
+						item={mediaItem}
+						onAnnotate={(duration) => void annotateMedia(mediaItem, duration)}
+						onError={() => fail(src)}
+					/>
+				) : (
+					<InlineVideoCard
+						// biome-ignore lint/suspicious/noArrayIndexKey: a run may show one file twice, and it never reorders
+						key={`${src}:${at}`}
+						item={mediaItem}
+						onFullscreen={open}
+						onAnnotate={(duration) => void annotateMedia(mediaItem, duration)}
+						onError={() => fail(src)}
+					/>
+				),
+			)}
 			{first && expanded ? (
 				<div className="my-2 flex min-w-0 flex-wrap items-start gap-2">
 					{shown.map((item, at) => {
-						const src = held[at]?.src ?? "";
+						const src = heldImages[at]?.src ?? "";
 						const size = sizes[src];
-						if (item.video) {
-							return (
-								<span
-									// biome-ignore lint/suspicious/noArrayIndexKey: a run may show one file twice, and it never reorders
-									key={at}
-									{...{ [ITEM]: JSON.stringify(item) }}
-									className="group/media relative flex min-w-0 max-w-full flex-col overflow-hidden rounded-lg border bg-card text-card-foreground"
-								>
-									{/* biome-ignore lint/a11y/useMediaCaption: an agent's screen recording has no captions to give */}
-									<video
-										src={item.url}
-										title={item.alt}
-										controls
-										preload="metadata"
-										onError={() => fail(src)}
-										className="block h-auto max-h-96 max-w-full"
-									/>
-									<button
-										type="button"
-										aria-label={`view ${item.alt || "recording"}`}
-										onClick={(event) => open(event.currentTarget)}
-										className="absolute top-2 right-2 flex size-7 cursor-zoom-in items-center justify-center rounded-md bg-black/60 text-white opacity-0 transition-opacity group-hover/media:opacity-100 focus-visible:opacity-100"
-									>
-										<Maximize2Icon className="size-3.5" />
-									</button>
-									{item.alt && (
-										<span className="truncate border-t px-2.5 py-1.5 text-muted-foreground text-xs">
-											{item.alt}
-										</span>
-									)}
-								</span>
-							);
-						}
 						return (
 							<button
 								// biome-ignore lint/suspicious/noArrayIndexKey: a run may show one file twice, and it never reorders
@@ -230,35 +251,25 @@ export function Gallery({
 											: "hidden"
 									}
 								>
-									{at < THUMBS &&
-										(item.video ? (
-											<video
-												src={item.url}
-												title={item.alt}
-												preload="metadata"
-												muted
-												onError={() => fail(held[at]?.src ?? "")}
-												className="size-full object-cover object-top"
-											/>
-										) : (
-											<img
-												src={item.url}
-												alt={item.alt}
-												loading="lazy"
-												onLoad={(event) => {
-													const { naturalWidth, naturalHeight } =
-														event.currentTarget;
-													if (naturalWidth > 0) {
-														recordSize(
-															held[at]?.src ?? "",
-															`${naturalWidth}×${naturalHeight}`,
-														);
-													}
-												}}
-												onError={() => fail(held[at]?.src ?? "")}
-												className="size-full object-cover object-top"
-											/>
-										))}
+									{at < THUMBS && (
+										<img
+											src={item.url}
+											alt={item.alt}
+											loading="lazy"
+											onLoad={(event) => {
+												const { naturalWidth, naturalHeight } =
+													event.currentTarget;
+												if (naturalWidth > 0) {
+													recordSize(
+														heldImages[at]?.src ?? "",
+														`${naturalWidth}×${naturalHeight}`,
+													);
+												}
+											}}
+											onError={() => fail(heldImages[at]?.src ?? "")}
+											className="size-full object-cover object-top"
+										/>
+									)}
 									{at === THUMBS - 1 && shown.length > THUMBS && (
 										<span className="absolute inset-0 flex items-center justify-center bg-black/55 font-medium text-sm text-white">
 											+{shown.length - THUMBS + 1}
@@ -283,6 +294,7 @@ export function Gallery({
 				)
 			)}
 			{lightbox}
+			{mediaAnnotator.annotate}
 		</>
 	);
 }

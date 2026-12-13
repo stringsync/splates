@@ -1,10 +1,12 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import {
 	AppWindowIcon,
+	AudioLinesIcon,
 	ChevronLeftIcon,
 	ChevronRightIcon,
 	DownloadIcon,
 	ExternalLinkIcon,
+	FolderOpenIcon,
 	Maximize2Icon,
 	Minimize2Icon,
 	PencilIcon,
@@ -27,7 +29,7 @@ import {
 	useAnnotatePopupStyle,
 } from "./annotate-board";
 import { Annotation } from "./annotation";
-import { answered, WAITS } from "./api";
+import { answered, revealFile, WAITS } from "./api";
 import { Composing } from "./composing";
 import { type MarkUpInPlace, nameOf, type Shown } from "./lightbox";
 import {
@@ -44,6 +46,7 @@ import {
 	toggleMediaPlayback,
 } from "./media-annotate-board";
 import { MediaAnnotation, type PendingMediaNote } from "./media-annotation";
+import { filePathOf, revealLabel, useServerHost } from "./server-host";
 
 /** Where an SVG is kept, which cannot be marked up. */
 const SVG = /\.svg$/i;
@@ -111,15 +114,22 @@ export function Lightbox({
 	}, [shown?.html, editing]);
 
 	const narrow = useNarrow();
+	const serverHost = useServerHost();
 	const annotateStyle = useAnnotatePopupStyle();
-	const videoMarkable = Boolean(composer?.addMediaNotes && shown?.video);
+	const mediaMarkable = Boolean(
+		composer?.addMediaNotes && (shown?.video || shown?.audio),
+	);
 	const imageMarkable =
 		(composer !== null || markUpInPlace !== undefined) &&
 		shown !== undefined &&
 		!shown.video &&
+		!shown.audio &&
 		!shown.html &&
 		!SVG.test(nameOf(shown));
-	const markable = imageMarkable || videoMarkable;
+	const markable = imageMarkable || mediaMarkable;
+	const shownFilePath = shown !== undefined ? filePathOf(shown.url) : null;
+	const canReveal = serverHost.local && shownFilePath !== null;
+	const revealTitle = revealLabel(serverHost.platform);
 
 	const startMarkUp = async (item: Shown) => {
 		if (
@@ -129,14 +139,14 @@ export function Lightbox({
 		) {
 			return;
 		}
-		if (item.video) {
+		if (item.video || item.audio) {
 			if (composer?.addMediaNotes === undefined) {
 				return;
 			}
 			setFitControl(null);
 			setMediaEditing(
 				new MediaAnnotation({
-					kind: "video",
+					kind: item.audio ? "audio" : "video",
 					title: item.alt || nameOf(item),
 					url: item.url,
 				}),
@@ -318,16 +328,24 @@ export function Lightbox({
 							<>
 								<DialogPrimitive.Title className="sr-only">
 									{shown.alt ||
-										(shown.html ? "page" : shown.video ? "recording" : "image")}
+										(shown.html
+											? "page"
+											: shown.audio
+												? "audio"
+												: shown.video
+													? "recording"
+													: "image")}
 								</DialogPrimitive.Title>
 								<LightboxHeader
 									title={
 										shown.alt ||
 										(shown.html
 											? "Preview"
-											: shown.video
-												? "Recording"
-												: "Image")
+											: shown.audio
+												? "Audio"
+												: shown.video
+													? "Recording"
+													: "Image")
 									}
 									meta={
 										<>
@@ -347,6 +365,7 @@ export function Lightbox({
 									center={
 										!narrow &&
 										!shown.video &&
+										!shown.audio &&
 										!shown.html &&
 										fitControl !== null ? (
 											<FitSegments control={fitControl} />
@@ -368,6 +387,20 @@ export function Lightbox({
 													>
 														<PencilIcon />
 														<span>Mark up</span>
+													</Button>
+												)}
+												{canReveal && shownFilePath !== null && (
+													<Button
+														variant="ghost"
+														size="icon-sm"
+														aria-label={revealTitle}
+														title={revealTitle}
+														onClick={() =>
+															void revealFile(shownFilePath).catch(() => {})
+														}
+														className={LIGHTBOX_ACTION}
+													>
+														<FolderOpenIcon />
 													</Button>
 												)}
 												<a
@@ -423,6 +456,33 @@ export function Lightbox({
 											referrerPolicy="no-referrer"
 											className="min-h-0 w-full flex-1 bg-white sm:rounded-xl sm:border sm:border-white/10 sm:shadow-2xl"
 										/>
+									</div>
+								) : shown.audio ? (
+									// biome-ignore lint/a11y/useKeyWithClickEvents: keyboard handled on dialog popup
+									// biome-ignore lint/a11y/noStaticElementInteractions: clicking dark stage around audio closes
+									<div
+										onClick={(event) =>
+											closeBackdrop(event.target, event.currentTarget)
+										}
+										className="flex min-h-0 w-full flex-1 items-center justify-center p-4 sm:p-8"
+									>
+										<div className="flex w-full max-w-lg flex-col items-center gap-4 rounded-2xl border border-white/10 bg-[#18181d] p-6 shadow-2xl">
+											<div className="flex size-14 items-center justify-center rounded-2xl bg-white/10 text-white/85">
+												<AudioLinesIcon className="size-7" />
+											</div>
+											<div className="max-w-full truncate font-medium text-base text-white">
+												{shown.alt || nameOf(shown)}
+											</div>
+											{/* biome-ignore lint/a11y/useMediaCaption: an agent's audio render has no caption track */}
+											<audio
+												key={shown.url}
+												src={shown.url}
+												title={shown.alt}
+												controls
+												autoPlay
+												className="w-full"
+											/>
+										</div>
 									</div>
 								) : shown.video ? (
 									// biome-ignore lint/a11y/useKeyWithClickEvents: keyboard handled on dialog popup
@@ -510,9 +570,22 @@ export function Lightbox({
 								{narrow && (
 									<MobileActionDock
 										shown={shown}
-										fitControl={!shown.video && !shown.html ? fitControl : null}
+										fitControl={
+											!shown.video && !shown.audio && !shown.html
+												? fitControl
+												: null
+										}
 										markable={markable}
 										onMarkUp={() => void startMarkUp(shown).catch(() => {})}
+										reveal={
+											canReveal && shownFilePath !== null
+												? {
+														label: revealTitle,
+														onReveal: () =>
+															void revealFile(shownFilePath).catch(() => {}),
+													}
+												: null
+										}
 									/>
 								)}
 							</>
@@ -560,11 +633,13 @@ function MobileActionDock({
 	fitControl,
 	markable,
 	onMarkUp,
+	reveal,
 }: {
 	shown: Shown;
 	fitControl: FitControl | null;
 	markable: boolean;
 	onMarkUp: () => void;
+	reveal: { label: string; onReveal: () => void } | null;
 }): JSX.Element {
 	const nextFit = fitControl?.fit === "width" ? "all" : "width";
 	const fitLabel = nextFit === "all" ? "Fit all" : "Fit width";
@@ -610,12 +685,27 @@ function MobileActionDock({
 					<span>Mark up</span>
 				</button>
 			)}
+			{reveal !== null && (
+				<button
+					type="button"
+					aria-label={reveal.label}
+					title={reveal.label}
+					onClick={reveal.onReveal}
+					className={cn(squareClass, "ml-auto size-11 rounded-[11px]")}
+				>
+					<FolderOpenIcon aria-hidden className="size-[18px]" />
+				</button>
+			)}
 			<a
 				href={shown.url}
 				download={nameOf(shown)}
 				aria-label="download"
 				title="Download"
-				className={cn(squareClass, "ml-auto size-11 rounded-[11px]")}
+				className={cn(
+					squareClass,
+					reveal === null && "ml-auto",
+					"size-11 rounded-[11px]",
+				)}
 			>
 				<DownloadIcon aria-hidden className="size-[18px]" />
 			</a>
@@ -664,7 +754,7 @@ function Thumbnails({
 					// biome-ignore lint/suspicious/noArrayIndexKey: the strip is the document's media in order, which never reorders
 					key={at}
 					type="button"
-					aria-label={`show ${item.alt || (item.html ? "page" : item.video ? "recording" : "image")}`}
+					aria-label={`show ${item.alt || (item.html ? "page" : item.audio ? "audio" : item.video ? "recording" : "image")}`}
 					aria-current={at === index}
 					ref={(button) => {
 						if (at === index) {
@@ -684,6 +774,13 @@ function Thumbnails({
 							<AppWindowIcon aria-hidden className="size-4" />
 							<span className="max-w-full truncate px-1 font-semibold text-[9px] tracking-wide">
 								HTML
+							</span>
+						</span>
+					) : item.audio ? (
+						<span className="flex size-full flex-col items-center justify-center gap-0.5 bg-neutral-900 text-white/85">
+							<AudioLinesIcon aria-hidden className="size-4" />
+							<span className="max-w-full truncate px-1 font-semibold text-[9px] tracking-wide">
+								AUDIO
 							</span>
 						</span>
 					) : item.video ? (

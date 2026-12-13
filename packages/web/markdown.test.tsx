@@ -188,7 +188,9 @@ describe("Markdown", () => {
 		);
 
 		await act(async () =>
-			fireEvent.click(page.getByRole("button", { name: "view 2 recordings" })),
+			fireEvent.click(
+				page.getByRole("button", { name: "Fullscreen first run" }),
+			),
 		);
 		const lightbox = await waitFor(() => page.getByRole("dialog"));
 		expect(lightbox.textContent).toContain("first run1 of 2");
@@ -210,7 +212,7 @@ describe("Markdown", () => {
 		await waitFor(() => expect(page.queryByRole("dialog")).toBeNull());
 	});
 
-	it("draws a run of media as one gallery card, and one alone as a card of one", () => {
+	it("draws a run of recordings as inline playable cards alongside prose", () => {
 		const page = render(
 			<Markdown
 				text={
@@ -219,17 +221,23 @@ describe("Markdown", () => {
 			/>,
 		);
 
-		// The test page serves no files, so recordings stand in for screenshots.
-		const run = page.getByRole("button", { name: "view 3 recordings" });
-		expect(run.textContent).toContain("the band · the page · the desk");
-		expect(run.querySelectorAll("video")).toHaveLength(3);
-		expect(page.getByRole("button", { name: "view lone" })).toBeTruthy();
+		expect(page.container.querySelectorAll("video")).toHaveLength(4);
+		expect(
+			page.getByRole("button", { name: "Fullscreen the band" }),
+		).toBeTruthy();
+		expect(
+			page.getByRole("button", { name: "Fullscreen the page" }),
+		).toBeTruthy();
+		expect(
+			page.getByRole("button", { name: "Fullscreen the desk" }),
+		).toBeTruthy();
+		expect(page.getByRole("button", { name: "Fullscreen lone" })).toBeTruthy();
 		expect(page.container.textContent).toContain("Then this.");
 	});
 
-	it("renders each item inline when image previews are expanded, opening the lightbox on the one clicked", async () => {
+	it("renders recordings inline even when image previews are collapsed, opening the lightbox on Fullscreen", async () => {
 		const page = render(
-			<ImagePreviewsContext value={true}>
+			<ImagePreviewsContext value={false}>
 				<Markdown
 					text={"![first run](/abs/a.webm)\n\n![second run](/abs/b.mp4)"}
 				/>
@@ -247,7 +255,9 @@ describe("Markdown", () => {
 		).toBe(true);
 
 		await act(async () =>
-			fireEvent.click(page.getByRole("button", { name: "view second run" })),
+			fireEvent.click(
+				page.getByRole("button", { name: "Fullscreen second run" }),
+			),
 		);
 		const lightbox = await waitFor(() => page.getByRole("dialog"));
 		expect(lightbox.textContent).toContain("second run2 of 2");
@@ -259,7 +269,7 @@ describe("Markdown", () => {
 		);
 
 		await act(async () =>
-			fireEvent.click(page.getByRole("button", { name: "view 2 recordings" })),
+			fireEvent.click(page.getByRole("button", { name: "Fullscreen one" })),
 		);
 		const lightbox = await waitFor(() => page.getByRole("dialog"));
 		expect(lightbox.textContent).toContain("one1 of 2");

@@ -37,7 +37,7 @@ describe("TerminalBody", () => {
 			"After capture",
 		]);
 		expect(
-			container.querySelectorAll('button[aria-label^="view "]'),
+			container.querySelectorAll('button[aria-label^="Fullscreen "]'),
 		).toHaveLength(2);
 	});
 
@@ -123,7 +123,7 @@ describe("TerminalBody", () => {
 		const items = container.querySelectorAll(`[${ITEM}]`);
 		expect(items).toHaveLength(2);
 		expect(
-			container.querySelectorAll('button[aria-label^="view "]'),
+			container.querySelectorAll('button[aria-label^="Fullscreen "]'),
 		).toHaveLength(2);
 	});
 

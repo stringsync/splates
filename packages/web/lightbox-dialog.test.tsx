@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "bun:test";
 import { Composing } from "./composing";
 import { Lightbox } from "./lightbox-dialog";
+import { ServerHost } from "./server-host";
 import { fireEvent, render, waitFor, within } from "./testing-library";
 
 describe("Unified Lightbox", () => {
@@ -58,7 +59,6 @@ describe("Unified Lightbox", () => {
 				within(header).getByRole("group", { name: "Image fit" }),
 			).toBeTruthy();
 		});
-		// Nothing floats over the image stage itself.
 		expect(
 			within(viewer).queryByRole("button", { name: "Fit width" }),
 		).toBeNull();
@@ -66,7 +66,6 @@ describe("Unified Lightbox", () => {
 			within(viewer).queryByRole("button", { name: "Fit all" }),
 		).toBeNull();
 
-		// Clicking Fit width in the header switches the active state.
 		const fitGroup = within(header).getByRole("group", { name: "Image fit" });
 		const fitWidth = within(fitGroup).getByRole("button", {
 			name: "Fit width",
@@ -173,13 +172,11 @@ describe("Unified Lightbox", () => {
 			throw new Error("header or mobile dock missing");
 		}
 
-		// Close is isolated in the header at 48px (`size-12`), with no sibling buttons.
 		const closeBtn = within(header).getByRole("button", { name: "close" });
 		expect(closeBtn.className).toContain("size-12");
 		expect(within(header).getAllByRole("button")).toHaveLength(1);
 		expect(within(header).queryByRole("link")).toBeNull();
 
-		// Fit, Mark up, and Pop out live in the bottom thumb dock at 44px (`h-11` / `size-11`).
 		const fitBtn = await waitFor(() =>
 			within(dock).getByRole("button", { name: "Fit all" }),
 		);
@@ -194,7 +191,6 @@ describe("Unified Lightbox", () => {
 		expect(download.className).toContain("size-11");
 		expect(download.getAttribute("download")).toBeTruthy();
 
-		// Tapping Fit all switches to Fit width.
 		fireEvent.click(fitBtn);
 		await waitFor(() => {
 			expect(
@@ -202,7 +198,6 @@ describe("Unified Lightbox", () => {
 			).toBeTruthy();
 		});
 
-		// Gallery arrows use 48px (`size-12`) hit areas and step items.
 		const prevBtn = within(dialog).getByRole("button", { name: "previous" });
 		const nextBtn = within(dialog).getByRole("button", { name: "next" });
 		expect(prevBtn.className).toContain("size-12");
@@ -327,5 +322,69 @@ describe("Unified Lightbox", () => {
 		});
 		expect(collected[0]).toHaveLength(1);
 		expect(closed).toBe(1);
+	});
+
+	it("supports audio playback, audio thumbnail tile, audio markup, and local-only Reveal button", async () => {
+		const collected: unknown[][] = [];
+		const page = render(
+			<ServerHost value={{ local: true, platform: "darwin" }}>
+				<Composing.Provider
+					value={{
+						addAttachment: async () => {},
+						addMediaNotes: (notes) => {
+							collected.push([...notes]);
+						},
+					}}
+				>
+					<Lightbox
+						items={[
+							{
+								url: "/api/file?path=%2Fabs%2Fvoice.mp3",
+								alt: "Voiceover mix",
+								video: false,
+								audio: true,
+							},
+							{
+								url: "/api/file?path=%2Fabs%2Fshot.png",
+								alt: "Screenshot",
+								video: false,
+							},
+						]}
+						index={0}
+						onIndex={() => {}}
+						onClose={() => {}}
+					/>
+				</Composing.Provider>
+			</ServerHost>,
+		);
+
+		const dialog = page.baseElement.querySelector<HTMLElement>(
+			'[data-slot="lightbox"]',
+		);
+		if (!dialog) {
+			throw new Error("lightbox did not open");
+		}
+		expect(dialog.querySelector("audio")).toBeTruthy();
+		expect(within(dialog).getByText("AUDIO")).toBeTruthy();
+		expect(
+			within(dialog).getByRole("button", { name: "Reveal in Finder" }),
+		).toBeTruthy();
+
+		fireEvent.click(within(dialog).getByRole("button", { name: "Mark up" }));
+		const annotator = await waitFor(() => {
+			const el = page.baseElement.querySelector<HTMLElement>(
+				'[data-slot="media-annotate"]',
+			);
+			if (!el) {
+				throw new Error("audio annotator did not open");
+			}
+			return el;
+		});
+		expect(
+			within(annotator).getByRole("button", { name: "Point" }),
+		).toBeTruthy();
+		expect(
+			within(annotator).getByRole("button", { name: "Range" }),
+		).toBeTruthy();
 	});
 });

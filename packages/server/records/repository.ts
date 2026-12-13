@@ -21,6 +21,7 @@ import { Adherence, Outcomes } from "../stats";
 import { FsStorage, type Storage } from "../storage";
 import { WorktreeService } from "../tasks";
 import { Shell } from "../terminal";
+import { WorkflowStore } from "../workflows";
 import { Format } from "./format";
 import { Journal } from "./journal";
 import { LeaseLock } from "./lease-lock";
@@ -79,6 +80,8 @@ export interface Repository {
 	shell: Shell;
 	journal: Journal;
 	tasks: Tasks;
+	/** Checked-in workflow versions, notes, single-owner runs, and one-offs. */
+	workflows: WorkflowStore;
 	/** How each task on this machine ended, which a merge reads its findings from. */
 	outcomes: Outcomes;
 	/** Every splates project on this machine, which `splates init` joins this one to. */
@@ -465,5 +468,10 @@ export async function openRepository(
 		shell: new Shell({ ps }),
 		journal: new Journal(storage, config.logCapacity, { ps }),
 		tasks: new Tasks(store),
+		workflows: new WorkflowStore(storage, {
+			fs,
+			root,
+			headCommit: () => git.head(root).catch(() => null),
+		}),
 	};
 }

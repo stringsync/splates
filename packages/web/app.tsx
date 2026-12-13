@@ -58,6 +58,7 @@ import { shownProject, useProjectName } from "./project-places";
 import type { Found } from "./search";
 import { SearchDialog } from "./search-dialog";
 import { searchedIn } from "./searched-in";
+import { ServerHost } from "./server-host";
 import { CATEGORIES, type Category, type Settings } from "./settings";
 import { OpenSettingsContext } from "./settings-open";
 import { SettingsPage } from "./settings-page";
@@ -405,214 +406,241 @@ export function App({
 	const header = <AppHeader name={name} offline={offline} />;
 
 	return (
-		<FinishedReferencesProvider
-			moved={`${snapshot?.root ?? ""}:${tasks.map((task) => task.task).join("\n")}`}
+		<ServerHost
+			value={{
+				local: snapshot?.local ?? false,
+				platform: snapshot?.platform ?? "darwin",
+			}}
 		>
-			<SetupProvider creds={snapshot?.creds ?? null}>
-				<FreshnessContext value={freshness}>
-					<OpenerContext value={editorOpener}>
-						<PageReadingsContext value={readings}>
-							<SnapshotExpecting value={feed}>
-								<Talking feed={talk}>
-									<StepsPopOutHost talk={talk} drafts={drafts}>
-										<Lanes value={searched.lanes}>
-											{available && snapshot !== null && (
-												<Notifications
+			<FinishedReferencesProvider
+				moved={`${snapshot?.root ?? ""}:${tasks.map((task) => task.task).join("\n")}`}
+			>
+				<SetupProvider creds={snapshot?.creds ?? null}>
+					<FreshnessContext value={freshness}>
+						<OpenerContext value={editorOpener}>
+							<PageReadingsContext value={readings}>
+								<SnapshotExpecting value={feed}>
+									<Talking feed={talk}>
+										<StepsPopOutHost talk={talk} drafts={drafts}>
+											<Lanes value={searched.lanes}>
+												{available && snapshot !== null && (
+													<Notifications
+														feed={talk}
+														tasks={snapshot.tasks}
+														todos={snapshot.todos}
+														settings={settings}
+														onOpen={openConversation}
+													/>
+												)}
+												<DispatchingProvider
 													feed={talk}
-													tasks={snapshot.tasks}
-													todos={snapshot.todos}
-													settings={settings}
-													onOpen={openConversation}
-												/>
-											)}
-											<DispatchingProvider
-												feed={talk}
-												drafts={drafts}
-												tasks={tasks}
-												open={openConversation}
-											>
-												<Trunk value={snapshot?.trunk ?? null}>
-													<ReviewChanges value={review}>
-														<WatchBackground value={watch}>
-															<WatchMerge value={watchMerge}>
-																<WatchShipStep value={watchShip}>
-																	<NestedPanesContext value={nested}>
-																		<ToggleTerminal
-																			value={
-																				shown === null ? null : toggleTerminal
-																			}
-																		>
-																			<ShellRunning value={shellRunning}>
-																				<ShowTerminal
-																					value={
-																						available ? revealTerminal : null
-																					}
-																				>
-																					<OpenTerminalPage
+													drafts={drafts}
+													tasks={tasks}
+													open={openConversation}
+												>
+													<Trunk value={snapshot?.trunk ?? null}>
+														<ReviewChanges value={review}>
+															<WatchBackground value={watch}>
+																<WatchMerge value={watchMerge}>
+																	<WatchShipStep value={watchShip}>
+																		<NestedPanesContext value={nested}>
+																			<ToggleTerminal
+																				value={
+																					shown === null ? null : toggleTerminal
+																				}
+																			>
+																				<ShellRunning value={shellRunning}>
+																					<ShowTerminal
 																						value={
-																							available ? openTerminal : null
+																							available ? revealTerminal : null
 																						}
 																					>
-																						<ShortcutSettings value={settings}>
-																							<PageShortcuts
-																								onPage={go}
-																								onBack={
-																									available ? visits.back : null
-																								}
-																								onForward={
-																									available
-																										? visits.forward
-																										: null
-																								}
-																								onSettings={() =>
-																									setSetting((was) => !was)
-																								}
-																								onTerminal={
-																									shown === null
-																										? null
-																										: () =>
-																												toggleTerminal(shown.id)
-																								}
-																							/>
-																							<OpenSettingsContext
-																								value={openSettings}
+																						<OpenTerminalPage
+																							value={
+																								available ? openTerminal : null
+																							}
+																						>
+																							<ShortcutSettings
+																								value={settings}
 																							>
-																								<TooltipProvider>
-																									<ConversationCheckpoint
-																										feed={talk}
-																										every={checkpointEvery}
-																										restartShown={
-																											checkpointRestartShown
-																										}
-																										reload={reload}
-																										autoRestart={autoRestart}
-																										timer={timer}
-																									>
-																										{setting ? (
-																											<SettingsPage
-																												settings={settings}
-																												wide={wide}
-																												picked={
-																													settingsCategory
-																												}
-																												onPick={
-																													setSettingsCategory
-																												}
-																												onClose={() =>
-																													setSetting(false)
-																												}
-																												onWelcome={() => {
-																													setSetting(false);
-																													go("welcome");
-																												}}
-																												project={name}
-																											/>
-																										) : (
-																											<>
-																												{wide ? (
-																													<DesktopApp
-																														page={page}
-																														open={open}
-																														go={go}
-																														name={name}
-																														bodies={bodies}
-																														opening={opening}
-																														paned={paned}
-																														available={
-																															available
-																														}
-																														snapshot={snapshot}
-																														outdated={outdated}
-																														offline={offline}
-																														talk={talk}
-																														drafts={drafts}
-																														terminals={
-																															terminals
-																														}
-																														menu={pageMenu}
-																														onSettings={() =>
-																															setSetting(true)
-																														}
-																													/>
-																												) : (
-																													<PhoneApp
-																														page={page}
-																														open={open}
-																														go={go}
-																														name={name}
-																														header={header}
-																														outdated={outdated}
-																														offline={offline}
-																														body={
-																															bodies ===
-																															null ? (
-																																opening
-																															) : (
-																																<div
-																																	className={
-																																		PHONE_PAGES[
-																																			page
-																																		]
-																																	}
-																																>
-																																	{bodies[page]}
-																																</div>
-																															)
-																														}
-																														available={
-																															available
-																														}
-																														waiting={
-																															counted
-																																? waiting
-																																: 0
-																														}
-																														snapshot={snapshot}
-																														talk={talk}
-																														drafts={drafts}
-																														terminals={
-																															terminals
-																														}
-																														pageMenu={pageMenu}
-																														onSettings={() =>
-																															setSetting(true)
-																														}
-																													/>
-																												)}
-																												{pane}
-																											</>
-																										)}
-																										<SearchDialog
-																											handle={searchDialog}
-																											searched={searched}
+																								<PageShortcuts
+																									onPage={go}
+																									onBack={
+																										available
+																											? visits.back
+																											: null
+																									}
+																									onForward={
+																										available
+																											? visits.forward
+																											: null
+																									}
+																									onSettings={() =>
+																										setSetting((was) => !was)
+																									}
+																									onTerminal={
+																										shown === null
+																											? null
+																											: () =>
+																													toggleTerminal(
+																														shown.id,
+																													)
+																									}
+																								/>
+																								<OpenSettingsContext
+																									value={openSettings}
+																								>
+																									<TooltipProvider>
+																										<ConversationCheckpoint
 																											feed={talk}
-																											pick={pick}
-																										/>
-																										<WelcomeLanding go={go} />
-																									</ConversationCheckpoint>
-																								</TooltipProvider>
-																							</OpenSettingsContext>
-																						</ShortcutSettings>
-																					</OpenTerminalPage>
-																				</ShowTerminal>
-																			</ShellRunning>
-																		</ToggleTerminal>
-																	</NestedPanesContext>
-																</WatchShipStep>
-															</WatchMerge>
-														</WatchBackground>
-													</ReviewChanges>
-												</Trunk>
-											</DispatchingProvider>
-										</Lanes>
-									</StepsPopOutHost>
-								</Talking>
-							</SnapshotExpecting>
-						</PageReadingsContext>
-					</OpenerContext>
-				</FreshnessContext>
-			</SetupProvider>
-		</FinishedReferencesProvider>
+																											every={checkpointEvery}
+																											restartShown={
+																												checkpointRestartShown
+																											}
+																											reload={reload}
+																											autoRestart={autoRestart}
+																											timer={timer}
+																										>
+																											{setting ? (
+																												<SettingsPage
+																													settings={settings}
+																													wide={wide}
+																													picked={
+																														settingsCategory
+																													}
+																													onPick={
+																														setSettingsCategory
+																													}
+																													onClose={() =>
+																														setSetting(false)
+																													}
+																													onWelcome={() => {
+																														setSetting(false);
+																														go("welcome");
+																													}}
+																													project={name}
+																												/>
+																											) : (
+																												<>
+																													{wide ? (
+																														<DesktopApp
+																															page={page}
+																															open={open}
+																															go={go}
+																															name={name}
+																															bodies={bodies}
+																															opening={opening}
+																															paned={paned}
+																															available={
+																																available
+																															}
+																															snapshot={
+																																snapshot
+																															}
+																															outdated={
+																																outdated
+																															}
+																															offline={offline}
+																															talk={talk}
+																															drafts={drafts}
+																															terminals={
+																																terminals
+																															}
+																															menu={pageMenu}
+																															onSettings={() =>
+																																setSetting(true)
+																															}
+																														/>
+																													) : (
+																														<PhoneApp
+																															page={page}
+																															open={open}
+																															go={go}
+																															name={name}
+																															header={header}
+																															outdated={
+																																outdated
+																															}
+																															offline={offline}
+																															body={
+																																bodies ===
+																																null ? (
+																																	opening
+																																) : (
+																																	<div
+																																		className={
+																																			PHONE_PAGES[
+																																				page
+																																			]
+																																		}
+																																	>
+																																		{
+																																			bodies[
+																																				page
+																																			]
+																																		}
+																																	</div>
+																																)
+																															}
+																															available={
+																																available
+																															}
+																															waiting={
+																																counted
+																																	? waiting
+																																	: 0
+																															}
+																															snapshot={
+																																snapshot
+																															}
+																															talk={talk}
+																															drafts={drafts}
+																															terminals={
+																																terminals
+																															}
+																															pageMenu={
+																																pageMenu
+																															}
+																															onSettings={() =>
+																																setSetting(true)
+																															}
+																														/>
+																													)}
+																													{pane}
+																												</>
+																											)}
+																											<SearchDialog
+																												handle={searchDialog}
+																												searched={searched}
+																												feed={talk}
+																												pick={pick}
+																											/>
+																											<WelcomeLanding go={go} />
+																										</ConversationCheckpoint>
+																									</TooltipProvider>
+																								</OpenSettingsContext>
+																							</ShortcutSettings>
+																						</OpenTerminalPage>
+																					</ShowTerminal>
+																				</ShellRunning>
+																			</ToggleTerminal>
+																		</NestedPanesContext>
+																	</WatchShipStep>
+																</WatchMerge>
+															</WatchBackground>
+														</ReviewChanges>
+													</Trunk>
+												</DispatchingProvider>
+											</Lanes>
+										</StepsPopOutHost>
+									</Talking>
+								</SnapshotExpecting>
+							</PageReadingsContext>
+						</OpenerContext>
+					</FreshnessContext>
+				</SetupProvider>
+			</FinishedReferencesProvider>
+		</ServerHost>
 	);
 }
 

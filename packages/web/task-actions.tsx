@@ -40,7 +40,7 @@ import { useArchive } from "./conversation-archive";
 import { lastReport } from "./conversation-names";
 import { Dispatching, OnIt } from "./dispatching";
 import { useExpectSnapshot } from "./expecting";
-import { HandOffMenu, RestartButton } from "./hand-off";
+import { HandOffButton, RestartButton } from "./hand-off";
 import { Refusal, useRefusal } from "./refusal";
 import { useRowRefusal } from "./row-refusal";
 import { StartItems, StartMenu } from "./start-menu";
@@ -267,7 +267,7 @@ function Revive({
 					refused={refuse}
 					className={half}
 				/>
-				<HandOffMenu
+				<HandOffButton
 					conversation={conversation}
 					refused={refuse}
 					className={half}

@@ -470,7 +470,6 @@ const AFTER_HINT =
  * `## Before` and `## After` (a queued task written that way) are lifted into
  * place; either way only the first paragraph is After, which the agent
  * sharpens after its first look, and the rest is `## Details`.
- * Its agent adds `## Next` when the work takes several commits.
  */
 function PLAN(task: string, words: string | null): string {
 	let before = "";

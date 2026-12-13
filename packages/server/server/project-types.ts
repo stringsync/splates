@@ -22,6 +22,7 @@ import type { SignalFunction, SignalRaise } from "../signals";
 import type { AgentSlots } from "../slots";
 import type { Snapshot } from "../tasks";
 import type { Machine } from "../workers";
+import type { WorkflowStore } from "../workflows";
 import type { Assets } from "./assets";
 import type { Behind, Release, Stuck } from "./release";
 import type { Replicas } from "./replicas";
@@ -43,7 +44,7 @@ export type Project = Pick<
 	| "branches"
 	| "lock"
 	| "premerge"
-> & { fs: Fs; ps: Ps; log: Logger };
+> & { fs: Fs; ps: Ps; log: Logger; workflows?: WorkflowStore };
 
 /**
  * What `dev` runs with: the machine's, not any project's, since it serves
@@ -196,6 +197,7 @@ export interface Served extends AsyncResource {
 	 */
 	listen: (heard: ProjectHeard) => Resource;
 	file: Handler;
+	revealFile: Handler;
 	open: Handler;
 	paths: Handler;
 	diff: Handler;
@@ -268,6 +270,30 @@ export interface Served extends AsyncResource {
 	changelog: Handler;
 	/** A picture from a project folder's `changelog/media`. */
 	changelogMedia: Handler;
+	/** Paginated workflow index (`All / Live now / One-offs`). */
+	listWorkflows: Handler;
+	/** Workflow detail and latest recorded version. */
+	getWorkflow: Handler;
+	/** Paginated version history for a workflow. */
+	listWorkflowVersions: Handler;
+	/** Step-level diff between two workflow versions. */
+	diffWorkflowVersions: Handler;
+	/** Paginated notes on a workflow or specific version. */
+	listWorkflowNotes: Handler;
+	/** Appends a note to a workflow or version. */
+	addWorkflowNote: Handler;
+	/** Paginated runs/chats for a workflow. */
+	listWorkflowRuns: Handler;
+	/** Paginated workflow runs across templates and one-offs. */
+	listRuns: Handler;
+	/** Starts a new workflow run from a template, prior run, or one-off steps. */
+	startRun: Handler;
+	/** Current run state and fresh active-step Markdown. */
+	getRun: Handler;
+	/** Quiet escape hatch that marks an external/user step done and wakes the owning conversation. */
+	completeRunStep: Handler;
+	/** Promotes a one-off run into a checked-in workflow template. */
+	promoteRun: Handler;
 	/** The targets the `ships` commands serve. */
 	shipTargets: Handler;
 	/** Each target's unshipped commit count, read apart from the targets. */
@@ -353,6 +379,10 @@ export interface Served extends AsyncResource {
 	) => Promise<Promise<void>[]>;
 	moveConversation: Handler;
 	promptConversation: Handler;
+	startUpload: Handler;
+	uploadChunk: Handler;
+	completeUpload: Handler;
+	cancelUpload: Handler;
 	addArtifact: Handler;
 	removeArtifact: Handler;
 	deleteArtifactVersion: Handler;

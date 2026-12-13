@@ -6,7 +6,14 @@ import type { ReapedCred } from "../creds";
 import { fail } from "../exit";
 import { mergeEstimates, quarantinedTests, TaskBranches } from "../merge";
 import type { Project, ProjectWatch } from "../server/shared";
-import { fileResponse, MEDIA_TYPES, refuse } from "../server/shared";
+import {
+	fileStreamResponse,
+	isLocal,
+	MEDIA_TYPES,
+	refuse,
+	revealCommand,
+} from "../server/shared";
+import type { LocalMediaStore } from "../uploads";
 import { type DeferResult, defer } from "./defer";
 import { parseDiff } from "./diff";
 import { editorOf } from "./editors";
@@ -27,17 +34,20 @@ export class TaskRoutes {
 	readonly #watch: ProjectWatch;
 	readonly #timer = new SystemTimer();
 	readonly #onCredsCleared?: (reaped: ReapedCred[]) => Promise<void> | void;
+	readonly #media: LocalMediaStore | null;
 
 	constructor(
 		project: Project,
 		conversations: ConversationList,
 		watch: ProjectWatch,
 		onCredsCleared?: (reaped: ReapedCred[]) => Promise<void> | void,
+		media: LocalMediaStore | null = null,
 	) {
 		this.#project = project;
 		this.#conversations = conversations;
 		this.#watch = watch;
 		this.#onCredsCleared = onCredsCleared;
+		this.#media = media;
 	}
 
 	/** The question cards a task's conversation asked that nobody has answered. */
@@ -55,36 +65,87 @@ export class TaskRoutes {
 	// task's plan, so the page, and whoever a tunnel lets reach it, can read
 	// nothing on this machine that was not put there on purpose.
 	readonly file = async (request: Request): Promise<Response> => {
-		const { tasks: queue, service, fs } = this.#project;
+		const { fs } = this.#project;
 		const params = new URL(request.url).searchParams;
 		const path = params.get("path") ?? "";
 		const type = MEDIA_TYPES[path.split(".").at(-1)?.toLowerCase() ?? ""];
-		let bytes =
-			queue.owns(path) || service.owns(path)
-				? await fs.readBytes(path).catch(() => null)
-				: null;
-		if (bytes === null && service.finished.owns(path)) {
+		const target = await this.resolveOwnedFile(path);
+		const stat =
+			target === null ? null : await fs.stat(target).catch(() => null);
+		if (target === null || stat === null || stat.isDirectory()) {
+			return refuse(404, "not_found", `nothing here shows ${path}`);
+		}
+		return fileStreamResponse(request, target, stat.size, fs, type, {});
+	};
+
+	// Reveals a served media file in Finder / Explorer / Files on this machine.
+	// Strictly local-only (`isLocal(host)`); remote/tunnel visitors are refused.
+	readonly revealFile = async (request: Request): Promise<Response> => {
+		if (!isLocal(request.headers.get("host") ?? "")) {
+			return refuse(
+				403,
+				"forbidden",
+				"revealing files is only available on this machine",
+			);
+		}
+		const { ps } = this.#project;
+		const body = (await request.json().catch(() => ({}))) as {
+			path?: unknown;
+		};
+		const path = typeof body.path === "string" ? body.path : "";
+		const resolved = await this.resolveOwnedFile(path);
+		if (resolved === null) {
+			return refuse(404, "not_found", `nothing here shows ${path}`);
+		}
+		const argv = revealCommand(ps.platform, resolved, dirname(resolved));
+		if (argv === null) {
+			return refuse(
+				501,
+				"unsupported",
+				`revealing files is not supported on ${ps.platform}`,
+			);
+		}
+		const { exitCode } = await ps
+			.spawnCapture(argv)
+			.catch(() => ({ exitCode: null }));
+		if (exitCode !== 0) {
+			return refuse(
+				503,
+				"reveal_failed",
+				`\`${argv[0]}\` could not reveal ${basename(resolved)}`,
+			);
+		}
+		return new Response(null, { status: 204 });
+	};
+
+	/** Resolves an owned file path on disk (active task, queued task, uploaded media, or finished archive). */
+	private async resolveOwnedFile(path: string): Promise<string | null> {
+		const { tasks: queue, service, fs } = this.#project;
+		if (queue.owns(path) || service.owns(path) || this.#media?.owns(path)) {
+			if (await fs.exists(path).catch(() => false)) {
+				return path;
+			}
+		}
+		if (service.finished.owns(path)) {
 			const resolved = await service.finished.resolveMedia(path);
-			bytes =
-				resolved === null
-					? null
-					: await fs.readBytes(resolved).catch(() => null);
+			if (resolved !== null && (await fs.exists(resolved).catch(() => false))) {
+				return resolved;
+			}
 		}
 		const task = service.owns(path)
 			? heldBy(path)
 			: queue.owns(path)
 				? Number(basename(dirname(path)))
 				: null;
-		if (bytes === null && task !== null) {
+		if (task !== null) {
 			// A task's own file went when it ended; its finished record kept a copy.
 			const copy = await service.finished.copyOf(task, basename(path));
-			bytes = copy === null ? null : await fs.readBytes(copy).catch(() => null);
+			if (copy !== null && (await fs.exists(copy).catch(() => false))) {
+				return copy;
+			}
 		}
-		if (bytes === null) {
-			return refuse(404, "not_found", `nothing here shows ${path}`);
-		}
-		return fileResponse(request, bytes, type, {});
-	};
+		return null;
+	}
 
 	// A file the page names, in the person's editor inside the tree it belongs
 	// to, which a link cannot say. Only a file under this project's trees, so

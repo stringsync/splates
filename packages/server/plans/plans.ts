@@ -34,21 +34,19 @@ export class Plans {
 	}
 }
 
-/**
- * Placeholder steps to ignore when checking whether a legacy plan is finished.
- */
-// A fresh plan now holds only its Goal; plans of tasks started back then may
-// still hold these.
-export const STUB_STEPS = [
-	"list the steps here as `- [ ]` items",
-	"fill in Goal and list the steps here as `- [ ]` items",
-];
-
 /** The h2 sections an `SPLATES.md` may have, in the order they belong in. */
-const SECTIONS = ["Before", "After", "Timeline", "Details", "Next", "Blocked"];
-// Sections of plans written before Before, After and Timeline, still read and accepted.
-const LEGACY = ["Goal", "Verification", "Demo", "Outcome", "Notes", "Checks"];
-// Steps are for work of several commits: for one, After says it all.
+const SECTIONS = ["Before", "After", "Timeline", "Details", "Blocked"];
+// Sections of plans written before Before, After and Timeline (or when Next
+// was a standing checklist), still read and accepted.
+const LEGACY = [
+	"Goal",
+	"Verification",
+	"Demo",
+	"Outcome",
+	"Notes",
+	"Checks",
+	"Next",
+];
 const REQUIRED = ["After"];
 // A `Q` before the number is how plans were numbered once, and still reads.
 const QUESTION = /^[ \t]*- \[[ xX]\] [Qq]?\d+\./m;
@@ -440,49 +438,31 @@ export function decisions(text: string): Decision[] {
 interface Unfinished {
 	/** Each unchecked question under `## Blocked`, by number: `["2", "4"]`. */
 	questions: string[];
-	/** Each unchecked step under `## Next`, as written. */
-	steps: string[];
 }
 
-const STEP = /^[ \t]*- \[ \][ \t]*(.*)$/;
-
 /**
- * The questions and steps a plan leaves unchecked. Nothing in either means the
- * task is ready to merge: `splates merge` lands it, or its agent's Ready to
- * merge report asks a person to look first. A task with no plan has nothing
- * left.
+ * The questions a plan leaves unchecked. Nothing left means the task is ready
+ * to merge: `splates merge` lands it, or its agent's Ready to merge report asks
+ * a person to look first. A task with no plan has nothing left.
  */
 export function unfinished(text: string): Unfinished {
-	const md = Markdown.parse(text);
-	const next = md.has("Next") ? md.section("Next").body.split("\n") : [];
 	return {
 		questions: questions(text)
 			.filter((asked) => !asked.done)
 			.map((asked) => asked.number),
-		steps: next.flatMap((line) => {
-			const step = STEP.exec(line)?.[1];
-			return step === undefined ? [] : [step.trim()];
-		}),
 	};
 }
 
 /** Whether {@link unfinished} found nothing left. */
-export function ready({ questions, steps }: Unfinished): boolean {
-	return questions.length === 0 && steps.length === 0;
+export function ready({ questions }: Unfinished): boolean {
+	return questions.length === 0;
 }
 
 /** What {@link unfinished} found, as a clause: `questions 1, 2 unanswered in the conversation or task plan`. */
-export function whatIsLeft({ questions, steps }: Unfinished): string {
-	return [
-		questions.length > 0
-			? `questions ${questions.join(", ")} unanswered in the conversation or task plan`
-			: "",
-		steps.length > 0
-			? `${steps.length} step${steps.length === 1 ? "" : "s"} unchecked under ## Next`
-			: "",
-	]
-		.filter(Boolean)
-		.join(" and ");
+export function whatIsLeft({ questions }: Unfinished): string {
+	return questions.length > 0
+		? `questions ${questions.join(", ")} unanswered in the conversation or task plan`
+		: "";
 }
 
 /**

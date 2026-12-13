@@ -3,8 +3,8 @@
 Read this before a plan or question that needs a picture (any visible frontend
 change, any backend change across several services, tables or flows, any
 choice the user picks by looking: a mockup variant, a style, a layout), before
-attaching a screenshot or recording, and when a reply would be easier to judge
-as an HTML artifact.
+sharing any image, video, audio, or recording for the user to review, and when
+a reply would be easier to judge as an HTML artifact.
 
 ## Pictures in plans
 
@@ -67,13 +67,19 @@ mock.
 
 ## Capturing and showing
 
-**Deliver screenshots before asking for visual review.** A tool preview is
-visible to you, not to the user. To capture, use the browser tool when you
-have one; otherwise run headless Chrome (or any installed Chromium) from Bash
-with an isolated temporary `--user-data-dir` and a short timeout (use
-`timeout 20` on Linux where `timeout` is installed, or `perl` on macOS),
-since a bare run without `--user-data-dir` hangs when Chrome is already open on
-the default profile:
+**Always embed review media inline.** Whenever you want the user to review an
+image (`.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.svg`), video (`.mp4`,
+`.webm`, `.mov`, `.m4v`, `.mkv`), audio (`.mp3`, `.wav`, `.m4a`, `.ogg`), or
+self-contained HTML artifact (`.html`, `.htm`), embed it directly in your reply
+as standard Markdown `![what](/abs/path)` by absolute path and outside any code
+block, not as a filename, plain link (`[clip](/abs/path)`), bare path, or prose
+summary (“see screenshot”, “rendered to `out/clip.mp4`”). A tool preview is
+visible to you, not to the user. To capture a UI screenshot, use the browser
+tool when you have one; otherwise run headless Chrome (or any installed
+Chromium) from Bash with an isolated temporary `--user-data-dir` and a short
+timeout (use `timeout 20` on Linux where `timeout` is installed, or `perl` on
+macOS), since a bare run without `--user-data-dir` hangs when Chrome is already
+open on the default profile:
 
 ```sh
 (
@@ -86,18 +92,18 @@ the default profile:
 )
 ```
 
-Save the capture outside the worktree and write it into your reply as standard
-Markdown, `![what](/abs/path.png)`, by absolute path and outside a code block.
-No command is needed: `splates server` validates each local image or recording
-it finds in a reply or in `SPLATES.md`, copies it, and keeps it with the
-conversation. Show results as images or GIFs, never video files: a still
-screenshot for how something looks and a short GIF for what moves or takes
-steps (convert a capture with `ffmpeg`), so it plays inline everywhere it is
-mirrored. A file under `##
-After` in `SPLATES.md` is also kept with the finished task. A filename, plain
-link, bare path or “see screenshot” does not deliver an image, and neither does
-a path inside a code block. If the file is missing or not a valid image or
-video, it does not show: report that rather than claiming the user can see it.
+Save any new capture outside the worktree. No command is needed: `splates server`
+validates each local image, video, audio, or HTML embed in a reply or
+`SPLATES.md`, copies it, and keeps it with the conversation. Splates renders
+images inline, plays video and audio inline as cards with `Annotate`,
+`Download`, and local file reveal actions, and opens HTML embeds as live
+sandboxed frames. Embed video and audio directly whenever the item under review
+is video or audio (rendered video, recording with sound, audio clip) so the user
+can play and annotate it in place; a short GIF is still fine for brief silent UI
+motion captures or when mirroring outside Splates (such as changelogs). A file
+under `## After` in `SPLATES.md` is also kept with the finished task. If the
+file is missing or invalid, it does not show: report that rather than claiming
+the user can see or hear it.
 
 `splates attach <file>` still stores a file for a queued task or for use
 outside a conversation, and prints the `![what](/abs/path.png)` to paste; a
@@ -105,15 +111,15 @@ conversation reply never needs it.
 
 ## Pictures in questions
 
-Show what a question is about whenever it is something to see: a screenshot,
-or a short GIF when it moves or takes steps. Put each image in the
+Show what a question is about whenever it is something to see or hear: a
+screenshot, image, video, audio clip, or short GIF. Put each embed in the
 question it is for: under the question's line for what it asks about, or
-indented under a choice for what that choice looks like, which the page shows
-with the choice. Never gather images above the questions, ask about them apart
-from their question, describe variants in words and offer to show them later,
-or leave a choice bare because its mock is not built yet: build it, capture
-it, then ask. This holds in every round (lo-fi, hi-fi, a queued task's design
-gate, a design talk with no task).
+indented under a choice for what that choice looks or sounds like, which the
+page shows or plays inline with the choice. Never gather media above the
+questions, ask about them apart from their question, describe variants in words
+and offer to show them later, or leave a choice bare because its mock is not
+built yet: build it, capture it, then ask. This holds in every round (lo-fi,
+hi-fi, a queued task's design gate, a design talk with no task).
 
 ```markdown
 1. Which style should the action list take?

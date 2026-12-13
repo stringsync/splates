@@ -8,6 +8,7 @@ import {
 	fireEvent,
 	message,
 	Testing,
+	textIn,
 	waitFor,
 	within,
 } from "./testing";
@@ -165,7 +166,6 @@ describe("QuotaHandoffBar", () => {
 		expect(bar.textContent).toContain("Claude is low on quota · 94%");
 		expect(bar.textContent).toContain("of 5-hour");
 
-		// Open the dialog and check current meters, reset time, and available vs disabled agents.
 		await act(async () =>
 			fireEvent.click(within(bar).getByRole("button", { name: /Hand off/ })),
 		);
@@ -194,7 +194,6 @@ describe("QuotaHandoffBar", () => {
 			within(candidates).queryByRole("button", { name: /Claude/ }),
 		).toBeNull();
 
-		// Dismiss for cycle hides the bar for the low-quota cycle...
 		await act(async () =>
 			fireEvent.click(
 				within(dialog).getByRole("button", { name: "Dismiss for cycle" }),
@@ -206,7 +205,6 @@ describe("QuotaHandoffBar", () => {
 			).toBeNull(),
 		);
 
-		// ...and escalating to out of quota brings it back.
 		await testing.say(
 			conversation({
 				...c1,
@@ -225,11 +223,9 @@ describe("QuotaHandoffBar", () => {
 		);
 		expect(escalated.textContent).toContain("Claude is out of quota");
 
-		// Picking an available agent hands off (stops/archives c1 and starts codex).
 		const prompt =
 			"This conversation continues one handed off from another agent. What was said and done last is in /tmp/transcript.md: read its end before going on.";
 		testing.reply = {
-			...conversation({ id: "c2", agent: "codex", task: null }),
 			state: { ...c1, status: "stopped", archived: true },
 			prompt,
 		};
@@ -248,15 +244,15 @@ describe("QuotaHandoffBar", () => {
 			expect(testing.posted("/api/conversations/c1/hand-off")).toHaveLength(1),
 		);
 		await waitFor(() =>
-			expect(testing.posted("/api/conversations/c2/prompt")).toHaveLength(1),
+			expect(
+				view.getByRole("region", { name: "new conversation" }),
+			).toBeTruthy(),
 		);
-		expect(testing.posted("/api/conversations")[0]?.body).toMatchObject({
-			agent: "codex",
-			task: null,
-		});
-		expect(
-			testing.posted("/api/conversations/c2/prompt")[0]?.body,
-		).toMatchObject({ text: prompt });
+		expect(testing.posted("/api/conversations")).toHaveLength(0);
+		expect(location.hash).toBe("#conversations/new/codex");
+		expect(textIn(view.getByRole("textbox", { name: "Message input" }))).toBe(
+			prompt,
+		);
 	});
 
 	it("offers Antigravity's two quota groups separately and lets one hand off to the other", () => {
@@ -283,7 +279,6 @@ describe("QuotaHandoffBar", () => {
 			},
 		];
 
-		// From Claude, both Antigravity quotas appear with their own availability.
 		const fromClaude = candidateAgentQuotas("claude", agents, [], now);
 		expect(
 			fromClaude.map((each) => ({
@@ -307,7 +302,6 @@ describe("QuotaHandoffBar", () => {
 			},
 		]);
 
-		// From Antigravity on a Gemini model, Antigravity's Claude & GPT quota is offered.
 		const fromAgyGemini = candidateAgentQuotas(
 			"antigravity",
 			agents,
@@ -397,7 +391,6 @@ describe("QuotaHandoffBar", () => {
 			view.queryByRole("complementary", { name: "Quota handoff" }),
 		).toBeNull();
 
-		// A merged or removed ending while stopped also stays hidden.
 		await testing.say(
 			conversation({
 				...base,
@@ -427,7 +420,6 @@ describe("QuotaHandoffBar", () => {
 			view.queryByRole("complementary", { name: "Quota handoff" }),
 		).toBeNull();
 
-		// Continuing the conversation brings the bar back.
 		await testing.say(
 			conversation({
 				...base,
@@ -446,7 +438,6 @@ describe("QuotaHandoffBar", () => {
 			).toBeTruthy(),
 		);
 
-		// Escalated and blocked conversations still offer handoff.
 		await testing.say(
 			conversation({
 				...base,

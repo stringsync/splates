@@ -119,7 +119,6 @@ describe("list", () => {
 		deps.config.remote = "origin";
 		await add(deps, "alpha");
 		const worktree = (await deps.service.find("alpha")).path;
-		// Simulate commits landed on origin/main while local main stays behind.
 		await deps.commit(worktree, "other.txt", "one\ntwo\nthree\n", "trunk move");
 		const remoteTrunk = (
 			await deps.gitCli(worktree, "rev-parse", "HEAD")
@@ -167,6 +166,33 @@ describe("list", () => {
 			added: 1,
 			removed: 0,
 			changed: ["own.txt"],
+		});
+	});
+
+	it("measures only a task's own diff while stacked in a merge batch", async () => {
+		await add(deps, "leader");
+		await add(deps, "follower");
+		const leader = await deps.service.find("leader");
+		const follower = await deps.service.find("follower");
+		await deps.commit(leader.path, "leader.txt", "1\n2\n3\n", "leader work");
+		await deps.commit(follower.path, "follower.txt", "mine\n", "follower work");
+		const leaderHead = await deps.git.head(leader.path);
+		const ownHead = await deps.git.head(follower.path);
+		expect((await deps.git.rebase(follower.path, leaderHead)).code).toBe(0);
+		const stackedHead = await deps.git.head(follower.path);
+		await follower.save({ mergeStack: { own: ownHead, head: stackedHead } });
+
+		deps.log.clear();
+		await list(deps, { json: true, files: true });
+		const rows = JSON.parse(deps.out());
+		expect(
+			rows.find((each: { task: string }) => each.task === "follower"),
+		).toMatchObject({
+			task: "follower",
+			ahead: 1,
+			added: 1,
+			removed: 0,
+			changed: ["follower.txt"],
 		});
 	});
 });

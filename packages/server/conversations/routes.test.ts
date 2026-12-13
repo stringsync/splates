@@ -821,6 +821,123 @@ describe("dev conversations", () => {
 		expect(response.status).toBe(403);
 		expect(agent.launched).toEqual([]);
 	});
+
+	it("accepts chunked staged video uploads for conversations and todos, stores them on local disk outside SQLite, and serves Range requests", async () => {
+		const id = await start(server.port, null);
+		const origin = `http://127.0.0.1:${server.port}`;
+
+		const startRes = await fetch(`${origin}/api/uploads`, {
+			method: "POST",
+			headers: { origin, "content-type": "application/json" },
+			body: JSON.stringify({
+				name: "repro.mp4",
+				mimeType: "video/mp4",
+				size: 10,
+			}),
+		});
+		expect(startRes.status).toBe(200);
+		const staged = (await startRes.json()) as { id: string; chunkSize: number };
+		expect(staged.chunkSize).toBeGreaterThan(0);
+
+		const part1 = await fetch(`${origin}/api/uploads/${staged.id}`, {
+			method: "PUT",
+			headers: { origin, "x-upload-offset": "0" },
+			body: new TextEncoder().encode("01234"),
+		});
+		expect(part1.status).toBe(200);
+
+		const part2 = await fetch(`${origin}/api/uploads/${staged.id}`, {
+			method: "PUT",
+			headers: { origin, "x-upload-offset": "5" },
+			body: new TextEncoder().encode("56789"),
+		});
+		expect(part2.status).toBe(200);
+
+		const done = await fetch(`${origin}/api/uploads/${staged.id}/complete`, {
+			method: "POST",
+			headers: { origin },
+		});
+		expect(done.status).toBe(200);
+
+		const form = new FormData();
+		form.set("text", "watch this clip");
+		form.append("upload", staged.id);
+		const prompted = await fetch(`${origin}/api/conversations/${id}/prompt`, {
+			method: "POST",
+			headers: { origin },
+			body: form,
+		});
+		expect(prompted.status).toBe(200);
+		const state = (await prompted.json()) as ConversationState;
+		const sent = state.messages
+			.flatMap((message) => message.parts)
+			.find((part) => part.type === "file");
+		expect(sent).toMatchObject({
+			type: "file",
+			title: "repro.mp4",
+			mimeType: "video/mp4",
+		});
+		const fileName = (sent as { name: string }).name;
+
+		// 3. Stored on local disk under media/, NOT inside SQLite conversation kv!
+		expect(
+			await deps.storage.collection(`conversations/${id}`).readBytes(fileName),
+		).toBeNull();
+		expect(
+			await deps.fs.exists(
+				`${deps.dir}/media/files/conversations/${id}/${fileName}`,
+			),
+		).toBe(true);
+
+		const partial = await fetch(
+			`${origin}/api/conversations/${id}/attachments/${fileName}`,
+			{ headers: { range: "bytes=2-5" } },
+		);
+		expect(partial.status).toBe(206);
+		expect(partial.headers.get("content-type")).toBe("video/mp4");
+		expect(partial.headers.get("content-range")).toBe("bytes 2-5/10");
+		expect(await partial.text()).toBe("2345");
+
+		const todoStart = await fetch(`${origin}/api/uploads`, {
+			method: "POST",
+			headers: { origin, "content-type": "application/json" },
+			body: JSON.stringify({
+				name: "todo-clip.m4v",
+				mimeType: "video/mp4",
+				size: 6,
+			}),
+		});
+		const todoStaged = (await todoStart.json()) as { id: string };
+		await fetch(`${origin}/api/uploads/${todoStaged.id}`, {
+			method: "PUT",
+			headers: { origin, "x-upload-offset": "0" },
+			body: new TextEncoder().encode("abcdef"),
+		});
+		await fetch(`${origin}/api/uploads/${todoStaged.id}/complete`, {
+			method: "POST",
+			headers: { origin },
+		});
+		const todoForm = new FormData();
+		todoForm.set("subject", "Fix video stutter");
+		todoForm.append("upload", todoStaged.id);
+		const todoRes = await fetch(`${origin}/api/todos`, {
+			method: "POST",
+			headers: { origin },
+			body: todoForm,
+		});
+		expect(todoRes.status).toBe(200);
+		const todo = (await todoRes.json()) as { files: string[] };
+		expect(todo.files).toHaveLength(1);
+		expect(todo.files[0]).toContain("/media/files/");
+
+		const todoRange = await fetch(
+			`${origin}/api/file?${new URLSearchParams({ path: todo.files[0] as string })}`,
+			{ headers: { range: "bytes=1-3" } },
+		);
+		expect(todoRange.status).toBe(206);
+		expect(todoRange.headers.get("content-type")).toBe("video/mp4");
+		expect(await todoRange.text()).toBe("bcd");
+	});
 });
 
 const held = {

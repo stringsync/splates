@@ -346,8 +346,8 @@ export interface Details {
 	/** Whether either budget is spent, so only `splates retry` lets it merge again. */
 	budgetSpent: boolean;
 	/**
-	 * Whether the plan leaves nothing unchecked under `## Blocked` or
-	 * `## Next`, which `splates merge` requires.
+	 * Whether the plan leaves nothing unchecked under `## Blocked`, which
+	 * `splates merge` requires.
 	 */
 	ready: boolean;
 	plan: string | null;

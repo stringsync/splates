@@ -36,6 +36,7 @@ import { EvalProposalCard } from "./eval-proposal-card";
 import { evalReportOf } from "./eval-report";
 import { EvalReportCard } from "./eval-report-card";
 import { FinishedReferences } from "./finished-references";
+import { isAudioPath, isVideoPath } from "./inline-media";
 import { GROUP } from "./lightbox";
 import { Alt, Gallery, joinImageRuns, Media, picturedIn } from "./media";
 import { NamedContext } from "./mentioned";
@@ -477,7 +478,9 @@ function hasInlineArtifact(children: ReactNode): boolean {
 			isValidElement<Record<string, unknown>>(child) &&
 			child.type === Image &&
 			typeof child.props.src === "string" &&
-			parseInlineArtifactRef(child.props.src) !== null,
+			(parseInlineArtifactRef(child.props.src) !== null ||
+				isVideoPath(child.props.src) ||
+				isAudioPath(child.props.src)),
 	);
 }
 

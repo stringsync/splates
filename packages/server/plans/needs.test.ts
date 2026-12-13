@@ -5,7 +5,6 @@ import { todo } from "../fixtures";
 import { waitingOn } from "../server/testing";
 import type { Details } from "../tasks";
 import { need, needs, orphaned } from "./needs";
-import { STUB_STEPS } from "./plans";
 import { ASKED_QUIET } from "./testing";
 
 describe("needs", () => {
@@ -459,7 +458,7 @@ describe("needs", () => {
 			kind: "waiting",
 			why: "questions",
 		});
-		// Answered: the reply starts its turn, then ends it.
+		// A user reply clears the wait both while the next turn runs and once it finishes.
 		expect(need(null, { ...ASKING, status: "running" })).toEqual({
 			kind: "working",
 			subject: null,
@@ -489,30 +488,26 @@ describe("needs", () => {
 		const plan = PLAN.replace(/## Blocked[\s\S]*/, "");
 		expect(need(task({ plan }), talk())).toEqual({
 			kind: "working",
-			subject: "wire the header",
+			subject: "ship it",
 		});
 		expect(need(null, talk({ task: null, status: "idle" }))).toEqual({
 			kind: "idle",
 		});
 	});
 
-	it("says the Goal until the plan has a step of its own, never a stub's", () => {
-		const [stubStep = "", oldStubStep = ""] = STUB_STEPS;
-		const stub = `# alpha\n\n## Goal\n\nship it\n\n## Next\n\n- [ ] ${stubStep}\n`;
-		expect(need(task({ plan: stub }), talk())).toEqual({
+	it("uses the Goal line even when a legacy plan has ## Next items", () => {
+		const withNext =
+			"# alpha\n\n## After\n\nship it\n\n## Next\n\n- [ ] wire the header\n";
+		expect(need(task({ plan: withNext }), talk())).toEqual({
 			kind: "working",
 			subject: "ship it",
 		});
 		expect(
-			need(task({ plan: `${stub}- [ ] wire the header\n` }), talk()),
-		).toEqual({ kind: "working", subject: "wire the header" });
-		expect(need(task({ plan: stub.replace("ship it", "") }), talk())).toEqual({
+			need(task({ plan: withNext.replace("ship it", "") }), talk()),
+		).toEqual({
 			kind: "working",
 			subject: null,
 		});
-		expect(
-			need(task({ plan: stub.replace(stubStep, oldStubStep) }), talk()),
-		).toEqual({ kind: "working", subject: "ship it" });
 	});
 
 	it("counts as waiting only conversations that wait on you", () => {

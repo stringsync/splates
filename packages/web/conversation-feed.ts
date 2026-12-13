@@ -15,7 +15,7 @@ import {
 	type WallClock,
 } from "core/time";
 import type { AgentChoice } from "./agent-choice";
-import { answered, scoped } from "./api";
+import { answered, scoped, type UploadProgress } from "./api";
 import { type Expected, holds, unfiled } from "./conversation-expected";
 import {
 	ConversationHistory,
@@ -442,6 +442,37 @@ export class ConversationFeed
 		this.sending.set(id, [...(this.sending.get(id) ?? []), message]);
 		this.show(this.recorded);
 		return message;
+	}
+
+	/** Updates upload progress on an in-flight `message` in conversation `id`. */
+	progress(id: string, message: Sending, upload: UploadProgress | null): void {
+		const list = this.sending.get(id);
+		if (list === undefined || !list.includes(message)) {
+			return;
+		}
+		message.upload = upload;
+		this.sending.set(id, [...list]);
+		this.show(this.recorded);
+	}
+
+	/** Attaches a cancel handler to an in-flight `message` in conversation `id`. */
+	setCancel(id: string, message: Sending, cancel: () => void): void {
+		const list = this.sending.get(id);
+		if (list === undefined || !list.includes(message)) {
+			return;
+		}
+		message.cancel = cancel;
+		this.sending.set(id, [...list]);
+		this.show(this.recorded);
+	}
+
+	/** Drops a cancelled in-flight `message` from conversation `id` without marking it failed. */
+	cancelSending(id: string, message: Sending): void {
+		if (!this.withdraw(id, message)) {
+			return;
+		}
+		forget(message);
+		this.show(this.recorded);
 	}
 
 	/**

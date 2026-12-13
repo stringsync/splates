@@ -41,6 +41,7 @@ const DESKTOP_PAGES: Record<Page, string> = {
 	rec: STANDARD_PAGE,
 	creds: STANDARD_PAGE,
 	signals: STANDARD_PAGE,
+	workflows: STANDARD_PAGE,
 	billing: STANDARD_PAGE,
 	"auto-pick": STANDARD_PAGE,
 	setup: STANDARD_PAGE,

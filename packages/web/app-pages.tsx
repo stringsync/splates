@@ -16,6 +16,7 @@ import {
 	SignalsPage,
 	StatsPage,
 	Todos,
+	WorkflowsPage,
 } from "./lazy-pages";
 import type { Page, PageRoute } from "./page-route";
 import type { StatsReport } from "./stats-report";
@@ -138,6 +139,12 @@ export function useAppPages({
 							<SignalsPage
 								onOpen={(id) => openConversation(id)}
 								opens={opens}
+							/>
+						),
+						workflows: (
+							<WorkflowsPage
+								feed={available ? talk : null}
+								onOpen={(id) => openConversation(id)}
 							/>
 						),
 						billing: <BillingPage talk={talk} />,

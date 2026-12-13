@@ -6,12 +6,15 @@ export {
 	body,
 	eventStream,
 	fileResponse,
+	fileStreamResponse,
 	HostGate,
 	hostname,
+	isLocal,
 	json,
 	LOOPBACK,
 	MEDIA_TYPES,
 	refuse,
+	revealCommand,
 	uploads,
 } from "./host-gate";
 export { installedVersion } from "./installed-version";

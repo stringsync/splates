@@ -35,7 +35,7 @@ The board can now mark a stale task, once you pick how.
 
 Reserve a `Ready to merge` review card for tasks that actually need pre-merge
 review: plans approved with **Approve & review**, **One-way** or **Invasive**
-changes, an explicit `## Next` step asking to show the user, genuinely unmocked
+changes, an explicit request from the user to review before merging, genuinely unmocked
 new UI surfaces, or a `Settled:` UI build that deviates from its approved mock.
 Tasks that received plain **Approve** and `Settled:` UI tasks matching their
 approved mock merge autonomously instead, with before/after visuals in the

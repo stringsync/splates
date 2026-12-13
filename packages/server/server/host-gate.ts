@@ -1,7 +1,7 @@
 import type { Resource } from "core/disposable";
 import type { Logger } from "core/log";
+import type { Fs } from "core/system";
 import { SystemTimer } from "core/time";
-import type { Attachment } from "../artifacts";
 import { Exit, type Reason } from "../exit";
 import type { Access, Identity } from "../tunnel";
 import { BUILD_HEADER } from "./build";
@@ -171,8 +171,12 @@ export const LOOPBACK = "127.0.0.1";
 /** Names this machine answers to, which a page opened on it always may use. */
 const LOCAL_HOSTS = ["localhost", "127.0.0.1", "[::1]"];
 
-/** A phone photo or a short screen recording fits; a long video does not. */
-export const MAX_BODY_BYTES = 25 * 1024 * 1024;
+/**
+ * Direct single-request cap (95 MB): sits just under Cloudflare's 100 MB proxy
+ * limit so small and medium files send in one request; larger files stream in
+ * 16 MB chunks through `/api/uploads`.
+ */
+export const MAX_BODY_BYTES = 95 * 1024 * 1024;
 
 /**
  * The images and recordings a queued or started task may hold, by extension, and how
@@ -186,15 +190,43 @@ export const MEDIA_TYPES: Record<string, string> = {
 	webp: "image/webp",
 	svg: "image/svg+xml",
 	mp4: "video/mp4",
+	m4v: "video/mp4",
 	webm: "video/webm",
 	mov: "video/quicktime",
+	mkv: "video/x-matroska",
+	mp3: "audio/mpeg",
+	wav: "audio/wav",
+	m4a: "audio/mp4",
+	ogg: "audio/ogg",
 };
+
+/**
+ * OS command to reveal a local file in Finder, Explorer, or the Linux file
+ * manager, or null when the platform has no known reveal command.
+ */
+export function revealCommand(
+	platform: NodeJS.Platform,
+	filePath: string,
+	parentDir: string,
+): string[] | null {
+	if (platform === "darwin") {
+		return ["open", "-R", filePath];
+	}
+	if (platform === "win32") {
+		return ["explorer", `/select,${filePath}`];
+	}
+	if (platform === "linux") {
+		return ["xdg-open", parentDir];
+	}
+	return null;
+}
 
 /** How a refusal from the core reads over HTTP. */
 const STATUS: Partial<Record<Reason, number>> = {
 	usage: 400,
 	not_found: 404,
 	not_granted: 403,
+	too_large: 413,
 	conflict: 409,
 	lease_held: 409,
 	exists: 409,
@@ -267,8 +299,8 @@ export async function body(request: Request): Promise<Record<string, unknown>> {
 /** The files a form carries under `file`, as bytes, each with its type. */
 export async function uploads(
 	form: FormData,
-): Promise<(Attachment & { mimeType: string })[]> {
-	const files: (Attachment & { mimeType: string })[] = [];
+): Promise<{ name: string; mimeType: string; bytes: Uint8Array }[]> {
+	const files: { name: string; mimeType: string; bytes: Uint8Array }[] = [];
 	for (const file of form.getAll("file")) {
 		if (file instanceof File) {
 			files.push({
@@ -292,32 +324,70 @@ export function fileResponse(
 	type: string | undefined,
 	headers: Record<string, string>,
 ): Response {
-	const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") ?? "");
-	const start = range?.[1] ? Number(range[1]) : null;
-	const end = range?.[2] ? Number(range[2]) : null;
-	const first = start ?? (end === null ? 0 : Math.max(bytes.length - end, 0));
-	const last =
-		start !== null && end !== null
-			? Math.min(end, bytes.length - 1)
-			: bytes.length - 1;
-	const partial = range !== null && first <= last;
+	const { partial, first, last } = byteRange(request, bytes.length);
 	const sent = partial ? bytes.subarray(first, last + 1) : bytes;
 	return new Response(new Blob([sent as Uint8Array<ArrayBuffer>]), {
 		status: partial ? 206 : 200,
-		headers: {
-			...headers,
-			"content-type": type ?? "application/octet-stream",
-			"accept-ranges": "bytes",
-			...(partial
-				? { "content-range": `bytes ${first}-${last}/${bytes.length}` }
-				: {}),
-			...(type === undefined ? { "content-disposition": "attachment" } : {}),
-			// An svg opened on its own could otherwise run a script.
-			"content-security-policy":
-				"default-src 'none'; style-src 'unsafe-inline'",
-			"x-content-type-options": "nosniff",
-		},
+		headers: fileHeaders(bytes.length, first, last, partial, type, headers),
 	});
+}
+
+/**
+ * Streams a file on disk at `path` directly by HTTP Range (`Bun.file().slice`)
+ * so scrubbing large videos never loads the whole file into RAM. Falls back to
+ * `fs.readBytes` when `path` only exists in an in-memory test `Fs`.
+ */
+export async function fileStreamResponse(
+	request: Request,
+	path: string,
+	size: number,
+	fs: Pick<Fs, "readBytes">,
+	type: string | undefined,
+	headers: Record<string, string>,
+): Promise<Response> {
+	const bunFile = Bun.file(path);
+	if (!(await bunFile.exists())) {
+		return fileResponse(request, await fs.readBytes(path), type, headers);
+	}
+	const { partial, first, last } = byteRange(request, size);
+	const body = partial ? bunFile.slice(first, last + 1) : bunFile;
+	return new Response(body, {
+		status: partial ? 206 : 200,
+		headers: fileHeaders(size, first, last, partial, type, headers),
+	});
+}
+
+function byteRange(
+	request: Request,
+	length: number,
+): { partial: boolean; first: number; last: number } {
+	const range = /^bytes=(\d*)-(\d*)$/.exec(request.headers.get("range") ?? "");
+	const start = range?.[1] ? Number(range[1]) : null;
+	const end = range?.[2] ? Number(range[2]) : null;
+	const first = start ?? (end === null ? 0 : Math.max(length - end, 0));
+	const last =
+		start !== null && end !== null ? Math.min(end, length - 1) : length - 1;
+	return { partial: range !== null && first <= last, first, last };
+}
+
+function fileHeaders(
+	length: number,
+	first: number,
+	last: number,
+	partial: boolean,
+	type: string | undefined,
+	headers: Record<string, string>,
+): Record<string, string> {
+	return {
+		...headers,
+		"content-type": type ?? "application/octet-stream",
+		"accept-ranges": "bytes",
+		...(partial ? { "content-range": `bytes ${first}-${last}/${length}` } : {}),
+		...(type === undefined ? { "content-disposition": "attachment" } : {}),
+		// An svg opened on its own could otherwise run a script.
+		"content-security-policy": "default-src 'none'; style-src 'unsafe-inline'",
+		"x-content-type-options": "nosniff",
+	};
 }
 
 /** The host a Host header names, without its port. */

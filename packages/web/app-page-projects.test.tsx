@@ -103,6 +103,7 @@ describe("App's pages and the project switcher", () => {
 			null,
 			[
 				"Boards",
+				"Workflows",
 				"Signals",
 				"Ships",
 				"Changelog",

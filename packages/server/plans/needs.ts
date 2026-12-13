@@ -1,11 +1,10 @@
-import { Markdown } from "core/md";
 import { Duration, SystemWallClock } from "core/time";
 import type { TaskRecord } from "../board";
 import type { ConversationState } from "../conversations";
 import type { Details } from "../tasks";
 import { stretches } from "./asked";
 import { queueIsSettled } from "./permission";
-import { goalLine, openQuestions, type Question, STUB_STEPS } from "./plans";
+import { goalLine, openQuestions, type Question } from "./plans";
 
 const wallClock = new SystemWallClock();
 
@@ -93,7 +92,7 @@ export type Need =
 	  }
 	| {
 			kind: "working";
-			/** The next step under `## Next`, else the Goal's first line. */
+			/** The Goal's first line, from `## After` (or legacy `## Goal`). */
 			subject: string | null;
 			/** Its task's merge: waiting its turn for the premerge lock, or testing and landing. */
 			merge?: "queued" | "running";
@@ -555,26 +554,9 @@ function pressing(one: Need, other: Need): number {
 	return 0;
 }
 
-const STEPS = /^[ \t]*- \[ \][ \t]+(.+)$/gm;
-
-/** What a task works on: its next step, or until it has one, its Goal. */
+/** What a task works on: its Goal's first line from `## After` (or legacy `## Goal`). */
 function doing(plan: string): string | null {
-	return nextStep(plan) ?? goalLine(plan);
-}
-
-/** The first unchecked item under `## Next`, as written, but for a stub's. */
-function nextStep(plan: string): string | null {
-	const md = Markdown.parse(plan);
-	if (!md.has("Next")) {
-		return null;
-	}
-	for (const [, step] of md.section("Next").body.matchAll(STEPS)) {
-		const trimmed = step?.trim();
-		if (trimmed !== undefined && !STUB_STEPS.includes(trimmed)) {
-			return trimmed;
-		}
-	}
-	return null;
+	return goalLine(plan);
 }
 
 /** What `#conversations/task/<name>` opens: a task whose agent runs outside the page. */

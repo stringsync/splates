@@ -13,6 +13,7 @@ import { useReactive } from "core/react";
 import { Duration } from "core/time";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useAged } from "./aged";
+import type { UploadProgress } from "./api";
 import { isWaitCommand } from "./background-commands";
 import { cardPart } from "./card-part";
 import { conversationAttachment } from "./conversation-api";
@@ -246,6 +247,9 @@ export function useThreadMessages(
 					false,
 					null,
 					pendingQueues,
+					each.upload
+						? { upload: each.upload, cancel: each.cancel ?? null }
+						: null,
 				),
 			),
 			// What the server refused stays under its bubble, saying why.
@@ -479,6 +483,7 @@ export function like(...args: Parameters<typeof convert>): ThreadMessageLike {
 		reconnecting = false,
 		queuedInfo = null,
 		queuedPending = false,
+		sendingUpload = null,
 	] = args;
 	const cache = conversionCacheFor(conversation);
 	const inputs = [
@@ -494,6 +499,8 @@ export function like(...args: Parameters<typeof convert>): ThreadMessageLike {
 		queuedInfo?.index ?? null,
 		queuedInfo?.first ?? false,
 		queuedPending,
+		sendingUpload?.upload.uploaded ?? null,
+		sendingUpload?.upload.total ?? null,
 		cards.length,
 		...cards,
 		...events,
@@ -543,6 +550,11 @@ function convert(
 	queuedInfo: { index: number; first: boolean; message: Message } | null = null,
 	/** Optimistic in-flight send to a conversation whose running turn will queue it. */
 	queuedPending = false,
+	/** In-flight chunked upload progress and cancel callback for a pending user message. */
+	sendingUpload: {
+		upload: UploadProgress;
+		cancel: (() => void) | null;
+	} | null = null,
 ): ThreadMessageLike {
 	const id = String(index);
 	if (message.role === "user") {
@@ -572,6 +584,7 @@ function convert(
 					pending: message.sending !== undefined,
 					queued: queuedInfo,
 					queuedPending,
+					sendingUpload,
 				},
 			},
 		};

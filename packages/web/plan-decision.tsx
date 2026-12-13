@@ -5,13 +5,16 @@ import {
 	planTags,
 } from "@splates/server/plans/browser";
 import {
+	ArchiveIcon,
 	CheckIcon,
+	EyeIcon,
+	GitMergeIcon,
 	LockIcon,
 	MessageSquareIcon,
 	ShieldCheckIcon,
 } from "lucide-react";
 import { type JSX, type KeyboardEvent, type ReactNode, useId } from "react";
-import { Card } from "#web/components/ui/card.tsx";
+
 import { cn } from "#web/lib/utils.ts";
 import { CardBox } from "./card-box";
 import type { Files } from "./files";
@@ -29,40 +32,33 @@ export interface PlanApprovalDefaults {
 	archive: boolean;
 }
 
-/**
- * A plan's optional approval decision: an `Approve` checkbox with always-visible
- * indented `Review before merge` and `Archive after merge` modifiers beneath it.
- * Leaving `Approve` unchecked replies without approving; checking either modifier
- * while unchecked automatically checks `Approve` in one tap.
- */
+/** A plan can stay open, pause for review, or merge after checks. */
+export type PlanMode = "reply" | "review" | "merge";
+
+/** Select a plan outcome independently from archiving after merge. */
 export function PlanDecision({
-	approved,
-	onApproved,
-	review = false,
-	onReview,
-	archive = false,
+	mode,
+	onMode,
+	archive,
 	onArchive,
-	reviewRequired = null,
+	reviewRequired,
 	unanswered,
+	number = 1,
 	roomy = false,
 	ruled = false,
 	stop,
 	onNext,
 	note,
 }: {
-	/** Whether the plan is checked for approval. */
-	approved: boolean;
-	onApproved: (approved: boolean) => void;
-	/** Whether the approved plan should pause at Ready to merge before landing. */
-	review?: boolean;
-	onReview?: (review: boolean) => void;
-	/** Whether the conversation should archive automatically after an uninterrupted merge. */
-	archive?: boolean;
-	onArchive?: (archive: boolean) => void;
-	/** Whether One-way or Invasive tags force a merge review before landing. */
-	reviewRequired?: PlanReviewRequired;
+	mode: PlanMode;
+	onMode: (mode: PlanMode) => void;
+	archive: boolean;
+	onArchive: (archive: boolean) => void;
+	reviewRequired: PlanReviewRequired;
 	/** Whether a question is still unanswered, which holds approval back. */
 	unanswered: boolean;
+	/** Question number shown in the tinted badge beside the prompt. */
+	number?: number;
 	/** Whether it sits on the phone's sheet, with room for larger targets. */
 	roomy?: boolean;
 	/** Whether an inset top hairline sets it apart from what is above it. */
@@ -81,60 +77,172 @@ export function PlanDecision({
 		files: Files | null;
 	};
 }): JSX.Element {
-	const effectiveApproved = !unanswered && approved;
-	const locked = reviewRequired !== null;
-	const effectiveReview = locked || review;
-	const effectiveArchive = archive;
-	const requiredLabel = reviewRequired === "one-way" ? "One-way" : "Invasive";
-	const approveDetail = unanswered
-		? "Answer every question first"
-		: !effectiveApproved
-			? "Build and merge"
-			: effectiveReview && effectiveArchive
-				? "Build, review, merge, and archive"
-				: effectiveReview
-					? "Build, then wait for your review"
-					: effectiveArchive
-						? "Build, merge, and archive"
-						: "Build and merge";
-	const toggleReview = () => {
-		if (unanswered) {
-			return;
-		}
-		if (!effectiveApproved) {
-			onApproved(true);
-			if (!locked) {
-				onReview?.(true);
-			}
-			return;
-		}
-		if (!locked) {
-			onReview?.(!effectiveReview);
-		}
-	};
-	const toggleArchive = () => {
-		if (unanswered) {
-			return;
-		}
-		if (!effectiveApproved) {
-			onApproved(true);
-			onArchive?.(true);
-			return;
-		}
-		onArchive?.(!archive);
-	};
+	const group = useId();
+	const heading = useId();
+	const choices = [
+		{
+			value: "reply",
+			title: "Reply only",
+			detail: "Keep the plan open",
+			Icon: MessageSquareIcon,
+		},
+		{
+			value: "review",
+			title: "Approve & review",
+			detail: "Build, then wait for my review",
+			Icon: EyeIcon,
+		},
+		{
+			value: "merge",
+			title: "Approve & merge",
+			detail: reviewRequired
+				? "Review required for this plan"
+				: "Build and merge without my review",
+			Icon: GitMergeIcon,
+		},
+	] as const;
 	return (
-		<DecisionPanel
-			label="Plan decision"
-			title="Approve this plan?"
-			badge={
-				<span className="rounded-full border bg-foreground/[0.06] px-2 py-0.5 font-medium text-[11px] text-muted-foreground leading-snug">
-					Optional
+		<section
+			aria-label="Plan decision"
+			className={cn(
+				"flex gap-3",
+				roomy ? "px-5 pt-2 pb-5" : "px-4 py-4",
+				ruled && "rule-t",
+			)}
+		>
+			{!roomy && (
+				<span
+					className={cn(
+						"mt-px flex size-5 shrink-0 items-center justify-center rounded-full font-semibold text-[11px] tabular-nums",
+						mode === "reply"
+							? "bg-warning/10 text-warning"
+							: "bg-success/10 text-success",
+					)}
+				>
+					{number}
 				</span>
-			}
-			hint="Leave unchecked to reply without approving."
-			footer={
-				note === undefined ? undefined : (
+			)}
+			<div className="flex min-w-0 flex-1 flex-col">
+				<p
+					id={heading}
+					className={cn(
+						"leading-snug",
+						roomy ? "font-semibold text-lg" : "font-medium text-sm",
+						unanswered ? "mb-1" : "mb-3",
+					)}
+				>
+					Approve this plan?
+				</p>
+				{unanswered && (
+					<p className="mb-3 text-muted-foreground text-xs">
+						Answer every question first
+					</p>
+				)}
+				<fieldset
+					aria-labelledby={heading}
+					onKeyDown={
+						onNext === undefined
+							? undefined
+							: (event) => {
+									if (event.key === "Enter") {
+										event.preventDefault();
+										onNext();
+									}
+								}
+					}
+					className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0"
+				>
+					<div className="flex flex-col gap-1">
+						{choices.map(({ value, title, detail, Icon }) => {
+							const selected = mode === value;
+							const locked = value === "merge" && reviewRequired !== null;
+							const disabled = locked || (unanswered && value !== "reply");
+							const description = group + value;
+							return (
+								<label
+									key={value}
+									className={cn(
+										"flex min-h-14 items-center gap-3 rounded-lg border border-transparent px-3 py-2.5 has-focus-visible:ring-2 has-focus-visible:ring-ring",
+										disabled
+											? "cursor-default text-muted-foreground"
+											: "cursor-pointer hover:bg-foreground/[0.035]",
+										selected &&
+											(value === "reply"
+												? "border-warning/35 bg-warning/[0.06] text-warning hover:border-warning/50 hover:bg-warning/[0.06]"
+												: "border-success/50 bg-success/10 text-success hover:bg-success/15"),
+									)}
+								>
+									<Icon
+										className={cn(
+											"size-[18px] shrink-0",
+											!selected && "text-muted-foreground",
+										)}
+									/>
+									<span className="flex min-w-0 flex-1 flex-col gap-0.5">
+										<span className="font-medium text-sm">{title}</span>
+										<span
+											id={description}
+											className="text-xs text-muted-foreground"
+										>
+											{detail}
+										</span>
+									</span>
+									<input
+										type="radio"
+										name={group}
+										aria-label={title}
+										aria-describedby={description}
+										checked={selected}
+										disabled={disabled}
+										onChange={() => onMode(value)}
+										data-stop={selected ? stop : undefined}
+										className="sr-only"
+									/>
+									{locked ? (
+										<LockIcon className="size-4" />
+									) : (
+										<span
+											aria-hidden="true"
+											className={cn(
+												"size-4 shrink-0 rounded-full",
+												selected
+													? "border-[5px] border-current"
+													: "border-[1.5px] border-muted-foreground/60",
+											)}
+										/>
+									)}
+								</label>
+							);
+						})}
+					</div>
+					<label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 font-medium text-[13px] hover:bg-foreground/[0.035] has-focus-visible:ring-2 has-focus-visible:ring-ring">
+						<ArchiveIcon className="size-4 text-muted-foreground" />
+						Archive after merge
+						<input
+							className="peer sr-only"
+							type="checkbox"
+							role="switch"
+							aria-checked={archive}
+							checked={archive}
+							onChange={(event) => onArchive(event.currentTarget.checked)}
+						/>
+						<span
+							aria-hidden="true"
+							className={cn(
+								"ml-auto flex items-center rounded-full bg-muted-foreground/45 p-0.5 peer-checked:justify-end peer-checked:bg-success",
+								roomy ? "w-10" : "w-[34px]",
+							)}
+						>
+							<span
+								className={cn(
+									"rounded-full bg-white",
+									roomy ? "size-5" : "size-4",
+								)}
+							/>
+						</span>
+					</label>
+				</fieldset>
+				{note !== undefined && (
 					<div className="mt-4 flex flex-col">
 						<CardBox
 							roomy={roomy}
@@ -157,88 +265,9 @@ export function PlanDecision({
 							className={roomy ? "min-h-12" : "min-h-9 pointer-coarse:min-h-11"}
 						/>
 					</div>
-				)
-			}
-			onKeyDown={
-				onNext === undefined
-					? undefined
-					: (event) => {
-							if (event.key === "Enter") {
-								event.preventDefault();
-								onNext();
-							}
-						}
-			}
-			className={cn("px-4 py-4", ruled && "rule-t")}
-		>
-			<Card
-				className={cn(
-					"shadow-none transition-[border-color,background-color,box-shadow]",
-					!roomy && "rounded-lg",
-					effectiveApproved && "border-success/50",
 				)}
-			>
-				<label
-					className={cn(
-						"flex w-full cursor-pointer items-center gap-2.5 px-3 py-2.5 text-left outline-none transition-colors hover:bg-muted/20 has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-						roomy && "px-3.5 py-3",
-						effectiveApproved && "bg-success/[0.06] hover:bg-success/[0.08]",
-						unanswered && "cursor-default opacity-60 hover:bg-transparent",
-					)}
-				>
-					<input
-						type="checkbox"
-						checked={effectiveApproved}
-						disabled={unanswered}
-						aria-label="Approve"
-						data-stop={!unanswered ? stop : undefined}
-						onChange={() => onApproved(!effectiveApproved)}
-						className="sr-only"
-					/>
-					<span
-						aria-hidden="true"
-						className={cn(
-							"flex size-4 shrink-0 items-center justify-center rounded-[4.5px] border-[1.5px] border-muted-foreground/45 bg-card text-success-foreground transition-colors",
-							effectiveApproved && "border-success bg-success",
-						)}
-					>
-						{effectiveApproved && <CheckIcon className="size-3 stroke-[3]" />}
-					</span>
-					<span className="flex min-w-0 flex-1 flex-col">
-						<span className="font-medium text-sm">Approve</span>
-						<span className="truncate text-muted-foreground text-xs">
-							{approveDetail}
-						</span>
-					</span>
-				</label>
-				<div className="border-t bg-foreground/[0.018] py-1">
-					<NestedOption
-						checked={effectiveReview}
-						locked={locked}
-						disabled={unanswered || (locked && effectiveApproved)}
-						dimmed={!effectiveApproved}
-						roomy={roomy}
-						title="Review before merge"
-						badge={locked ? `Required by ${requiredLabel}` : undefined}
-						detail={
-							locked
-								? `${requiredLabel} plans pause at Ready to merge`
-								: "Pause at Ready to merge before landing"
-						}
-						onToggle={toggleReview}
-					/>
-					<NestedOption
-						checked={effectiveArchive}
-						disabled={unanswered}
-						dimmed={!effectiveApproved}
-						roomy={roomy}
-						title="Archive after merge"
-						detail="Clear from your inbox once the task merges"
-						onToggle={toggleArchive}
-					/>
-				</div>
-			</Card>
-		</DecisionPanel>
+			</div>
+		</section>
 	);
 }
 
@@ -335,77 +364,6 @@ export function planDecisionSummary({
 	};
 }
 
-/** One secondary checkbox nested inside the Approve card. */
-function NestedOption({
-	checked,
-	locked = false,
-	disabled = false,
-	dimmed = false,
-	roomy,
-	title,
-	badge,
-	detail,
-	onToggle,
-}: {
-	checked: boolean;
-	locked?: boolean;
-	disabled?: boolean;
-	dimmed?: boolean;
-	roomy: boolean;
-	title: string;
-	badge?: string;
-	detail: string;
-	onToggle: () => void;
-}): JSX.Element {
-	return (
-		<label
-			className={cn(
-				"flex w-full cursor-pointer items-start gap-2.5 text-left transition-[background-color,opacity] hover:bg-foreground/[0.025] has-focus-visible:ring-3 has-focus-visible:ring-ring/50",
-				roomy ? "py-2.5 pr-3.5 pl-9" : "py-2 pr-3 pl-9.5",
-				dimmed && !disabled && "opacity-55 hover:opacity-85",
-				disabled && "cursor-default hover:bg-transparent",
-				disabled && (!locked || dimmed) && "opacity-55",
-			)}
-		>
-			<input
-				type="checkbox"
-				checked={checked}
-				disabled={disabled}
-				aria-label={title}
-				onChange={onToggle}
-				className="sr-only"
-			/>
-			<span
-				aria-hidden="true"
-				className={cn(
-					"mt-0.5 flex size-4 shrink-0 items-center justify-center rounded-[4px] border-[1.5px] border-muted-foreground/45 bg-card text-primary-foreground",
-					checked && !locked && "border-foreground bg-foreground",
-					locked && "border-transparent bg-foreground/45",
-				)}
-			>
-				{locked ? (
-					<LockIcon className="size-2.5" />
-				) : checked ? (
-					<CheckIcon className="size-3" />
-				) : null}
-			</span>
-			<span className="flex min-w-0 flex-1 flex-col">
-				<span className="flex flex-wrap items-center gap-1.5">
-					<span className="font-medium text-[13px] leading-snug">{title}</span>
-					{badge !== undefined && (
-						<span className="rounded-full bg-destructive/10 px-1.5 py-0.5 font-medium text-[10.5px] text-destructive leading-none">
-							{badge}
-						</span>
-					)}
-				</span>
-				<span className="text-[11.5px] text-muted-foreground leading-snug">
-					{detail}
-				</span>
-			</span>
-		</label>
-	);
-}
-
 /**
  * The section a decision is asked in: a heading "Your decision" with the
  * question it asks, over its choices. Always sits flat directly on the card or
@@ -414,7 +372,6 @@ function NestedOption({
 export function DecisionPanel({
 	label,
 	title,
-	badge,
 	hint,
 	className,
 	onKeyDown,
@@ -423,10 +380,8 @@ export function DecisionPanel({
 }: {
 	/** What the section is called for assistive tech. */
 	label: string;
-	/** The question asked, as the panel's heading. */
+	/** The question heading, or null to label the group with “Your decision” alone. */
 	title: ReactNode;
-	/** Optional pill shown beside the heading (such as "Optional"). */
-	badge?: ReactNode;
 	/** Optional quiet helper line between the heading and choices. */
 	hint?: ReactNode;
 	className?: string;
@@ -440,7 +395,7 @@ export function DecisionPanel({
 		if (event.key === "ArrowDown" || event.key === "ArrowUp") {
 			const controls = [
 				...event.currentTarget.querySelectorAll<HTMLElement>(
-					'button[aria-pressed]:not(:disabled), input[type="checkbox"]:not(:disabled)',
+					"button[aria-pressed]:not(:disabled)",
 				),
 			];
 			const at = controls.indexOf(event.target as HTMLElement);
@@ -455,21 +410,28 @@ export function DecisionPanel({
 	};
 	return (
 		<section aria-label={label} className={className}>
-			<p className="flex items-center gap-1.5 font-semibold text-success text-xs uppercase tracking-wide">
+			<p
+				id={title === null ? heading : undefined}
+				className={cn(
+					"flex items-center gap-1.5 font-semibold text-xs uppercase tracking-wide",
+					title === null ? "mb-3 text-muted-foreground" : "text-success",
+				)}
+			>
 				<ShieldCheckIcon className="size-4" />
 				Your decision
 			</p>
-			<div
-				className={cn(
-					"mt-1.5 flex flex-wrap items-center gap-2",
-					hint === undefined ? "mb-3" : "mb-1",
-				)}
-			>
-				<p id={heading} className="font-semibold text-base">
-					{title}
-				</p>
-				{badge}
-			</div>
+			{title !== null && (
+				<div
+					className={cn(
+						"mt-1.5 flex flex-wrap items-center gap-2",
+						hint === undefined ? "mb-3" : "mb-1",
+					)}
+				>
+					<p id={heading} className="font-semibold text-base">
+						{title}
+					</p>
+				</div>
+			)}
 			{hint !== undefined && (
 				<p className="mb-3 text-muted-foreground text-xs">{hint}</p>
 			)}

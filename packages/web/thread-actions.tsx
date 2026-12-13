@@ -37,7 +37,7 @@ import { lastReport } from "./conversation-names";
 import { TakingLong } from "./countdown";
 import { deferredTask } from "./deferred-body";
 import { Dispatching } from "./dispatching";
-import { HandOffItems } from "./hand-off";
+import { handOffToNew } from "./hand-off";
 import { useShortcut, useShortcutLabel } from "./hooks/use-shortcut";
 import { useConversationImagePreviews } from "./image-previews";
 import { usePendingWrites } from "./pending";
@@ -77,7 +77,6 @@ export function useThreadActions(
 			.run("resume", () => promptConversation(id, RESUME))
 			.catch((error: unknown) => refused("Not resumed", error));
 	const resuming = writes.pending("resume");
-	// The board task the latest Deferred report put back, while it is there.
 	const last = lastReport(conversation);
 	const onBoard =
 		last?.ending === "deferred" ? deferredTask(board.todos, last.task) : null;
@@ -133,10 +132,11 @@ export function useThreadActions(
 					{
 						label: "Hand to a new agent",
 						icon: <UserRoundPlusIcon />,
-						run: null,
-						menu: (
-							<HandOffItems conversation={conversation} refused={refused} />
-						),
+						pending: writes.pending("hand-off"),
+						run: () =>
+							void writes
+								.run("hand-off", () => handOffToNew(conversation, dispatching))
+								.catch((error: unknown) => refused("Not handed off", error)),
 					},
 				]
 			: []),

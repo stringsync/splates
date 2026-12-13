@@ -1,6 +1,7 @@
 import type { BoardRecord, ElsewhereOpen } from "@splates/server/board/browser";
 import type { AgentPick } from "@splates/server/models";
 import { ApiError, answered, scoped, send, sendJson } from "./api-error";
+import { prepareUploads } from "./upload";
 
 /** A todo's files: new ones to add, and the stored ones to keep. */
 export interface FilesForm {
@@ -23,7 +24,8 @@ export async function addTodo(
 	files: File[],
 	lane: number | null = null,
 ): Promise<number> {
-	const form = filesForm({ files, keep: [] });
+	const { direct, staged } = await prepareUploads(files);
+	const form = filesForm({ files: direct, keep: [], staged });
 	todoForm(form, { subject, text, position });
 	if (lane !== null) {
 		form.set("lane", String(lane));
@@ -35,7 +37,8 @@ export async function updateTodo(
 	id: number,
 	{ subject, text, position, files, keep }: FilesForm & TodoForm,
 ): Promise<void> {
-	const form = filesForm({ files, keep });
+	const { direct, staged } = await prepareUploads(files);
+	const form = filesForm({ files: direct, keep, staged });
 	todoForm(form, { subject, text, position });
 	await send(`/api/todos/${id}`, { method: "PATCH", body: form });
 }
@@ -170,6 +173,11 @@ export function fileUrl(path: string): string {
 	return scoped(`/api/file?${new URLSearchParams({ path })}`);
 }
 
+/** Reveals a splates-served file in Finder / Explorer / Files on the local server machine. */
+export async function revealFile(path: string): Promise<void> {
+	await sendJson(scoped("/api/file/reveal"), "POST", { path });
+}
+
 function todoForm(form: FormData, { subject, text, position }: TodoForm): void {
 	form.set("subject", subject);
 	form.set("text", text);
@@ -178,10 +186,17 @@ function todoForm(form: FormData, { subject, text, position }: TodoForm): void {
 	}
 }
 
-function filesForm({ files, keep }: FilesForm): FormData {
+function filesForm({
+	files,
+	keep,
+	staged = [],
+}: FilesForm & { staged?: string[] }): FormData {
 	const form = new FormData();
 	for (const file of files) {
 		form.append("file", file, file.name);
+	}
+	for (const id of staged) {
+		form.append("upload", id);
 	}
 	for (const path of keep) {
 		form.append("keep", path);

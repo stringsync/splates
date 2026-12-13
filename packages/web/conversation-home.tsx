@@ -23,6 +23,7 @@ import { Composing } from "#web/composing.tsx";
 import { useAdapters } from "./adapters";
 import { AgentBrand } from "./agent-icons";
 import { AgentPicker } from "./agent-picker";
+import { UploadCancelledError } from "./api";
 import { WIDE } from "./app-nav";
 import { AUTOPICK_NAME, AutoIcon, AutopickBuddy } from "./auto-brand";
 import type { AutopickControl } from "./autopick-switch";
@@ -268,6 +269,12 @@ export function useNewConversation({
 				text !== "" || files.length > 0
 					? feed.send(id, prompt, files, text, spoken)
 					: null;
+			const controller = new AbortController();
+			if (sending !== null) {
+				feed.setCancel(id, sending, () =>
+					controller.abort(new UploadCancelledError()),
+				);
+			}
 			void slide(() => onOpen(id, "replace"));
 			const answered = await promptConversation(
 				id,
@@ -275,7 +282,28 @@ export function useNewConversation({
 				files,
 				spoken,
 				sending?.id,
+				controller.signal,
+				undefined,
+				{
+					onProgress:
+						sending === null
+							? undefined
+							: (progress) => feed.progress(id, sending, progress),
+					onUploaded: () => {
+						if (sending !== null) {
+							feed.progress(id, sending, null);
+						}
+					},
+				},
 			).catch((error: unknown) => {
+				if (error instanceof UploadCancelledError) {
+					if (sending !== null) {
+						feed.cancelSending(id, sending);
+						drafts.write(id, sending.typed);
+						drafts.attach(id, sending.attached);
+					}
+					return null;
+				}
 				// What was not sent stays in its thread, to send again or edit there.
 				if (sending !== null) {
 					feed.refused(id, sending, error);

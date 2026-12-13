@@ -12,6 +12,7 @@ import {
 	ShipIcon,
 	SparkleIcon,
 	VideoIcon,
+	WorkflowIcon,
 } from "lucide-react";
 import { useCallback, useLayoutEffect, useState } from "react";
 import { useAttachKey } from "./components/assistant-ui/elements/attachment.aui";
@@ -92,6 +93,7 @@ export type Page =
 	| "rec"
 	| "creds"
 	| "signals"
+	| "workflows"
 	| "billing"
 	| "auto-pick"
 	| "setup"
@@ -161,6 +163,13 @@ export const PAGES: {
 		primary: true,
 	},
 	{
+		value: "workflows",
+		label: "Workflows",
+		Icon: WorkflowIcon,
+		scope: "project",
+		primary: true,
+	},
+	{
 		value: "rec",
 		label: "Rec",
 		Icon: VideoIcon,
@@ -193,6 +202,7 @@ export const PHONE_PAGES: Record<Page, string> = {
 	rec: STANDARD_PHONE_PAGE,
 	creds: STANDARD_PHONE_PAGE,
 	signals: STANDARD_PHONE_PAGE,
+	workflows: STANDARD_PHONE_PAGE,
 	billing: STANDARD_PHONE_PAGE,
 	"auto-pick": STANDARD_PHONE_PAGE,
 	setup: STANDARD_PHONE_PAGE,

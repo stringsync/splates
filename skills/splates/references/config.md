@@ -129,6 +129,9 @@ In code, `new Scopes(config, repoName).of(path)` answers
 | `artifactFileCapacity`         | 50 MiB         | Bytes one artifact may be.                                                                           |
 | `artifactConversationCapacity` | 250 MiB        | Bytes of artifacts one conversation may keep ([showing.md](showing.md#artifact-space)).                         |
 | `artifactProjectCapacity`      | 2 GiB          | Bytes of artifacts every conversation in the project may keep together.                              |
+| `maxUploadBytes`               | 2 GiB          | Maximum size of a single file uploaded from the web page (chunked past 16 MiB).                      |
+| `mediaCapacity`                | 5 GiB          | Bytes of local heavy media (videos and files over 16 MiB) kept beside the database; oldest/largest pruned first. |
+| `mediaRetentionMs`             | 14 days        | How long local heavy media stays on disk before automatic pruning.                                   |
 
 Byte and millisecond options take plain numbers, as `100 * 1024 * 1024`.
 

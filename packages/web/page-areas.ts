@@ -13,6 +13,7 @@ import {
 	SparkleIcon,
 	SparklesIcon,
 	VideoIcon,
+	WorkflowIcon,
 } from "lucide-react";
 import type { Page } from "./page-route";
 
@@ -25,6 +26,7 @@ export type PageAreaId =
 	| "stats"
 	| "ships"
 	| "signals"
+	| "workflows"
 	| "rec"
 	| "billing"
 	| "setup"
@@ -124,6 +126,13 @@ export const PAGE_AREAS: Record<Page, PageArea> = {
 		description:
 			"Named events and poll scripts that wake waiting agents and unblock queued tasks.",
 		scope: "everywhere",
+		compact: false,
+	},
+	workflows: {
+		area: "workflows",
+		Icon: WorkflowIcon,
+		description: "Repeatable processes, versions, and lessons learned.",
+		scope: "project",
 		compact: false,
 	},
 	rec: {

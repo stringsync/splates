@@ -13,7 +13,15 @@ import type {
 	Session,
 } from "@splates/server/conversations";
 import { FROM_HEADER } from "@splates/server/conversations/browser";
-import { answered, scoped, send, sendJson, WAITS } from "./api";
+import {
+	answered,
+	prepareUploads,
+	scoped,
+	send,
+	sendJson,
+	type UploadProgress,
+	WAITS,
+} from "./api";
 import { WIDE } from "./app-nav";
 
 /**
@@ -141,6 +149,12 @@ export async function promptConversation(
 	/** Additional behavior flags for this prompt. */
 	opts?: PromptConversationOptions,
 ): Promise<ConversationState> {
+	const { direct, staged } = await prepareUploads(files, {
+		project,
+		signal,
+		onProgress: opts?.onProgress,
+	});
+	opts?.onUploaded?.();
 	const form = new FormData();
 	form.set("text", text);
 	if (sent !== undefined) {
@@ -152,8 +166,11 @@ export async function promptConversation(
 	if (opts?.archiveAfterMerge) {
 		form.set("archiveAfterMerge", "true");
 	}
-	for (const file of files) {
+	for (const file of direct) {
 		form.append("file", file, file.name);
+	}
+	for (const uploadId of staged) {
+		form.append("upload", uploadId);
 	}
 	return (await send(scoped(`/api/conversations/${id}/prompt`, project), {
 		body: form,
@@ -166,6 +183,10 @@ export async function promptConversation(
 export interface PromptConversationOptions {
 	/** Arms archiving the conversation once the approved task merges cleanly. */
 	archiveAfterMerge?: boolean;
+	/** Progress reported while chunked file uploads are in flight. */
+	onProgress?: (progress: UploadProgress) => void;
+	/** Called once chunked file uploads finish, right before posting the prompt. */
+	onUploaded?: () => void;
 }
 
 /** Where the page reads `file`, one the person sent in conversation `id`. */

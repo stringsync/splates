@@ -55,11 +55,14 @@ import {
 import { BudgetRoutes } from "../stats";
 import type { Details } from "../tasks";
 import { settleTaken, startDispatched, TaskRoutes } from "../tasks";
+import { LocalMediaStore, UploadRoutes } from "../uploads";
 import { LOCAL_WORKER, Machine, OsSensors } from "../workers";
+import { WorkflowRoutes, WorkflowStore } from "../workflows";
 import { Automations } from "./automations";
 import { BusyRunWatch } from "./busy-run-watch";
 import { ConflictWatch } from "./conflict-watch";
 import { heldFor } from "./held";
+import { isLocal } from "./host-gate";
 import { MergeRoutes } from "./merge-routes";
 import type { DevContext, Project, Served } from "./project-types";
 import { ProjectWatch, SETTLE } from "./project-watch";
@@ -85,7 +88,14 @@ export async function serveProject(
 		.clear()
 		.catch((error: unknown) => log.error(String(error)));
 	const watch = await ProjectWatch.start(project, context);
+	const media = new LocalMediaStore(project.fs, `${project.dir}/media`, {
+		maxUploadBytes: project.config.maxUploadBytes,
+		capacity: project.config.mediaCapacity,
+		retentionMs: project.config.mediaRetentionMs,
+	});
+	project.tasks.setMedia(media, project.fs);
 	const conversations = context.conversationsFor(project);
+	conversations?.setMedia(media);
 	const listed = conversations ?? new NoopConversations();
 	const slug = () => context.everywhere.slug(project.service.git.root);
 	const conflicts = new ConflictWatch(project);
@@ -326,6 +336,59 @@ export async function serveProject(
 		fs: project.fs,
 		root: service.git.root,
 	});
+	const workflowStore =
+		project.workflows ??
+		new WorkflowStore(storage, {
+			fs: project.fs,
+			root: service.git.root,
+			headCommit: () => project.git.head(service.git.root).catch(() => null),
+		});
+	const workflowRoutes = new WorkflowRoutes({
+		workflows: workflowStore,
+		announce: (event) => watch.announce("workflow", event),
+		wakeConversation: async (conversationId, prompt) => {
+			if (conversations === null) {
+				return false;
+			}
+			const conversation = await conversations
+				.find(conversationId)
+				.catch(() => null);
+			if (conversation === null || conversation.state.archived) {
+				return false;
+			}
+			// Wake paused or idle conversations so the agent continues immediately.
+			if (conversation.state.status === "running") {
+				return false;
+			}
+			void conversation
+				.prompt(prompt, [])
+				.catch((error: unknown) =>
+					log.error(
+						`waking conversation ${conversationId} for workflow step: ${String(error)}`,
+					),
+				);
+			return true;
+		},
+	});
+	let workflowWatch: Resource | null = null;
+	try {
+		const workflowTimer = new SystemTimer();
+		const workflowSettle = new Debouncer(workflowTimer, SETTLE);
+		const watchingWorkflows = storage.watch("workflows", { recursive: true });
+		watchingWorkflows.events.on("changed", () => {
+			workflowSettle.call(() => watch.announce("workflow", { kind: "sync" }));
+		});
+		workflowWatch = {
+			dispose: () => {
+				watchingWorkflows.dispose();
+				workflowSettle.cancel();
+			},
+		};
+	} catch (error) {
+		log.error(
+			`splates server cannot watch ${service.git.root}'s workflows: ${String(error)}`,
+		);
+	}
 	const shipComposer = new ShipComposer(shipCommands);
 	const shipEngine = new ShipEngine({
 		storage,
@@ -521,6 +584,12 @@ export async function serveProject(
 						`finished retention: migrated ${result.migratedMedia} media folders, archived ${result.archivedPlans} plans, pruned ${result.prunedMedia} local media folders${result.compacted ? ", compacted database" : ""}`,
 					);
 				}
+				const pruned = await media.prune();
+				if (pruned.prunedStaging > 0 || pruned.prunedFiles > 0) {
+					log.info(
+						`media retention: pruned ${pruned.prunedFiles} local files (${(pruned.freedBytes / 1024 / 1024).toFixed(1)} MB) and ${pruned.prunedStaging} stale staged uploads`,
+					);
+				}
 			})
 			.catch((error: unknown) => {
 				if (!finishedAbort.signal.aborted) {
@@ -542,10 +611,19 @@ export async function serveProject(
 		context.everywhere,
 		null,
 		rigRuns,
+		media,
 	);
-	const taskRoutes = new TaskRoutes(project, listed, watch, notifyCredsCleared);
+	const taskRoutes = new TaskRoutes(
+		project,
+		listed,
+		watch,
+		notifyCredsCleared,
+		media,
+	);
+	const uploadRoutes = new UploadRoutes(media);
 	return {
 		...taskRoutes,
+		...uploadRoutes,
 		...new MergeRoutes(
 			project,
 			undefined,
@@ -556,6 +634,7 @@ export async function serveProject(
 		...new BoardRoutes(project, talks, watch, {
 			boards: context.boards,
 			root: service.git.root,
+			media,
 		}),
 		quotaReserveHolds: async () =>
 			Response.json(Object.fromEntries(queueRunner?.holds().entries() ?? [])),
@@ -573,6 +652,18 @@ export async function serveProject(
 		...new ChangelogRoutes(project.fs, service.git.root),
 		...new ShipPlanRoutes(shipCommands),
 		...new ShipRunRoutes(shipEngine, shipComposer, shipFixes),
+		listWorkflows: workflowRoutes.listWorkflows,
+		getWorkflow: workflowRoutes.getWorkflow,
+		listWorkflowVersions: workflowRoutes.listWorkflowVersions,
+		diffWorkflowVersions: workflowRoutes.diffWorkflowVersions,
+		listWorkflowNotes: workflowRoutes.listWorkflowNotes,
+		addWorkflowNote: workflowRoutes.addWorkflowNote,
+		listWorkflowRuns: workflowRoutes.listWorkflowRuns,
+		listRuns: workflowRoutes.listRuns,
+		startRun: workflowRoutes.startRun,
+		getRun: workflowRoutes.getRun,
+		completeRunStep: workflowRoutes.completeRunStep,
+		promoteRun: workflowRoutes.promoteRun,
 		rigs: rigRoutes.rigs,
 		rigStart: rigRoutes.start,
 		rigStop: rigRoutes.stop,
@@ -696,7 +787,12 @@ export async function serveProject(
 				...(each.stalled === undefined ? {} : { stalled: each.stalled }),
 			})),
 		],
-		snapshot: async () => Response.json(await watch.current()),
+		snapshot: async (request) =>
+			Response.json({
+				...(await watch.current()),
+				local: isLocal(request.headers.get("host") ?? ""),
+				platform: project.ps.platform,
+			}),
 		current: () => watch.current(),
 		waiting: async () => {
 			const { tasks, todos } = await watch.current();
@@ -776,6 +872,7 @@ export async function serveProject(
 			fixWatch?.dispose();
 			await shipEngine.disposeAsync();
 			watch.dispose();
+			workflowWatch?.dispose();
 			handOffs?.dispose();
 			queueRunner?.dispose();
 			unwatchRoom?.();

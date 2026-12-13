@@ -69,6 +69,7 @@ import { splatesSlots } from "./slots";
 import { splatesTask } from "./task";
 import { splatesTunnel } from "./tunnel";
 import { splatesWorker } from "./worker";
+import { splatesWorkflow } from "./workflow";
 
 /**
  * Splits a leading `--project <slug>`, or `--project=<slug>`, off the
@@ -786,4 +787,5 @@ splates
 	.mount("worker", splatesWorker)
 	.mount("queue", splatesQueue)
 	.mount("hook", splatesHook)
-	.mount("replica", splatesReplica);
+	.mount("replica", splatesReplica)
+	.mount("workflow", splatesWorkflow);

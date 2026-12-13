@@ -1,9 +1,11 @@
+import type { Attachment } from "../artifacts";
 import type { ConversationRoutes } from "../conversations";
 import { fail } from "../exit";
 import { type AgentPick, modelsOf, pickAgent, pickEffort } from "../models";
 import { QueueMoves, queueAdd, queueRemove } from "../queue";
 import type { Project, ProjectWatch } from "../server/shared";
 import { body, uploads } from "../server/shared";
+import type { LocalMediaStore } from "../uploads";
 import { protectBacklog } from "./backlog";
 import { BoardLifecycle } from "./board-lifecycle";
 import { DEFAULT_BOARD } from "./boards";
@@ -33,15 +35,21 @@ export class BoardRoutes {
 	readonly #watch: ProjectWatch;
 	readonly #boards: ElsewhereBoards;
 	readonly #root: string;
+	readonly #media: LocalMediaStore | null;
 
 	constructor(
 		project: Project,
 		conversations: ConversationRoutes,
 		watch: ProjectWatch,
-		elsewhere: { boards?: ElsewhereBoards; root: string },
+		elsewhere: {
+			boards?: ElsewhereBoards;
+			root: string;
+			media?: LocalMediaStore | null;
+		},
 	) {
 		this.#boards = elsewhere.boards ?? new NoopElsewhereBoards();
 		this.#root = elsewhere.root;
+		this.#media = elsewhere.media ?? null;
 		this.#project = project;
 		this.#conversations = conversations;
 		this.#watch = watch;
@@ -50,6 +58,7 @@ export class BoardRoutes {
 	readonly addQueued = async (request: Request): Promise<Response> => {
 		const { journal, tasks } = this.#project;
 		const form = await request.formData();
+		const files = await this.filesFrom(form);
 		const task = await journal.record(
 			"task add",
 			null,
@@ -57,7 +66,7 @@ export class BoardRoutes {
 				tasks.add(String(form.get("subject") ?? ""), null, {
 					slug: slugIn(form),
 					text: String(form.get("text") ?? ""),
-					files: await uploads(form),
+					files,
 					position: positionIn(form),
 					// Added from a lane's column, it goes at the bottom of that lane.
 					lane: form.has("lane") ? laneIn(Number(form.get("lane"))) : null,
@@ -71,6 +80,7 @@ export class BoardRoutes {
 	readonly updateQueued = async (request: Request): Promise<Response> => {
 		const form = await request.formData();
 		const found = await this.taskAt(request);
+		const files = await this.filesFrom(form);
 		const task = await recordUpdate(
 			this.#project.journal,
 			this.#project.tasks,
@@ -83,13 +93,36 @@ export class BoardRoutes {
 					text: form.has("text") ? String(form.get("text")) : undefined,
 					slug: slugIn(form),
 					position: positionIn(form),
-					files: await uploads(form),
+					files,
 					keep: form.getAll("keep").map(String),
 				}),
 		);
 		this.#watch.tick();
 		return Response.json(task.state);
 	};
+
+	private async filesFrom(form: FormData): Promise<Attachment[]> {
+		const direct: Attachment[] = await uploads(form);
+		const stagedIds = form
+			.getAll("upload")
+			.map((each) => String(each).trim())
+			.filter((each) => each !== "");
+		const staged: Attachment[] = [];
+		for (const id of stagedIds) {
+			if (this.#media === null) {
+				fail("usage", "staged uploads are not enabled here", { id });
+			}
+			const taken = await this.#media.take(id);
+			staged.push({
+				name: taken.name,
+				mimeType: taken.mimeType,
+				stagedPath: taken.dataPath,
+				size: taken.size,
+				dispose: taken.dispose,
+			});
+		}
+		return [...direct, ...staged];
+	}
 
 	// Its own route, carrying nothing but the place, so a drag can never touch
 	// a task's words or files.
@@ -143,7 +176,6 @@ export class BoardRoutes {
 		return Response.json(task.state);
 	};
 
-	// The open tasks of the other projects, to pick a blocker from.
 	readonly elsewhereTasks = async (): Promise<Response> =>
 		Response.json(await this.#boards.openTasks(this.#root).catch(() => []));
 

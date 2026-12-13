@@ -280,7 +280,10 @@ export class Worktree {
 	}
 
 	async commitsAhead(): Promise<number | null> {
-		return this.git.commitsAhead(await this.baseRef(), this.branch);
+		return this.git.commitsAhead(
+			await this.baseRef(),
+			this.state?.mergeStack?.own ?? this.branch,
+		);
 	}
 
 	/** Files and lines across all its pending work, as `diff` shows it; null without a branch. */
@@ -303,10 +306,15 @@ export class Worktree {
 		onto: string;
 		head: string;
 	}): Promise<FileDiff[] | null> {
+		// While stacked in a merge batch, the branch sits on top of earlier
+		// batch members; measuring `mergeStack.own` keeps the diff to this task.
+		const stacked = range === undefined ? this.state?.mergeStack : undefined;
 		const diff = await this.git.diff(
 			range?.onto ?? (await this.baseRef()),
-			range?.head ?? this.branch,
-			range === undefined && this.exists ? this.path : null,
+			range?.head ?? stacked?.own ?? this.branch,
+			range === undefined && stacked === undefined && this.exists
+				? this.path
+				: null,
 		);
 		return (
 			diff &&
@@ -328,10 +336,11 @@ export class Worktree {
 
 	/** Committed and uncommitted paths this task touches; null without a branch. */
 	async changedFiles(): Promise<string[] | null> {
+		const stacked = this.state?.mergeStack;
 		return this.git.changedFiles(
 			await this.baseRef(),
-			this.branch,
-			this.exists ? this.path : null,
+			stacked?.own ?? this.branch,
+			stacked === undefined && this.exists ? this.path : null,
 		);
 	}
 

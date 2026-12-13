@@ -56,6 +56,7 @@ export {
 	renameLane,
 	restoreTodo,
 	retryQueuedStart,
+	revealFile,
 	type TodoForm,
 	updateTodo,
 } from "./planning";
@@ -116,6 +117,12 @@ export {
 	taskOutcome,
 } from "./tasks";
 export {
+	type PrepareUploadsOptions,
+	prepareUploads,
+	type UploadProgress,
+} from "./upload";
+export { UploadCancelledError } from "./upload-cancelled-error";
+export {
 	identity,
 	type MachineStatus,
 	machine,
@@ -126,3 +133,19 @@ export {
 	type WorkerChange,
 	workerPool,
 } from "./workers";
+export {
+	addWorkflowNote,
+	completeWorkflowStep,
+	diffWorkflowVersions,
+	getWorkflow,
+	getWorkflowRun,
+	listRuns,
+	listWorkflowNotes,
+	listWorkflowRuns,
+	listWorkflows,
+	listWorkflowVersions,
+	promoteWorkflowRun,
+	startWorkflowRun,
+	type WorkflowIndexQuery,
+	type WorkflowRunsQuery,
+} from "./workflows";

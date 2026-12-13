@@ -13,6 +13,7 @@ import type {
 import type { JudgeFor } from "../autopick";
 import type { Reach } from "../projects";
 import type { Storage } from "../storage";
+import type { LocalMediaStore } from "../uploads";
 import type { Grant, WorkerMachine } from "../workers";
 import type { ConversationLog } from "./conversation-log";
 import type {
@@ -114,6 +115,8 @@ export interface ConversationDeps {
 	artifacts: ArtifactLimits;
 	/** What makes room for an add across the project; none refuses one past it. */
 	room?: ArtifactRoom;
+	/** Local disk store for heavy media (videos and files over 16 MB); null keeps everything in storage. */
+	readonly media?: LocalMediaStore | null;
 	timer: Timer;
 	clock: WallClock;
 	/** What starts each agent, and takes one back after a restart. */

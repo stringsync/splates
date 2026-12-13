@@ -130,6 +130,12 @@ export interface Config {
 	 * disk beside the project database; oldest tasks are pruned first.
 	 */
 	finishedMediaCapacity: number;
+	/** Maximum byte size of a single uploaded file (default 2 GB). */
+	maxUploadBytes: number;
+	/** Maximum total bytes of local heavy media (videos & files > 16 MB) per project (default 5 GB). */
+	mediaCapacity: number;
+	/** How long local heavy media stays on disk before automatic pruning (default 14 days). */
+	mediaRetentionMs: number;
 	/**
 	 * Maximum events per log file. Increase this to keep more events together
 	 * before the log rotates.

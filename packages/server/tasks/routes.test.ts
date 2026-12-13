@@ -178,7 +178,6 @@ describe("dev tasks", () => {
 			expect(deps.service.owns(relCaptured)).toBe(true);
 			expect(plan).toContain(`![fake](${fake})`);
 
-			// Raw local paths stay refused; captured copies serve cleanly.
 			expect((await file(outside)).status).toBe(404);
 			expect((await file(fake)).status).toBe(404);
 			const servedOut = await file(outCaptured);
@@ -189,7 +188,6 @@ describe("dev tasks", () => {
 			expect(new Uint8Array(await servedRel.arrayBuffer())).toEqual(svg);
 		});
 
-		// Removing the task deletes the worktree, yet Finished.record preserves both images.
 		await remove(deps, "alpha");
 		const [done] = await deps.service.finished.list();
 		const finishedPlan =
@@ -469,6 +467,114 @@ describe("dev tasks", () => {
 			const updated = (await conversations.find(conv.id)).state;
 			expect(updated.task).toBeNull();
 			expect(updated.archived).toBe(true);
+		} finally {
+			await server.disposeAsync();
+		}
+	});
+
+	it("serves audio and m4v/mkv media with proper MIME types and Range support, and gates POST /api/file/reveal to local hosts", async () => {
+		await add(deps, "alpha");
+		const [mp3Path = "", mkvPath = ""] = await deps.service
+			.attached("c1", "alpha")
+			.store([
+				{
+					name: "voice.mp3",
+					bytes: new Uint8Array([0x49, 0x44, 0x33, 1, 2, 3, 4, 5]),
+				},
+				{
+					name: "clip.mkv",
+					bytes: new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 9, 8]),
+				},
+			]);
+
+		const bin = `${deps.root}-reveal-bin`;
+		await deps.fs.mkdir(bin);
+		const cmdName =
+			deps.ps.platform === "darwin"
+				? "open"
+				: deps.ps.platform === "win32"
+					? "explorer"
+					: "xdg-open";
+		await deps.fs.write(
+			`${bin}/${cmdName}`,
+			`#!/bin/sh\necho "$@" > "${bin}/revealed"\n`,
+		);
+		await deps.fs.chmod(`${bin}/${cmdName}`, 0o755);
+		deps.proc.env.PATH = `${bin}:${deps.proc.env.PATH ?? ""}`;
+
+		const server = await dev(deps, {
+			ports: OpenPortProvider.any(),
+			hosts: ["remote.example"],
+		});
+		const port = server.port;
+		try {
+			const audioRes = await fetch(
+				`http://127.0.0.1:${port}/api/file?${new URLSearchParams({ path: mp3Path })}`,
+				{ headers: { range: "bytes=0-3" } },
+			);
+			expect(audioRes.status).toBe(206);
+			expect(audioRes.headers.get("content-type")).toBe("audio/mpeg");
+			expect(audioRes.headers.get("accept-ranges")).toBe("bytes");
+			expect(audioRes.headers.get("content-range")).toBe("bytes 0-3/8");
+
+			const mkvRes = await fetch(
+				`http://127.0.0.1:${port}/api/file?${new URLSearchParams({ path: mkvPath })}`,
+			);
+			expect(mkvRes.status).toBe(200);
+			expect(mkvRes.headers.get("content-type")).toBe("video/x-matroska");
+
+			const localSnap = (await (
+				await fetch(`http://127.0.0.1:${port}/api/snapshot`)
+			).json()) as { local?: boolean; platform?: string };
+			expect(localSnap.local).toBe(true);
+			expect(localSnap.platform).toBe(deps.ps.platform);
+
+			const remoteSnap = (await (
+				await fetch(`http://127.0.0.1:${port}/api/snapshot`, {
+					headers: { host: `remote.example:${port}` },
+				})
+			).json()) as { local?: boolean };
+			expect(remoteSnap.local).toBe(false);
+
+			const revealed = await fetch(`http://127.0.0.1:${port}/api/file/reveal`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					origin: `http://127.0.0.1:${port}`,
+				},
+				body: JSON.stringify({ path: mp3Path }),
+			});
+			expect(revealed.status).toBe(204);
+			expect(await deps.fs.read(`${bin}/revealed`)).toContain(
+				deps.ps.platform === "linux"
+					? mp3Path.slice(0, mp3Path.lastIndexOf("/"))
+					: mp3Path,
+			);
+
+			const unowned = await fetch(`http://127.0.0.1:${port}/api/file/reveal`, {
+				method: "POST",
+				headers: {
+					"content-type": "application/json",
+					origin: `http://127.0.0.1:${port}`,
+				},
+				body: JSON.stringify({ path: "/etc/passwd" }),
+			});
+			expect(unowned.status).toBe(404);
+
+			// Remote host is strictly refused even when listed in --allow-hosts.
+			const remoteReveal = await fetch(
+				`http://127.0.0.1:${port}/api/file/reveal`,
+				{
+					method: "POST",
+					headers: {
+						host: `remote.example:${port}`,
+						origin: `http://remote.example:${port}`,
+						"content-type": "application/json",
+					},
+					body: JSON.stringify({ path: mp3Path }),
+				},
+			);
+			expect(remoteReveal.status).toBe(403);
 		} finally {
 			await server.disposeAsync();
 		}

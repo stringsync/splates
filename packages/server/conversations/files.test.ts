@@ -82,7 +82,6 @@ describe("Conversation files", () => {
 	let tree: string;
 
 	beforeEach(async () => {
-		// Each conversation runs in a real temporary tree.
 		tree = await mkdtemp(join(tmpdir(), "splates-mentions-"));
 	});
 
@@ -109,7 +108,11 @@ describe("Conversation files", () => {
 		});
 		const name = image?.type === "image" ? image.name : "";
 		const kept = await conversation.attachment(name);
-		expect(new TextDecoder().decode(kept?.bytes)).toBe("png bytes");
+		expect(
+			new TextDecoder().decode(
+				kept && "bytes" in kept ? kept.bytes : undefined,
+			),
+		).toBe("png bytes");
 		expect(kept?.mimeType).toBe("image/png");
 		expect(await conversation.attachment("other.png")).toBeNull();
 		await conversation.stop();
@@ -165,7 +168,11 @@ describe("Conversation files", () => {
 			],
 		]);
 		const kept = await conversation.attachment(name);
-		expect(new TextDecoder().decode(kept?.bytes)).toBe("mp4 bytes");
+		expect(
+			new TextDecoder().decode(
+				kept && "bytes" in kept ? kept.bytes : undefined,
+			),
+		).toBe("mp4 bytes");
 		await conversation.stop();
 		const [read] = await new Conversations(
 			"/repo/.git/splates/conversations",

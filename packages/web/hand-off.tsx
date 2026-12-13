@@ -1,62 +1,38 @@
 import type { ConversationState } from "@splates/server/conversations";
-import { ChevronDownIcon, RotateCwIcon, UserRoundPlusIcon } from "lucide-react";
-import { type JSX, useContext, useState } from "react";
+import { RotateCwIcon, UserRoundPlusIcon } from "lucide-react";
+import { type ContextType, type JSX, useContext, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
-import {
-	DropdownMenu,
-	DropdownMenuContent,
-	DropdownMenuGroup,
-	DropdownMenuItem,
-	DropdownMenuLabel,
-	DropdownMenuTrigger,
-} from "#web/components/ui/dropdown-menu.tsx";
 import { cn } from "#web/lib/utils.ts";
-import { AgentMark } from "./agent-icons";
-import { still, touchItems } from "./board";
+import { still } from "./board";
 import { handOffConversation, restartConversation } from "./conversation-api";
 import { Dispatching } from "./dispatching";
 import type { Refuse } from "./refusal";
 
-/** Choose another agent to continue this conversation in a new one. */
-export function HandOffItems({
-	conversation,
-	refused,
-	onStart,
-}: {
-	conversation: ConversationState;
-	refused: Refuse;
-	/** Called as a pick hands it off, as to close a dialog. */
-	onStart?: () => void;
-}): JSX.Element | null {
-	const context = useContext(Dispatching);
-	if (context === null || conversation.archived) {
-		return null;
+/**
+ * Stops and archives `conversation`, puts its handoff prompt into a new
+ * conversation draft (in the same task's tree when on one), and opens the
+ * New conversation screen so the person can pick agent, model, and edit the
+ * prompt before sending. When `pick` is given, preselects that agent (and
+ * model).
+ */
+export async function handOffToNew(
+	conversation: ConversationState,
+	context: NonNullable<ContextType<typeof Dispatching>>,
+	pick?: { agent: string; model?: string },
+): Promise<void> {
+	const { state: archived, prompt } = await handOffConversation(
+		conversation.id,
+	);
+	if (archived !== undefined) {
+		context.dispatch.brought(archived);
 	}
-	const { dispatch } = context;
-	const handOff = (agent: string): void => {
-		onStart?.();
-		handOffConversation(conversation.id)
-			.then(({ prompt }) =>
-				dispatch.beginWith({ agent }, conversation.task, prompt),
-			)
-			.then(context.open)
-			.catch((error: unknown) => refused("Not handed off", error));
-	};
-	return (
-		<DropdownMenuGroup>
-			<DropdownMenuLabel>Hand to a new conversation with</DropdownMenuLabel>
-			{dispatch.agents.map((each) => (
-				<DropdownMenuItem key={each.id} onClick={() => handOff(each.id)}>
-					<AgentMark agent={each.id} name={each.name} />
-					{each.name}
-				</DropdownMenuItem>
-			))}
-		</DropdownMenuGroup>
+	context.open(
+		context.dispatch.prepareHandOff(conversation.task, prompt, pick),
 	);
 }
 
-/** `HandOffItems` behind a button of its own, for beside a task's actions. */
-export function HandOffMenu({
+/** Hands `conversation` off to a new conversation draft, for beside a task's actions. */
+export function HandOffButton({
 	conversation,
 	refused,
 	className,
@@ -64,30 +40,32 @@ export function HandOffMenu({
 	conversation: ConversationState;
 	refused: Refuse;
 	className?: string;
-}): JSX.Element {
+}): JSX.Element | null {
+	const context = useContext(Dispatching);
+	const [handingOff, setHandingOff] = useState(false);
+	if (context === null || conversation.archived) {
+		return null;
+	}
 	return (
-		<DropdownMenu>
-			<DropdownMenuTrigger
-				render={
-					<Button
-						size="sm"
-						variant="outline"
-						className={cn(
-							"w-fit gap-1 bg-transparent pointer-coarse:h-10 pointer-coarse:px-3",
-							className,
-						)}
-						{...still}
-					/>
-				}
-			>
-				<UserRoundPlusIcon data-icon="inline-start" />
-				Hand to a new agent
-				<ChevronDownIcon className="text-muted-foreground" />
-			</DropdownMenuTrigger>
-			<DropdownMenuContent align="start" className={cn("w-56", touchItems)}>
-				<HandOffItems conversation={conversation} refused={refused} />
-			</DropdownMenuContent>
-		</DropdownMenu>
+		<Button
+			size="sm"
+			variant="outline"
+			disabled={handingOff}
+			className={cn(
+				"w-fit gap-1 bg-transparent pointer-coarse:h-10 pointer-coarse:px-3",
+				className,
+			)}
+			{...still}
+			onClick={() => {
+				setHandingOff(true);
+				handOffToNew(conversation, context)
+					.catch((error: unknown) => refused("Not handed off", error))
+					.finally(() => setHandingOff(false));
+			}}
+		>
+			<UserRoundPlusIcon data-icon="inline-start" />
+			{handingOff ? "Handing off…" : "Hand to a new agent"}
+		</Button>
 	);
 }
 

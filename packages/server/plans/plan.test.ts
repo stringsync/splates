@@ -51,7 +51,7 @@ describe("checkPlan", () => {
 		expect(problems).toEqual(["no ## After section"]);
 	});
 
-	it("takes a Next with nothing left as a finished task", () => {
+	it("accepts legacy ## Next without prescribing it", () => {
 		const finished = GOOD.replace("- [ ] wire it up", "- [x] wire it up");
 		expect(checkPlan(finished, { task: "alpha" })).toEqual([]);
 	});
@@ -59,7 +59,7 @@ describe("checkPlan", () => {
 	it("flags a ## Done left from before the git log kept steps done", () => {
 		const old = GOOD.replace("## Next", "## Done\n- [x] wrote it\n\n## Next");
 		expect(checkPlan(old, { task: "alpha" })).toEqual([
-			'unexpected section "## Done" (line 9): keep to Before, After, Timeline, Details, Next, Blocked',
+			'unexpected section "## Done" (line 9): keep to Before, After, Timeline, Details, Blocked',
 		]);
 	});
 

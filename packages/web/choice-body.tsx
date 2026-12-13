@@ -1,6 +1,7 @@
 import { LightbulbIcon, type LucideIcon } from "lucide-react";
 import type { JSX } from "react";
 import { cn } from "#web/lib/utils.ts";
+import { MediaSurface } from "./inline-media";
 import { Markdown } from "./markdown";
 
 /**
@@ -15,13 +16,15 @@ export function ChoiceBody({
 	inset?: boolean;
 }): JSX.Element | null {
 	return body === "" ? null : (
-		<Markdown
-			text={body}
-			className={cn(
-				"text-[13px] text-muted-foreground leading-relaxed [&_p]:my-0",
-				inset && "pr-3 pb-2 pl-11",
-			)}
-		/>
+		<MediaSurface value="choice">
+			<Markdown
+				text={body}
+				className={cn(
+					"text-[13px] text-muted-foreground leading-relaxed [&_p]:my-0",
+					inset && "pr-3 pb-2 pl-11",
+				)}
+			/>
+		</MediaSurface>
 	);
 }
 

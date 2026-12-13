@@ -93,6 +93,10 @@
 		"./testing": "./testing.ts",
 		"./tunnel": "./tunnel/index.ts",
 		"./tunnel-provider": "./tunnel/index.ts",
+		"./uploads": "./uploads/index.ts",
+		"./uploads/browser": "./uploads/browser.ts",
+		"./workflows": "./workflows/index.ts",
+		"./workflows/browser": "./workflows/browser.ts",
 		"./server": "./server/index.ts",
 		"./server/browser": "./server/browser.ts"
 	}

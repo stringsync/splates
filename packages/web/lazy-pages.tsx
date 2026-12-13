@@ -190,6 +190,15 @@ export const SignalsPage = onDemand(
 	}),
 	<CardGridSkeleton label="Loading signals" waiting={{ within: WAITS.load }} />,
 );
+export const WorkflowsPage = onDemand(
+	async () => ({
+		default: (await import("./workflows-page")).WorkflowsPage,
+	}),
+	<CardGridSkeleton
+		label="Loading workflows"
+		waiting={{ within: WAITS.load }}
+	/>,
+);
 
 export const BackgroundPane = onDemand(
 	async () => ({

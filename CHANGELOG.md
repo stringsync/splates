@@ -1,5 +1,51 @@
 # Changelog
 
+## 2.10.0 (2026-12-13)
+
+### Added
+
+- **Large video uploads behind Cloudflare Access.** Conversations and board tasks now accept video and large-file uploads up to 2 GB in 16 MB chunks with inline progress, cancellation, and zero-copy byte-range playback from local disk, pruned on an isolated 14-day / 5 GB budget so screenshots, artifacts, and conversations are never evicted.
+
+  ![Uploading a large video with inline progress and a Cancel action](changelog/media/video-upload-progress.png)
+
+- **Inline video and audio review and annotator polish.** Agent-posted video (`.mp4`, `.webm`, `.mov`, `.m4v`, `.mkv`) and audio (`.mp3`, `.wav`, `.m4a`, `.ogg`) now always play inline in chat and question choices with direct `Annotate`, `Download`, and local-only `Reveal in Finder/Explorer/Files`, audio lightbox support, and transport, scrub ruler/cap, and range-handle controls in both annotators.
+
+  ![Inline video and audio cards and question choices with Annotate and overflow actions](changelog/media/inline-media-annotator.png)
+
+- **Live workflow APIs and conversation stepper.** The server now exposes paginated workflow endpoints with live SSE updates, and conversations show the active workflow timeline in the desktop right rail and as a pinned phone bar with a bottom sheet.
+
+  ![Conversation right-rail workflow stepper showing settled notes, active step, linked task chip, and uniform-border nested detour](changelog/media/workflow-conversation-stepper.png)
+
+- **Checked-in workflows, auto-versions, and `splates workflow` CLI.** Splates now discovers `.agents/workflows/<name>/` templates, auto-snapshots numbered versions whenever template content changes, tracks durable single-owner runs with loops, copy-by-value detours, notes, and promotable `v0` one-offs, and surfaces the workflow catalog at conversation start.
+
+- **Workflows playbook index and versioned detail page.** Added a top-level Workflows page showing grouped standalone workflow cards, `All / Live now / One-offs` filters, paginated `v0` one-off experiments with `Promote`, a `New` run launcher, and a versioned detail view with horizontal version switching, subtle step diff markers, inline notes, and paginated standalone per-version chat cards.
+
+  ![Workflows index showing grouped standalone workflow cards and One-offs with Promote](changelog/media/workflows-playbook-index.png)
+
+  ![Workflow detail showing focused version switcher, updated step diff marker, version note, and standalone per-version run cards](changelog/media/workflows-playbook-detail.png)
+
+### Changed
+
+- **Dropped the `## Next` to-do list and merge gate.** Agents no longer maintain a standing `## Next` checklist in `SPLATES.md` or block merges on unchecked items, writing handoff notes under `## Details` only on checkpoint or defer; running tasks now show their `## After` line as the subtitle.
+
+- **Handoff opens New conversation before sending.** Clicking **Hand to a new agent** now archives the current conversation and opens the New conversation screen with the handoff prompt prefilled, so you can choose the agent, model, thinking level, and edit the prompt before sending. The agent submenu is removed from the Actions widget and failed-task bar, and picking an agent in the low-quota handoff dialog preselects it on New conversation too.
+
+  ![Before: clicking Hand to a new agent opened an agent dropdown and sent immediately](changelog/media/handoff-new-conversation-before.png)
+
+  ![After: clicking Hand to a new agent archives the old thread and opens New conversation with an editable draft](changelog/media/handoff-new-conversation-after.png)
+
+- **Choose plan approval in one tap.** Reply only keeps the plan open. Choose Approve & review to pause before merging or Approve & merge to skip review. Archive after merge works independently and turns off when you switch back to Reply only.
+
+  ![Before: Approval and merge options shared three checkboxes](changelog/media/plan-approval-before.png)
+
+  ![After: Choose a plan outcome and set archiving separately](changelog/media/plan-approval-after.png)
+
+- **Approve a plan as the final numbered question.** Plan cards now prompt "Approve this plan?" with a tinted question number badge instead of the shield icon and "Your decision" heading, while keeping the colored option rows.
+
+### Fixed
+
+- **Keep task diffs accurate while merging.** Live task diffs no longer include unrelated trunk commits during an in-progress rebase or earlier batch members' changes while stacked in a merge batch.
+
 ## 2.9.1 (2026-12-11)
 
 ### Fixed

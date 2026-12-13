@@ -13,7 +13,7 @@ const wallClock = new SystemWallClock();
 /**
  * Refuses a merge before it spends anything: an unapproved plan, a review the user asked for and has not
  * approved, a dirty tree, a branch tracking the plan, an exhausted budget, a lease held elsewhere,
- * unchecked questions and steps, or invalid D2 diagrams in `SPLATES.md`.
+ * unchecked questions, or invalid D2 diagrams in `SPLATES.md`.
  */
 export async function refuseUnready(
 	{ git, fs, config }: { git: Git; fs: Fs; config: Config; log: Logger },
@@ -103,19 +103,19 @@ export async function refuseUnready(
 		);
 	}
 	// An unchecked question is one the user has yet to answer, or an answer
-	// the agent has yet to act on; an unchecked step is work not yet done.
-	// A legacy `## Blocked` still counts beside the conversation's own cards.
+	// the agent has yet to act on. A legacy `## Blocked` still counts beside
+	// the conversation's own cards.
 	const plan = (await new Plans(fs).read(worktree.path)) ?? "";
 	const found = unfinished(plan);
 	const asked = (await asking()).filter(
 		(number) => !found.questions.includes(number),
 	);
-	const left = { ...found, questions: [...found.questions, ...asked] };
+	const left = { questions: [...found.questions, ...asked] };
 	if (!ready(left)) {
 		fail(
 			"blocked",
-			`'${task}' is not ready to merge: ${whatIsLeft(left)}. Act on each answer and check it off, or ask the user and end your turn; finish each step and check it off, or \`splates task add\` it and drop it; then merge again`,
-			{ task, blocked: left.questions, steps: left.steps },
+			`'${task}' is not ready to merge: ${whatIsLeft(left)}. Act on each answer and check it off, or ask the user and end your turn; then merge again`,
+			{ task, blocked: left.questions },
 		);
 	}
 	const badDiagrams = await validateD2Blocks(plan, diagrams);

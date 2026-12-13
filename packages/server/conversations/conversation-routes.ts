@@ -1,3 +1,4 @@
+import { NodeFs } from "core/system";
 import {
 	addVersion,
 	artifactResponse,
@@ -11,10 +12,12 @@ import type { Project } from "../server/shared";
 import {
 	body,
 	fileResponse,
+	fileStreamResponse,
 	MEDIA_TYPES,
 	refuse,
 	uploads,
 } from "../server/shared";
+import type { LocalMediaStore } from "../uploads";
 import {
 	ConversationStream,
 	type ConversationsHeard,
@@ -44,6 +47,7 @@ export class ConversationRoutes {
 	/** The parent of each projectless conversation's workspace; null in a project. */
 	readonly #rigRuns: Pick<RigRuns, "list"> | undefined;
 	readonly #scratchRoot: string | null;
+	readonly #media: LocalMediaStore | null;
 
 	constructor(
 		project: Project | null,
@@ -51,12 +55,14 @@ export class ConversationRoutes {
 		everywhere: Everywhere | null = null,
 		scratchRoot: string | null = null,
 		rigRuns?: Pick<RigRuns, "list">,
+		media: LocalMediaStore | null = null,
 	) {
 		this.#rigRuns = rigRuns;
 		this.#project = project;
 		this.#conversations = conversations;
 		this.#listing = conversations ?? new NoopConversations();
 		this.#scratchRoot = scratchRoot;
+		this.#media = media;
 		this.#everywhere =
 			everywhere ??
 			(conversations === null || project === null
@@ -327,14 +333,32 @@ export class ConversationRoutes {
 		return Response.json(conversation.state);
 	};
 
-	// A form: the words as `text`, and each file sent with them as `file`.
-	// `FROM_HEADER` names the layout they were said on.
 	readonly promptConversation = async (request: Request): Promise<Response> => {
 		const conversation = await this.conversationAt(request);
 		const form = await request.formData();
-		const files: Upload[] = (await uploads(form)).map(
+		const direct: Upload[] = (await uploads(form)).map(
 			({ name, mimeType, bytes }) => ({ title: name, mimeType, bytes }),
 		);
+		const stagedIds = form
+			.getAll("upload")
+			.map((each) => String(each).trim())
+			.filter((each) => each !== "");
+		const staged: Upload[] = [];
+		for (const stagedId of stagedIds) {
+			if (this.#media === null) {
+				fail("usage", "staged uploads are not enabled here", { id: stagedId });
+			}
+			const taken = await this.#media.take(stagedId);
+			staged.push({
+				title: taken.name,
+				mimeType: taken.mimeType,
+				stagedPath: taken.dataPath,
+				sha256: taken.sha256,
+				size: taken.size,
+				dispose: taken.dispose,
+			});
+		}
+		const files: Upload[] = [...direct, ...staged];
 		const from = DEVICES.find(
 			(each) => each === request.headers.get(FROM_HEADER),
 		);
@@ -362,11 +386,26 @@ export class ConversationRoutes {
 				`conversation ${conversation.id} sent no file ${name}`,
 			);
 		}
-		const type = MEDIA_TYPES[name.split(".").at(-1)?.toLowerCase() ?? ""];
-		return fileResponse(request, attachment.bytes, type, {
+		const type =
+			MEDIA_TYPES[name.split(".").at(-1)?.toLowerCase() ?? ""] ??
+			(attachment.mimeType.startsWith("video/")
+				? attachment.mimeType
+				: undefined);
+		const cache = {
 			// Named for what is in it, so it never changes.
 			"cache-control": "private, max-age=31536000, immutable",
-		});
+		};
+		if ("path" in attachment) {
+			return fileStreamResponse(
+				request,
+				attachment.path,
+				attachment.size,
+				this.#project?.fs ?? new NodeFs(),
+				type,
+				cache,
+			);
+		}
+		return fileResponse(request, attachment.bytes, type, cache);
 	};
 
 	// One version of an artifact an agent kept: 404 `not_found` for a name or

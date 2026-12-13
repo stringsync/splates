@@ -27,6 +27,7 @@ import { installedVersion } from "../server/shared";
 import type { Used } from "../spend";
 import type { Adherence, Outcomes } from "../stats";
 import { FsStorage, type Storage } from "../storage";
+import type { LocalMediaStore } from "../uploads";
 import { LocalWorkerMachine, type WorkerMachine } from "../workers";
 import { archivedNewestFirst } from "./archive";
 import { Conversation, type Picked } from "./conversation";
@@ -113,10 +114,17 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 	}
 	/** Decision model for checking outgoing Plan and Question cards; null skips the check. */
 	private judge: JudgeFor | null;
+	/** Local disk store for heavy media (videos and files over 16 MB); null keeps everything in storage. */
+	private mediaStore: LocalMediaStore | null;
 
 	/** Sets the decision model used for outgoing card quality checks. */
 	setJudge(judge: JudgeFor | null): void {
 		this.judge = judge;
+	}
+
+	/** Sets the local disk media store used for heavy conversation uploads. */
+	setMedia(media: LocalMediaStore | null): void {
+		this.mediaStore = media;
 	}
 
 	/** Replaces the agents new conversations can start with; running ones keep theirs. */
@@ -157,6 +165,7 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 		this.isMerging = opts.isMerging;
 		this.log = opts.log;
 		this.judge = opts.judge ?? null;
+		this.mediaStore = opts.media ?? null;
 		this.artifacts = opts.artifacts ?? ARTIFACT_LIMITS;
 		this.room = new ArtifactRoom({
 			storage: this.storage,
@@ -185,6 +194,9 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 			},
 			get judge() {
 				return conversations.judge;
+			},
+			get media() {
+				return conversations.mediaStore;
 			},
 			fs: this.fs,
 			kimiHome: this.kimiHome,

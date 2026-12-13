@@ -1,7 +1,15 @@
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { Position } from "core/geometry";
 import { useReactive } from "core/react";
-import { Trash2Icon, XIcon } from "lucide-react";
+import {
+	PauseIcon,
+	PlayIcon,
+	RepeatIcon,
+	SkipBackIcon,
+	SkipForwardIcon,
+	Trash2Icon,
+	Undo2Icon,
+} from "lucide-react";
 import {
 	type JSX,
 	type KeyboardEvent,
@@ -11,19 +19,29 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { Button } from "#web/components/ui/button.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { useAnnotatePopupStyle } from "./annotate-board";
 import { AUDIO_TOOLS, VIDEO_TOOLS } from "./annotate-tools";
-import { LIGHTBOX_POPUP_CLASS, useNarrow } from "./lightbox-shell";
+import {
+	LIGHTBOX_ACTION,
+	LIGHTBOX_POPUP_CLASS,
+	LightboxHeader,
+	useNarrow,
+} from "./lightbox-shell";
 import { AudioStage } from "./media-annotate-audio";
 import {
 	formatMediaRange,
 	formatMediaTime,
+	formatMediaTimePrecise,
 	type MediaAnnotation,
 	type MediaMark,
 	type PendingMediaNote,
 } from "./media-annotation";
 import { captureVideoFrame, drawVideoMarks } from "./media-annotation-painter";
+
+/** One frame step at standard 30fps for `-1f` / `+1f` video nudging. */
+const FRAME_STEP_SECONDS = 1 / 30;
 
 /** Full-screen dark lightbox popup for annotating video and audio media. */
 export function MediaAnnotateBoard({
@@ -143,7 +161,7 @@ export function handleMediaAnnotateKeyDown(
 	}
 }
 
-/** Main body of the video/audio annotator: top tool bar, media stage, and bottom note bar. */
+/** Main body of the video/audio annotator: unified header, media stage + transport, and bottom note bar. */
 export function MediaAnnotateContent({
 	annotation,
 	videoRef,
@@ -161,18 +179,40 @@ export function MediaAnnotateContent({
 }): JSX.Element {
 	const narrow = useNarrow();
 	const noteInput = useRef<HTMLInputElement>(null);
-	const { marks, tool, selected, draft, currentTime, duration } = useReactive(
-		annotation,
-		(each) => ({
-			marks: each.marks,
-			tool: each.tool,
-			selected: each.selected,
-			draft: each.draft,
-			currentTime: each.currentTime,
-			duration: each.duration,
-		}),
-		["changed"],
-	);
+	const [looping, setLooping] = useState(false);
+	const { marks, tool, selected, draft, currentTime, duration, playing } =
+		useReactive(
+			annotation,
+			(each) => ({
+				marks: each.marks,
+				tool: each.tool,
+				selected: each.selected,
+				draft: each.draft,
+				currentTime: each.currentTime,
+				duration: each.duration,
+				playing: each.playing,
+			}),
+			["changed"],
+		);
+
+	const selectedMark = selected !== null ? marks[selected] : undefined;
+	const selectedRange =
+		selectedMark !== undefined &&
+		selectedMark.shape === "range" &&
+		selectedMark.end !== undefined
+			? {
+					start: Math.min(selectedMark.time, selectedMark.end),
+					end: Math.max(selectedMark.time, selectedMark.end),
+					index: selected as number,
+				}
+			: null;
+
+	// Disable looping automatically when no range mark is selected.
+	useEffect(() => {
+		if (selectedRange === null && looping) {
+			setLooping(false);
+		}
+	}, [selectedRange, looping]);
 
 	const tools = annotation.target.kind === "video" ? VIDEO_TOOLS : AUDIO_TOOLS;
 	const heading = annotation.target.version
@@ -181,15 +221,16 @@ export function MediaAnnotateContent({
 
 	const syncMediaTime = (time: number) => {
 		annotation.seek(time);
+		const clamped = annotation.currentTime;
 		if (annotation.target.kind === "video") {
 			const el = videoRef.current;
-			if (el !== null && Math.abs(el.currentTime - time) > 0.05) {
-				el.currentTime = time;
+			if (el !== null && Math.abs(el.currentTime - clamped) > 0.01) {
+				el.currentTime = clamped;
 			}
 		} else {
 			for (const el of audioRefs.current.values()) {
-				if (Math.abs(el.currentTime - time) > 0.05) {
-					el.currentTime = time;
+				if (Math.abs(el.currentTime - clamped) > 0.01) {
+					el.currentTime = clamped;
 				}
 			}
 		}
@@ -205,6 +246,40 @@ export function MediaAnnotateContent({
 		}
 		annotation.setPlaying(false);
 	};
+
+	const nudge = (deltaSeconds: number) => {
+		pauseMedia();
+		syncMediaTime(annotation.currentTime + deltaSeconds);
+	};
+
+	const toggleLoop = () => {
+		if (selectedRange === null) {
+			return;
+		}
+		const next = !looping;
+		setLooping(next);
+		if (next) {
+			if (
+				annotation.currentTime < selectedRange.start ||
+				annotation.currentTime >= selectedRange.end
+			) {
+				syncMediaTime(selectedRange.start);
+			}
+			if (!annotation.playing) {
+				onTogglePlayback();
+			}
+		}
+	};
+
+	// Keep playback inside the selected range when Loop is active.
+	useEffect(() => {
+		if (!looping || !playing || selectedRange === null) {
+			return;
+		}
+		if (currentTime >= selectedRange.end) {
+			syncMediaTime(selectedRange.start);
+		}
+	});
 
 	const selectMark = (index: number) => {
 		pauseMedia();
@@ -249,71 +324,61 @@ export function MediaAnnotateContent({
 		onCommit(annotation.toPendingNotes());
 	};
 
+	const toolPill = (
+		<fieldset
+			aria-label="Annotation tools"
+			className="flex items-center rounded-full bg-[#1e1e24] p-1"
+		>
+			{tools.map((each) => {
+				const active = tool === each.tool;
+				return (
+					<button
+						key={each.tool}
+						type="button"
+						aria-pressed={active}
+						aria-keyshortcuts={each.key.toUpperCase()}
+						onClick={() => annotation.use(each.tool)}
+						className={cn(
+							"rounded-full px-3.5 py-1 font-medium text-xs transition-colors sm:text-sm",
+							active ? "bg-white text-black" : "text-white/75 hover:text-white",
+						)}
+					>
+						{each.label}
+					</button>
+				);
+			})}
+		</fieldset>
+	);
+
 	return (
 		<>
 			<DialogPrimitive.Title className="sr-only">
 				Annotate {heading}
 			</DialogPrimitive.Title>
-			<header
-				className={cn(
-					"relative z-10 flex shrink-0 items-center justify-between px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-2 sm:px-5 sm:py-3",
-				)}
-			>
-				{narrow ? (
-					<button
+			<LightboxHeader
+				title={heading}
+				center={!narrow ? toolPill : undefined}
+				actions={
+					<Button
 						type="button"
-						aria-label="Close"
-						onClick={onCancel}
-						className="flex size-10 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hover:text-white"
+						variant="ghost"
+						size="icon-sm"
+						aria-label="Undo"
+						title="Undo"
+						disabled={marks.length === 0}
+						onClick={() => annotation.undo()}
+						className={cn(LIGHTBOX_ACTION, "disabled:opacity-35")}
 					>
-						<XIcon className="size-5" />
-					</button>
-				) : (
-					<div className="min-w-0 max-w-[34%] truncate font-semibold text-sm text-white">
-						{heading}
-					</div>
-				)}
-				<fieldset
-					aria-label="Annotation tools"
-					className={cn(
-						"flex items-center rounded-full bg-[#1e1e24] p-1",
-						narrow ? "mx-auto" : "-translate-x-1/2 absolute left-1/2",
-					)}
-				>
-					{tools.map((each) => {
-						const active = tool === each.tool;
-						return (
-							<button
-								key={each.tool}
-								type="button"
-								aria-pressed={active}
-								aria-keyshortcuts={each.key.toUpperCase()}
-								onClick={() => annotation.use(each.tool)}
-								className={cn(
-									"rounded-full px-3.5 py-1.5 font-medium text-sm transition-colors",
-									active
-										? "bg-white text-black"
-										: "text-white/75 hover:text-white",
-								)}
-							>
-								{each.label}
-							</button>
-						);
-					})}
-				</fieldset>
-				{narrow ? (
-					<span aria-hidden className="size-10 shrink-0" />
-				) : (
-					<button
-						type="button"
-						aria-label="Close"
-						onClick={onCancel}
-						className="flex size-8 items-center justify-center rounded-full text-white/75 hover:bg-white/10 hover:text-white"
-					>
-						<XIcon className="size-4.5" />
-					</button>
-				)}
-			</header>
+						<Undo2Icon />
+					</Button>
+				}
+				onClose={onCancel}
+			/>
+			{narrow && (
+				<div className="flex shrink-0 items-center justify-center pt-2 pb-1">
+					{toolPill}
+				</div>
+			)}
 
 			{annotation.target.kind === "video" ? (
 				<VideoStage
@@ -322,10 +387,15 @@ export function MediaAnnotateContent({
 					marks={marks}
 					draft={draft}
 					selected={selected}
+					selectedRange={selectedRange}
 					currentTime={currentTime}
 					duration={duration}
+					playing={playing}
+					looping={looping}
 					narrow={narrow}
 					onTogglePlayback={onTogglePlayback}
+					onToggleLoop={toggleLoop}
+					onNudgeFrame={(frames) => nudge(frames * FRAME_STEP_SECONDS)}
 					onSeek={syncMediaTime}
 					onPause={pauseMedia}
 					onSelectMark={selectMark}
@@ -343,9 +413,15 @@ export function MediaAnnotateContent({
 					marks={marks}
 					draft={draft}
 					selected={selected}
+					selectedRange={selectedRange}
 					currentTime={currentTime}
 					duration={duration}
+					playing={playing}
+					looping={looping}
 					narrow={narrow}
+					onTogglePlayback={onTogglePlayback}
+					onToggleLoop={toggleLoop}
+					onNudgeSeconds={nudge}
 					onSeek={syncMediaTime}
 					onPause={pauseMedia}
 					onSelectMark={selectMark}
@@ -370,17 +446,22 @@ export function MediaAnnotateContent({
 	);
 }
 
-/** Video player with synchronized pink markup canvas, desktop note callout, and timeline strip. */
+/** Video player with synchronized pink markup canvas, desktop note callout, transport bar, and timeline strip. */
 function VideoStage({
 	annotation,
 	videoRef,
 	marks,
 	draft,
 	selected,
+	selectedRange,
 	currentTime,
 	duration,
+	playing,
+	looping,
 	narrow,
 	onTogglePlayback,
+	onToggleLoop,
+	onNudgeFrame,
 	onSeek,
 	onPause,
 	onSelectMark,
@@ -391,10 +472,15 @@ function VideoStage({
 	marks: readonly MediaMark[];
 	draft: MediaMark | null;
 	selected: number | null;
+	selectedRange: { start: number; end: number; index: number } | null;
 	currentTime: number;
 	duration: number;
+	playing: boolean;
+	looping: boolean;
 	narrow: boolean;
 	onTogglePlayback: () => void;
+	onToggleLoop: () => void;
+	onNudgeFrame: (frames: number) => void;
 	onSeek: (time: number) => void;
 	onPause: () => void;
 	onSelectMark: (index: number) => void;
@@ -459,21 +545,34 @@ function VideoStage({
 	const selectedMark = selected !== null ? marks[selected] : undefined;
 	const selectedFrom = selectedMark?.from;
 	const selectedTo = selectedMark?.to;
-	const calloutPos =
+	const callout =
 		!narrow &&
 		selectedMark !== undefined &&
 		selectedFrom !== undefined &&
 		selectedTo !== undefined &&
 		selectedMark.note.trim() !== ""
-			? {
-					left: `${Math.min(100, Math.max(selectedFrom.x, selectedTo.x) * 100 + 3)}%`,
-					top: `${((selectedFrom.y + selectedTo.y) / 2) * 100}%`,
-				}
+			? (() => {
+					const rightEdge = Math.max(selectedFrom.x, selectedTo.x);
+					const leftEdge = Math.min(selectedFrom.x, selectedTo.x);
+					const flipLeft = rightEdge > 0.62;
+					return {
+						flipLeft,
+						style: flipLeft
+							? {
+									right: `${Math.min(100, Math.max(0, (1 - leftEdge) * 100 + 3))}%`,
+									top: `${((selectedFrom.y + selectedTo.y) / 2) * 100}%`,
+								}
+							: {
+									left: `${Math.min(100, rightEdge * 100 + 3)}%`,
+									top: `${((selectedFrom.y + selectedTo.y) / 2) * 100}%`,
+								},
+					};
+				})()
 			: null;
 
 	return (
-		<div className="flex min-h-0 flex-1 flex-col items-center justify-between gap-3 px-4 pt-1 pb-3 sm:px-6 sm:pb-4">
-			<div className="relative flex min-h-0 w-full flex-1 items-center justify-center">
+		<div className="flex min-h-0 flex-1 flex-col items-center justify-between gap-2.5 overflow-hidden px-4 pt-1 pb-3 sm:px-6 sm:pb-4">
+			<div className="relative flex min-h-0 w-full flex-1 items-center justify-center overflow-hidden">
 				<div
 					ref={frameRef}
 					className="relative flex max-h-full max-w-full items-center justify-center"
@@ -495,7 +594,7 @@ function VideoStage({
 						}}
 						onPlay={() => annotation.setPlaying(true)}
 						onPause={() => annotation.setPlaying(false)}
-						className="block max-h-[calc(100dvh-230px)] max-w-full rounded-xl bg-[#18171d] object-contain"
+						className="block max-h-[calc(100dvh-340px)] max-w-full rounded-xl bg-[#18171d] object-contain sm:max-h-[calc(100dvh-280px)]"
 					/>
 					<canvas
 						ref={canvasRef}
@@ -537,9 +636,11 @@ function VideoStage({
 								: "cursor-crosshair",
 						)}
 					/>
-					{calloutPos !== null && selectedMark !== undefined && (
+					{callout !== null && selectedMark !== undefined && (
 						<div
-							style={calloutPos}
+							data-slot="frame-callout"
+							data-side={callout.flipLeft ? "left" : "right"}
+							style={callout.style}
 							className="-translate-y-1/2 pointer-events-none absolute z-10 max-w-60 whitespace-nowrap rounded-xl border border-white/15 bg-[#1b1b20]/95 px-3 py-1.5 text-white text-xs shadow-lg"
 						>
 							{selectedMark.note}
@@ -548,23 +649,88 @@ function VideoStage({
 				</div>
 			</div>
 
-			<VideoTimeline
-				annotation={annotation}
-				marks={marks}
-				draft={draft}
-				selected={selected}
-				currentTime={currentTime}
-				duration={duration}
-				onSeek={onSeek}
-				onPause={onPause}
-				onSelectMark={onSelectMark}
-				onMarkCreated={onMarkCreated}
-			/>
+			<div className="flex w-full max-w-[780px] shrink-0 flex-col gap-2">
+				<div
+					data-slot="video-transport"
+					className="flex items-center gap-2 text-xs"
+				>
+					<button
+						type="button"
+						aria-label={playing ? "Pause" : "Play"}
+						onClick={onTogglePlayback}
+						className="flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white text-black transition-opacity hover:opacity-90"
+					>
+						{playing ? (
+							<PauseIcon className="size-3.5 fill-current" />
+						) : (
+							<PlayIcon className="ml-0.5 size-3.5 fill-current" />
+						)}
+					</button>
+					<button
+						type="button"
+						aria-label="Step back 1 frame"
+						onClick={() => onNudgeFrame(-1)}
+						className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/12 bg-white/6 px-2 font-medium text-white/85 tabular-nums transition-colors hover:bg-white/12 hover:text-white"
+					>
+						{!narrow && <SkipBackIcon className="size-3" />}
+						<span>-1f</span>
+					</button>
+					<button
+						type="button"
+						aria-label="Step forward 1 frame"
+						onClick={() => onNudgeFrame(1)}
+						className="inline-flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-md border border-white/12 bg-white/6 px-2 font-medium text-white/85 tabular-nums transition-colors hover:bg-white/12 hover:text-white"
+					>
+						<span>+1f</span>
+						{!narrow && <SkipForwardIcon className="size-3" />}
+					</button>
+					<span className="ml-1 text-white/65 tabular-nums">
+						<span className="text-white">
+							{formatMediaTimePrecise(currentTime)}
+						</span>
+						{" / "}
+						{formatMediaTime(duration)}
+					</span>
+					{selectedRange !== null && (
+						<button
+							type="button"
+							aria-pressed={looping}
+							onClick={onToggleLoop}
+							className={cn(
+								"ml-auto inline-flex h-7 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border px-2.5 font-medium text-xs transition-colors",
+								looping
+									? "border-[#ff1f8f] bg-[#ff1f8f]/20 text-white"
+									: "border-[#ff1f8f]/45 bg-[#ff1f8f]/10 text-white/85 hover:bg-[#ff1f8f]/18 hover:text-white",
+							)}
+						>
+							<RepeatIcon className="size-3" />
+							<span>
+								{narrow
+									? "Loop"
+									: `Loop ${formatMediaRange(selectedRange.start, selectedRange.end)}`}
+							</span>
+						</button>
+					)}
+				</div>
+
+				<VideoTimeline
+					annotation={annotation}
+					marks={marks}
+					draft={draft}
+					selected={selected}
+					currentTime={currentTime}
+					duration={duration}
+					onSeek={onSeek}
+					onPause={onPause}
+					onSelectMark={onSelectMark}
+					onMarkCreated={onMarkCreated}
+				/>
+			</div>
 		</div>
 	);
 }
 
-/** Video timeline scrubber with segment ticks, white playhead, pink pins, and pink-edged range stretches. */
+/** Video timeline scrubber with segment ticks, bottom-anchored playhead scrub cap, pink pins, and draggable range edge handles. */
 function VideoTimeline({
 	annotation,
 	marks,
@@ -589,26 +755,27 @@ function VideoTimeline({
 	onMarkCreated: (index: number) => void;
 }): JSX.Element {
 	const trackRef = useRef<HTMLDivElement>(null);
+	const draggingPlayhead = useRef(false);
+	const resizing = useRef<{ index: number; edge: "start" | "end" } | null>(
+		null,
+	);
 	const safeDuration = duration > 0 ? duration : 1;
 	const pct = (time: number) =>
 		`${Math.min(100, Math.max(0, (time / safeDuration) * 100))}%`;
 
-	const timeFromEvent = (event: PointerEvent<HTMLDivElement>): number => {
-		const rect = event.currentTarget.getBoundingClientRect();
-		if (rect.width <= 0) {
+	const timeFromClientX = (clientX: number): number => {
+		const rect = trackRef.current?.getBoundingClientRect();
+		if (rect === undefined || rect.width <= 0) {
 			return 0;
 		}
-		const ratio = Math.min(
-			1,
-			Math.max(0, (event.clientX - rect.left) / rect.width),
-		);
+		const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
 		return ratio * safeDuration;
 	};
 
 	const segments = 14;
 
 	return (
-		<div className="w-full max-w-[780px] shrink-0">
+		<div className="w-full shrink-0 pt-2 pb-3">
 			<div
 				ref={trackRef}
 				role="slider"
@@ -622,7 +789,7 @@ function VideoTimeline({
 						return;
 					}
 					event.currentTarget.setPointerCapture(event.pointerId);
-					const time = timeFromEvent(event);
+					const time = timeFromClientX(event.clientX);
 					if (annotation.tool === "range") {
 						onPause();
 						annotation.pressTimeline(time);
@@ -634,7 +801,7 @@ function VideoTimeline({
 					if ((event.buttons & 1) === 0) {
 						return;
 					}
-					const time = timeFromEvent(event);
+					const time = timeFromClientX(event.clientX);
 					if (annotation.draft?.shape === "range") {
 						annotation.moveTimeline(time);
 					} else {
@@ -652,7 +819,6 @@ function VideoTimeline({
 				}}
 				className="relative h-10 w-full cursor-pointer select-none touch-none rounded-lg bg-[#232128] ring-1 ring-white/8"
 			>
-				{/* Subtle segment ticks across the timeline track */}
 				<div
 					aria-hidden
 					className="pointer-events-none absolute inset-0 flex overflow-hidden rounded-lg"
@@ -666,7 +832,6 @@ function VideoTimeline({
 					))}
 				</div>
 
-				{/* Committed ranges */}
 				{marks.map((mark, index) => {
 					if (mark.shape !== "range" || mark.end === undefined) {
 						return null;
@@ -674,25 +839,121 @@ function VideoTimeline({
 					const left = Math.min(mark.time, mark.end);
 					const right = Math.max(mark.time, mark.end);
 					const mid = (left + right) / 2;
+					const leftPct = Math.min(
+						100,
+						Math.max(0, (left / safeDuration) * 100),
+					);
+					const rightPct = Math.min(
+						100,
+						Math.max(leftPct, (right / safeDuration) * 100),
+					);
+					const isSelected = index === selected;
 					return (
 						<div key={mark.id} className="contents">
 							<div
 								style={{
-									left: pct(left),
-									width: `${Math.max(0.8, ((right - left) / safeDuration) * 100)}%`,
+									left: `${leftPct}%`,
+									width: `${Math.min(100 - leftPct, Math.max(0.8, rightPct - leftPct))}%`,
 								}}
 								className={cn(
 									"pointer-events-none absolute inset-y-0 border-[#ff1f8f] border-x-2 bg-[#ff1f8f]/28",
-									index === selected && "bg-[#ff1f8f]/38",
+									isSelected && "bg-[#ff1f8f]/38",
 								)}
 							/>
+							{isSelected && (
+								<>
+									<div
+										role="slider"
+										tabIndex={0}
+										aria-label={`Adjust start of note ${index + 1}`}
+										aria-valuemin={0}
+										aria-valuemax={Math.round(right)}
+										aria-valuenow={Math.round(left)}
+										style={{ left: pct(left) }}
+										onPointerDown={(event) => {
+											event.stopPropagation();
+											if (event.button !== 0) {
+												return;
+											}
+											onPause();
+											resizing.current = { index, edge: "start" };
+											event.currentTarget.setPointerCapture(event.pointerId);
+										}}
+										onPointerMove={(event) => {
+											if (resizing.current === null) {
+												return;
+											}
+											event.stopPropagation();
+											const time = timeFromClientX(event.clientX);
+											annotation.resizeRange(
+												resizing.current.index,
+												resizing.current.edge,
+												time,
+											);
+										}}
+										onPointerUp={(event) => {
+											event.stopPropagation();
+											resizing.current = null;
+										}}
+										onPointerCancel={() => {
+											resizing.current = null;
+										}}
+										className="-translate-x-1/2 absolute inset-y-0 z-30 flex w-4 cursor-ew-resize items-center justify-center touch-none"
+									>
+										<span className="h-full w-1.5 rounded-full bg-[#ff1f8f] shadow-sm" />
+									</div>
+									<div
+										role="slider"
+										tabIndex={0}
+										aria-label={`Adjust end of note ${index + 1}`}
+										aria-valuemin={Math.round(left)}
+										aria-valuemax={Math.round(duration)}
+										aria-valuenow={Math.round(right)}
+										style={{ left: pct(right) }}
+										onPointerDown={(event) => {
+											event.stopPropagation();
+											if (event.button !== 0) {
+												return;
+											}
+											onPause();
+											resizing.current = { index, edge: "end" };
+											event.currentTarget.setPointerCapture(event.pointerId);
+										}}
+										onPointerMove={(event) => {
+											if (resizing.current === null) {
+												return;
+											}
+											event.stopPropagation();
+											const time = timeFromClientX(event.clientX);
+											annotation.resizeRange(
+												resizing.current.index,
+												resizing.current.edge,
+												time,
+											);
+										}}
+										onPointerUp={(event) => {
+											event.stopPropagation();
+											resizing.current = null;
+										}}
+										onPointerCancel={() => {
+											resizing.current = null;
+										}}
+										className="-translate-x-1/2 absolute inset-y-0 z-30 flex w-4 cursor-ew-resize items-center justify-center touch-none"
+									>
+										<span className="h-full w-1.5 rounded-full bg-[#ff1f8f] shadow-sm" />
+									</div>
+								</>
+							)}
 							<button
 								type="button"
 								aria-label={`Select note ${index + 1}`}
 								style={{ left: pct(mid) }}
 								onPointerDown={(event) => event.stopPropagation()}
 								onClick={() => onSelectMark(index)}
-								className="-translate-x-1/2 -top-2.5 absolute z-20 flex size-6 items-center justify-center rounded-full bg-[#ff1f8f] font-bold text-[11px] text-white shadow-md"
+								className={cn(
+									"-translate-x-1/2 -top-2.5 absolute z-20 flex size-6 items-center justify-center rounded-full bg-[#ff1f8f] font-bold text-[11px] text-white shadow-md",
+									isSelected && "ring-2 ring-white/80",
+								)}
 							>
 								{index + 1}
 							</button>
@@ -700,7 +961,6 @@ function VideoTimeline({
 					);
 				})}
 
-				{/* Draft range being dragged */}
 				{draft !== null &&
 					draft.shape === "range" &&
 					draft.end !== undefined && (
@@ -713,14 +973,47 @@ function VideoTimeline({
 						/>
 					)}
 
-				{/* White playhead */}
 				<div
 					aria-hidden
 					style={{ left: pct(currentTime) }}
 					className="-translate-x-1/2 pointer-events-none absolute inset-y-0 z-10 w-0.5 rounded-full bg-white"
 				/>
+				<div
+					role="slider"
+					tabIndex={0}
+					aria-label="Scrub playhead"
+					aria-valuemin={0}
+					aria-valuemax={Math.round(duration)}
+					aria-valuenow={Math.round(currentTime)}
+					style={{ left: pct(currentTime) }}
+					onPointerDown={(event) => {
+						event.stopPropagation();
+						if (event.button !== 0) {
+							return;
+						}
+						draggingPlayhead.current = true;
+						event.currentTarget.setPointerCapture(event.pointerId);
+						onSeek(timeFromClientX(event.clientX));
+					}}
+					onPointerMove={(event) => {
+						if (!draggingPlayhead.current) {
+							return;
+						}
+						event.stopPropagation();
+						onSeek(timeFromClientX(event.clientX));
+					}}
+					onPointerUp={(event) => {
+						event.stopPropagation();
+						draggingPlayhead.current = false;
+					}}
+					onPointerCancel={() => {
+						draggingPlayhead.current = false;
+					}}
+					className="-translate-x-1/2 -bottom-3 absolute z-30 flex size-6 cursor-ew-resize items-center justify-center touch-none"
+				>
+					<span className="size-2.5 rounded-full bg-white shadow-md ring-2 ring-[#0d0d10]" />
+				</div>
 
-				{/* Point / frame mark pins on timeline */}
 				{marks.map((mark, index) => {
 					if (mark.shape === "range") {
 						return null;
@@ -742,12 +1035,6 @@ function VideoTimeline({
 						</button>
 					);
 				})}
-			</div>
-
-			<div className="mt-1.5 flex items-center justify-between text-white/50 text-xs tabular-nums">
-				<span>0:00</span>
-				<span>{formatMediaTime(currentTime)}</span>
-				<span>{formatMediaTime(duration)}</span>
 			</div>
 		</div>
 	);
@@ -837,7 +1124,7 @@ function MediaNoteBar({
 								? "Write a note..."
 								: annotation.target.kind === "video"
 									? "Draw on the frame or drag a range on the timeline..."
-									: "Click a stem or drag a range..."
+									: "Click the waveform or drag a range..."
 						}
 						value={noteValue}
 						disabled={selected === null && marks.length === 0}
@@ -848,10 +1135,15 @@ function MediaNoteBar({
 							}
 						}}
 						onKeyDown={(event) => {
-							if (event.key === "Enter" && !event.shiftKey) {
+							if (event.key === "Enter") {
 								event.preventDefault();
-								if (marks.length > 0) {
-									onCommit();
+								if (event.metaKey || event.ctrlKey) {
+									if (marks.length > 0) {
+										onCommit();
+									}
+								} else if (!event.shiftKey) {
+									// Enter confirms the current mark's note without closing the annotator.
+									event.currentTarget.blur();
 								}
 							}
 						}}

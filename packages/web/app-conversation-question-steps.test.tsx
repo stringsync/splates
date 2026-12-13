@@ -225,14 +225,14 @@ describe("App's question cards one question at a time on a desktop", () => {
 			view.getByRole("button", { name: "plan decision" }).getAttribute("class"),
 		).toContain("text-success");
 		expect(view.getByRole("button", { name: "review and send" })).toBeTruthy();
-		expect(view.queryByRole("checkbox", { name: "Approve" })).toBeNull();
+		expect(view.queryByRole("radio", { name: "Approve & merge" })).toBeNull();
 		expect(view.queryByRole("textbox", { name: "Anything else" })).toBeNull();
 		expect(view.queryByRole("button", { name: "Send" })).toBeNull();
 
 		// Dedicated Decide step: the decision choices and a note box, no answer list.
 		await click(view, /^Next$/);
 		expect(view.queryByRole("list", { name: "questions" })).toBeNull();
-		expect(view.getByText("Approve this plan?")).toBeTruthy();
+		expect(view.getByText("Reply only")).toBeTruthy();
 		await typeIn(
 			view.getByRole("textbox", { name: "Note on the decision" }),
 			"Keep the logo.",
@@ -245,12 +245,12 @@ describe("App's question cards one question at a time on a desktop", () => {
 		expect(decide.getAttribute("class")).toContain("border-success");
 
 		await act(async () =>
-			fireEvent.click(view.getByRole("checkbox", { name: "Approve" })),
+			fireEvent.click(view.getByRole("radio", { name: "Approve & merge" })),
 		);
 
 		// Review & send step: highlighted Decision card, grouped answers, and Anything else.
 		await click(view, /^Next$/);
-		expect(view.queryByText("Approve this plan?")).toBeNull();
+		expect(view.queryByText("Reply only")).toBeNull();
 		const decisionSummary = view.getByRole("button", {
 			name: /Plan decision: Approve\. Change/,
 		});
@@ -265,7 +265,7 @@ describe("App's question cards one question at a time on a desktop", () => {
 
 		// Clicking the highlighted Decision card jumps back to Decide to change it.
 		await act(async () => fireEvent.click(decisionSummary));
-		expect(view.getByText("Approve this plan?")).toBeTruthy();
+		expect(view.getByText("Reply only")).toBeTruthy();
 		await click(view, "review and send");
 
 		await click(view, "Send");
@@ -281,7 +281,7 @@ describe("App's question cards one question at a time on a desktop", () => {
 		expect(text).toEndWith("> **Anything else?**\n\nShip it Friday.");
 	});
 
-	it("sends answers and a note without approving when Approve is left unchecked", async () => {
+	it("sends answers and a note without approving in Reply only", async () => {
 		const view = await testing.openConversations([
 			asked(
 				"## 📝 Plan: wrap the header\n\n**Goal:** The header overflows.\n\n1. Which pages need it?\n   - (a) Todos (chosen)\n   - (b) Tasks",
@@ -290,8 +290,8 @@ describe("App's question cards one question at a time on a desktop", () => {
 		await waitFor(() => view.getByRole("button", { name: "plan decision" }));
 		await click(view, "plan decision");
 		expect(view.queryByRole("button", { name: "Not yet" })).toBeNull();
-		const approve = view.getByRole("checkbox", {
-			name: "Approve",
+		const approve = view.getByRole("radio", {
+			name: "Approve & merge",
 		}) as HTMLInputElement;
 		expect(approve.checked).toBe(false);
 		await typeIn(
@@ -313,7 +313,7 @@ describe("App's question cards one question at a time on a desktop", () => {
 		expect(sent?.body.text).toContain("Why only todos?");
 	});
 
-	it("keeps Approve checked when a note is typed after it", async () => {
+	it("keeps approval selected when a note is typed after it", async () => {
 		const view = await testing.openConversations([
 			asked(
 				"## 📝 Plan: wrap the header\n\n**Goal:** The header overflows.\n\n1. Which pages need it?\n   - (a) Todos (chosen)\n   - (b) Tasks",
@@ -321,8 +321,8 @@ describe("App's question cards one question at a time on a desktop", () => {
 		]);
 		await waitFor(() => view.getByRole("button", { name: "plan decision" }));
 		await click(view, "plan decision");
-		const approve = view.getByRole("checkbox", {
-			name: "Approve",
+		const approve = view.getByRole("radio", {
+			name: "Approve & merge",
 		}) as HTMLInputElement;
 		await act(async () => fireEvent.click(approve));
 		await typeIn(

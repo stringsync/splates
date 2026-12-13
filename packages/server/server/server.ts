@@ -160,6 +160,7 @@ export async function dev(
 					generalOption.scratchRoot,
 					{
 						fs,
+						ps,
 						release: () => versions.release,
 						behind: () => versions.behind,
 						stuck: () => versions.stuck,
@@ -1197,6 +1198,9 @@ export async function dev(
 					"/api/everywhere": talk(guarded(everywhere.list)),
 					"/api/everywhere/events": talk(guarded(everywhere.events)),
 					"/api/file": conversationScoped((project) => project.file),
+					"/api/file/reveal": {
+						POST: conversationScoped((project) => project.revealFile),
+					},
 					// Limited to what a conversation reaches, since it runs the person's editor.
 					"/api/open": { POST: talk(scoped((project) => project.open)) },
 					"/api/paths": scoped((project) => project.paths),
@@ -1240,6 +1244,38 @@ export async function dev(
 					"/api/changelog": { GET: scoped((project) => project.changelog) },
 					"/api/changelog/media": {
 						GET: scoped((project) => project.changelogMedia),
+					},
+					"/api/workflows": {
+						GET: scoped((project) => project.listWorkflows),
+					},
+					"/api/workflows/runs": {
+						GET: scoped((project) => project.listRuns),
+						POST: talk(scoped((project) => project.startRun)),
+					},
+					"/api/workflows/runs/:id": {
+						GET: scoped((project) => project.getRun),
+					},
+					"/api/workflows/runs/:id/complete-step": {
+						POST: talk(scoped((project) => project.completeRunStep)),
+					},
+					"/api/workflows/runs/:id/promote": {
+						POST: talk(scoped((project) => project.promoteRun)),
+					},
+					"/api/workflows/:name": {
+						GET: scoped((project) => project.getWorkflow),
+					},
+					"/api/workflows/:name/versions": {
+						GET: scoped((project) => project.listWorkflowVersions),
+					},
+					"/api/workflows/:name/diff": {
+						GET: scoped((project) => project.diffWorkflowVersions),
+					},
+					"/api/workflows/:name/notes": {
+						GET: scoped((project) => project.listWorkflowNotes),
+						POST: talk(scoped((project) => project.addWorkflowNote)),
+					},
+					"/api/workflows/:name/runs": {
+						GET: scoped((project) => project.listWorkflowRuns),
 					},
 					"/api/ship/targets": {
 						GET: scoped((project) => project.shipTargets),
@@ -1452,6 +1488,16 @@ export async function dev(
 					),
 					"/api/conversations/:id": {
 						GET: talk(owned((project) => project.showConversation)),
+					},
+					"/api/uploads": {
+						POST: talk(conversationScoped((project) => project.startUpload)),
+					},
+					"/api/uploads/:id": {
+						PUT: talk(conversationScoped((project) => project.uploadChunk)),
+						DELETE: talk(conversationScoped((project) => project.cancelUpload)),
+					},
+					"/api/uploads/:id/complete": {
+						POST: talk(conversationScoped((project) => project.completeUpload)),
 					},
 					"/api/conversations/:id/prompt": {
 						POST: talk(owned((project) => project.promptConversation)),

@@ -40,10 +40,8 @@ Never ask whether the work is ready to merge: once the questions are answered
 and the work is done, merge or ask for a review (see
 SKILL.md, step 6).
 
-When the user asks to see the work before it lands, add an unchecked
-`- [ ] Show the user before merging` step under `## Next` at once, so the
-request outlives your session and holds the merge until they approve. Check
-it off only when the user approves the review.
+When the user asks to see the work before it lands, note it under `## Details`
+and stop for a `Ready to merge` card before merging.
 
 ## Without a task
 

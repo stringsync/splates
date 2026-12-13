@@ -4,12 +4,14 @@ import { answered, WAITS } from "./api";
 import { Composing } from "./composing";
 import { Lightbox } from "./lazy-pages";
 
-/** One screenshot, recording, or HTML page preview the lightbox can show. */
+/** One screenshot, recording, audio clip, or HTML page preview the lightbox can show. */
 export interface Shown {
 	/** Where the page loads it from. */
 	url: string;
 	alt: string;
 	video: boolean;
+	/** True for an audio clip. */
+	audio?: boolean;
 	/** True for a sandboxed HTML artifact preview. */
 	html?: boolean;
 	/** Its file's name, where `url` does not end in it. */

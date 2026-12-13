@@ -26,6 +26,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import type { UploadProgress } from "#web/api/index.ts";
 import { linkAttachments } from "#web/attachment-chips.tsx";
 import { Board } from "#web/board.ts";
 import { repliesToReview } from "#web/card-reply.tsx";
@@ -154,6 +155,13 @@ export const UserMessage: FC = () => {
 		(s) => s.message.metadata.custom.dictated === true,
 	);
 	const sending = useAuiState((s) => s.message.metadata.custom.sending);
+	const sendingUpload = useAuiState((s) => {
+		const from = s.message.metadata.custom.sendingUpload as
+			| { upload: UploadProgress; cancel: (() => void) | null }
+			| null
+			| undefined;
+		return from ?? null;
+	});
 	// On its way until the server's own copy, under the same id, takes its place.
 	const pending = useAuiState(
 		(s) => s.message.metadata.custom.pending === true,
@@ -359,7 +367,11 @@ export const UserMessage: FC = () => {
 				/>
 			)}
 			{pending && (
-				<SendingLine since={typeof sending === "number" ? sending : null} />
+				<SendingLine
+					since={typeof sending === "number" ? sending : null}
+					upload={sendingUpload?.upload ?? null}
+					onCancel={sendingUpload?.cancel ?? null}
+				/>
 			)}
 			{unsent !== null && <UnsentLine id={unsent.id} why={unsent.why} />}
 		</>

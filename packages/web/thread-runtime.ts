@@ -8,6 +8,7 @@ import type { ConversationState } from "@splates/server/conversations";
 import { aborts } from "core/abort";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAdapters } from "./adapters";
+import { UploadCancelledError } from "./api";
 import type { ReplySendOptions } from "./card-reply";
 import {
 	filesOf,
@@ -53,6 +54,9 @@ export function useThreadRuntime(
 			setStopping(false);
 		}
 	}, [running]);
+	const restoreToComposer = useRef<(text: string, files: File[]) => void>(
+		() => {},
+	);
 	const send = useCallback(
 		async (
 			text: string,
@@ -69,10 +73,27 @@ export function useThreadRuntime(
 					? feed.send(id, noted(text, files), files, text, dictated)
 					: null;
 			const controller = new AbortController();
-			const deadline = feed.timer.setTimeout(
-				() => controller.abort(new Error("Sending timed out")),
-				SEND_TIMEOUT,
-			);
+			if (sending !== null) {
+				feed.setCancel(id, sending, () =>
+					controller.abort(new UploadCancelledError()),
+				);
+			}
+			let deadline: { dispose(): void } | null = null;
+			const armDeadline = () => {
+				if (deadline !== null) {
+					return;
+				}
+				deadline = feed.timer.setTimeout(
+					() => controller.abort(new Error("Sending timed out")),
+					SEND_TIMEOUT,
+				);
+			};
+			// Text-only prompts time out at 30s; uploads rely on per-chunk or
+			// `WAITS.upload` timeouts so large videos are not aborted mid-flight.
+			if (files.length === 0) {
+				armDeadline();
+			}
+			let sawChunkedProgress = false;
 			const request = promptConversation(
 				id,
 				noted(text, files),
@@ -81,7 +102,22 @@ export function useThreadRuntime(
 				sending?.id,
 				controller.signal,
 				undefined,
-				options,
+				{
+					...options,
+					onProgress:
+						sending === null
+							? undefined
+							: (progress) => {
+									sawChunkedProgress = true;
+									feed.progress(id, sending, progress);
+								},
+					onUploaded: () => {
+						if (sending !== null && sawChunkedProgress) {
+							feed.progress(id, sending, null);
+							armDeadline();
+						}
+					},
+				},
 			);
 			const answer = aborts.race(controller.signal, request);
 			// The same pending write as any other to this conversation, so
@@ -89,6 +125,13 @@ export function useThreadRuntime(
 			void feed.expect(id, (held) => held, answer).catch(() => undefined);
 			const state = await answer
 				.catch((error: unknown) => {
+					if (error instanceof UploadCancelledError) {
+						if (sending !== null) {
+							feed.cancelSending(id, sending);
+							restoreToComposer.current(sending.typed, sending.attached);
+						}
+						return null;
+					}
 					// Kept where it shows, marked unsent, to send again or edit.
 					if (sending !== null) {
 						feed.refused(id, sending, error);
@@ -97,10 +140,10 @@ export function useThreadRuntime(
 					}
 					throw error;
 				})
-				.finally(() => deadline.dispose());
+				.finally(() => deadline?.dispose());
 			// The answer holds the message when the server has it, whatever the
 			// stream has yet to say.
-			if (sending !== null) {
+			if (sending !== null && state !== null) {
 				feed.answered(id, sending, state);
 			}
 		},
@@ -204,6 +247,14 @@ export function useThreadRuntime(
 	});
 	useDraft(runtime, drafts, draft ?? id);
 	dictated.current = useDictated(runtime);
+	restoreToComposer.current = (text: string, files: File[]) => {
+		const composer = runtime.thread.composer;
+		const typed = composer.getState().text;
+		composer.setText(typed === "" ? text : `${typed}\n\n${text}`);
+		for (const file of files) {
+			void composer.addAttachment(file);
+		}
+	};
 	/** Puts `message`, refused before, back in the composer, after what is typed there. */
 	const edit = useCallback(
 		(message: Sending) => {

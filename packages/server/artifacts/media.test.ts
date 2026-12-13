@@ -9,25 +9,6 @@ import {
 	validateMedia,
 } from "./media";
 
-const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
-const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
-const GIF89 = new TextEncoder().encode("GIF89a\x01\x00\x01\x00");
-const GIF87 = new TextEncoder().encode("GIF87a\x01\x00\x01\x00");
-const WEBP = new Uint8Array([
-	0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
-]);
-const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86]);
-const MP4 = new Uint8Array([
-	0x00, 0x00, 0x00, 0x10, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00,
-	0x00, 0x00, 0x00,
-]);
-const MOV_LEGACY = new Uint8Array([
-	0x00, 0x00, 0x00, 0x08, 0x6d, 0x6f, 0x6f, 0x76,
-]);
-const SVG = new TextEncoder().encode(
-	'<?xml version="1.0"?><!-- icon --><svg xmlns="http://www.w3.org/2000/svg"></svg>',
-);
-
 describe("validateMedia", () => {
 	it("accepts every supported image and video format with matching magic bytes", () => {
 		expect(validateMedia("/a/shot.png", PNG)).toEqual({
@@ -74,6 +55,34 @@ describe("validateMedia", () => {
 			ext: "mov",
 			mimeType: "video/quicktime",
 		});
+		expect(validateMedia("/a/clip.m4v", MP4)).toEqual({
+			ext: "m4v",
+			mimeType: "video/mp4",
+		});
+		expect(validateMedia("/a/clip.mkv", WEBM)).toEqual({
+			ext: "mkv",
+			mimeType: "video/x-matroska",
+		});
+		expect(validateMedia("/a/voice.mp3", MP3_ID3)).toEqual({
+			ext: "mp3",
+			mimeType: "audio/mpeg",
+		});
+		expect(validateMedia("/a/raw.mp3", MP3_SYNC)).toEqual({
+			ext: "mp3",
+			mimeType: "audio/mpeg",
+		});
+		expect(validateMedia("/a/mix.wav", WAV)).toEqual({
+			ext: "wav",
+			mimeType: "audio/wav",
+		});
+		expect(validateMedia("/a/take.m4a", MP4)).toEqual({
+			ext: "m4a",
+			mimeType: "audio/mp4",
+		});
+		expect(validateMedia("/a/sfx.ogg", OGG)).toEqual({
+			ext: "ogg",
+			mimeType: "audio/ogg",
+		});
 	});
 
 	it("rejects empty files, non-media extensions, mismatched signatures, and renamed text/secrets", () => {
@@ -95,13 +104,43 @@ describe("validateMedia", () => {
 		expect(validateMedia("/a/secret.mp4", fakeMp4Text)).toBeNull();
 		expect(validateMedia("/a/secret.webm", secret)).toBeNull();
 		expect(validateMedia("/a/secret.mov", secret)).toBeNull();
+		expect(validateMedia("/a/secret.m4v", secret)).toBeNull();
+		expect(validateMedia("/a/secret.mkv", secret)).toBeNull();
+		expect(validateMedia("/a/secret.mp3", secret)).toBeNull();
+		expect(validateMedia("/a/secret.wav", WEBP)).toBeNull();
+		expect(validateMedia("/a/secret.m4a", secret)).toBeNull();
+		expect(validateMedia("/a/secret.ogg", secret)).toBeNull();
 		expect(validateMedia("/a/page.svg", htmlWithSvg)).toBeNull();
 		expect(validateMedia("/a/nul.svg", nulSvg)).toBeNull();
-		// Extension and content must agree.
 		expect(validateMedia("/a/wrong.jpg", PNG)).toBeNull();
 		expect(validateMedia("/a/wrong.png", JPG)).toBeNull();
 	});
 });
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]);
+const JPG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10]);
+const GIF89 = new TextEncoder().encode("GIF89a\x01\x00\x01\x00");
+const GIF87 = new TextEncoder().encode("GIF87a\x01\x00\x01\x00");
+const WEBP = new Uint8Array([
+	0x52, 0x49, 0x46, 0x46, 0x10, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50,
+]);
+const WEBM = new Uint8Array([0x1a, 0x45, 0xdf, 0xa3, 0x9f, 0x42, 0x86]);
+const MP4 = new Uint8Array([
+	0x00, 0x00, 0x00, 0x10, 0x66, 0x74, 0x79, 0x70, 0x69, 0x73, 0x6f, 0x6d, 0x00,
+	0x00, 0x00, 0x00,
+]);
+const MOV_LEGACY = new Uint8Array([
+	0x00, 0x00, 0x00, 0x08, 0x6d, 0x6f, 0x6f, 0x76,
+]);
+const MP3_ID3 = new Uint8Array([0x49, 0x44, 0x33, 0x03, 0x00, 0x00]);
+const MP3_SYNC = new Uint8Array([0xff, 0xfb, 0x90, 0x64]);
+const WAV = new Uint8Array([
+	0x52, 0x49, 0x46, 0x46, 0x24, 0x00, 0x00, 0x00, 0x57, 0x41, 0x56, 0x45,
+]);
+const OGG = new Uint8Array([0x4f, 0x67, 0x67, 0x53, 0x00, 0x02]);
+const SVG = new TextEncoder().encode(
+	'<?xml version="1.0"?><!-- icon --><svg xmlns="http://www.w3.org/2000/svg"></svg>',
+);
 
 describe("readValidatedMedia", () => {
 	it("enforces file existence, regular file, size cap, and content validation", async () => {

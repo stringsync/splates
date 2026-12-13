@@ -231,8 +231,11 @@ describe("App's question card keys", () => {
 		await act(async () =>
 			fireEvent.keyDown(document.activeElement as Element, { key: "Enter" }),
 		);
-		const approve = view.getByRole("checkbox", { name: "Approve" });
-		expect(document.activeElement === approve).toBe(true);
+		const approve = view.getByRole("radio", { name: "Approve & merge" });
+		expect(
+			document.activeElement ===
+				view.getByRole("radio", { name: "Reply only" }),
+		).toBe(true);
 		await act(async () => fireEvent.click(approve));
 		await act(async () => fireEvent.keyDown(approve, { key: "Enter" }));
 

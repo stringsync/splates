@@ -24,12 +24,16 @@ import {
 } from "../plans";
 import type { SignalProbe, SignalRaise, SignalWait } from "../signals/types";
 import type { Grant } from "../workers";
+import { formatWorkflowCatalog, WorkflowLoader } from "../workflows";
 import { answerWords } from "./answered";
 import { put } from "./archive";
 import { choose } from "./choice";
 import { ConversationBackground } from "./conversation-background";
 import { ConversationEvals } from "./conversation-evals";
-import { ConversationFiles } from "./conversation-files";
+import {
+	type ConversationAttachment,
+	ConversationFiles,
+} from "./conversation-files";
 import { ConversationLog, type Entry, type Live } from "./conversation-log";
 import { ConversationMedia } from "./conversation-media";
 import { ConversationSignals, type SignalAsk } from "./conversation-signals";
@@ -199,6 +203,8 @@ export class Conversation
 		this.files = new ConversationFiles(deps.storage, state.id, {
 			projects: deps.projects,
 			home: deps.root,
+			media: () => deps.media ?? null,
+			fs: deps.fs,
 		});
 		this.media = new ConversationMedia(this, deps);
 		this.artifacts = new Artifacts(deps.storage, state.id, {
@@ -353,6 +359,12 @@ export class Conversation
 			picks: settings,
 			model: model ?? null,
 		});
+		if (opening.scratch !== true) {
+			const catalogHint = await loadWorkflowCatalogHint(deps, opening.cwd);
+			if (catalogHint !== "") {
+				conversation.addOpeningHint(catalogHint);
+			}
+		}
 		if (picking !== undefined) {
 			conversation.state.picking = true;
 			conversation.opening = conversation.pick(picking, opening.cwd, {
@@ -688,9 +700,7 @@ export class Conversation
 	}
 
 	/** The file `name` the person sent, or null when they sent none by that name. */
-	attachment(
-		name: string,
-	): Promise<{ bytes: Uint8Array; mimeType: string } | null> {
+	attachment(name: string): Promise<ConversationAttachment | null> {
 		return this.files.attachment(name, this.state.messages);
 	}
 
@@ -1920,7 +1930,7 @@ export class Conversation
 			agent: this.ran as Agent,
 		};
 		if (hint !== undefined && hint !== "") {
-			this.pendingHint = hint;
+			this.addOpeningHint(hint);
 		}
 		if (agent.id !== this.state.agent) {
 			this.ran = agent;
@@ -2168,4 +2178,27 @@ interface From {
 	model?: string | null;
 	/** Whether the conversation is reattaching to a process still running on a worker. */
 	live?: boolean;
+}
+
+/** Loads the compact workflow catalog hint from `cwd`, falling back to `deps.root`. */
+async function loadWorkflowCatalogHint(
+	deps: ConversationDeps,
+	cwd: string,
+): Promise<string> {
+	const entries = await new WorkflowLoader({ fs: deps.fs, root: cwd })
+		.catalog()
+		.catch(() => []);
+	if (entries.length > 0) {
+		return formatWorkflowCatalog(entries);
+	}
+	if (deps.root !== null && deps.root !== cwd) {
+		const fallback = await new WorkflowLoader({
+			fs: deps.fs,
+			root: deps.root,
+		})
+			.catalog()
+			.catch(() => []);
+		return formatWorkflowCatalog(fallback);
+	}
+	return "";
 }

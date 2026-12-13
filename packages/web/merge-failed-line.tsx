@@ -266,7 +266,7 @@ function worded(event: MergeEvent): string {
 		case "dirty":
 			return "The worktree had uncommitted changes.";
 		case "blocked":
-			return "It was not ready to land: open questions under Blocked, unchecked steps under Next, or something else to settle first. No attempt was spent.";
+			return "It was not ready to land: open questions or something else to settle first. No attempt was spent.";
 		case "review":
 			return "It waits for your review, as Approve & review asked. No attempt was spent.";
 		case "budget_exhausted":

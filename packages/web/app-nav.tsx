@@ -38,6 +38,7 @@ export const WIDE = "(min-width: 768px)";
 
 const PRIMARY_ORDER: readonly Page[] = [
 	"boards",
+	"workflows",
 	"signals",
 	"ships",
 	"changelog",

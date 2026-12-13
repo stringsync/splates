@@ -1,8 +1,10 @@
 import { relative, resolve, sep } from "node:path";
 import { type IdProvider, UuidProvider } from "core/id";
+import type { Fs } from "core/system";
 import { SystemWallClock } from "core/time";
 import { Attachments } from "../artifacts";
 import { fail } from "../exit";
+import type { LocalMediaStore } from "../uploads";
 import { BACKLOG_LANE } from "./backlog";
 import type { BoardRecord } from "./boards";
 import { changeLane } from "./change-lane";
@@ -33,6 +35,8 @@ const wallClock = new SystemWallClock();
 export class Tasks {
 	private readonly ids: IdProvider;
 	private readonly laneFiles: TaskLanes;
+	private mediaStore: LocalMediaStore | null = null;
+	private fs: Fs | null = null;
 
 	constructor(
 		/**
@@ -48,6 +52,12 @@ export class Tasks {
 		this.laneFiles = new TaskLanes(this);
 	}
 
+	/** Sets the local disk media store used for heavy queued task attachments. */
+	setMedia(media: LocalMediaStore | null, fs: Fs | null = null): void {
+		this.mediaStore = media;
+		this.fs = fs;
+	}
+
 	get dir(): string {
 		return this.store.storage.locate("tasks");
 	}
@@ -58,6 +68,8 @@ export class Tasks {
 			this.store.storage,
 			this.store.filesKey(id),
 			this.ids,
+			this.mediaStore,
+			this.fs,
 		);
 	}
 
@@ -67,7 +79,17 @@ export class Tasks {
 	 */
 	owns(path: string): boolean {
 		const parts = relative(this.dir, resolve(path)).split(sep);
-		return parts.length === 2 && /^\d+$/.test(parts[0] ?? "");
+		if (parts.length === 2 && /^\d+$/.test(parts[0] ?? "")) {
+			return true;
+		}
+		if (this.mediaStore !== null) {
+			const mediaParts = relative(
+				resolve(this.mediaStore.filesDir, "tasks"),
+				resolve(path),
+			).split(sep);
+			return mediaParts.length === 2 && /^\d+$/.test(mediaParts[0] ?? "");
+		}
+		return false;
 	}
 
 	async add(

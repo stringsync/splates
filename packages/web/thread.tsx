@@ -118,6 +118,11 @@ import {
 	TreesContext,
 	WorkUI,
 } from "./work-row";
+import {
+	useConversationWorkflowRun,
+	WorkflowStepperBar,
+	WorkflowStepperCard,
+} from "./workflow-stepper";
 
 const systemTimer = new SystemTimer();
 
@@ -216,6 +221,7 @@ function Conversation({
 		retry,
 		edit: editUnsent,
 	} = useThreadRuntime(conversation, feed, drafts, thread, refused);
+	const workflow = useConversationWorkflowRun(id, summary !== true);
 	const composing = useMemo(
 		() => ({
 			addAttachment: (file: File) =>
@@ -438,6 +444,7 @@ function Conversation({
 						phone={onBack !== null}
 					/>
 				)}
+				{onBack !== null && <WorkflowStepperBar state={workflow} />}
 				{archive.confirm}
 				{task !== null && (
 					<Dialog open={details} onOpenChange={setDetails}>
@@ -729,6 +736,9 @@ function Conversation({
 											onClose={widgets.close}
 											actions={where === null ? actions : [where, ...actions]}
 										>
+											{onBack === null && (
+												<WorkflowStepperCard state={workflow} />
+											)}
 											<QuotaCard
 												conversation={conversation}
 												agent={agent}

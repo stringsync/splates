@@ -104,102 +104,114 @@ describe("App's conversation thread", () => {
 	});
 
 	it("expands and collapses all image previews per conversation from the widgets menu, showing its state", async () => {
-		const view = await testing.openConversations(
-			[
-				conversation({
-					id: "c1",
-					title: "First thread",
-					messages: [
-						message("agent", "![one](/abs/one.webm)\n\n![two](/abs/two.mp4)"),
-					],
-				}),
-				conversation({
-					id: "c2",
-					title: "Second thread",
-					messages: [
-						message(
-							"agent",
-							"![three](/abs/three.webm)\n\n![four](/abs/four.mp4)",
-						),
-					],
-				}),
-			],
-			"c1",
-		);
-		const first = () => view.getByRole("region", { name: "First thread" });
-		const toggle = () =>
-			within(view.getByRole("navigation", { name: "actions" })).getByRole(
-				"button",
-				{ name: /^Inline previews/ },
+		const png = new Uint8Array([
+			0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+		]);
+		const server = Bun.serve({
+			port: 0,
+			fetch: () =>
+				new Response(png, { headers: { "content-type": "image/png" } }),
+		});
+		(
+			window as unknown as { happyDOM: { setURL(url: string): void } }
+		).happyDOM.setURL(`http://127.0.0.1:${server.port}/`);
+		try {
+			const view = await testing.openConversations(
+				[
+					conversation({
+						id: "c1",
+						title: "First thread",
+						messages: [
+							message("agent", "![one](/abs/one.png)\n\n![two](/abs/two.png)"),
+						],
+					}),
+					conversation({
+						id: "c2",
+						title: "Second thread",
+						messages: [
+							message(
+								"agent",
+								"![three](/abs/three.png)\n\n![four](/abs/four.png)",
+							),
+						],
+					}),
+				],
+				"c1",
 			);
+			const first = () => view.getByRole("region", { name: "First thread" });
+			const toggle = () =>
+				within(view.getByRole("navigation", { name: "actions" })).getByRole(
+					"button",
+					{ name: /^Inline previews/ },
+				);
 
-		await waitFor(() =>
+			await waitFor(() =>
+				expect(
+					within(first()).getByRole("button", { name: "view 2 images" }),
+				).toBeTruthy(),
+			);
+			expect(toggle().textContent).toBe("Inline previewsCollapsed⌥⌘P");
+			expect(toggle().getAttribute("aria-pressed")).toBe("false");
+
+			await act(async () => fireEvent.click(toggle()));
+			expect(toggle().textContent).toBe("Inline previewsExpanded⌥⌘P");
+			expect(toggle().getAttribute("aria-pressed")).toBe("true");
 			expect(
-				within(first()).getByRole("button", { name: "view 2 recordings" }),
-			).toBeTruthy(),
-		);
-		expect(toggle().textContent).toBe("Inline previewsCollapsed⌥⌘P");
-		expect(toggle().getAttribute("aria-pressed")).toBe("false");
-
-		await act(async () => fireEvent.click(toggle()));
-		expect(toggle().textContent).toBe("Inline previewsExpanded⌥⌘P");
-		expect(toggle().getAttribute("aria-pressed")).toBe("true");
-		expect(
-			within(first()).queryByRole("button", { name: "view 2 recordings" }),
-		).toBeNull();
-		expect(
-			within(first()).getByRole("button", { name: "view one" }),
-		).toBeTruthy();
-		expect(
-			within(first()).getByRole("button", { name: "view two" }),
-		).toBeTruthy();
-
-		// Switching to another conversation keeps that conversation collapsed.
-		await openRow(view, "Second thread");
-		const second = view.getByRole("region", { name: "Second thread" });
-		await waitFor(() =>
+				within(first()).queryByRole("button", { name: "view 2 images" }),
+			).toBeNull();
 			expect(
-				within(second).getByRole("button", { name: "view 2 recordings" }),
-			).toBeTruthy(),
-		);
-		expect(toggle().textContent).toBe("Inline previewsCollapsed⌥⌘P");
-		expect(toggle().getAttribute("aria-pressed")).toBe("false");
+				within(first()).getByRole("button", { name: "view one" }),
+			).toBeTruthy();
+			expect(
+				within(first()).getByRole("button", { name: "view two" }),
+			).toBeTruthy();
 
-		// Returning to the first conversation remembers its expanded state.
-		await openRow(view, "First thread");
-		await waitFor(() =>
-			expect(toggle().textContent).toBe("Inline previewsExpanded⌥⌘P"),
-		);
-		expect(
-			within(first()).queryByRole("button", { name: "view 2 recordings" }),
-		).toBeNull();
+			await openRow(view, "Second thread");
+			const second = view.getByRole("region", { name: "Second thread" });
+			await waitFor(() =>
+				expect(
+					within(second).getByRole("button", { name: "view 2 images" }),
+				).toBeTruthy(),
+			);
+			expect(toggle().textContent).toBe("Inline previewsCollapsed⌥⌘P");
+			expect(toggle().getAttribute("aria-pressed")).toBe("false");
 
-		// Collapsing via the keyboard shortcut returns to the compact gallery card.
-		await act(async () =>
-			fireEvent.keyDown(document.body, {
-				code: "KeyP",
-				altKey: true,
-				metaKey: true,
-			}),
-		);
-		expect(toggle().textContent).toBe("Inline previewsCollapsed⌥⌘P");
-		expect(toggle().getAttribute("aria-pressed")).toBe("false");
-		expect(
-			within(first()).getByRole("button", { name: "view 2 recordings" }),
-		).toBeTruthy();
+			await openRow(view, "First thread");
+			await waitFor(() =>
+				expect(toggle().textContent).toBe("Inline previewsExpanded⌥⌘P"),
+			);
+			expect(
+				within(first()).queryByRole("button", { name: "view 2 images" }),
+			).toBeNull();
 
-		await act(async () =>
-			fireEvent.keyDown(document.body, {
-				code: "KeyP",
-				altKey: true,
-				metaKey: true,
-			}),
-		);
-		expect(toggle().textContent).toBe("Inline previewsExpanded⌥⌘P");
-		expect(toggle().getAttribute("aria-pressed")).toBe("true");
-		expect(
-			within(first()).queryByRole("button", { name: "view 2 recordings" }),
-		).toBeNull();
+			await act(async () =>
+				fireEvent.keyDown(document.body, {
+					code: "KeyP",
+					altKey: true,
+					metaKey: true,
+				}),
+			);
+			expect(toggle().textContent).toBe("Inline previewsCollapsed⌥⌘P");
+			expect(toggle().getAttribute("aria-pressed")).toBe("false");
+			expect(
+				within(first()).getByRole("button", { name: "view 2 images" }),
+			).toBeTruthy();
+
+			await act(async () =>
+				fireEvent.keyDown(document.body, {
+					code: "KeyP",
+					altKey: true,
+					metaKey: true,
+				}),
+			);
+			expect(toggle().textContent).toBe("Inline previewsExpanded⌥⌘P");
+			expect(toggle().getAttribute("aria-pressed")).toBe("true");
+			expect(
+				within(first()).queryByRole("button", { name: "view 2 images" }),
+			).toBeNull();
+		} finally {
+			server.stop(true);
+		}
 	});
 
 	it("labels a message another conversation told with a link back to it", async () => {
@@ -577,7 +589,6 @@ describe("App's conversation thread", () => {
 				fireEvent.pointerUp(box, { pointerType });
 			};
 
-			// A mouse's press opens nothing.
 			await hold("mouse");
 			expect(view.queryByRole("menuitem", { name: "Copy" })).toBeNull();
 
@@ -713,7 +724,6 @@ describe("App's conversation thread", () => {
 			await grow(200);
 			expect(thread.scrollTop).toBe(700);
 
-			// Back at the bottom, it follows again.
 			await scroll(1000);
 			await grow(150);
 			expect(thread.scrollTop).toBe(1150);

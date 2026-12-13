@@ -10,6 +10,7 @@ import {
 } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { cn } from "#web/lib/utils.ts";
+import type { UploadProgress } from "./api";
 import { HeldFeed } from "./handed-out";
 import { InlineFailure } from "./inline-failure";
 import { useShowPending } from "./pending";
@@ -18,10 +19,18 @@ import { plainWhy } from "./unsent-why";
 
 /**
  * Under a message the server has yet to answer, sent at `since` (epoch ms):
- * says it is sending, and once a few seconds have passed, how long till it
- * times out.
+ * shows upload progress and Cancel while large files are uploading, or says
+ * it is sending and counts down once a few seconds pass.
  */
-export function SendingLine({ since }: { since: number | null }): JSX.Element {
+export function SendingLine({
+	since,
+	upload = null,
+	onCancel = null,
+}: {
+	since: number | null;
+	upload?: UploadProgress | null;
+	onCancel?: (() => void) | null;
+}): JSX.Element {
 	// The countdown runs on this line's own timer, so the feed is not redrawn.
 	const shown = useShowPending(true);
 	const feed = useContext(HeldFeed);
@@ -29,7 +38,7 @@ export function SendingLine({ since }: { since: number | null }): JSX.Element {
 	const wall = feed?.wall;
 	const [now, setNow] = useState(() => (wall ?? new SystemWallClock()).now());
 	useEffect(() => {
-		if (since === null) {
+		if (since === null || upload !== null) {
 			return;
 		}
 		const clock = wall ?? new SystemWallClock();
@@ -48,7 +57,49 @@ export function SendingLine({ since }: { since: number | null }): JSX.Element {
 		};
 		arm();
 		return () => pending?.dispose();
-	}, [since, timer, wall]);
+	}, [since, timer, wall, upload]);
+
+	if (upload !== null) {
+		const pct =
+			upload.total > 0
+				? Math.min(100, Math.round((upload.uploaded / upload.total) * 100))
+				: 0;
+		const range = formatUploadRange(upload.uploaded, upload.total);
+		return (
+			<div
+				data-slot="aui_user-message-sending"
+				className="text-muted-foreground relative h-4 w-full text-xs"
+			>
+				<span className="absolute start-1 top-0 flex items-center gap-1.5 whitespace-nowrap tabular-nums max-sm:start-auto max-sm:end-3">
+					<span
+						aria-hidden
+						className="bg-border inline-block h-[3px] w-16 overflow-hidden rounded-full max-sm:hidden"
+					>
+						<span
+							className="bg-foreground/70 block h-full rounded-full transition-[width] duration-150"
+							style={{ width: `${pct}%` }}
+						/>
+					</span>
+					<span>
+						Uploading {pct}% ({range})
+					</span>
+					{onCancel !== null && (
+						<>
+							<span aria-hidden>·</span>
+							<button
+								type="button"
+								onClick={onCancel}
+								className="text-muted-foreground hover:text-foreground focus-visible:text-foreground cursor-pointer font-medium underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
+							>
+								Cancel
+							</button>
+						</>
+					)}
+				</span>
+			</div>
+		);
+	}
+
 	const elapsed = since === null ? 0 : now - since;
 	const seconds =
 		elapsed >= STILL_SENDING.ms
@@ -72,6 +123,19 @@ export function SendingLine({ since }: { since: number | null }): JSX.Element {
 			)}
 		</div>
 	);
+}
+
+/** Formats uploaded/total bytes in a shared unit, e.g. `120 / 285 MB` or `0.8 / 1.4 GB`. */
+function formatUploadRange(uploaded: number, total: number): string {
+	const gib = 1024 * 1024 * 1024;
+	const mib = 1024 * 1024;
+	if (total >= gib) {
+		return `${(uploaded / gib).toFixed(1)} / ${(total / gib).toFixed(1)} GB`;
+	}
+	if (total >= mib) {
+		return `${Math.round(uploaded / mib)} / ${Math.round(total / mib)} MB`;
+	}
+	return `${Math.round(uploaded / 1024)} / ${Math.max(1, Math.round(total / 1024))} KB`;
 }
 
 /** What the inline footer under each queued message does. */

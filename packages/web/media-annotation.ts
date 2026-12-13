@@ -317,6 +317,42 @@ export class MediaAnnotation implements Eventful<MediaAnnotationEvents> {
 		});
 	}
 
+	/** Adjusts the start or end timestamp of range mark `at`, keeping at least a 0.25s span. */
+	resizeRange(at: number, edge: "start" | "end", time: number): void {
+		const mark = this.marks[at];
+		if (
+			mark === undefined ||
+			mark.shape !== "range" ||
+			mark.end === undefined
+		) {
+			return;
+		}
+		const clamped = this.clampTime(time);
+		const minSpan = 0.25;
+		const start = Math.min(mark.time, mark.end);
+		const end = Math.max(mark.time, mark.end);
+		const nextStart =
+			edge === "start" ? Math.min(clamped, Math.max(0, end - minSpan)) : start;
+		const nextEnd =
+			edge === "end"
+				? Math.max(
+						clamped,
+						this.duration > 0
+							? Math.min(this.duration, start + minSpan)
+							: start + minSpan,
+					)
+				: end;
+		if (nextStart === mark.time && nextEnd === mark.end) {
+			return;
+		}
+		this.set({
+			currentTime: edge === "start" ? nextStart : nextEnd,
+			marks: this.marks.map((each, idx) =>
+				idx === at ? { ...each, time: nextStart, end: nextEnd } : each,
+			),
+		});
+	}
+
 	setFrame(at: number, file: File, thumbnailUrl: string): void {
 		this.set({
 			marks: this.marks.map((mark, idx) =>
@@ -464,6 +500,16 @@ export function formatMediaTime(seconds: number): string {
 	const mins = Math.floor(clamped / 60);
 	const secs = clamped % 60;
 	return `${mins}:${secs.toString().padStart(2, "0")}`;
+}
+
+/** Formats seconds with tenths as `m:ss.d` (for example `0:12.4`, `1:05.0`). */
+export function formatMediaTimePrecise(seconds: number): string {
+	const clamped = Math.max(0, Number.isFinite(seconds) ? seconds : 0);
+	const tenthsTotal = Math.round(clamped * 10);
+	const mins = Math.floor(tenthsTotal / 600);
+	const secs = Math.floor((tenthsTotal % 600) / 10);
+	const tenths = tenthsTotal % 10;
+	return `${mins}:${secs.toString().padStart(2, "0")}.${tenths}`;
 }
 
 /** Formats a single timestamp or a start-to-end range for chips and notes. */

@@ -255,7 +255,16 @@ export class Git {
 		branch: string,
 		worktree: string | null,
 	): Promise<{ text: string; uncommitted: string[] } | null> {
-		const base = await this.run(this.root, "merge-base", trunk, branch);
+		// During a rebase, HEAD is detached on the new base while `branch`
+		// still points at the pre-rebase tip; diffing from the branch's old
+		// merge-base against the rebased worktree would pull in every commit
+		// that landed on `trunk` since the branch forked.
+		const base = await this.run(
+			worktree ?? this.root,
+			"merge-base",
+			trunk,
+			worktree === null ? branch : "HEAD",
+		);
 		if (base.code !== 0) {
 			return null;
 		}

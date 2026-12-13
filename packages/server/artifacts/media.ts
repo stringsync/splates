@@ -251,7 +251,6 @@ function resolveLocalTarget(raw: string, cwd: string | null): string | null {
 			return null;
 		}
 	}
-	// Reject any other URL scheme (http:, https:, data:, blob:, mailto:, etc.).
 	if (/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(target)) {
 		return null;
 	}
@@ -394,7 +393,6 @@ function parseDestination(
 	if (raw.trim() === "") {
 		return null;
 	}
-	// Skip optional whitespace and optional quoted/parenthesized title before `)`.
 	while (i < text.length && (text[i] === " " || text[i] === "\t")) {
 		i++;
 	}
@@ -583,6 +581,7 @@ function matchesFormat(ext: string, bytes: Uint8Array): boolean {
 		case "svg":
 			return isValidSvg(bytes);
 		case "webm":
+		case "mkv":
 			return (
 				bytes.length >= 4 &&
 				bytes[0] === 0x1a &&
@@ -591,9 +590,21 @@ function matchesFormat(ext: string, bytes: Uint8Array): boolean {
 				bytes[3] === 0xa3
 			);
 		case "mp4":
+		case "m4v":
+		case "m4a":
 			return hasIsoFtypBox(bytes);
 		case "mov":
 			return hasIsoFtypBox(bytes) || hasQuickTimeAtom(bytes);
+		case "mp3":
+			return hasMp3Header(bytes);
+		case "wav":
+			return (
+				bytes.length >= 12 &&
+				asciiAt(bytes, 0, "RIFF") &&
+				asciiAt(bytes, 8, "WAVE")
+			);
+		case "ogg":
+			return bytes.length >= 4 && asciiAt(bytes, 0, "OggS");
 		default:
 			return false;
 	}
@@ -621,7 +632,26 @@ function uint32BE(bytes: Uint8Array, offset: number): number {
 	);
 }
 
-/** ISO Base Media File Format `ftyp` box check (MP4 and modern QuickTime MOV). */
+/** MP3 ID3v2 tag or raw MPEG audio frame sync header check. */
+function hasMp3Header(bytes: Uint8Array): boolean {
+	if (bytes.length >= 3 && asciiAt(bytes, 0, "ID3")) {
+		return true;
+	}
+	if (bytes.length < 2) {
+		return false;
+	}
+	const b0 = bytes[0] ?? 0;
+	const b1 = bytes[1] ?? 0;
+	// 11-bit frame sync (0xFFE0), non-reserved MPEG version (bits 4..3 != 01), non-reserved layer (bits 2..1 != 00).
+	return (
+		b0 === 0xff &&
+		(b1 & 0xe0) === 0xe0 &&
+		(b1 & 0x18) !== 0x08 &&
+		(b1 & 0x06) !== 0
+	);
+}
+
+/** ISO Base Media File Format `ftyp` box check (MP4, M4V, M4A, and modern QuickTime MOV). */
 function hasIsoFtypBox(bytes: Uint8Array): boolean {
 	if (bytes.length < 12 || !asciiAt(bytes, 4, "ftyp")) {
 		return false;

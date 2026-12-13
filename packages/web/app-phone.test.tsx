@@ -1205,8 +1205,8 @@ describe("App on a phone", () => {
 				}),
 			),
 		);
-		const approve = within(sheet).getByRole("checkbox", {
-			name: "Approve",
+		const approve = within(sheet).getByRole("radio", {
+			name: "Approve & merge",
 		}) as HTMLInputElement;
 		await act(async () => fireEvent.click(approve));
 		expect(approve.checked).toBe(true);
@@ -1223,7 +1223,7 @@ describe("App on a phone", () => {
 				.disabled,
 		).toBe(false);
 
-		// Clicking Change and unchecking Approve turns Send back off when the reply is empty.
+		// Clicking Change and selecting Reply only turns Send back off when the reply is empty.
 		await act(async () =>
 			fireEvent.click(
 				within(sheet).getByRole("button", {
@@ -1231,11 +1231,11 @@ describe("App on a phone", () => {
 				}),
 			),
 		);
-		const approveAgain = within(sheet).getByRole("checkbox", {
-			name: "Approve",
+		const replyOnly = within(sheet).getByRole("radio", {
+			name: "Reply only",
 		}) as HTMLInputElement;
-		await act(async () => fireEvent.click(approveAgain));
-		expect(approveAgain.checked).toBe(false);
+		await act(async () => fireEvent.click(replyOnly));
+		expect(replyOnly.checked).toBe(true);
 		await act(async () =>
 			fireEvent.click(within(sheet).getByRole("button", { name: "Next" })),
 		);
@@ -1332,7 +1332,9 @@ describe("App on a phone", () => {
 			view.getByRole("dialog", { name: "A plan for you" }),
 		);
 		await act(async () =>
-			fireEvent.click(within(sheet).getByRole("checkbox", { name: "Approve" })),
+			fireEvent.click(
+				within(sheet).getByRole("radio", { name: "Approve & merge" }),
+			),
 		);
 		await act(async () =>
 			fireEvent.click(within(sheet).getByRole("button", { name: "Next" })),

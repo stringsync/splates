@@ -11,6 +11,7 @@ import type { Prices } from "../prices";
 import type { Spend } from "../spend";
 import type { Adherence, Outcomes } from "../stats";
 import type { Storage } from "../storage";
+import type { LocalMediaStore } from "../uploads";
 import type { WorkerMachine } from "../workers";
 import type { ConversationPlacer, ProjectRoster } from "./host";
 import type { Limit } from "./state";
@@ -91,6 +92,8 @@ export interface ConversationsOptions {
 	isMerging?: (task: string) => Promise<boolean>;
 	/** Decision model for checking outgoing Plan and Question cards; none skips the check. */
 	judge?: JudgeFor | null;
+	/** Local disk store for heavy media (videos and files over 16 MB). */
+	media?: LocalMediaStore | null;
 	/** Where background worker or watch failures are recorded; none by default. */
 	log?: Logger;
 }

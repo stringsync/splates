@@ -15,6 +15,7 @@ import type { Details } from "@splates/server/tasks";
 import {
 	agentFor,
 	autoAddress,
+	lastStartedAuto,
 	NEW,
 	newAddress,
 	settingsFor,
@@ -142,6 +143,30 @@ export class Dispatch {
 	prepare(text: string): string {
 		this.compose(newDraft(this.project, null), text);
 		return autoAddress(null);
+	}
+
+	/**
+	 * Composes a handoff prompt into a new conversation draft in `task`'s tree
+	 * (or the main tree for null), answering the New conversation address to
+	 * open so the person can pick agent, model, thinking level, and edit the
+	 * prompt before sending. When `pick` is given, preselects that agent (and
+	 * model); otherwise follows the usual New conversation default.
+	 */
+	prepareHandOff(
+		task: string | null,
+		text: string,
+		pick?: { agent: string; model?: string },
+	): string {
+		this.compose(newDraft(this.project, task), text);
+		if (pick !== undefined) {
+			return newAddress(pick.agent, task, pick.model ?? null);
+		}
+		if (task === null) {
+			return NEW;
+		}
+		return lastStartedAuto()
+			? autoAddress(task)
+			: newAddress(agentFor(NEW, this.agents, this.conversations), task);
 	}
 
 	/**

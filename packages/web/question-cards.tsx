@@ -30,7 +30,11 @@ import { evalQuestionOf } from "./eval-question";
 import { MergeCardContext } from "./merge-card";
 import { useCloseSheet } from "./phone-sheets";
 import { PlanBody } from "./plan-body";
-import { PlanDecision, planApprovalDefaults } from "./plan-decision";
+import {
+	PlanDecision,
+	type PlanMode,
+	planApprovalDefaults,
+} from "./plan-decision";
 import { QuestionCard } from "./question-card";
 import { QuestionCardsFooter } from "./question-cards-footer";
 import { useQuestionDrafts } from "./question-drafts";
@@ -143,20 +147,17 @@ export function QuestionCards({
 		);
 	};
 	const decidePlan = planned !== null && !asksApproval && send !== null;
-	// Approval is optional: leaving Approve unchecked sends answers or notes
-	// without approving the plan.
-	const [approved, setApproved] = useState(false);
+	const [choice, setChoice] = useState<PlanMode>("reply");
 	const approvalDefaults = useMemo(
 		() => (planned === null ? null : planApprovalDefaults(planned.body)),
 		[planned],
 	);
-	const [reviewOverride, setReviewOverride] = useState<boolean | null>(null);
+
 	const [archiveOverride, setArchiveOverride] = useState<boolean | null>(null);
 	const reviewRequired = approvalDefaults?.reviewRequired ?? null;
-	const reviewBeforeMerge =
-		reviewRequired !== null
-			? true
-			: (reviewOverride ?? approvalDefaults?.review ?? false);
+	const approved = choice !== "reply";
+	const reviewBeforeMerge = reviewRequired !== null || choice === "review";
+	const mode = approved && reviewBeforeMerge ? "review" : choice;
 	const archiveAfterMergeChoice =
 		archiveOverride ?? approvalDefaults?.archive ?? false;
 	const archiveAfterMergeArmed =
@@ -393,14 +394,18 @@ export function QuestionCards({
 		live &&
 		(!paging || page === decisionPage) && (
 			<PlanDecision
-				approved={approved}
-				onApproved={setApproved}
-				review={reviewBeforeMerge}
-				onReview={setReviewOverride}
+				mode={mode}
+				onMode={(next) => {
+					if (next === "reply" && approved) {
+						setArchiveOverride(false);
+					}
+					setChoice(next);
+				}}
 				archive={archiveAfterMergeChoice}
 				onArchive={setArchiveOverride}
 				reviewRequired={reviewRequired}
 				unanswered={!sendPolicy.canApprove}
+				number={listed.length + 1}
 				roomy={sheet}
 				ruled={
 					!paging &&

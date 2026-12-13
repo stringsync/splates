@@ -19,9 +19,9 @@ import { cn } from "#web/lib/utils.ts";
 import { AgentMark } from "./agent-icons";
 import { endedReport } from "./archive-offer";
 import { settingsFor } from "./conversation-address";
-import { handOffConversation } from "./conversation-api";
 import type { AgentChoice, ConversationFeed } from "./conversation-feed";
 import { Dispatching } from "./dispatching";
+import { handOffToNew } from "./hand-off";
 import { useMinute } from "./hooks/use-minute";
 import { Meter, toneOf } from "./meter";
 import {
@@ -150,24 +150,16 @@ export function QuotaHandoffBar({
 		}
 		setOpen(false);
 		setHandingOff(true);
-		handOffConversation(conversation.id)
-			.then(({ state: archived, prompt }) => {
-				if (archived !== undefined) {
-					feed.put(archived);
-				}
-				return context.dispatch.beginWith(
-					targetModel === undefined
-						? { agent: targetAgent }
-						: { agent: targetAgent, model: targetModel },
-					conversation.task,
-					prompt,
-				);
-			})
-			.then(context.open)
-			.catch((error: unknown) => {
-				setHandingOff(false);
-				refused("Not handed off", error);
-			});
+		handOffToNew(
+			conversation,
+			context,
+			targetModel === undefined
+				? { agent: targetAgent }
+				: { agent: targetAgent, model: targetModel },
+		).catch((error: unknown) => {
+			setHandingOff(false);
+			refused("Not handed off", error);
+		});
 	};
 
 	const { limits: currentLimits } = quotaLimitsFor(

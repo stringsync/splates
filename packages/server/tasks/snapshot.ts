@@ -118,6 +118,10 @@ export interface Snapshot {
 	root: string;
 	/** The directory that holds each task's worktree, absolute. */
 	worktreeRoot: string;
+	/** Whether the page reached the server on a local loopback host (enables local-only actions like Reveal in Finder). */
+	local?: boolean;
+	/** The server's OS platform (`darwin`, `win32`, `linux`, ...) for OS-aware file actions. */
+	platform?: string;
 	/** Past this age a queued task is offered for removal rather than recommended. */
 	taskStalenessMs: number;
 	todos: Board.TaskRecord[];
