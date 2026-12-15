@@ -271,6 +271,8 @@ export function replied(
 				return [{ type: "data-queued", data: { queued: stretch.queued } }];
 			case "steps":
 				return [{ type: "data-steps", data: { steps: stretch.steps } }];
+			case "decided":
+				return [{ type: "data-decided", data: { decided: stretch.decided } }];
 			case "plan":
 				// The questions after it decide it, so it is their card's body;
 				// with none, the card still asks for a decision.

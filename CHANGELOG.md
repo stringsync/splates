@@ -1,5 +1,37 @@
 # Changelog
 
+## 2.12.0 (2026-12-15)
+
+### Added
+
+- **Overridable Decided cards and Decisions stats.** Agents now emit a quiet, collapsible Decided card whenever a prior decision settles a reversible question instead of asking, letting you inspect the cited precedent or overrule it in place (steering the agent and recording the newer decision). The Stats page adds a Decisions section charting skipped-vs-asked volume over time and overrule rate.
+
+  ![Decided conversation card states showing collapsed bar, precedent evidence, inline overrule form, and overruled bar](changelog/media/decision-skip-card.png)
+
+  ![Stats page Decisions section showing skipped-by-precedent share, overrule rate, and stacked skipped-vs-asked bars](changelog/media/stats-decisions.png)
+
+### Changed
+
+- **Handoffs link the previous conversation.** Open the original conversation from the draft or the sent message. Edit the instructions before sending. The chip gives the next agent access to the conversation log.
+
+  ![The previous conversation in a handoff draft](changelog/media/handoff-source.png)
+
+- **Debounced and sectioned `#` reference search.** Typing after `#` in splates web now debounces filtering against a pre-indexed, per-section-capped list, eliminating keystroke lag while grouping matches under quiet section headings by type across both the thread composer and card answer boxes.
+
+  ![Before: flat ungrouped # reference search list across desktop and phone](changelog/media/hash-ref-sections-before.png)
+
+  ![After: debounced # reference search grouped into match-type sections with capped counts across desktop and phone](changelog/media/hash-ref-sections-after.png)
+
+### Fixed
+
+- **Queue board and side-task merges stay accurate.** Queued tasks waiting on a running or queued blocker now appear in the Blocked column rather than Queued, and merging a side task from a conversation with an earlier open task returns to the earlier task instead of auto-archiving and orphaning it.
+
+- **Mobile chat stays scrollable during agent question forms.** Agent question asks now collapse to a compact sheet bar on phones instead of expanding inside the sticky footer, and lingering asks are cleared when a turn finishes.
+
+- **Staging checks find the server.** A ship step that runs `splates ships checks` no longer fails with "no splates server runs this project": the server now hands each step its URL, and the command falls back to this machine's server.
+
+- **Card shape check ignores prose question headings.** `[SPLATES CARD CHECK]` no longer bounces ordinary answers or reports whose section headings end in a question mark, use `Details:` / `Goal:` in plain prose, or have a `## Permission ...` heading without a colon.
+
 ## 2.11.0 (2026-12-15)
 
 ### Added

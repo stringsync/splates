@@ -703,6 +703,83 @@ describe("dev conversations", () => {
 		expect(conversation.state.archiveAfterMerge).toBeUndefined();
 	});
 
+	it("returns to an earlier still-open task without archiving when a side task merges", async () => {
+		await withAlpha();
+		await add(deps, "beta");
+		const release = Promise.withResolvers<void>();
+		let turn = 0;
+		agent.turn = async (client, sessionId) => {
+			turn += 1;
+			if (turn === 1) {
+				await client.sessionUpdate({
+					sessionId,
+					update: say(
+						"## 📝 Plan: beta\n\n**Goal:** Side fix.\n\n**Details:**\n- **Fix:** now.\n\n**Tags:**\n- Small: one change.",
+					),
+				});
+				return "end_turn";
+			}
+			await release.promise;
+			await client.sessionUpdate({
+				sessionId,
+				update: say("## ✅ Merged beta onto main\n\nMerged beta."),
+			});
+			return "end_turn";
+		};
+		const id = await start(port, "alpha");
+		const conversation = await conversations.find(id);
+		await eventually(async () => conversation.state.status === "idle", 2_000);
+
+		const toBeta = await json(port, `/api/conversations/${id}/task`, "PUT", {
+			task: "beta",
+			base: "main",
+		});
+		expect(toBeta.status).toBe(200);
+		expect(conversation.state.task).toBe("beta");
+
+		await conversation.prompt("plan beta", [], undefined, { person: true });
+		await eventually(async () => conversation.state.status === "idle", 2_000);
+
+		const form = new FormData();
+		form.set("text", "Approve: beta");
+		form.set("archiveAfterMerge", "true");
+		const prompted = fetch(
+			`http://127.0.0.1:${port}/api/conversations/${id}/prompt`,
+			{
+				method: "POST",
+				headers: { origin: `http://127.0.0.1:${port}` },
+				body: form,
+			},
+		);
+		await eventually(
+			async () => conversation.state.status === "running",
+			2_000,
+		);
+		expect(conversation.state.archiveAfterMerge).toBe(true);
+
+		const mergedBeta = await json(
+			port,
+			`/api/conversations/${id}/task`,
+			"PUT",
+			{
+				task: null,
+				from: "beta",
+				ended: "merged",
+			},
+		);
+		expect(mergedBeta.status).toBe(200);
+		expect(conversation.state.task).toBe("alpha");
+		expect(conversation.state.archiveAfterMerge).toBeUndefined();
+		release.resolve();
+		expect((await prompted).status).toBe(200);
+		await eventually(
+			async () => conversation.state.status === "stopped",
+			2_000,
+		);
+		expect(conversation.state.archived).toBe(false);
+		expect(conversation.state.task).toBe("alpha");
+	});
+
 	it("disarms archiveAfterMerge through PUT /api/conversations/:id/archive-after-merge", async () => {
 		await withAlpha();
 		const release = Promise.withResolvers<void>();

@@ -82,11 +82,12 @@ describe("Restarting a conversation's agent, or handing its task off", () => {
 		expect(conversation.state.archived).toBe(true);
 		expect(conversation.state.task).toBeNull();
 		expect(conversation.state.lastTask).toBe("login");
-		expect(prompt).toStartWith("[SPLATES TASK login]\n\n");
-		expect(prompt).toContain(`${DIR}/${conversation.id}/transcript.md`);
+		expect(prompt).toBe(
+			`[SPLATES TASK login]\n\nContinue from #${conversation.id}. Read the previous conversation’s last few turns before continuing.`,
+		);
 	});
 
-	it("hands a non-task conversation off: stops and archives it and answers a transcript prompt", async () => {
+	it("hands a non-task conversation off: stops and archives it and answers an editable prompt", async () => {
 		const conversation = await conversations.start("fake", {
 			task: null,
 			cwd: "/repo",
@@ -100,10 +101,9 @@ describe("Restarting a conversation's agent, or handing its task off", () => {
 		expect(conversation.state.status).toBe("stopped");
 		expect(conversation.state.archived).toBe(true);
 		expect(conversation.state.task).toBeNull();
-		expect(prompt).toContain(
-			"This conversation continues one handed off from another agent.",
+		expect(prompt).toBe(
+			`Continue from #${conversation.id}. Read the previous conversation’s last few turns before continuing.`,
 		);
-		expect(prompt).toContain(`${DIR}/${conversation.id}/transcript.md`);
 	});
 
 	it("refuses restart for a conversation in no task and refuses handOff when archived", async () => {

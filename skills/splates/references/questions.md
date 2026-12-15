@@ -15,8 +15,21 @@ and wait for that answer before building on it (SKILL.md, step 5).
 card, run `splates decisions search "<keywords or question>"` (add `--all` to
 weigh other projects equally) to check past user decisions on similar calls:
 - If a clear, recent precedent settles a **reversible** call, follow it
-  instead of asking and record a `Decision:` bullet in `SPLATES.md` citing
-  the precedent's date and task.
+  instead of asking: emit a non-blocking **Decided card** in the conversation
+  citing the precedent and skipped question, keep working in the same turn,
+  and note it in `SPLATES.md`:
+
+  ```markdown
+  ## 🧭 Decided: <short summary of what was chosen>
+
+  **Precedent:** <YYYY-MM-DD> · `<task>`: <brief quote or summary of the prior decision>
+
+  1. <the question that was skipped>?
+     - (a) <option followed> (chosen)
+     - (b) <alternative option>
+  ```
+
+  The user can **Overrule** the decision later with an `Overrule:` reply.
 - For risky or hard-to-reverse calls, fresh visual/mockup choices, or weak or
   conflicting precedents, still ask, using the retrieved prior art to pick a
   sharper `(chosen)` default.
@@ -25,39 +38,23 @@ Keep a proposal's ordinary questions in its [plan card](proposing.md)
 (`## 📝 Plan: <title>`). Standalone questions go in one
 questions card. This holds with or without an open task.
 
-Make the rest yourself, the calls the user would not care to weigh in on (a
-name only the code reads, a helper's shape, a log line), saying nothing of
-them. A small choice that is cheap to undo (a retry count, a timeout, a limit,
-a default between two plausible values, all local to the repo) is one of
-these however many values are open: "when in doubt, ask" does not reach it.
-Pick, never ask it, and in a task note the pick and its alternative in
-`SPLATES.md` (under `## Details` or
-as a `Decision:` bullet under `## Timeline`, e.g. `- retry limit 3; 5 is the alternative`), since whoever resumes
-needs to know it was a choice. Note any other call there only when whoever
-resumes would need it.
+Decide routine implementation details (internal names, helper shapes, log
+lines) silently. Pick cheap, reversible local defaults such as retry limits
+or timeouts yourself, even when several values would work. In a task, record
+the pick and an alternative in `SPLATES.md` under `## Details` or as a
+`Decision:` bullet under `## Timeline`. Note other details only if someone
+resuming the task would need them.
 
-Never ask **process or scoping questions**: how the work is run rather than
-what it builds. Waiting on or blocking by another task, splitting a follow-up
-off, whether something lands in this task or later, retrying a flaky step, and
-local git housekeeping are all your call ([queue.md](queue.md), Do, split or
-drop). Rubber-stamped examples:
-
-- "Should this task wait for #5768 to merge before building?"
-- "Should the count and list land in this task, before it merges?"
-- "Should the CI failure get its own task?"
-- "Should splates retry brief git lock collisions?"
-- "How should the 8 untracked files be handled when fast-forwarding trunk?"
-
-Decide (wait, split, fold in, defer), and note the call and its alternative in
-`SPLATES.md` as a `Decision:` bullet. Risky, paid or busy commands still take a
+Never ask **process or scoping questions**. Decide when to wait for another
+task, what to include or [split off](queue.md), and how to handle flaky
+steps or local git housekeeping. Record the call and its alternative as a
+`Decision:` bullet in `SPLATES.md`. Risky, paid or busy commands still take a
 run-command card, and queueing still takes a queue card where queue.md says so.
 
 Never ask **permission-seeking questions** whose answer is already implied by
 the ask or repo conventions (such as whether to fix a failing typecheck or
-follow standard layout rules). Never **pad** one genuine product or visual
-question with minor companion implementation questions whose defaults belong in
-`SPLATES.md`: ask only the real call and record the minor defaults in
-`SPLATES.md`.
+follow standard layout rules). Never **pad** a genuine product or visual
+question with minor implementation choices.
 
 Questions also orient the user. When an idea needs explaining, disclose it a
 chunk at a time by asking about it, so the choices themselves give bearings

@@ -887,25 +887,25 @@
     padding-inline: calc(var(--spacing) * 4);
   }
   .data-closed\:animate-out[data-closed] {
-    animation: exit var(--tw-animation-duration,var(--tw-duration,.15s))var(--tw-ease,ease)var(--tw-animation-delay,0s)var(--tw-animation-iteration-count,1)var(--tw-animation-direction,normal)var(--tw-animation-fill-mode,none);
+    animation: exit var(--tw-animation-duration,var(--tw-duration,.15s)) var(--tw-ease,ease) var(--tw-animation-delay,0s) var(--tw-animation-iteration-count,1) var(--tw-animation-direction,normal) var(--tw-animation-fill-mode,none);
   }
   .data-closed\:fade-out-0[data-closed] {
-    --tw-exit-opacity: calc(0/100);
+    --tw-exit-opacity: calc(0 / 100);
     --tw-exit-opacity: 0;
   }
   .data-closed\:zoom-out-95[data-closed] {
-    --tw-exit-scale: calc(95*1%);
+    --tw-exit-scale: calc(95 * 1%);
     --tw-exit-scale: .95;
   }
   .data-open\:animate-in[data-open] {
-    animation: enter var(--tw-animation-duration,var(--tw-duration,.15s))var(--tw-ease,ease)var(--tw-animation-delay,0s)var(--tw-animation-iteration-count,1)var(--tw-animation-direction,normal)var(--tw-animation-fill-mode,none);
+    animation: enter var(--tw-animation-duration,var(--tw-duration,.15s)) var(--tw-ease,ease) var(--tw-animation-delay,0s) var(--tw-animation-iteration-count,1) var(--tw-animation-direction,normal) var(--tw-animation-fill-mode,none);
   }
   .data-open\:fade-in-0[data-open] {
-    --tw-enter-opacity: calc(0/100);
+    --tw-enter-opacity: calc(0 / 100);
     --tw-enter-opacity: 0;
   }
   .data-open\:zoom-in-95[data-open] {
-    --tw-enter-scale: calc(95*1%);
+    --tw-enter-scale: calc(95 * 1%);
     --tw-enter-scale: .95;
   }
   .data-\[disabled\]\:pointer-events-none[data-disabled] {
@@ -915,16 +915,16 @@
     opacity: 50%;
   }
   .data-\[side\=bottom\]\:slide-in-from-top-2[data-side="bottom"] {
-    --tw-enter-translate-y: calc(2*var(--spacing)*-1);
+    --tw-enter-translate-y: calc(2 * var(--spacing) * -1);
   }
   .data-\[side\=left\]\:slide-in-from-right-2[data-side="left"] {
-    --tw-enter-translate-x: calc(2*var(--spacing));
+    --tw-enter-translate-x: calc(2 * var(--spacing));
   }
   .data-\[side\=right\]\:slide-in-from-left-2[data-side="right"] {
-    --tw-enter-translate-x: calc(2*var(--spacing)*-1);
+    --tw-enter-translate-x: calc(2 * var(--spacing) * -1);
   }
   .data-\[side\=top\]\:slide-in-from-bottom-2[data-side="top"] {
-    --tw-enter-translate-y: calc(2*var(--spacing));
+    --tw-enter-translate-y: calc(2 * var(--spacing));
   }
   :is(.\*\*\:data-\[slot\=kbd\]\:relative *)[data-slot="kbd"] {
     position: relative;
@@ -939,14 +939,14 @@
     border-radius: calc(var(--radius) - 4px);
   }
   .data-\[state\=delayed-open\]\:animate-in[data-state="delayed-open"] {
-    animation: enter var(--tw-animation-duration,var(--tw-duration,.15s))var(--tw-ease,ease)var(--tw-animation-delay,0s)var(--tw-animation-iteration-count,1)var(--tw-animation-direction,normal)var(--tw-animation-fill-mode,none);
+    animation: enter var(--tw-animation-duration,var(--tw-duration,.15s)) var(--tw-ease,ease) var(--tw-animation-delay,0s) var(--tw-animation-iteration-count,1) var(--tw-animation-direction,normal) var(--tw-animation-fill-mode,none);
   }
   .data-\[state\=delayed-open\]\:fade-in-0[data-state="delayed-open"] {
-    --tw-enter-opacity: calc(0/100);
+    --tw-enter-opacity: calc(0 / 100);
     --tw-enter-opacity: 0;
   }
   .data-\[state\=delayed-open\]\:zoom-in-95[data-state="delayed-open"] {
-    --tw-enter-scale: calc(95*1%);
+    --tw-enter-scale: calc(95 * 1%);
     --tw-enter-scale: .95;
   }
   .dark\:border-input:is(.dark *) {
@@ -1035,7 +1035,6 @@
 @property --tw-enter-blur {
   syntax: "*";
   inherits: false;
-  initial-value: 0;
 }
 @property --tw-enter-opacity {
   syntax: "*";
@@ -1043,29 +1042,28 @@
   initial-value: 1;
 }
 @property --tw-enter-rotate {
-  syntax: "*";
+  syntax: "<angle>";
   inherits: false;
-  initial-value: 0;
+  initial-value: 0deg;
 }
 @property --tw-enter-scale {
-  syntax: "*";
+  syntax: "<number>|<percentage>";
   inherits: false;
   initial-value: 1;
 }
 @property --tw-enter-translate-x {
-  syntax: "*";
+  syntax: "<length-percentage>";
   inherits: false;
   initial-value: 0;
 }
 @property --tw-enter-translate-y {
-  syntax: "*";
+  syntax: "<length-percentage>";
   inherits: false;
   initial-value: 0;
 }
 @property --tw-exit-blur {
   syntax: "*";
   inherits: false;
-  initial-value: 0;
 }
 @property --tw-exit-opacity {
   syntax: "*";
@@ -1073,22 +1071,22 @@
   initial-value: 1;
 }
 @property --tw-exit-rotate {
-  syntax: "*";
+  syntax: "<angle>";
   inherits: false;
-  initial-value: 0;
+  initial-value: 0deg;
 }
 @property --tw-exit-scale {
-  syntax: "*";
+  syntax: "<number>|<percentage>";
   inherits: false;
   initial-value: 1;
 }
 @property --tw-exit-translate-x {
-  syntax: "*";
+  syntax: "<length-percentage>";
   inherits: false;
   initial-value: 0;
 }
 @property --tw-exit-translate-y {
-  syntax: "*";
+  syntax: "<length-percentage>";
   inherits: false;
   initial-value: 0;
 }
@@ -1265,15 +1263,15 @@
 @keyframes enter {
   from {
     opacity: var(--tw-enter-opacity,1);
-    transform: translate3d(var(--tw-enter-translate-x,0),var(--tw-enter-translate-y,0),0)scale3d(var(--tw-enter-scale,1),var(--tw-enter-scale,1),var(--tw-enter-scale,1))rotate(var(--tw-enter-rotate,0));
-    filter: blur(var(--tw-enter-blur,0));
+    transform: translate3d(var(--tw-enter-translate-x,0), var(--tw-enter-translate-y,0), 0) scale3d(var(--tw-enter-scale,1), var(--tw-enter-scale,1), var(--tw-enter-scale,1)) rotate(var(--tw-enter-rotate,0));
+    filter: blur(var(--tw-enter-blur));
   }
 }
 @keyframes exit {
   to {
     opacity: var(--tw-exit-opacity,1);
-    transform: translate3d(var(--tw-exit-translate-x,0),var(--tw-exit-translate-y,0),0)scale3d(var(--tw-exit-scale,1),var(--tw-exit-scale,1),var(--tw-exit-scale,1))rotate(var(--tw-exit-rotate,0));
-    filter: blur(var(--tw-exit-blur,0));
+    transform: translate3d(var(--tw-exit-translate-x,0), var(--tw-exit-translate-y,0), 0) scale3d(var(--tw-exit-scale,1), var(--tw-exit-scale,1), var(--tw-exit-scale,1)) rotate(var(--tw-exit-rotate,0));
+    filter: blur(var(--tw-exit-blur));
   }
 }
 @layer properties {
@@ -1310,15 +1308,15 @@
       --tw-animation-duration: initial;
       --tw-animation-fill-mode: none;
       --tw-animation-iteration-count: 1;
-      --tw-enter-blur: 0;
+      --tw-enter-blur: initial;
       --tw-enter-opacity: 1;
-      --tw-enter-rotate: 0;
+      --tw-enter-rotate: 0deg;
       --tw-enter-scale: 1;
       --tw-enter-translate-x: 0;
       --tw-enter-translate-y: 0;
-      --tw-exit-blur: 0;
+      --tw-exit-blur: initial;
       --tw-exit-opacity: 1;
-      --tw-exit-rotate: 0;
+      --tw-exit-rotate: 0deg;
       --tw-exit-scale: 1;
       --tw-exit-translate-x: 0;
       --tw-exit-translate-y: 0;

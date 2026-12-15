@@ -21,6 +21,7 @@ import {
 	isEmpty,
 	isUpdate,
 	MERGE,
+	overruleMatches,
 	PLAN_FILE,
 	type Question,
 	stretches,
@@ -207,6 +208,10 @@ export interface TaskLog {
 	reviewRounds: number;
 	/** Questions asked in conversation cards during this task. */
 	questionsAsked: number;
+	/** Questions skipped via non-blocking Decided cards during this task. */
+	decisionsSkipped: number;
+	/** Of `decisionsSkipped`, those overruled by a subsequent `Overrule:` reply. */
+	decisionsOverruled: number;
 	/** Of those, questions offering a `(chosen)` pick that received an answer. */
 	picksAsked: number;
 	/** Of `picksAsked`, those answered with another choice or custom text. */
@@ -370,6 +375,8 @@ function summed(
 		questionRounds: 0,
 		reviewRounds: 0,
 		questionsAsked: 0,
+		decisionsSkipped: 0,
+		decisionsOverruled: 0,
 		picksAsked: 0,
 		picksOverturned: 0,
 		picksAmended: 0,
@@ -430,17 +437,44 @@ function asked(
 		.flatMap((part) => (part.type === "text" ? [part.text] : []))
 		.join("\n\n");
 	const found = stretches(text);
+	const decidedCards = found.flatMap((stretch) =>
+		stretch.type === "decided" ? [stretch.decided] : [],
+	);
 	const questions = found.flatMap((stretch) =>
 		stretch.type === "questions" ? stretch.questions : [],
 	);
 	const hasPlan = found.some((stretch) => stretch.type === "plan");
 	const hasReview = found.some((stretch) => stretch.type === "review");
-	if (questions.length === 0 && !hasPlan && !hasReview) {
+	if (
+		decidedCards.length === 0 &&
+		questions.length === 0 &&
+		!hasPlan &&
+		!hasReview
+	) {
 		return;
 	}
 	const nextUser = after.find((each) => each.role === "user" && !each.queued);
 	// A bounced turn's cards are re-posted by the next turn, so skip counting it.
 	if (nextUser !== undefined && userText(nextUser).startsWith(CARD_CHECK)) {
+		return;
+	}
+	if (decidedCards.length > 0) {
+		const laterUserTexts = after
+			.filter(
+				(each) =>
+					each.role === "user" && !each.queued && each.told === undefined,
+			)
+			.map(userText)
+			.filter((said) => said !== "" && !isUpdate(said));
+		for (const card of decidedCards) {
+			const count = Math.max(1, card.questions.length);
+			result.decisionsSkipped += count;
+			if (laterUserTexts.some((said) => overruleMatches(card, said))) {
+				result.decisionsOverruled += count;
+			}
+		}
+	}
+	if (questions.length === 0 && !hasPlan && !hasReview) {
 		return;
 	}
 	const replies = personRepliesBeforeNextTurn(after);

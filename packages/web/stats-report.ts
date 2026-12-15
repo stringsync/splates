@@ -17,6 +17,7 @@ import {
 	decimal,
 	percent,
 } from "./stats-advice";
+import type { DecisionStats } from "./stats-decisions";
 
 export { decimal, percent };
 
@@ -198,6 +199,33 @@ export class StatsReport implements Eventful<StatsReportEvents> {
 	get boards(): BoardSeries[] {
 		// A stand-in server can leave these out.
 		return this.stats?.boards ?? [];
+	}
+
+	/** Skipped vs asked questions and overrules over the period; null until loaded. */
+	get decisions(): DecisionStats | null {
+		if (this.stats === null) {
+			return null;
+		}
+		const rawBuckets = this.stats.buckets ?? [];
+		const labels = this.buckets;
+		const bars = rawBuckets.map((bucket, index) => ({
+			start: bucket.start,
+			label: labels[index]?.label ?? bucket.start,
+			skipped: bucket.decisionsSkipped ?? 0,
+			asked: bucket.questionsAsked ?? 0,
+			overruled: bucket.decisionsOverruled ?? 0,
+		}));
+		const total = combine(rawBuckets);
+		const previous = this.stats.previous ?? null;
+		return {
+			bars,
+			skipped: total.decisionsSkipped ?? 0,
+			asked: total.questionsAsked ?? 0,
+			overruled: total.decisionsOverruled ?? 0,
+			previousSkipped:
+				previous === null ? null : (previous.decisionsSkipped ?? 0),
+			previousAsked: previous === null ? null : (previous.questionsAsked ?? 0),
+		};
 	}
 
 	/** Tasks ended in the as long a span before; null for all time or until loaded. */

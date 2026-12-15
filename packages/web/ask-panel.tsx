@@ -13,6 +13,7 @@ import { type JSX, useEffect } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { Kbd } from "#web/components/ui/kbd.tsx";
 import { useTouch } from "#web/hooks/use-touch.ts";
+import { cn } from "#web/lib/utils.ts";
 import { CardFooter } from "./card-footer";
 import { ReplyContext } from "./card-reply";
 import { CardShell } from "./card-shell";
@@ -20,7 +21,9 @@ import { answerConversation } from "./conversation-api";
 import type { Drafts } from "./drafts";
 import { useExpect, usePendingConversation } from "./expecting";
 import { pendingRow, useShowPending } from "./pending";
+import { Sheeted, useSheeted } from "./phone-sheets";
 import { QuestionCards } from "./question-cards";
+import { questionHeading } from "./question-heading";
 import { Refusal } from "./refusal";
 import { useRowRefusal } from "./row-refusal";
 
@@ -221,6 +224,7 @@ function Question({
 	/** Where what is written in it and not yet sent is kept. */
 	draft: string;
 }): JSX.Element {
+	const sheeted = useSheeted();
 	const asked = formQuestions(ask.fields);
 	const answer = async (answers: (CardAnswer | null)[]) => {
 		await send({
@@ -239,17 +243,19 @@ function Question({
 			),
 		});
 	};
-	return (
+	const count = `${asked.length} ${asked.length === 1 ? "question" : "questions"}`;
+	const form = (
 		<form
 			aria-label="question"
 			className="flex flex-col gap-2"
 			onSubmit={(event) => event.preventDefault()}
 		>
-			<p className="font-medium text-sm">{ask.message}</p>
+			{!sheeted && <p className="font-medium text-sm">{ask.message}</p>}
 			<ReplyContext.Provider value={{ send: null, drafts }}>
 				<QuestionCards
 					questions={asked.map(({ question }) => question)}
 					draft={draft}
+					paged={sheeted}
 					answer={answer}
 				/>
 			</ReplyContext.Provider>
@@ -257,12 +263,22 @@ function Question({
 				type="button"
 				size="sm"
 				variant="ghost"
-				className="self-start"
+				className={cn("self-start", sheeted && "mx-4 mb-3")}
 				onClick={() => void send({ type: "dismiss" })}
 			>
 				Skip
 			</Button>
 		</form>
+	);
+	return (
+		<Sheeted
+			{...questionHeading(asked.length, null, count)}
+			subtitle={ask.message}
+			always
+			waiting={false}
+		>
+			{form}
+		</Sheeted>
 	);
 }
 

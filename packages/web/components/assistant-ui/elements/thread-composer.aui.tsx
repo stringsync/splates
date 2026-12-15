@@ -19,6 +19,7 @@ import {
 	useRef,
 	useState,
 } from "react";
+import { flushSync } from "react-dom";
 import { ForgetAttachment, ForgetMediaMarkup } from "#web/attachment-chips.tsx";
 import { ChipKeysPlugin } from "#web/chip-keys.tsx";
 import { ComposerAddAttachment } from "#web/components/assistant-ui/elements/attachment.aui.tsx";
@@ -33,6 +34,7 @@ import {
 	PopoverKeys,
 	ReferenceList,
 	steadyPointer,
+	useDebouncedReferences,
 } from "#web/components/assistant-ui/elements/thread-popovers.aui.tsx";
 import { TooltipIconButton } from "#web/components/assistant-ui/elements/tooltip-icon-button.tsx";
 import { Button } from "#web/components/ui/button.tsx";
@@ -87,6 +89,7 @@ export const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 		() => (mentions === undefined ? undefined : matching(mentions)),
 		[mentions],
 	);
+	const debouncedReferences = useDebouncedReferences(references);
 	// A phone's keyboard has no Shift for a new line, so its Return types one
 	// and Send sends.
 	const touch = useTouch();
@@ -185,6 +188,16 @@ export const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 					}}
 					onKeyDownCapture={(event) => {
 						pointer.keyed();
+						if (
+							!event.shiftKey &&
+							(event.key === "Enter" ||
+								event.key === "Tab" ||
+								event.key === "ArrowDown" ||
+								event.key === "ArrowUp") &&
+							debouncedReferences?.hasPending()
+						) {
+							flushSync(() => debouncedReferences.flush());
+						}
 						if (popoverKeys.current?.(event) === true) {
 							event.preventDefault();
 							event.stopPropagation();
@@ -219,11 +232,11 @@ export const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 							</ComposerPrimitive.TriggerPopoverItems>
 						</ComposerPrimitive.TriggerPopover>
 					)}
-					{references !== undefined && (
+					{references !== undefined && debouncedReferences !== undefined && (
 						<ComposerPrimitive.TriggerPopover
 							char="#"
 							matcher={NOT_IN_DIRECTIVE}
-							adapter={references.adapter}
+							adapter={debouncedReferences.adapter}
 							aria-label="references"
 							className="absolute inset-x-0 bottom-full z-10 mb-2"
 						>
@@ -241,6 +254,7 @@ export const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 									<ReferenceList
 										items={items}
 										references={references}
+										debounced={debouncedReferences}
 										writer={writer}
 									/>
 								)}

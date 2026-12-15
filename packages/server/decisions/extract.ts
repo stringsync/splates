@@ -1,4 +1,12 @@
-import { answerIn, besides, isEmpty, type Question, stretches } from "../plans";
+import {
+	answerIn,
+	besides,
+	isEmpty,
+	overruleMatches,
+	overruleOf,
+	type Question,
+	stretches,
+} from "../plans";
 import type { DecisionOutcome, DecisionRecord } from "./types";
 
 /**
@@ -60,6 +68,61 @@ export function extractConversationReplyDecisions(
 	const visualRefs = extractVisualRefs(agentText);
 	const results: DecisionRecord[] = [];
 	const parts = stretches(agentText);
+
+	const overrule = overruleOf(userText);
+	if (overrule !== null) {
+		const decidedCards = parts.flatMap((part) =>
+			part.type === "decided" ? [part.decided] : [],
+		);
+		let cardIndex = 0;
+		for (const card of decidedCards) {
+			if (!overruleMatches(card, userText)) {
+				cardIndex += 1;
+				continue;
+			}
+			const extraNote = besides(overrule.body, card.questions).trim();
+			card.questions.forEach((question, qIndex) => {
+				const answer = answerIn(overrule.body, question);
+				const chosenKeys = question.choices
+					.filter((choice) => choice.chosen)
+					.map((choice) => choice.key);
+				const chosenText = formatPicks(question, chosenKeys);
+				const pickedText =
+					answer === null ? "" : formatPicks(question, answer.picks);
+				const words =
+					answer !== null && answer.words.trim() !== ""
+						? answer.words.trim()
+						: extraNote !== ""
+							? extraNote
+							: answer === null
+								? overrule.body
+								: "";
+				const userAnswer = [pickedText, words]
+					.filter((piece) => piece !== "")
+					.join("\n")
+					.trim();
+				if (userAnswer === "") {
+					return;
+				}
+				results.push({
+					id: `overrule:${input.conversationId}:${input.messageIndex}:c${cardIndex}:q${qIndex}`,
+					at: input.at,
+					atMs,
+					project: input.project,
+					task: input.task,
+					kind: "question",
+					source: "conversation",
+					outcome: "overturned",
+					question: question.text.trim(),
+					agentPick: chosenText === "" ? null : chosenText,
+					userAnswer,
+					visualRefs,
+				});
+			});
+			cardIndex += 1;
+		}
+		return results;
+	}
 
 	const questions: Question[] = [];
 	let planTitle: string | null = null;
@@ -340,7 +403,39 @@ export function extractConversationLogDecisions(
 	for (let i = 1; i < turns.length; i += 1) {
 		const current = turns[i];
 		const previous = turns[i - 1];
-		if (current?.role !== "user" || previous?.role !== "agent") {
+		if (current?.role !== "user") {
+			continue;
+		}
+		if (overruleOf(current.text) !== null) {
+			for (let j = i - 1; j >= 0; j -= 1) {
+				const candidate = turns[j];
+				if (candidate?.role !== "agent") {
+					continue;
+				}
+				const matched = stretches(candidate.text).some(
+					(part) =>
+						part.type === "decided" &&
+						overruleMatches(part.decided, current.text),
+				);
+				if (!matched) {
+					continue;
+				}
+				results.push(
+					...extractConversationReplyDecisions({
+						conversationId: input.conversationId,
+						project: input.project,
+						task,
+						at: current.at,
+						agentText: candidate.text,
+						userText: current.text,
+						messageIndex: i,
+					}),
+				);
+				break;
+			}
+			continue;
+		}
+		if (previous?.role !== "agent") {
 			continue;
 		}
 		results.push(

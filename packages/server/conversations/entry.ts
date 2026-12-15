@@ -131,6 +131,8 @@ type Said =
 			base?: string | null;
 			/** Who added the task; missing from logs written before tasks remembered it. */
 			caller?: string | null;
+			/** True when returning to an earlier still-open task after a side task ended. */
+			returned?: boolean;
 	  }
 	/** Whether an agent queued the task the conversation is in on its own. */
 	| { kind: "auto-queued"; autoQueued: boolean }

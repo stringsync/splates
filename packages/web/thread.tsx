@@ -61,6 +61,7 @@ import { markRead } from "./conversation-api";
 import type { ConversationFeed } from "./conversation-feed";
 import { useNameOf } from "./conversation-names";
 import { BackgroundWaitBar, MergeWaitBar } from "./conversation-wait-bars";
+import { DecidedUI } from "./decided-card";
 import { HiddenTalkTask } from "./directives";
 import type { Drafts } from "./drafts";
 import { EvalRuns, EvalRunUI } from "./eval-live-card";
@@ -493,6 +494,7 @@ function Conversation({
 																	<PermissionUI />
 																	<AgentQueuedUI />
 																	<StepsUI />
+																	<DecidedUI />
 																	<WorkUI />
 																	<EventUI />
 																	<SlotEventUI />

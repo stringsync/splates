@@ -9,6 +9,13 @@ export {
 } from "./body";
 export type { Change } from "./changes";
 export { changesOf } from "./changes";
+export type { DecidedCard } from "./decided-card";
+export {
+	decidedSummaryOf,
+	formatOverruleReply,
+	overruleMatches,
+	overruleOf,
+} from "./decided-card";
 export type { Need, Needing } from "./needs";
 export {
 	answeredThrough,

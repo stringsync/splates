@@ -1,3 +1,4 @@
+import { conversationReference } from "@splates/server/conversations/browser";
 import type { BoardContext } from "./board";
 import { earlyWarningOf, warningLines } from "./early-warning";
 import { queueStartOf, startLine } from "./queue-start";
@@ -104,11 +105,15 @@ export function handOffLines(
 	if (quota !== null) {
 		return quota;
 	}
-	const task = handOffOf(text);
-	if (task === null && !isConversationHandOff(text)) {
+	const handoff =
+		manualHandOff(text) ??
+		HAND_OFF.exec(text) ??
+		CONVERSATION_HAND_OFF.exec(text);
+	if (handoff === null) {
 		return null;
 	}
-	const from = handedFrom(text);
+	const task = handoff.groups?.task ?? null;
+	const from = handoff.groups?.source ?? handedFrom(text);
 	if (from !== null) {
 		return [
 			view(["Handed off from", { kind: "conversation", id: from }], at, text),
@@ -176,14 +181,20 @@ function handedFrom(text: string): string | null {
 /** The task a restart or handoff prompt continues, or null for another message. */
 export function handOffOf(text: string): string | null {
 	return (
-		HAND_OFF.exec(text)?.[1] ?? QUOTA_TASK_HAND_OFF.exec(text)?.[1] ?? null
+		manualHandOff(text)?.groups?.task ??
+		HAND_OFF.exec(text)?.groups?.task ??
+		QUOTA_TASK_HAND_OFF.exec(text)?.[1] ??
+		null
 	);
 }
 
 /** Whether `text` is a server-generated non-task conversation handoff prompt. */
 export function isConversationHandOff(text: string): boolean {
+	const manual = manualHandOff(text);
 	return (
-		CONVERSATION_HAND_OFF.test(text) || QUOTA_CONVERSATION_HAND_OFF.test(text)
+		(manual !== null && manual.groups?.task === undefined) ||
+		CONVERSATION_HAND_OFF.test(text) ||
+		QUOTA_CONVERSATION_HAND_OFF.test(text)
 	);
 }
 
@@ -204,8 +215,18 @@ function view(
 	return { words, at, title };
 }
 
+function manualHandOff(text: string): RegExpExecArray | null {
+	const match = MANUAL_HAND_OFF.exec(text);
+	return match?.groups?.source !== undefined &&
+		conversationReference(match.groups.source)
+		? match
+		: null;
+}
+
+const MANUAL_HAND_OFF =
+	/^(?:\[SPLATES TASK (?<task>\S+)\]\r?\n\r?\n)?Continue from #(?<source>\S+)\. Read the previous conversation’s last few turns before continuing\.$/u;
 const HAND_OFF =
-	/^\[SPLATES TASK (\S+)\]\n\nThe agent before you on this task stopped without handing it over, so its SPLATES\.md may be behind\./u;
+	/^\[SPLATES TASK (?<task>\S+)\]\r?\n\r?\nThe agent before you on this task stopped without handing it over, so its SPLATES\.md may be behind\./u;
 const QUOTA_TASK_HAND_OFF =
 	/^\[SPLATES TASK (\S+)\]\n\nThe previous agent \(([^)]+)\) ran out of quota and handed this task off automatically, so its SPLATES\.md may be behind\./u;
 const CONVERSATION_HAND_OFF =

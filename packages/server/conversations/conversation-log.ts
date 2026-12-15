@@ -161,6 +161,7 @@ export class ConversationLog implements Eventful<ConversationLogEvents> {
 			model: null,
 			sessionCwd: start.cwd ?? null,
 			cwd: start.cwd ?? null,
+			previousTasks: [],
 			picks: {},
 			live: null,
 			running: false,
@@ -250,6 +251,24 @@ export class ConversationLog implements Eventful<ConversationLogEvents> {
 				replayed.session = entry.session;
 				replayed.sessionCwd = entry.cwd ?? replayed.sessionCwd;
 			} else if (entry.kind === "task") {
+				if (entry.task === null) {
+					replayed.previousTasks = [];
+				} else if (entry.returned === true) {
+					replayed.previousTasks = replayed.previousTasks.filter(
+						(each) => each !== entry.task,
+					);
+				} else if (state.task !== null && state.task !== entry.task) {
+					replayed.previousTasks = [
+						...replayed.previousTasks.filter(
+							(each) => each !== state.task && each !== entry.task,
+						),
+						state.task,
+					];
+				} else {
+					replayed.previousTasks = replayed.previousTasks.filter(
+						(each) => each !== entry.task,
+					);
+				}
 				state.lastCaller = callerAfter(state, entry.task, entry.caller ?? null);
 				state.task = entry.task;
 				state.lastTask = entry.task ?? state.lastTask;
@@ -523,6 +542,8 @@ interface Replayed {
 	sessionCwd: string | null;
 	/** Where it runs; null for a log too old to say. */
 	cwd: string | null;
+	/** Earlier tasks this conversation moved off while they stayed open, oldest first. */
+	previousTasks: string[];
 	/** Its settings as last set, by id, for the resumed session to match. */
 	picks: Record<string, string>;
 	/** Its process, still running on a worker; null once it is gone. */

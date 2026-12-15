@@ -28,6 +28,22 @@ describe("shapeProblems", () => {
 			[],
 		);
 		expect(shapeProblems("```\n### Plan\nWhich one?\n```")).toEqual([]);
+		expect(
+			shapeProblems(
+				"### 1. Does shipping run the full `sound2score` test suite?\n\nNo. Neither staging nor prod runs it.\n\n### 2. What changed?\n\n- Fixed the check\n- Kept merges fast",
+			),
+		).toEqual([]);
+		expect(
+			shapeProblems(
+				"**Why does this happen?**\n\nBecause the regex matched headings ending in a question mark.",
+			),
+		).toEqual([]);
+		expect(
+			shapeProblems(
+				"Details: the server restarts on SIGHUP.\n\n## Permission model\n\nTokens are scoped per project.",
+			),
+		).toEqual([]);
+		expect(shapeProblems(`### Questions?\n\n${QUESTION}`)).toEqual([]);
 	});
 
 	it("names card titles that will not draw", () => {
@@ -50,12 +66,22 @@ describe("shapeProblems", () => {
 		expect(problems).toContain("Details bullet");
 		expect(problems).toContain("with no bold");
 		expect(problems).toContain('Tag "Undo" is not a tag name');
+		expect(
+			shapeProblems("### Plan: Retry uploads\n\nGoal: survive flakes.").join(
+				"\n",
+			),
+		).toContain("`**Goal:**`, colon inside the bold");
 	});
 
 	it("names questions asked outside a question card", () => {
 		expect(shapeProblems("**Which layout should we use?**")[0]).toContain(
 			"numbered item",
 		);
+		expect(
+			shapeProblems(
+				"### 1. Which layout should we use?\nThe bar is crowded.\n- (a) Single row\n- (b) Two rows",
+			).join("\n"),
+		).toContain("numbered item");
 		expect(shapeProblems("- **B (recommended):** a two-row bar")[0]).toContain(
 			"offers options in prose",
 		);

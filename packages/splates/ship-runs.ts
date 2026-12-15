@@ -1,6 +1,6 @@
 import { fail } from "@splates/server/exit";
 import type { Repository } from "@splates/server/records";
-import type { SplatesDeps } from "@splates/server/server";
+import { DEFAULT_PORT, type SplatesDeps } from "@splates/server/server";
 import {
 	type CheckStanding,
 	describeRun,
@@ -203,11 +203,16 @@ async function postToServer(
 	dev: string,
 	body: Record<string, unknown>,
 ): Promise<unknown> {
-	const server = await serverOf({ ...ctx, dev });
+	// A ship step runs under a server that may not hand it SPLATES_DEV, so
+	// this falls back to the machine's server, as `splates machine` does.
+	const server = (await serverOf({ ...ctx, dev })) ?? {
+		url: `http://127.0.0.1:${DEFAULT_PORT}`,
+		send: fetch,
+	};
 	const slug = (await ctx.projects.list()).find(
 		(each) => each.root === ctx.git.root,
 	)?.slug;
-	if (server === null || slug === undefined) {
+	if (slug === undefined) {
 		fail(
 			"not_found",
 			"no splates server runs this project: a ship runs only on its server",

@@ -2,6 +2,7 @@ export type { Ending, PlanCard, Review, TaskReport } from "./asked";
 export { stretches } from "./asked";
 export { planHasInvasiveTag, planHasOneWayTag } from "./body";
 export { keptDecisions, madeByYou } from "./decided";
+export { overruleMatches, overruleOf } from "./decided-card";
 export type { Need, Needing } from "./needs";
 export { hasTerminalOutcome, need, needs, openedBy } from "./needs";
 export type { PermissionProposal } from "./permission";

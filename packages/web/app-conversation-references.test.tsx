@@ -235,7 +235,6 @@ describe("App's composer references", () => {
 		await key("ArrowDown");
 		expect(highlighted()).toBe("Todo 3#3");
 
-		// A search still starts on its first match.
 		await typeIn(box, "#Todo");
 		await waitFor(() => expect(highlighted()).toBe("Todo 4#4"));
 	});
@@ -244,9 +243,11 @@ describe("App's composer references", () => {
 		const { view, box } = await opened();
 
 		await typeIn(box, "see #upl");
-		const found = await waitFor(() =>
-			view.getByRole("listbox", { name: "references" }),
-		);
+		const found = await waitFor(() => {
+			const el = view.getByRole("listbox", { name: "references" });
+			expect(within(el).getAllByRole("option").length).toBeGreaterThan(0);
+			return el;
+		});
 		expect(
 			within(found)
 				.getAllByRole("option")
@@ -274,9 +275,11 @@ describe("App's composer references", () => {
 		const { view, box } = await opened();
 
 		await typeIn(box, "match #shop");
-		const found = await waitFor(() =>
-			view.getByRole("listbox", { name: "references" }),
-		);
+		const found = await waitFor(() => {
+			const el = view.getByRole("listbox", { name: "references" });
+			expect(within(el).getAllByRole("option").length).toBeGreaterThan(0);
+			return el;
+		});
 		expect(
 			within(found)
 				.getAllByRole("option")
@@ -303,9 +306,11 @@ describe("App's composer references", () => {
 		]);
 		const box = view.getByRole("textbox", { name: "Message input" });
 		await typeIn(box, "see #invest");
-		const list = await waitFor(() =>
-			view.getByRole("listbox", { name: "references" }),
-		);
+		const list = await waitFor(() => {
+			const el = view.getByRole("listbox", { name: "references" });
+			within(el).getByRole("option", { name: /Upload investigation/ });
+			return el;
+		});
 		expect(
 			within(list).getByRole("option", { name: /Upload investigation/ })
 				.textContent,
@@ -374,5 +379,79 @@ describe("App's composer references", () => {
 		// Archived, it goes on to a new conversation, leaving no draft behind.
 		await waitFor(() => expect(location.hash).toBe("#conversations/new"));
 		expect(localStorage.getItem("splates.draft.c1") ?? "").toBe("");
+	});
+
+	it("groups # search results into sections by match type, caps each section, and arrows across sections", async () => {
+		const view = await testing.openConversations(
+			[
+				conversation({ id: "c1", name: "Current thread" }),
+				conversation({ id: "c2", name: "Upload investigation" }),
+			],
+			null,
+			{
+				todos: [1, 2, 3, 4, 5, 6, 7].map((id) =>
+					todo({ id, subject: `Upload item ${id}` }),
+				),
+				lanes: [],
+				tasks: [details({ task: "upload-retry" })],
+			},
+		);
+		const box = view.getByRole("textbox", { name: "Message input" });
+		await typeIn(box, "#upload");
+		const list = await waitFor(() => {
+			const el = view.getByRole("listbox", { name: "references" });
+			within(el).getByRole("group", { name: "Board" });
+			return el;
+		});
+
+		const boardGroup = within(list).getByRole("group", { name: "Board" });
+		expect(within(boardGroup).getAllByRole("option")).toHaveLength(5);
+		expect(boardGroup.textContent).toContain("5 of 7");
+
+		const taskGroup = within(list).getByRole("group", { name: "Tasks" });
+		expect(
+			within(taskGroup)
+				.getAllByRole("option")
+				.map((option) => option.textContent),
+		).toEqual(["upload-retryworking"]);
+
+		const conversationGroup = within(list).getByRole("group", {
+			name: "Conversations",
+		});
+		expect(
+			within(conversationGroup)
+				.getAllByRole("option")
+				.map((option) => option.textContent),
+		).toEqual(["Upload investigationc2"]);
+
+		for (let i = 0; i < 5; i++) {
+			await act(async () => fireEvent.keyDown(box, { key: "ArrowDown" }));
+		}
+		expect(list.querySelector("[data-highlighted]")?.textContent).toBe(
+			"upload-retryworking",
+		);
+	});
+
+	it("debounces # search while typing and flushes immediately on Enter", async () => {
+		const { view, box } = await opened({
+			todos: [
+				todo({ id: 12, subject: "Retry the upload on a 413" }),
+				todo({ id: 120, subject: "Upload metrics" }),
+			],
+			lanes: [],
+		});
+		await typeIn(box, "#1");
+		const list = await waitFor(() =>
+			view.getByRole("listbox", { name: "references" }),
+		);
+		expect(
+			within(list).queryByRole("option", { name: /Retry the upload/ }),
+		).toBeNull();
+
+		await typeIn(box, "#12");
+		await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
+		await waitFor(() =>
+			expect(within(box).getByTitle("[SPLATES TASK #12]")).toBeTruthy(),
+		);
 	});
 });

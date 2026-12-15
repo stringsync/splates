@@ -67,12 +67,13 @@ export function handOffReference(task: string, transcript: string): string {
 The agent before you on this task stopped without handing it over, so its SPLATES.md may be behind. What it said and did last is in ${transcript}: read its end before going on.`;
 }
 
-/**
- * What opens a conversation handed off from another agent in no task, whose
- * last turns are at `transcript`.
- */
-export function conversationHandOffReference(transcript: string): string {
-	return `This conversation continues one handed off from another agent. What was said and done last is in ${transcript}: read its end before going on.`;
+/** The editable draft for a manual handoff, with the source conversation as a mention. */
+export function conversationHandOffReference(
+	from: string,
+	task: string | null,
+): string {
+	const prompt = `Continue from #${from}. Read the previous conversation’s last few turns before continuing.`;
+	return task === null ? prompt : `${taskReference(task)}\n\n${prompt}`;
 }
 
 /**

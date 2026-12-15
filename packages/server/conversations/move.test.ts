@@ -430,7 +430,6 @@ describe("Conversation move", () => {
 		expect(conv.state.archived).toBe(false);
 		expect(conv.state.archiveAfterMerge).toBe(true);
 
-		// Once the task eventually merges, the conversation archives cleanly.
 		const mergedTurn = conv.prompt("go ahead and merge", [], undefined, {
 			person: true,
 		});
@@ -592,12 +591,10 @@ describe("Conversation move", () => {
 		await until(conv, "failed");
 		await Bun.sleep(0);
 
-		// Closing swept the old worktree immediately and cancelled the delayed sweep.
 		expect(machine.stopped).toEqual([
 			{ path: "/repo-splates/login", exclude: [] },
 		]);
 
-		// Auto-reconnect resumes in the main tree and completes the turn instead of stopping on open.
 		timer.fireTimeouts();
 		await once(
 			conv,
@@ -824,5 +821,34 @@ describe("Conversation move", () => {
 		expect(seen[1]?.text).toContain("previous task worktree was removed");
 		expect(agent.resumed).toEqual([]);
 		expect(conv.state.messages.some((each) => each.queued)).toBe(false);
+	});
+
+	it("tracks suspended tasks across replay and disarms archiveAfterMerge on return", async () => {
+		const conv = await started();
+		conv.move("signup", "/repo-splates/signup", "main", null);
+		expect(conv.suspendedTasks()).toEqual(["login"]);
+
+		await conv.log.flush();
+		const reread = new Conversations(
+			"/repo/.git/splates/conversations",
+			[AGENT],
+			{
+				fs,
+				timer,
+				clock,
+				ids: new CounterIdProvider(),
+				launch: agent.launch,
+			},
+		);
+		const replayed = await reread.find(conv.id);
+		expect(replayed.suspendedTasks()).toEqual(["login"]);
+		await reread.disposeAsync();
+
+		conv.setArchiveAfterMerge(true);
+		conv.move("login", "/repo-splates/login", "main", null, { returned: true });
+		expect(conv.state.task).toBe("login");
+		expect(conv.state.archiveAfterMerge).toBeUndefined();
+		expect(conv.suspendedTasks()).toEqual([]);
+		expect(conv.state.archived).toBe(false);
 	});
 });

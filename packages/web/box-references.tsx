@@ -3,6 +3,7 @@ import { useContext, useRef, useState } from "react";
 import { ThreadExtrasContext } from "#web/components/assistant-ui/elements/thread-context.aui.ts";
 import { serialize } from "./composer-chips";
 import { type Pick, pathPicks, type Source, type Sources } from "./mentions";
+import { REFERENCE_DEBOUNCE } from "./reference-search";
 import type { References } from "./references";
 
 /**
@@ -45,44 +46,36 @@ function paths(adapter: () => TriggerAdapter | undefined): Source {
 }
 
 /**
- * What `#` points at, those whose label starts with what was typed first,
- * then those whose label holds it, then those whose description does, such
- * as a todo's `#12` or a system's alias, each in the composer's order.
+ * What `#` points at, pre-indexed and grouped by match type with each section
+ * capped so large finished-task lists stay fast.
  */
 function pointers(offered: () => References | undefined): Source {
 	return {
+		debounce: REFERENCE_DEBOUNCE,
 		search: (query) => {
 			const references = offered();
 			if (references === undefined) {
 				return [];
 			}
-			const typed = query.toLowerCase();
-			const items = references.adapter
-				.categories()
-				.filter(({ id }) => POINTED_AT.has(id))
-				.flatMap(({ id }) => references.adapter.categoryItems(id));
-			const scored: { item: TriggerItem; score: number }[] = [];
-			for (const item of items) {
-				const label = item.label.toLowerCase();
-				const score = label.startsWith(typed)
-					? 0
-					: label.includes(typed)
-						? 1
-						: (item.description?.toLowerCase().includes(typed) ?? false)
-							? 2
-							: null;
-				if (score !== null) {
-					scored.push({ item, score });
-				}
-			}
-			return scored
-				.sort((left, right) => left.score - right.score)
-				.flatMap(({ item }) => pick(references, item));
+			const { sections } = references.search(query, { allowed: POINTED_AT });
+			return sections.flatMap((section) =>
+				section.items.flatMap((item) =>
+					pick(references, item, {
+						id: section.id,
+						label: section.label,
+						total: section.total,
+					}),
+				),
+			);
 		},
 	};
 }
 
-function pick(references: References, item: TriggerItem): Pick[] {
+function pick(
+	references: References,
+	item: TriggerItem,
+	section: { id: string; label: string; total: number },
+): Pick[] {
 	const chip = references.chip(item);
 	return chip === null
 		? []
@@ -93,6 +86,7 @@ function pick(references: References, item: TriggerItem): Pick[] {
 					description: item.description,
 					icon: references.icon(item),
 					written: `${serialize(chip)} `,
+					section,
 				},
 			];
 }

@@ -13,4 +13,11 @@ export type { ChainSpend } from "./chain-spend";
 export { chainSpendOf } from "./chain-spend";
 export type { ChainNode, ChainRow, ChainStatus, ChainView } from "./chain-tree";
 export { CHAIN_VISIBLE_DEPTH, chainRows, tokensShort } from "./chain-tree";
-export { blockage, holdsBack, isBlocked, queueOrder, waitedOn } from "./order";
+export {
+	blockage,
+	canStart,
+	holdsBack,
+	isBlocked,
+	queueOrder,
+	waitedOn,
+} from "./order";

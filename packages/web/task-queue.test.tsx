@@ -114,12 +114,51 @@ describe("Queue page's Queued and Blocked columns", () => {
 		expect(testing.posted("/api/todos/1/queued")).toEqual([
 			{ method: "PUT", body: { queued: true } },
 		]);
-		expect(names(view)).toEqual([
-			"store licenses",
-			"check them",
-			"free",
-			"report them",
-		]);
+		expect(names(view)).toEqual(["store licenses", "free"]);
+		expect(
+			within(blocked)
+				.getAllByRole("listitem")
+				.map((item) => item.textContent),
+		).toEqual(
+			expect.arrayContaining([
+				expect.stringContaining("check them"),
+				expect.stringContaining("report them"),
+			]),
+		);
+	});
+
+	it("keeps queued tasks waiting on running or queued blockers in Blocked rather than Queued", async () => {
+		const view = await testing.openTasks({
+			todos: [
+				todo({
+					id: 1,
+					subject: "running blocker",
+					stage: "running",
+					takenBy: "running-blocker",
+				}),
+				todo({
+					id: 2,
+					subject: "waits on running",
+					stage: "queued",
+					blockedBy: [1],
+				}),
+				todo({
+					id: 3,
+					subject: "waits on queued",
+					stage: "queued",
+					blockedBy: [2],
+				}),
+				todo({ id: 4, subject: "ready now", stage: "queued" }),
+			],
+		});
+
+		expect(names(view)).toEqual(["ready now"]);
+		const blocked = view.getByRole("region", { name: "Blocked" });
+		const first = queueRow(view, "waits on running", "blocked tasks");
+		const second = queueRow(view, "waits on queued", "blocked tasks");
+		expect(first.textContent).toContain("Waiting on #1");
+		expect(second.textContent).toContain("Waiting on #2");
+		expect(within(blocked).queryByRole("button", { name: /Queue/ })).toBeNull();
 	});
 
 	it("shows the tasks at work and what waits next in their own columns", async () => {

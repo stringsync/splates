@@ -220,6 +220,7 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 			root: this.root,
 			projects: this.projects,
 			decisions: this.decisions,
+			outcomes: this.outcomes,
 			...(this.ownsMedia === undefined ? {} : { ownsMedia: this.ownsMedia }),
 			...(this.isMerging === undefined ? {} : { isMerging: this.isMerging }),
 			...(this.log === undefined ? {} : { log: this.log }),

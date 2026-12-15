@@ -263,4 +263,31 @@ describe("Conversation asks", () => {
 			{ type: "tool", title: "deploy", decision: { option: null } },
 		]);
 	});
+
+	it("clears a lingering question ask when the agent finishes the turn without waiting", async () => {
+		agent.turn = async (client, sessionId) => {
+			void client.createElicitation({
+				sessionId,
+				mode: "form",
+				message: "Target size?",
+				requestedSchema: {
+					type: "object",
+					properties: {
+						question_0: {
+							type: "string",
+							title: "Audience",
+							oneOf: [{ const: "small", title: "1K-50K" }],
+						},
+					},
+				},
+			} as acp.CreateElicitationRequest);
+			await new Promise((resolve) => setTimeout(resolve, 20));
+			return "end_turn";
+		};
+		const conversation = await started();
+		await conversation.prompt("find accounts");
+		await until(conversation, "idle");
+
+		expect(conversation.state.ask).toBeNull();
+	});
 });

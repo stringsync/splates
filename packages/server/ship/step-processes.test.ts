@@ -64,4 +64,27 @@ describe("ShellStepProcesses", () => {
 		});
 		expect(answer).toEqual({ done: true, released: "1.5.0" });
 	});
+
+	it("hands each step the server's URL as SPLATES_DEV", async () => {
+		const ps = new FakePs();
+		ps.setCaptureOutput("false\n", "");
+		const processes = new ShellStepProcesses(
+			ps,
+			"/r",
+			undefined,
+			() => "http://127.0.0.1:4269",
+		);
+		const request = {
+			command: "bin/s2s ship",
+			target: "sound2score-prod",
+			step: "wait-staging-checks",
+			upstream: {},
+		};
+		await processes.done(request);
+		processes.run(request).dispose();
+		expect(ps.getCallEnvs()).toEqual([
+			{ SPLATES_DEV: "http://127.0.0.1:4269" },
+			{ SPLATES_DEV: "http://127.0.0.1:4269" },
+		]);
+	});
 });

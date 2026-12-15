@@ -14,9 +14,19 @@ import { planFields, planTags } from "./body";
  */
 export function shapeProblems(text: string): string[] {
 	const problems: string[] = [];
-	for (const stretch of stretches(text)) {
+	const found = stretches(text);
+	for (let i = 0; i < found.length; i += 1) {
+		const stretch = found[i];
+		if (stretch === undefined) {
+			continue;
+		}
 		if (stretch.type === "text") {
-			problems.push(...proseProblems(stretch.text));
+			problems.push(
+				...proseProblems(stretch.text, {
+					inCard: false,
+					atEnd: i === found.length - 1,
+				}),
+			);
 		} else if (stretch.type === "plan") {
 			problems.push(...planProblems(stretch.plan.body));
 		} else if (stretch.type === "questions") {
@@ -31,6 +41,22 @@ export function shapeProblems(text: string): string[] {
 					);
 				}
 			}
+		} else if (stretch.type === "decided") {
+			if (stretch.decided.precedent === "") {
+				problems.push(
+					`Decided card "${stretch.decided.title || "(untitled)"}" cites no precedent: add a \`**Precedent:** <date> · <task>: <evidence>\` line before the question.`,
+				);
+			}
+			for (const question of stretch.decided.questions) {
+				if (
+					question.choices.length > 0 &&
+					!question.choices.some((choice) => choice.chosen)
+				) {
+					problems.push(
+						`Decided card "${question.text}" marks no pick: end the followed choice with \`(chosen)\`.`,
+					);
+				}
+			}
 		}
 	}
 	return problems;
@@ -39,6 +65,7 @@ export function shapeProblems(text: string): string[] {
 /** The exact title each card takes, by the word an agent leads it with. */
 const TITLES: { word: RegExp; title: string }[] = [
 	{ word: /^plan\b/i, title: "`## 📝 Plan: <title>`" },
+	{ word: /^decided\b/i, title: "`## 🧭 Decided: <summary>`" },
 	{ word: /^steps\b/i, title: "`## 📋 Steps: <what it gets done>`" },
 	{ word: /^merged\b/i, title: "`## ✅ Merged <task> onto <base>`" },
 	{ word: /^done\b/i, title: "`## ✅ Done: <what came of it>`" },
@@ -56,7 +83,7 @@ const TITLES: { word: RegExp; title: string }[] = [
 ];
 
 /** The marks that show a heading was meant as a card title. */
-const CARD_EMOJI = /[📝📋✅🧹⏸🔍🔐]/u;
+const CARD_EMOJI = /[📝📋✅🧹⏸🔍🔐🧭]/u;
 
 const HEADING_LINE = /^(#{1,6})[ \t]+(.*)$/;
 const BOLD_LINE = /^\*\*([^*]+)\*\*:?[ \t]*$/;
@@ -68,13 +95,16 @@ const QUEUE_COMMAND = /`splates queue add [^`]*`/;
 /** A bullet that recommends one option among several, which a question card asks. */
 const RECOMMENDED = /^[ \t]*[-*][ \t]+.*\((?:recommended|my pick)\)/i;
 const LOOSE_FIELD =
-	/^(?:\*\*(Goal|Details|Tags|Timeline)\*\*:|(Goal|Details|Tags|Timeline):)/;
+	/^(?:\*\*(Goal|Details|Tags|Timeline|Precedent)\*\*:|(Goal|Details|Tags|Timeline|Precedent):)/;
 
-function proseProblems(text: string): string[] {
+function proseProblems(text: string, opts: ProseProblemsOptions): string[] {
 	const problems: string[] = [];
+	const lines = text.split("\n");
 	let fenced = false;
 	let choicesFlagged = false;
-	for (const line of text.split("\n")) {
+	let inCard = opts.inCard;
+	for (let i = 0; i < lines.length; i += 1) {
+		const line = lines[i] ?? "";
 		if (FENCE.test(line)) {
 			fenced = !fenced;
 			continue;
@@ -84,16 +114,19 @@ function proseProblems(text: string): string[] {
 		}
 		const title = titleProblem(line);
 		if (title !== null) {
+			inCard = true;
 			problems.push(title);
 			continue;
 		}
-		const field = LOOSE_FIELD.exec(line);
-		if (field !== null) {
-			const label = field[1] ?? field[2];
-			problems.push(
-				`"${line.trim()}": write the label as \`**${label}:**\`, colon inside the bold.`,
-			);
-			continue;
+		if (inCard) {
+			const field = LOOSE_FIELD.exec(line);
+			if (field !== null) {
+				const label = field[1] ?? field[2];
+				problems.push(
+					`"${line.trim()}": write the label as \`**${label}:**\`, colon inside the bold.`,
+				);
+				continue;
+			}
 		}
 		if (!choicesFlagged && CHOICE.test(line)) {
 			choicesFlagged = true;
@@ -116,7 +149,8 @@ function proseProblems(text: string): string[] {
 		}
 		if (
 			BOLD_QUESTION.test(line) &&
-			!HEADING_LINE.exec(line)?.[2]?.match(CARD_EMOJI)
+			!HEADING_LINE.exec(line)?.[2]?.match(CARD_EMOJI) &&
+			isAskedQuestion(lines, i, opts.atEnd)
 		) {
 			problems.push(
 				`"${line.trim()}" draws as plain text: ask it as a numbered item at the margin, \`1. <question>?\`, with a one-line why and \`- (a)\` choices under it.`,
@@ -124,6 +158,48 @@ function proseProblems(text: string): string[] {
 		}
 	}
 	return problems;
+}
+
+interface ProseProblemsOptions {
+	inCard: boolean;
+	atEnd: boolean;
+}
+
+/**
+ * Whether a heading or bold line ending in `?` is actually asking the user a
+ * question (followed by option bullets, or ending the reply with no answer
+ * prose) rather than serving as a section heading over an answer.
+ */
+function isAskedQuestion(
+	lines: readonly string[],
+	index: number,
+	atEnd: boolean,
+): boolean {
+	let first: string | null = null;
+	let seen = 0;
+	let onlyQuestions = true;
+	for (let i = index + 1; i < lines.length; i += 1) {
+		const next = lines[i] ?? "";
+		if (next.trim() === "") {
+			continue;
+		}
+		seen += 1;
+		if (seen === 1) {
+			first = next;
+			if (CHOICE.test(next) || RECOMMENDED.test(next)) {
+				return true;
+			}
+		} else if (seen === 2 && (CHOICE.test(next) || RECOMMENDED.test(next))) {
+			return first !== null && !FENCE.test(first) && !HEADING_LINE.test(first);
+		}
+		if (!BOLD_QUESTION.test(next)) {
+			onlyQuestions = false;
+			if (seen >= 2) {
+				return false;
+			}
+		}
+	}
+	return atEnd && onlyQuestions;
 }
 
 /** A heading or bold line meant as a card title that the page did not read as one. */
@@ -151,7 +227,7 @@ function titleProblem(line: string): string | null {
 			bold !== null ||
 			after.trim() === "" ||
 			/^[ \t]*:/.test(after) ||
-			!/^(plan|steps|done)$/i.test(keyword);
+			!/^(plan|steps|done|permission|decided)$/i.test(keyword);
 		if (!meant) {
 			continue;
 		}
@@ -189,7 +265,7 @@ const TAGS = new Set([
 ]);
 
 function planProblems(body: string): string[] {
-	const problems = proseProblems(body).filter(
+	const problems = proseProblems(body, { inCard: true, atEnd: true }).filter(
 		(problem) => !problem.includes("is a choice outside"),
 	);
 	const parsed = planFields(body);

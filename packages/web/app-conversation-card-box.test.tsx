@@ -550,6 +550,11 @@ describe("App's card answer boxes", () => {
 		);
 		expect(
 			within(references)
+				.getAllByRole("group")
+				.map((group) => group.getAttribute("aria-label")),
+		).toEqual(["Board", "Tasks", "Conversations", "Projects"]);
+		expect(
+			within(references)
 				.getAllByRole("option")
 				.map((option) => option.textContent),
 		).toEqual([

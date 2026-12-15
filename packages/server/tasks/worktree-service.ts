@@ -486,6 +486,12 @@ export class WorktreeService {
 			failedMergesBy: state.mergeFailuresBy ?? {},
 			...conflictedFiles(state.gateFailures ?? []),
 			questionsAsked: asked.asked,
+			...(worked === null
+				? {}
+				: {
+						decisionsSkipped: worked.decisionsSkipped,
+						decisionsOverruled: worked.decisionsOverruled,
+					}),
 			picksAsked: asked.picked,
 			picksOverturned: asked.overturned,
 			picksAmended: asked.amended,

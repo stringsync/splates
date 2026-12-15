@@ -38,6 +38,11 @@ export class Outcomes {
 	 * when the outcome lacks the corresponding values.
 	 */
 	readonly merges: Log<MergeTimed>;
+	/**
+	 * Post-merge overrules recorded when a person overrules a Decided card after
+	 * its task's outcome was written.
+	 */
+	readonly overrules: Log<DecisionOverruled>;
 	/** The API list prices that agents saying no cost of their own are priced at. */
 	readonly prices: Prices;
 
@@ -50,6 +55,7 @@ export class Outcomes {
 		this.log = storage.log("outcomes.jsonl");
 		this.turns = storage.log("outcome-usage.jsonl");
 		this.merges = storage.log("outcome-merges.jsonl");
+		this.overrules = storage.log("outcome-overrules.jsonl");
 		this.prices = prices;
 	}
 
@@ -59,14 +65,40 @@ export class Outcomes {
 		await this.log.append(outcome);
 	}
 
+	/** Records a Decided card overrule so post-merge overrules update Stats without rewriting `outcomes.jsonl`. */
+	async recordOverrule(entry: DecisionOverruled): Promise<void> {
+		await this.overrules.append(entry);
+	}
+
 	async list(): Promise<Outcome[]> {
-		// Add all matching usage adjustments and use the latest merge supplement.
 		const turns = await this.turns.replay();
 		const merges = await this.merges.replay();
+		const overrules = await this.overrules.replay();
 		return (await this.log.replay()).map((outcome) => {
 			const saved = merges.findLast((each) => sameOutcome(each, outcome));
 			const merge = outcome.merge ?? saved?.merge;
 			const batch = outcome.batch ?? saved?.batch;
+			const postOverruled =
+				outcome.conversation === null
+					? 0
+					: new Set(
+							overrules
+								.filter(
+									(each) =>
+										each.project === outcome.project &&
+										each.conversation === outcome.conversation &&
+										each.at > outcome.endedAt,
+								)
+								.map((each) => each.cardKey),
+						).size;
+			const decisionsOverruled =
+				postOverruled === 0
+					? outcome.decisionsOverruled
+					: Math.min(
+							outcome.decisionsSkipped ??
+								(outcome.decisionsOverruled ?? 0) + postOverruled,
+							(outcome.decisionsOverruled ?? 0) + postOverruled,
+						);
 			return known(
 				turns
 					.filter((turn) => sameOutcome(turn, outcome))
@@ -74,6 +106,7 @@ export class Outcomes {
 						...outcome,
 						...(merge === undefined ? {} : { merge }),
 						...(batch === undefined ? {} : { batch }),
+						...(decisionsOverruled === undefined ? {} : { decisionsOverruled }),
 					}),
 			);
 		});
@@ -367,6 +400,10 @@ export interface Outcome {
 	conflictedFiles?: Record<string, number>;
 	/** Questions asked in conversation cards (or legacy `## Blocked`). Absent from older lines. */
 	questionsAsked?: number;
+	/** Questions skipped via non-blocking Decided cards. Absent from older lines. */
+	decisionsSkipped?: number;
+	/** Of `decisionsSkipped`, those overruled via an `Overrule:` reply. Absent from older lines. */
+	decisionsOverruled?: number;
 	/** Of those, the ones that offered a `(chosen)` pick and were answered. */
 	picksAsked?: number;
 	/** Of `picksAsked`, those answered with another choice or custom text. */
@@ -448,6 +485,15 @@ export interface Outcome {
 	agent: string | null;
 	/** The model it was handed over with, if any. */
 	model: string | null;
+}
+
+/** A Decided card overrule appended so post-merge overrules update Stats idempotently. */
+interface DecisionOverruled {
+	project: string;
+	conversation: string;
+	/** Stable per-conversation key identifying the overruled card (`<messageIndex>:<title>`). */
+	cardKey: string;
+	at: string;
 }
 
 /** One time the person moved a conversation off what Autopick set. */

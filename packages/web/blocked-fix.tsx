@@ -2,6 +2,7 @@ import type { LaneRecord, TaskRecord } from "@splates/server/board";
 import { blockerLabel } from "@splates/server/board/browser";
 import {
 	blockage,
+	canStart,
 	isBlocked,
 	queueOrder,
 	waitedOn,
@@ -85,14 +86,14 @@ function fixOf(
 	return theirs?.kind === "with" ? theirs : { kind: "with", id: holder.id };
 }
 
-/** The queued tasks of `todos` that start without the person: the queue's order, less the blocked. */
+/** The queued tasks of `todos` that can start now, in start order. */
 export function upNext(todos: readonly TaskRecord[]): TaskRecord[] {
-	return queueOrder(todos).filter((todo) => !isBlocked(todo, todos));
+	return queueOrder(todos).filter((todo) => canStart(todo, todos));
 }
 
-/** The queued tasks of `todos` that are blocked, in the queue's order. */
+/** The queued tasks of `todos` that cannot start yet, in the queue's order. */
 export function blockedQueue(todos: readonly TaskRecord[]): TaskRecord[] {
-	return queueOrder(todos).filter((todo) => isBlocked(todo, todos));
+	return queueOrder(todos).filter((todo) => !canStart(todo, todos));
 }
 
 /** Each of `chain` on a line of its own, `#2 in Licensing Check licenses`. */

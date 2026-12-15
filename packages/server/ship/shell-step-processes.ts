@@ -18,12 +18,24 @@ export class ShellStepProcesses implements StepProcesses {
 		private readonly root: string,
 		/** Starts each step on a worker that keeps it through a restart; a child of this server without. */
 		private readonly launcher?: Launcher,
+		/**
+		 * This server's URL, handed to each step as `SPLATES_DEV`, so a step
+		 * that asks the server (as `splates ships checks` does) finds it.
+		 */
+		private readonly serverUrl: () => string | null = () => null,
 	) {}
+
+	/** What each step adds to its environment. */
+	#env(): Record<string, string> {
+		const url = this.serverUrl();
+		return url === null ? {} : { SPLATES_DEV: url };
+	}
 
 	async done(request: StepRequest): Promise<DoneAnswer> {
 		const line = commandLine(request, "done");
 		const result = await this.ps.spawnCapture(["sh", "-c", line], {
 			cwd: request.cwd ?? this.root,
+			env: this.#env(),
 			stdin: "",
 			timeoutMs: DONE_TIMEOUT_MS,
 		});
@@ -55,12 +67,13 @@ export class ShellStepProcesses implements StepProcesses {
 				this.launcher.launch(
 					["sh", "-c", commandLine(request, "run")],
 					request.cwd ?? this.root,
-					{},
+					this.#env(),
 				),
 			);
 		}
 		const child = this.ps.start(["sh", "-c", commandLine(request, "run")], {
 			cwd: request.cwd ?? this.root,
+			env: this.#env(),
 		});
 		const writer = child.stdin.getWriter();
 		const encoder = new TextEncoder();

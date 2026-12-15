@@ -1,6 +1,7 @@
 import type { Resource } from "core/disposable";
 import { Dispatcher, type Eventful } from "core/events";
 import { useDisposerEffect, useReactive } from "core/react";
+import { Debouncer, type Duration, SystemTimer, type Timer } from "core/time";
 import { FileIcon, FolderIcon } from "lucide-react";
 import {
 	type ChangeEvent,
@@ -12,6 +13,7 @@ import {
 } from "react";
 import { cn } from "#web/lib/utils.ts";
 import { paths as fetchPaths } from "./api";
+import { groupBySection } from "./reference-search";
 
 /** As many as fit without the list needing a scroll of its own. */
 const SHOWN = 8;
@@ -67,11 +69,14 @@ export class Mentions implements Eventful<MentionsEvents>, Resource {
 	private dismissed: number | null = null;
 	// Bumped by `dispose`, so a load it outlived lands nowhere.
 	private loads = 0;
+	private debouncer: { sign: Sign; runner: Debouncer } | null = null;
+	private pendingMention: Mention | null = null;
 
 	constructor(
 		private readonly sources: Sources,
 		/** The box's words. */
 		public text = "",
+		private readonly timer: Timer = new SystemTimer(),
 	) {}
 
 	/** Whether the list shows. */
@@ -97,6 +102,14 @@ export class Mentions implements Eventful<MentionsEvents>, Resource {
 
 	dispose(): void {
 		this.loads++;
+		this.cancelDebounce();
+	}
+
+	/** Runs any pending debounced search synchronously before keyboard navigation or selection. */
+	flush(): void {
+		if (this.pendingMention !== null) {
+			this.debouncer?.runner.flush();
+		}
 	}
 
 	/** New words in the box, with the caret where it now is. */
@@ -117,28 +130,31 @@ export class Mentions implements Eventful<MentionsEvents>, Resource {
 	 * list is open to step through.
 	 */
 	move(by: number): boolean {
+		this.flush();
 		if (!this.open) {
 			return false;
 		}
 		this.chosen =
 			(this.active + by + this.matches.length) % this.matches.length;
-		this.update();
+		this.dispatcher.dispatch("changed");
 		return true;
 	}
 
 	hover(index: number): void {
 		this.chosen = index;
-		this.update();
+		this.dispatcher.dispatch("changed");
 	}
 
 	/** Closes the list until another sign; false when none was open. */
 	dismiss(): boolean {
 		const mention = this.mention();
-		if (!this.open || mention === null) {
+		const hadPending = this.pendingMention !== null;
+		this.cancelDebounce();
+		if ((!this.open && !hadPending) || mention === null) {
 			return false;
 		}
 		this.dismissed = mention.start;
-		this.update();
+		this.applyMatches([], mention.sign);
 		return true;
 	}
 
@@ -147,13 +163,17 @@ export class Mentions implements Eventful<MentionsEvents>, Resource {
 	 * caret belongs after it; null when no sign is being typed, or nothing
 	 * matches. Writes the active match when no pick is given.
 	 */
-	insert(pick = this.matches[this.active]): number | null {
+	insert(pick?: Pick): number | null {
+		if (pick === undefined) {
+			this.flush();
+		}
+		const target = pick ?? this.matches[this.active];
 		const mention = this.mention();
-		if (mention === null || pick === undefined) {
+		if (mention === null || target === undefined) {
 			return null;
 		}
 		const end = mention.start + 1 + mention.query.length;
-		const { written } = pick;
+		const { written } = target;
 		const after = mention.start + written.length;
 		this.write(
 			this.text.slice(0, mention.start) + written + this.text.slice(end),
@@ -187,19 +207,56 @@ export class Mentions implements Eventful<MentionsEvents>, Resource {
 
 	private update(): void {
 		const mention = this.mention();
+		if (mention === null || mention.start === this.dismissed) {
+			this.cancelDebounce();
+			this.applyMatches([], mention?.sign ?? this.sign);
+			return;
+		}
+		const source = this.sources[mention.sign];
+		if (source?.debounce !== undefined && mention.query.length > 0) {
+			this.pendingMention = mention;
+			if (this.debouncer === null || this.debouncer.sign !== mention.sign) {
+				this.debouncer?.runner.dispose();
+				this.debouncer = {
+					sign: mention.sign,
+					runner: new Debouncer(this.timer, source.debounce),
+				};
+			}
+			this.debouncer.runner.call(() => {
+				const pending = this.pendingMention;
+				this.pendingMention = null;
+				if (pending !== null && pending.start !== this.dismissed) {
+					this.applyMention(pending);
+				}
+			});
+			// Keep text reactive for controlled inputs even while search waits.
+			this.dispatcher.dispatch("changed");
+			return;
+		}
+		this.cancelDebounce();
+		this.applyMention(mention);
+	}
+
+	private applyMention(mention: Mention): void {
+		const found = this.sources[mention.sign]?.search(mention.query) ?? [];
+		const sectioned = found.some((item) => item.section !== undefined);
+		this.applyMatches(sectioned ? found : found.slice(0, SHOWN), mention.sign);
+	}
+
+	private applyMatches(matches: Pick[], sign: Sign): void {
 		const wasOpen = this.open;
-		this.matches =
-			mention === null || mention.start === this.dismissed
-				? []
-				: (this.sources[mention.sign]?.search(mention.query) ?? []).slice(
-						0,
-						SHOWN,
-					);
-		this.sign = mention?.sign ?? this.sign;
+		this.matches = matches;
+		this.sign = sign;
 		if (!wasOpen && this.open) {
 			this.chosen = 0;
 		}
 		this.dispatcher.dispatch("changed");
+	}
+
+	private cancelDebounce(): void {
+		this.pendingMention = null;
+		this.debouncer?.runner.dispose();
+		this.debouncer = null;
 	}
 }
 
@@ -216,6 +273,10 @@ export interface Pick {
 	 * what it now starts, as a directory does on what is inside it.
 	 */
 	written: string;
+	/** Optional section grouping (for example, `#` match-type sections). */
+	section?:
+		| { id: string; label: string; total?: number | undefined }
+		| undefined;
 }
 
 /** What a sign offers: the rows that match what was typed after it, best first. */
@@ -223,6 +284,8 @@ export interface Source {
 	search(query: string): Pick[];
 	/** Fetches what it searches, once, when the box first shows. */
 	load?(): Promise<void>;
+	/** Optional debounce delay when filtering non-empty queries. */
+	debounce?: Duration | undefined;
 }
 
 /** Each sign the box takes, and what it offers. */
@@ -288,7 +351,15 @@ export function useMentions<Box extends HTMLInputElement | HTMLTextAreaElement>(
 		onClick: track,
 		/** Handles the keys the list takes while open; true when it took one. */
 		onKeyDown: (event: KeyboardEvent<Box>): boolean => {
-			if (!open) {
+			if (
+				event.key === "ArrowDown" ||
+				event.key === "ArrowUp" ||
+				event.key === "Enter" ||
+				event.key === "Tab"
+			) {
+				mentions.flush();
+			}
+			if (!mentions.open) {
 				return false;
 			}
 			const move = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -348,6 +419,40 @@ export function MentionMenu({
 	onPick: (pick: Pick) => void;
 	onHover: (index: number) => void;
 }): JSX.Element {
+	const sectioned = matches.some((pick) => pick.section !== undefined);
+	const renderRow = (pick: Pick, index: number) => (
+		<div
+			key={pick.id}
+			role="option"
+			tabIndex={-1}
+			aria-selected={index === active}
+			// Down, not click, so the box keeps its focus and caret.
+			onMouseDown={(event) => {
+				event.preventDefault();
+				onPick(pick);
+			}}
+			onMouseEnter={() => onHover(index)}
+			// Kept in view as the arrow keys move past the room there is.
+			ref={(row) => {
+				if (index === active) {
+					row?.scrollIntoView({ block: "nearest" });
+				}
+			}}
+			style={{ height: ROW }}
+			className={cn(
+				"flex cursor-default items-center gap-2 rounded-md px-2 text-sm [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
+				index === active && "bg-muted",
+			)}
+		>
+			{pick.icon}
+			<span className="truncate">{pick.label}</span>
+			{/* Gives way first, so the label keeps as much as it can. */}
+			<span className="shrink-1000 truncate text-muted-foreground text-xs">
+				{pick.description}
+			</span>
+		</div>
+	);
+
 	return (
 		<div
 			role="listbox"
@@ -358,40 +463,36 @@ export function MentionMenu({
 				place.below ? "top-full mt-1" : "bottom-full mb-1",
 			)}
 		>
-			{matches.map((pick, index) => {
-				return (
-					<div
-						key={pick.id}
-						role="option"
-						tabIndex={-1}
-						aria-selected={index === active}
-						// Down, not click, so the box keeps its focus and caret.
-						onMouseDown={(event) => {
-							event.preventDefault();
-							onPick(pick);
-						}}
-						onMouseEnter={() => onHover(index)}
-						// Kept in view as the arrow keys move past the room there is.
-						ref={(row) => {
-							if (index === active) {
-								row?.scrollIntoView({ block: "nearest" });
-							}
-						}}
-						style={{ height: ROW }}
-						className={cn(
-							"flex cursor-default items-center gap-2 rounded-md px-2 text-sm [&_svg]:size-4 [&_svg]:shrink-0 [&_svg]:text-muted-foreground",
-							index === active && "bg-muted",
-						)}
-					>
-						{pick.icon}
-						<span className="truncate">{pick.label}</span>
-						{/* Gives way first, so the label keeps as much as it can. */}
-						<span className="shrink-1000 truncate text-muted-foreground text-xs">
-							{pick.description}
-						</span>
-					</div>
-				);
-			})}
+			{sectioned
+				? groupBySection(
+						matches,
+						(pick) => pick.section ?? { id: "other", label: "Other" },
+					).map((section, sectionIndex) => (
+						// biome-ignore lint/a11y/useSemanticElements: option group inside a listbox
+						<div
+							key={section.id}
+							role="group"
+							aria-label={section.label}
+							className={cn(
+								sectionIndex > 0 && "mt-1 border-border border-t pt-1",
+							)}
+						>
+							<div
+								aria-hidden="true"
+								className="sticky top-0 z-10 flex select-none items-center bg-popover px-2 pt-1 pb-0.5 font-medium text-muted-foreground text-xs"
+							>
+								<span>{section.label}</span>
+								{section.total !== undefined &&
+									section.total > section.items.length && (
+										<span className="ml-auto font-normal text-[11px] tabular-nums opacity-85">
+											{section.items.length} of {section.total}
+										</span>
+									)}
+							</div>
+							{section.items.map(({ item, index }) => renderRow(item, index))}
+						</div>
+					))
+				: matches.map((pick, index) => renderRow(pick, index))}
 		</div>
 	);
 }

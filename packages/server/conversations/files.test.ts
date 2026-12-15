@@ -216,11 +216,19 @@ describe("Conversation files", () => {
 			text: `why, as in #${conversation.id}\n\n#${conversation.id} references conversation ${conversation.id}. Its log is ${log}.`,
 		});
 		expect(await fs.read(log)).toContain("why, as in");
-		const transcript = await conversation.handOff();
-		expect(transcript).toContain(`/cache/${conversation.id}/transcript.md`);
-		expect(await fs.read(`/cache/${conversation.id}/transcript.md`)).toContain(
-			"why, as in",
-		);
+		const prompt = await conversation.handOff();
+		expect(prompt).not.toContain("transcript.md");
+		const next = await cached.start("fake", {
+			task: "login",
+			cwd: "/repo-splates/login",
+		});
+		await until(next, "idle");
+		await next.prompt(prompt);
+		await until(next, "idle");
+		expect(agent.prompts.at(-1)).toContainEqual({
+			type: "text",
+			text: `${prompt}\n\n#${conversation.id} references conversation ${conversation.id}. Its log is ${log}.`,
+		});
 		await cached.disposeAsync();
 	});
 

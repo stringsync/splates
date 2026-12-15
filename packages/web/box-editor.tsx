@@ -272,7 +272,7 @@ function useBoxMentions(
 	const open = matches.length > 0;
 	const pick = useRef<(at?: number) => void>(() => undefined);
 	pick.current = (at) => {
-		const chosen = matches[at ?? active];
+		const chosen = mentions.matches[at ?? mentions.active];
 		if (chosen !== undefined) {
 			editor.update(() => $pick(chosen.written, formatter));
 		}
@@ -296,6 +296,14 @@ function useBoxMentions(
 			editor.registerCommand(
 				KEY_DOWN_COMMAND,
 				(event) => {
+					if (
+						event.key === "ArrowDown" ||
+						event.key === "ArrowUp" ||
+						event.key === "Enter" ||
+						event.key === "Tab"
+					) {
+						mentions.flush();
+					}
 					if (!mentions.open) {
 						return false;
 					}

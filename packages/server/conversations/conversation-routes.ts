@@ -307,6 +307,22 @@ export class ConversationRoutes {
 		const base = typeof sent === "string" ? sent : recorded;
 		const leaving = from === undefined || from === conversation.state.task;
 		if (leaving && !(await this.isPartOf(base, conversation.state.task))) {
+			if (named === null) {
+				// Return to an earlier still-open task rather than dropping to main
+				// or auto-archiving and orphaning the original task.
+				const restored = await this.openPreviousTask(conversation);
+				if (restored !== null) {
+					conversation.move(
+						restored[0],
+						restored[1],
+						restored[2],
+						restored[3],
+						{ returned: true },
+					);
+					conversation.markAutoQueued(restored[4]);
+					return Response.json(conversation.state);
+				}
+			}
 			const finished =
 				named === null &&
 				conversation.state.task !== null &&
@@ -687,6 +703,26 @@ export class ConversationRoutes {
 	/** Where a conversation for `task` runs, as `treeOf` says. */
 	private treeFor(task: unknown): Promise<Tree> {
 		return treeOf(this.projectService(), task);
+	}
+
+	/** The most recent earlier task this conversation left open that still exists; null for none. */
+	private async openPreviousTask(conversation: {
+		suspendedTasks(): readonly string[];
+	}): Promise<Tree | null> {
+		const service = this.projectService();
+		for (const prev of [...conversation.suspendedTasks()].reverse()) {
+			const worktree = await service.find(prev);
+			if (worktree.exists) {
+				return [
+					prev,
+					worktree.path,
+					worktree.base ?? null,
+					worktree.caller ?? null,
+					worktree.state?.autoQueued === true,
+				];
+			}
+		}
+		return null;
 	}
 
 	/** The project task-only routes work on, never General's null one. */

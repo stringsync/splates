@@ -40,6 +40,12 @@ import type { Tone } from "./card-shell";
 import { Lanes } from "./conversation-names";
 import { FinishedReferences } from "./finished-references";
 import { useHeldConversations } from "./handed-out";
+import {
+	CATEGORY_LIMIT,
+	ReferenceSearch,
+	type ReferenceSearchOptions,
+	type ReferenceSearchResult,
+} from "./reference-search";
 import { liveCount, subscribersText } from "./signal-summary";
 import { TaskIcon } from "./task-icon";
 import { useSignals } from "./use-signals";
@@ -67,6 +73,13 @@ export interface References {
 	 * to go on typing after and send; null for any other item.
 	 */
 	text: (item: TriggerItem) => string | null;
+	/** Pre-indexed search grouped by match type with per-section caps and totals. */
+	search: (
+		query: string,
+		opts?: ReferenceSearchOptions,
+	) => ReferenceSearchResult;
+	/** Display heading for an item's category (`item.type`). */
+	categoryLabel: (type: string) => string;
 }
 
 /** The categories, in the order the list shows them. */
@@ -99,6 +112,55 @@ export function useReferences(
 	const { signals } = useSignals();
 	return useMemo(() => {
 		const runnable = actions.filter((action) => action.run !== null);
+		const seenTodoIds = new Set<number>();
+		const todoItems: TriggerItem[] = [];
+		const pushTodo = (id: number, subject: string) => {
+			if (seenTodoIds.has(id)) {
+				return;
+			}
+			seenTodoIds.add(id);
+			todoItems.push({
+				id: taskNumberReference(id),
+				type: "todo",
+				label: subject,
+				description: `#${id}`,
+				metadata: { directive: taskNumberReference(id) },
+			});
+		};
+		for (const todo of todos) {
+			pushTodo(todo.id, todo.subject);
+		}
+		// A finished task answers to its own number and to each queued
+		// task it took up, which kept its number.
+		for (const task of finished) {
+			pushTodo(task.id, task.subject);
+			for (const took of task.took) {
+				pushTodo(took.id, took.subject);
+			}
+		}
+
+		const seenTaskNames = new Set<string>();
+		const taskItems: TriggerItem[] = [];
+		const pushTask = (task: string, status: string) => {
+			if (seenTaskNames.has(task)) {
+				return;
+			}
+			seenTaskNames.add(task);
+			taskItems.push({
+				id: taskReference(task),
+				type: "task",
+				label: task,
+				description: status,
+				metadata: { directive: taskReference(task) },
+			});
+		};
+		for (const task of tasks) {
+			pushTask(task.task, task.status);
+		}
+		for (const task of finished) {
+			pushTask(task.task, task.ended);
+		}
+
 		const items: Record<string, TriggerItem[]> = {
 			directive: BARE_DIRECTIVES.map(({ directive, label, about }) => ({
 				id: directive,
@@ -107,44 +169,8 @@ export function useReferences(
 				description: about,
 				metadata: { directive },
 			})),
-			todo: [
-				...todos,
-				// A finished task answers to its own number and to each queued
-				// task it took up, which kept its number.
-				...finished
-					.flatMap((task) => [
-						{ id: task.id, subject: task.subject },
-						...task.took,
-					])
-					.filter(
-						(each, index, all) =>
-							all.findIndex((other) => other.id === each.id) === index &&
-							!todos.some((todo) => todo.id === each.id),
-					),
-			].map((todo) => ({
-				id: taskNumberReference(todo.id),
-				type: "todo",
-				label: todo.subject,
-				description: `#${todo.id}`,
-				metadata: { directive: taskNumberReference(todo.id) },
-			})),
-			task: [
-				...tasks,
-				...finished
-					.filter((task) => !tasks.some((live) => live.task === task.task))
-					.map((task) => ({ task: task.task, status: task.ended })),
-			]
-				.filter(
-					(task, index, all) =>
-						all.findIndex((each) => each.task === task.task) === index,
-				)
-				.map((task) => ({
-					id: taskReference(task.task),
-					type: "task",
-					label: task.task,
-					description: task.status,
-					metadata: { directive: taskReference(task.task) },
-				})),
+			todo: todoItems,
+			task: taskItems,
 			conversation: conversations.map((conversation) => ({
 				id: conversation.id,
 				type: "conversation",
@@ -160,7 +186,6 @@ export function useReferences(
 				description: project.root,
 				metadata: { project: project.slug },
 			})),
-			// `<project>.<name>`, with what stands on it as the description.
 			signal: signals.map((signal) => ({
 				id: signal.name,
 				type: "signal",
@@ -168,7 +193,6 @@ export function useReferences(
 				description: subscribersText(liveCount(signal)) ?? signal.project,
 				metadata: { signal: signal.name },
 			})),
-			// Its age, length and moments as the description.
 			rec: recSessions.map((session) => ({
 				id: `rec:${session.name}`,
 				type: "rec",
@@ -183,25 +207,23 @@ export function useReferences(
 				metadata: { action: index },
 			})),
 		};
+		const index = new ReferenceSearch(CATEGORIES, items);
+		const categoryLabels = new Map<string, string>(
+			CATEGORIES.map(({ id, label }) => [id, label]),
+		);
+		const iconByType = new Map<string, LucideIcon | null>(
+			CATEGORIES.map(({ id, icon }) => [id, icon]),
+		);
 		return {
 			adapter: {
 				// An empty category would be a heading with nothing to pick under it.
 				categories: () =>
 					CATEGORIES.filter(({ id }) => (items[id] ?? []).length > 0),
-				categoryItems: (id) => items[id] ?? [],
-				search: (query) => {
-					const lower = query.toLowerCase();
-					const matched: TriggerItem[] = [];
-					for (const { id } of CATEGORIES) {
-						for (const item of items[id] ?? []) {
-							if (matchesQuery(item, lower)) {
-								matched.push(item);
-							}
-						}
-					}
-					return matched;
-				},
+				categoryItems: (id) => (items[id] ?? []).slice(0, CATEGORY_LIMIT),
+				search: (query) => [...index.search(query).items],
 			},
+			search: (query, opts) => index.search(query, opts),
+			categoryLabel: (type) => categoryLabels.get(type) ?? type,
 			pick: (item) => {
 				const { action } = item.metadata ?? {};
 				if (typeof action === "number") {
@@ -239,7 +261,7 @@ export function useReferences(
 				if (typeof action === "number") {
 					return runnable[action]?.icon;
 				}
-				const Icon = CATEGORIES.find(({ id }) => id === item.type)?.icon;
+				const Icon = iconByType.get(item.type);
 				return Icon == null ? null : <Icon />;
 			},
 		};
@@ -254,18 +276,6 @@ export function useReferences(
 		namedLanes,
 		finished,
 	]);
-}
-
-/** Matches an item's id, label or description against a lowercased query. */
-function matchesQuery(item: TriggerItem, lower: string): boolean {
-	if (lower.length === 0) {
-		return true;
-	}
-	return (
-		item.id.toLowerCase().includes(lower) ||
-		item.label.toLowerCase().includes(lower) ||
-		(item.description?.toLowerCase().includes(lower) ?? false)
-	);
 }
 
 /** "3h ago · 2m 5s · 4 moments". */

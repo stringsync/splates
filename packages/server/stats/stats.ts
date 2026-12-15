@@ -73,6 +73,12 @@ export interface Tally {
 	questionRounds: number;
 	reviewRounds: number;
 	failedMerges: number;
+	/** Questions asked in conversation cards across tasks in the group. */
+	questionsAsked: number;
+	/** Questions skipped via non-blocking Decided cards across tasks in the group. */
+	decisionsSkipped: number;
+	/** Of `decisionsSkipped`, those overruled by the user. */
+	decisionsOverruled: number;
 	/** Questions that offered the agent's pick and were answered. */
 	picksAsked: number;
 	/** Of `picksAsked`, those answered with another choice or custom text. */
@@ -350,6 +356,9 @@ function tally(outcomes: Outcome[]): Tally {
 		questionRounds: sum(outcomes, (each) => each.questionRounds),
 		reviewRounds: sum(outcomes, (each) => each.reviewRounds),
 		failedMerges: sum(outcomes, (each) => each.failedMerges),
+		questionsAsked: sum(outcomes, (each) => each.questionsAsked ?? 0),
+		decisionsSkipped: sum(outcomes, (each) => each.decisionsSkipped ?? 0),
+		decisionsOverruled: sum(outcomes, (each) => each.decisionsOverruled ?? 0),
 		picksAsked: sum(outcomes, (each) => each.picksAsked ?? 0),
 		picksOverturned: sum(outcomes, (each) => each.picksOverturned ?? 0),
 		picksAmended: sum(outcomes, (each) => each.picksAmended ?? 0),
@@ -434,6 +443,9 @@ const SUMMED = [
 	"questionRounds",
 	"reviewRounds",
 	"failedMerges",
+	"questionsAsked",
+	"decisionsSkipped",
+	"decisionsOverruled",
 	"picksAsked",
 	"picksOverturned",
 	"picksAmended",

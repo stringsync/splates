@@ -13,6 +13,7 @@ import type {
 import type { JudgeFor } from "../autopick";
 import type { DecisionRecorder } from "../decisions";
 import type { Reach } from "../projects";
+import type { Outcomes } from "../stats";
 import type { Storage } from "../storage";
 import type { LocalMediaStore } from "../uploads";
 import type { Grant, WorkerMachine } from "../workers";
@@ -153,6 +154,8 @@ export interface ConversationDeps {
 	judge?: JudgeFor | null;
 	/** Permanent prior-art index where answered question and plan cards are recorded; null skips recording. */
 	decisions?: DecisionRecorder | null;
+	/** Outcome log where post-merge Decided card overrules are appended; null skips recording. */
+	outcomes?: Pick<Outcomes, "recordOverrule"> | null;
 	/** Whether `path` is already owned by project storage and needs no copy. */
 	ownsMedia?: (path: string) => boolean;
 	/** Whether `task` has an active merge under way (rebase, checks, gate, or landing). */

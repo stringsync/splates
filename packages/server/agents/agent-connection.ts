@@ -473,6 +473,7 @@ export class AgentConnection {
 						return;
 					}
 					if ("error" in response) {
+						this.settled({ type: "dismiss" });
 						host.ended(requestError(response.error, agent.id));
 						return;
 					}
@@ -480,6 +481,7 @@ export class AgentConnection {
 					if (usage != null) {
 						host.log.write({ kind: "usage", usage });
 					}
+					this.settled({ type: "dismiss" });
 					host.ended(null);
 				}),
 			);
@@ -682,6 +684,10 @@ export class AgentConnection {
 			sessionId: this.session ?? "",
 			prompt,
 		});
+		// Clear any unanswered ask if the agent moved on and finished the turn without it.
+		if (response !== undefined && this.connected) {
+			this.settled({ type: "dismiss" });
+		}
 		// A steer sent as the turn ended says whether the agent ran on into a
 		// turn of its own, which this answer does not end (see `detached`).
 		await this.steered;
@@ -812,6 +818,7 @@ export class AgentConnection {
 		) {
 			this.following = null;
 			this.unprompted = false;
+			this.settled({ type: "dismiss" });
 			this.host.ended(null);
 		}
 	}
@@ -951,6 +958,7 @@ export class AgentConnection {
 					this.tells = true;
 					if (this.unprompted) {
 						this.unprompted = false;
+						this.settled({ type: "dismiss" });
 						host.ended(null);
 					}
 				}

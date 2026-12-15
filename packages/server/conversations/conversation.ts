@@ -19,7 +19,10 @@ import {
 	handOffReference,
 	hasTerminalOutcome,
 	need,
+	overruleMatches,
+	overruleOf,
 	RECONNECT,
+	stretches,
 	taskReference,
 	worktreeRemovedReference,
 } from "../plans";
@@ -180,6 +183,8 @@ export class Conversation
 	private kept: Ask | null = null;
 	/** Stops hearing of workers that start draining; null with no placer. */
 	private readonly unlistenDrain: (() => void) | null;
+	/** Earlier tasks this conversation moved off while they stayed open, oldest first. */
+	private previousTasks: string[];
 	/** Per-instance prefix and counter so revisions never collide across restarts. */
 	private readonly revisionToken = revisionIds.next().slice(0, 8);
 	private revisionSeq = 0;
@@ -198,9 +203,11 @@ export class Conversation
 			picks = {},
 			model = null,
 			sessionCwd = dir,
+			previousTasks = [],
 			live = false,
 		}: From = {},
 	) {
+		this.previousTasks = [...previousTasks];
 		this.files = new ConversationFiles(deps.storage, state.id, {
 			projects: deps.projects,
 			home: deps.root,
@@ -265,7 +272,8 @@ export class Conversation
 		if (replayed === null) {
 			return null;
 		}
-		const { state, session, cwd, picks, model, sessionCwd } = replayed;
+		const { state, session, cwd, picks, model, sessionCwd, previousTasks } =
+			replayed;
 		const agent = agents.find((each) => each.id === state.agent) ?? null;
 		let taken: { process: AgentProcess; live: Live; hold: Hold } | null = null;
 		if (replayed.live !== null) {
@@ -283,6 +291,7 @@ export class Conversation
 			picks,
 			model,
 			sessionCwd,
+			previousTasks,
 			live: reattaching,
 		});
 		// A turn cut short as it was read back carries on by itself, as one
@@ -621,9 +630,76 @@ export class Conversation
 		return this.say(text, files, from, opts);
 	}
 
-	/** Records any question or plan card decisions in `text` into the permanent prior-art index. */
+	/** Records any question, plan, or overrule decisions in `text` into the permanent prior-art index. */
 	private captureReplyDecisions(text: string): void {
 		const recorder = this.deps.decisions;
+		const isOverrule = overruleOf(text) !== null;
+		const project = this.deps.root ?? this.cwd ?? "general";
+		const at = this.now();
+
+		if (isOverrule) {
+			for (let i = this.state.messages.length - 1; i >= 0; i -= 1) {
+				const message = this.state.messages[i];
+				if (message?.role !== "agent") {
+					continue;
+				}
+				const agentText = message.parts
+					.map((part) => (part.type === "text" ? part.text : ""))
+					.join("\n")
+					.trim();
+				if (agentText === "") {
+					continue;
+				}
+				const matchedCards = stretches(agentText).flatMap((part) =>
+					part.type === "decided" && overruleMatches(part.decided, text)
+						? [part.decided]
+						: [],
+				);
+				if (matchedCards.length === 0) {
+					continue;
+				}
+				if (recorder !== null && recorder !== undefined) {
+					try {
+						const extracted = extractConversationReplyDecisions({
+							conversationId: this.id,
+							project,
+							task: this.state.task,
+							at,
+							agentText,
+							userText: text,
+							messageIndex: this.state.messages.length,
+						});
+						if (extracted.length > 0) {
+							recorder.record(extracted);
+						}
+					} catch (error) {
+						this.deps.log?.error(
+							`could not record decisions for ${this.id}: ${messageOf(error)}`,
+						);
+					}
+				}
+				if (this.deps.outcomes !== null && this.deps.outcomes !== undefined) {
+					for (const card of matchedCards) {
+						const cardKey = `${i}:${card.title.toLowerCase()}`;
+						void this.deps.outcomes
+							.recordOverrule({
+								project,
+								conversation: this.id,
+								cardKey,
+								at,
+							})
+							.catch((error) => {
+								this.deps.log?.error(
+									`could not record decision overrule for ${this.id}: ${messageOf(error)}`,
+								);
+							});
+					}
+				}
+				return;
+			}
+			return;
+		}
+
 		if (recorder === null || recorder === undefined) {
 			return;
 		}
@@ -643,9 +719,9 @@ export class Conversation
 		try {
 			const extracted = extractConversationReplyDecisions({
 				conversationId: this.id,
-				project: this.deps.root ?? this.cwd ?? "general",
+				project,
 				task: this.state.task,
-				at: this.now(),
+				at,
 				agentText,
 				userText: text,
 				messageIndex: this.state.messages.length,
@@ -925,6 +1001,11 @@ export class Conversation
 		await this.opening;
 	}
 
+	/** Earlier tasks this conversation moved off while they stayed open, oldest first. */
+	suspendedTasks(): readonly string[] {
+		return this.previousTasks;
+	}
+
 	/**
 	 * Follows the agent into a task's worktree, or back to the main tree.
 	 * A running session stays where it opened; a resumed one opens in the new.
@@ -937,7 +1018,8 @@ export class Conversation
 		{
 			merged = false,
 			blocked = false,
-		}: { merged?: boolean; blocked?: boolean } = {},
+			returned = false,
+		}: { merged?: boolean; blocked?: boolean; returned?: boolean } = {},
 	): void {
 		// A running session keeps the directory it opened in, which a merge
 		// deletes under it. Stop once its turn (or an awaited background
@@ -946,7 +1028,8 @@ export class Conversation
 		const oldDir = this.dir;
 		const oldTask = this.state.task;
 		const leftTask = task === null && this.state.task !== null;
-		const leaving = task === null && oldDir !== null && oldDir !== cwd;
+		const leaving =
+			(task === null || returned) && oldDir !== null && oldDir !== cwd;
 		const stopNow =
 			leaving &&
 			this.state.status === "idle" &&
@@ -969,9 +1052,26 @@ export class Conversation
 		this.leftWorktreeDir = waitForTurn ? oldDir : null;
 		this.landedForArchive = archiveForMerge && waitToArchive;
 		this.deferredForArchive = archiveForBlock && waitToArchive;
-		if (!merged && leftTask && this.state.archiveAfterMerge === true) {
+		if (
+			((!merged && leftTask) || returned) &&
+			this.state.archiveAfterMerge === true
+		) {
 			this.landedForArchive = false;
 			this.setArchiveAfterMerge(false);
+		}
+		if (task === null) {
+			this.previousTasks = [];
+		} else if (returned) {
+			this.previousTasks = this.previousTasks.filter((each) => each !== task);
+		} else if (oldTask !== null && oldTask !== task) {
+			this.previousTasks = [
+				...this.previousTasks.filter(
+					(each) => each !== oldTask && each !== task,
+				),
+				oldTask,
+			];
+		} else {
+			this.previousTasks = this.previousTasks.filter((each) => each !== task);
 		}
 		this.dir = cwd;
 		this.log.write({
@@ -980,6 +1080,7 @@ export class Conversation
 			cwd,
 			base,
 			caller,
+			...(returned ? { returned: true } : {}),
 		});
 		this.set({
 			task,
@@ -1219,7 +1320,7 @@ export class Conversation
 	}
 
 	/**
-	 * Hands this conversation off to another agent: keeps its transcript, stops
+	 * Hands this conversation off to another agent: stops
 	 * its agent, moves it off its task when on one, records `to` when handed off
 	 * to a known continuation, and archives it so it is not restarted by mistake.
 	 * Answers the prompt that tells the next agent where to pick up.
@@ -1245,7 +1346,6 @@ export class Conversation
 				conversation: this.id,
 			});
 		}
-		const transcript = await this.files.keepTranscript(this.state.messages);
 		await this.stop();
 		if (task !== null && root !== null) {
 			this.move(null, root);
@@ -1262,9 +1362,7 @@ export class Conversation
 			});
 		}
 		await this.archive();
-		return task === null
-			? conversationHandOffReference(transcript)
-			: handOffReference(task, transcript);
+		return conversationHandOffReference(this.id, task);
 	}
 
 	/** Its task, for `doing` that needs one; refused when it is in none. */
@@ -2217,6 +2315,8 @@ interface From {
 	picks?: Record<string, string>;
 	/** The model to pick once the session offers it. */
 	model?: string | null;
+	/** Earlier tasks this conversation moved off while they stayed open, oldest first. */
+	previousTasks?: string[];
 	/** Whether the conversation is reattaching to a process still running on a worker. */
 	live?: boolean;
 }

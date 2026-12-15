@@ -1,4 +1,10 @@
 import {
+	type DecidedCard,
+	decidedTitleOf,
+	isDecidedTitle,
+	parseDecidedMeta,
+} from "./decided-card";
+import {
 	asksPermission,
 	type PermissionProposal,
 	permissionOf,
@@ -83,6 +89,14 @@ function cut(text: string): Stretch[] {
 			i = steps.end - 1;
 			continue;
 		}
+		const decided = decidedHere(lines, i);
+		if (decided !== null) {
+			found.push(...prose(lines.slice(from, i)));
+			found.push({ type: "decided", decided: decided.decided });
+			from = decided.end;
+			i = decided.end - 1;
+			continue;
+		}
 		const kept = keptAt(lines, i);
 		if (kept !== null) {
 			found.push(...prose(lines.slice(from, i)));
@@ -126,7 +140,8 @@ export type Stretch =
 	| { type: "permission"; permission: PermissionProposal }
 	| { type: "queued"; queued: QueuedCard }
 	| { type: "steps"; steps: Steps }
-	| { type: "plan"; plan: PlanCard };
+	| { type: "plan"; plan: PlanCard }
+	| { type: "decided"; decided: DecidedCard };
 
 /**
  * A plan the skill titles `## 📝 Plan: <title>`, written however the agent
@@ -392,6 +407,52 @@ function planHere(
 	};
 }
 
+function decidedHere(
+	lines: string[],
+	start: number,
+): { decided: DecidedCard; end: number } | null {
+	const header = lines[start] as string;
+	if (!isDecidedTitle(header)) {
+		return null;
+	}
+	let fenced = false;
+	let qStart = -1;
+	for (let i = start + 1; i < lines.length; i += 1) {
+		const line = lines[i] as string;
+		if (FENCE.test(line)) {
+			fenced = !fenced;
+			continue;
+		}
+		if (fenced) {
+			continue;
+		}
+		if (HEADING.test(line)) {
+			break;
+		}
+		if (ITEM.exec(line)?.[1] === "1") {
+			qStart = i;
+			break;
+		}
+	}
+	if (qStart === -1) {
+		return null;
+	}
+	const list = listAt(lines, qStart);
+	if (list === null) {
+		return null;
+	}
+	const meta = parseDecidedMeta(lines.slice(start + 1, qStart));
+	return {
+		decided: {
+			title: decidedTitleOf(header),
+			precedent: meta.precedent,
+			note: meta.note,
+			questions: list.questions,
+		},
+		end: list.end,
+	};
+}
+
 function stepsHere(
 	lines: string[],
 	start: number,
@@ -476,7 +537,6 @@ function listAt(
 		if (line.trim() === "") {
 			continue;
 		}
-		// Back at the margin, and not the next item: the list is over.
 		if (!/^[ \t]/.test(line)) {
 			break;
 		}

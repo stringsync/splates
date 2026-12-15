@@ -9,6 +9,7 @@ import { FilterPill, FilterPills } from "./page-tabs";
 import { TasksByBoard } from "./stats-boards";
 import { BY_MODEL } from "./stats-columns";
 import { CostPerTask } from "./stats-cost";
+import { StatsDecisions } from "./stats-decisions";
 import { TimePerTask } from "./stats-flow";
 import { PERIODS, type Row, type StatsReport } from "./stats-report";
 import { TopBar } from "./top-bar";
@@ -25,6 +26,7 @@ export function StatsPage({ report }: { report: StatsReport }): JSX.Element {
 		cost,
 		flow,
 		boards,
+		decisions,
 		buckets,
 		endedBefore,
 	} = useReactive(
@@ -39,6 +41,7 @@ export function StatsPage({ report }: { report: StatsReport }): JSX.Element {
 			cost: report.cost,
 			flow: report.flow,
 			boards: report.boards,
+			decisions: report.decisions,
 			buckets: report.buckets,
 			endedBefore: report.endedBefore,
 		}),
@@ -104,6 +107,14 @@ export function StatsPage({ report }: { report: StatsReport }): JSX.Element {
 							weekly={period.id === "all"}
 						/>
 					)}
+					{decisions !== null &&
+						(decisions.skipped > 0 || decisions.asked > 0) && (
+							<StatsDecisions
+								decisions={decisions}
+								period={period}
+								weekly={period.id === "all"}
+							/>
+						)}
 					<ModelStats rows={models} />
 					<QuarantinedTests />
 					{stats.since && (

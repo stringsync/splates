@@ -49,6 +49,25 @@ describe("server-authored message lines", () => {
 		]);
 	});
 
+	it("collapses only unedited manual handoffs into a conversation link", () => {
+		const id = "550e8400-e29b-41d4-a716-446655440000";
+
+		const prompts = [
+			conversationHandOffReference(id, null),
+			conversationHandOffReference(id, "login"),
+			conversationHandOffReference(id, "login").replaceAll("\n", "\r\n"),
+		];
+		const link = [["Handed off from", { kind: "conversation" as const, id }]];
+		expect(
+			prompts.map((prompt) =>
+				handOffLines(prompt, null)?.map((line) => line.words),
+			),
+		).toEqual([link, link, link]);
+		expect(
+			prompts.map((prompt) => handOffLines(`${prompt} Check the tests.`, null)),
+		).toEqual([null, null, null]);
+	});
+
 	it("names a dispatched, restarted or handed-off task", () => {
 		expect(words(`${taskReference("fix-it")}\n\nTake it from here.`)).toEqual([
 			"Started",
@@ -72,7 +91,9 @@ describe("server-authored message lines", () => {
 		]);
 		expect(handOffLines(handoff, null)?.[0]?.title).toBe(handoff);
 
-		const chatHandoff = conversationHandOffReference(
+		const legacy = (path: string) =>
+			`This conversation continues one handed off from another agent. What was said and done last is in ${path}: read its end before going on.`;
+		const chatHandoff = legacy(
 			"/home/me/.splates/conversations/c-1/transcript.md",
 		);
 		expect(handOffLines(chatHandoff, null)?.[0]?.words).toEqual([
@@ -81,8 +102,7 @@ describe("server-authored message lines", () => {
 		]);
 		expect(handOffLines(chatHandoff, null)?.[0]?.title).toBe(chatHandoff);
 
-		// A path that names no folder keeps the line as it was.
-		const bare = conversationHandOffReference("/tmp/transcript.md");
+		const bare = legacy("/tmp/transcript.md");
 		expect(handOffLines(bare, null)?.[0]?.words).toEqual(["Handoff"]);
 		expect(
 			handOffLines(handOffReference("fix-it", "transcript.md"), null)?.[0]

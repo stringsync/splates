@@ -144,7 +144,10 @@ export function TerminalBody({
 							/>
 						)}
 						{content.legacyRest !== "" && (
-							<section aria-label="outcome" className="flex flex-col gap-2">
+							<section
+								aria-label="outcome"
+								className="flex min-w-0 flex-col gap-2"
+							>
 								<Markdown
 									text={content.legacyRest}
 									grouped={false}

@@ -215,6 +215,38 @@ describe("compact conversation cards on mobile", () => {
 		expect(askView.getByRole("button", { name: "Always" })).toBeTruthy();
 		cleanup();
 
+		const questionAskView = renderOnPhone(
+			<AskPanel
+				drafts={drafts}
+				conversation={conversation({ id: "c1", task: "alpha" })}
+				agent="Codex"
+				ask={{
+					id: "q1",
+					at: new Date().toISOString(),
+					type: "question",
+					message: "What audience size?",
+					fields: [
+						{
+							key: "question_0",
+							title: "Audience size",
+							description: null,
+							choices: [
+								{ value: "small", title: "1K-50K", description: null },
+								{ value: "tiny", title: "Under 10K", description: null },
+							],
+						},
+					],
+				}}
+			/>,
+		);
+		expect(
+			questionAskView.container.querySelector("[data-thread-bar]"),
+		).not.toBeNull();
+		expect(
+			questionAskView.queryByRole("form", { name: "question" }),
+		).toBeNull();
+		cleanup();
+
 		const actionView = renderOnPhone(
 			<ActionCard
 				label="queue tasks"

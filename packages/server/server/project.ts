@@ -398,6 +398,7 @@ export async function serveProject(
 			project.ps,
 			service.git.root,
 			context.shipLauncher,
+			() => context.url,
 		),
 		// Each run's steps run on the commit it started on, in a checkout of
 		// its own, so what lands on the base meanwhile ships with the next run.
