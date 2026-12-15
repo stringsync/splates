@@ -102,7 +102,6 @@ describe("MediaAnnotation", () => {
 			time: 24,
 		});
 
-		// Single audio file without explicit stems renders as one row with no stem prefix.
 		const single = new MediaAnnotation({
 			kind: "audio",
 			title: "voiceover.wav",
@@ -214,5 +213,92 @@ describe("media note formatting and PendingMediaNotes", () => {
 		expect(store.has("conv-1")).toBe(false);
 		expect(events).toEqual(["conv-1", "conv-1", "conv-1", "conv-1"]);
 		off();
+	});
+
+	test("groups standalone media markups per asset, supports replace/remove/wantsChip, and labels chip references", () => {
+		const store = new PendingMediaNotes();
+		const target = {
+			kind: "video" as const,
+			title: "Final 9:16 edit",
+			version: "v3",
+			url: "/api/file?path=/tmp/edit.mp4",
+		};
+		store.add("conv-1", [
+			{
+				id: "v1",
+				mediaKind: "video",
+				title: target.title,
+				version: target.version,
+				time: 12,
+				note: "Caption covers chin",
+				target,
+			},
+			{
+				id: "v2",
+				mediaKind: "video",
+				title: target.title,
+				version: target.version,
+				time: 18,
+				end: 23,
+				note: "Hold the drop",
+				target,
+			},
+		]);
+
+		const groups = store.groups("conv-1");
+		expect(groups).toHaveLength(1);
+		expect(groups[0]?.at).toBe(1);
+		expect(groups[0]?.notes).toHaveLength(2);
+		expect(store.wantsChip("conv-1", groups[0]?.groupKey ?? "")).toBe(true);
+		expect(store.wantsChip("conv-1", groups[0]?.groupKey ?? "")).toBe(false);
+
+		const labels = new Map([[groups[0]?.groupKey ?? "", "Video 1"]]);
+		const formatted = formatMediaNotesForMessage(
+			store.read("conv-1"),
+			0,
+			labels,
+		);
+		expect(formatted.text).toBe(
+			"Notes on [Video 1] (Final 9:16 edit (v3)):\n1. [0:12] Caption covers chin\n2. [0:18–0:23] Hold the drop",
+		);
+
+		store.replaceGroup("conv-1", groups[0]?.groupKey ?? "", [
+			{
+				id: "v1",
+				mediaKind: "video",
+				title: target.title,
+				version: target.version,
+				time: 12,
+				note: "Updated note",
+				target,
+			},
+		]);
+		expect(store.groups("conv-1")[0]?.notes).toHaveLength(1);
+		expect(store.groups("conv-1")[0]?.notes[0]?.note).toBe("Updated note");
+		expect(store.wantsChip("conv-1", groups[0]?.groupKey ?? "")).toBe(false);
+
+		store.removeGroup("conv-1", "video", 1);
+		expect(store.groups("conv-1")).toHaveLength(0);
+		expect(store.wantsChip("conv-1", groups[0]?.groupKey ?? "")).toBe(true);
+	});
+
+	test("keeps composer attachment media notes separate from standalone groups", () => {
+		const store = new PendingMediaNotes();
+		const file = new File(["audio"], "mix.wav", { type: "audio/wav" });
+		store.replaceAttachmentNotes("conv-1", file, [
+			{
+				id: "a1",
+				mediaKind: "audio",
+				title: "mix.wav",
+				time: 14,
+				end: 20,
+				note: "Too busy under the hook",
+			},
+		]);
+
+		expect(store.groups("conv-1")).toHaveLength(0);
+		expect(store.notesForAttachment("conv-1", file)).toHaveLength(1);
+		store.removeAttachmentNotes("conv-1", file);
+		expect(store.notesForAttachment("conv-1", file)).toHaveLength(0);
 	});
 });

@@ -1,13 +1,25 @@
-import { AudioLinesIcon, FilmIcon, XIcon } from "lucide-react";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import {
 	createContext,
 	type JSX,
+	use,
 	useContext,
 	useEffect,
+	useRef,
 	useState,
 } from "react";
 import {
-	formatNoteChipMeta,
+	ForgetMediaMarkup,
+	MediaChipFace,
+	mediaMarkupNumber,
+} from "./attachment-chips";
+import { type Shown, useLightbox } from "./lightbox";
+import { MarkupChipPopover } from "./markup-chip-popover";
+import { useMediaAnnotate } from "./media-annotate";
+import {
+	formatMediaRange,
+	type MediaKind,
+	type MediaMarkupGroup,
 	type PendingMediaNote,
 	type PendingMediaNotes,
 	pendingMediaNotes,
@@ -28,75 +40,106 @@ export interface MediaNotesBinding {
 export const MediaNotesContext = createContext<MediaNotesBinding | null>(null);
 
 /**
- * Pending media annotation chips shown at the top of the composer shell until
- * the next message is sent, matching `compose.png`.
+ * Inline chip for a marked-up video or audio asset (`[Video 1]`, `[Audio 1]`)
+ * inside the composer editor, opening the shared preview popover with View,
+ * Edit marks (re-opening the annotator with existing marks), and Remove.
  */
-export function MediaNoteChips(): JSX.Element | null {
-	const { notes, remove } = usePendingMediaNotes();
-	if (notes.length === 0) {
-		return null;
-	}
-	return (
-		<ul
-			aria-label="Pending media notes"
-			data-slot="media-note-chips"
-			className="flex w-full basis-full flex-wrap gap-2 px-1.5 pt-1 pb-1.5"
-		>
-			{notes.map((note) => {
-				const meta = formatNoteChipMeta(note);
-				const body = note.note.trim();
-				return (
-					<li
-						key={note.id}
-						className="group flex max-w-full items-center gap-2.5 rounded-xl border border-foreground/10 bg-background py-1.5 pr-2 pl-1.5 shadow-2xs"
-					>
-						{note.thumbnailUrl !== undefined ? (
-							<img
-								src={note.thumbnailUrl}
-								alt=""
-								className="size-9 shrink-0 rounded-lg object-cover"
-							/>
-						) : (
-							<span
-								aria-hidden
-								className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
-							>
-								{note.mediaKind === "audio" ? (
-									<AudioLinesIcon className="size-4" />
-								) : (
-									<FilmIcon className="size-4" />
-								)}
-							</span>
-						)}
-						<div className="flex min-w-0 items-baseline gap-2">
-							<span className="shrink-0 font-medium text-foreground text-sm tabular-nums">
-								{meta}
-							</span>
-							{body !== "" && (
-								<span className="max-w-56 truncate text-muted-foreground text-sm">
-									{body}
-								</span>
-							)}
-						</div>
-						<button
-							type="button"
-							aria-label={`Remove note ${meta}`}
-							onClick={() => remove(note.id)}
-							className="ml-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-muted-foreground/60 transition-colors hover:bg-muted hover:text-foreground"
-						>
-							<XIcon className="size-3.5" />
-						</button>
-					</li>
+export function MediaMarkupChip({ name }: { name: string }): JSX.Element {
+	const placed = mediaMarkupNumber(name);
+	const { groups, replaceGroup, removeGroup } = usePendingMediaNotes();
+	const forgetMedia = use(ForgetMediaMarkup);
+	const [editor] = useLexicalComposerContext();
+	const input = useRef<HTMLElement | null>(null);
+	const mediaAnnotator = useMediaAnnotate(input);
+	const { show, lightbox } = useLightbox();
+
+	const group =
+		placed === null
+			? undefined
+			: groups.find(
+					(each) => each.kind === placed.kind && each.at === placed.at,
 				);
-			})}
-		</ul>
+
+	if (placed === null || group === undefined) {
+		return <span>[{name}]</span>;
+	}
+
+	const view = () => {
+		if (group.target.url === "") {
+			return;
+		}
+		const shown: Shown = {
+			url: group.target.url,
+			alt: group.title,
+			video: group.kind === "video",
+			audio: group.kind === "audio",
+		};
+		show([shown], 0);
+	};
+
+	const edit = async () => {
+		input.current = editor.getRootElement();
+		const updated = await mediaAnnotator.open(group.target, group.marks);
+		if (updated !== null) {
+			if (updated.length === 0) {
+				forgetMedia(placed);
+				removeGroup(placed.kind, placed.at);
+			} else {
+				replaceGroup(group.groupKey, updated);
+			}
+			input.current?.focus();
+		}
+	};
+
+	const remove = () => {
+		forgetMedia(placed);
+		removeGroup(placed.kind, placed.at);
+	};
+
+	const rows = group.notes.map((note) => {
+		const range = formatMediaRange(note.time, note.end);
+		return {
+			id: note.id,
+			tag: note.stem ? `${note.stem} ${range}` : range,
+			text: note.note,
+		};
+	});
+
+	return (
+		<>
+			<MarkupChipPopover
+				trigger={<MediaChipFace {...placed} marked />}
+				title={group.title}
+				kind={group.kind}
+				heading={group.title}
+				thumbnailUrl={group.thumbnailUrl}
+				notes={rows}
+				canView={group.target.url !== ""}
+				onView={view}
+				onEdit={() => void edit()}
+				onRemove={remove}
+			/>
+			{lightbox}
+			{mediaAnnotator.annotate}
+		</>
 	);
 }
 
 /** Reads and mutates the active conversation's pending media notes. */
 export function usePendingMediaNotes(): {
+	key: string | null;
+	store: PendingMediaNotes;
 	notes: readonly PendingMediaNote[];
+	groups: readonly MediaMarkupGroup[];
 	add: (notes: readonly PendingMediaNote[]) => void;
+	replaceGroup: (groupKey: string, notes: readonly PendingMediaNote[]) => void;
+	removeGroup: (kind: MediaKind, at: number) => void;
+	notesForAttachment: (file: File) => PendingMediaNote[];
+	replaceAttachmentNotes: (
+		file: File,
+		notes: readonly PendingMediaNote[],
+	) => void;
+	removeAttachmentNotes: (file: File) => void;
 	remove: (id: string) => void;
 	clear: () => void;
 	sendOnlyNotes: (() => void) | undefined;
@@ -121,11 +164,38 @@ export function usePendingMediaNotes(): {
 		});
 	}, [store, key]);
 
+	const groups = key === null ? [] : store.groups(key);
+
 	return {
+		key,
+		store,
 		notes,
+		groups,
 		add: (added) => {
 			if (key !== null) {
 				store.add(key, added);
+			}
+		},
+		replaceGroup: (groupKey, updated) => {
+			if (key !== null) {
+				store.replaceGroup(key, groupKey, updated);
+			}
+		},
+		removeGroup: (kind, at) => {
+			if (key !== null) {
+				store.removeGroup(key, kind, at);
+			}
+		},
+		notesForAttachment: (file) =>
+			key === null ? [] : store.notesForAttachment(key, file),
+		replaceAttachmentNotes: (file, updated) => {
+			if (key !== null) {
+				store.replaceAttachmentNotes(key, file, updated);
+			}
+		},
+		removeAttachmentNotes: (file) => {
+			if (key !== null) {
+				store.removeAttachmentNotes(key, file);
 			}
 		},
 		remove: (id) => {

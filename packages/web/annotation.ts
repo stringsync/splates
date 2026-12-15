@@ -96,6 +96,11 @@ export class Annotation implements Eventful<AnnotationEvents>, Resource {
 		return file === undefined ? 0 : (annotated.get(file)?.marks.length ?? 0);
 	}
 
+	/** The marks drawn on `file`, an image sent in an original's place, or empty. */
+	static marksOf(file: File | undefined): readonly Mark[] {
+		return file === undefined ? [] : (annotated.get(file)?.marks ?? []);
+	}
+
 	get width(): number {
 		return this.image.width;
 	}

@@ -3,6 +3,7 @@ import { type EventSink, eventStream } from "../server/host-gate";
 import { ComposeError } from "./compose-error";
 import { RunError } from "./run-error";
 import { type RunEvent, SUPERVISE } from "./run-events";
+import type { ShipChecks } from "./ship-checks";
 import type { ShipComposer } from "./ship-composer";
 import type { ShipEngine } from "./ship-engine";
 import type { ShipFixes } from "./ship-fixes";
@@ -38,6 +39,14 @@ const NOTE = z.object({
 	target: z.string().optional(),
 	step: z.string().optional(),
 	link: z.string().optional(),
+});
+const CHECKS = z.object({
+	target: z.string().min(1),
+	run: z.string().min(1).optional(),
+});
+const CHECKS_STATUS = z.object({
+	tasks: z.array(z.number().int().positive()),
+	since: z.number(),
 });
 const ANSWER = STEP.extend({ prompt: z.string(), value: z.unknown() });
 
@@ -80,6 +89,7 @@ export class ShipRunRoutes {
 		private readonly engine: ShipEngine,
 		composer: ShipComposer,
 		private readonly fixes: ShipFixes | null = null,
+		private readonly checks: ShipChecks | null = null,
 	) {
 		this.starting = new ShipStart(engine, composer);
 	}
@@ -310,6 +320,38 @@ export class ShipRunRoutes {
 				throw new RunError("send { task, text, target?, step?, link? }", 400);
 			}
 			return Response.json(await this.engine.note(idOf(request), body.data));
+		});
+
+	/** Starts the staging checks a ship step asks for: `splates ships checks`. */
+	readonly shipChecks = (request: Request): Promise<Response> =>
+		answered(async () => {
+			const checks = this.checks;
+			if (checks === null) {
+				throw new RunError("Agents are off on this server", 404);
+			}
+			const body = CHECKS.safeParse(await request.json().catch(() => null));
+			if (!body.success) {
+				throw new RunError("send { target, run? }", 400);
+			}
+			return Response.json(await checks.start(body.data.target, body.data.run));
+		});
+
+	/** Where the staging checks `shipChecks` answered stand. */
+	readonly shipChecksStatus = (request: Request): Promise<Response> =>
+		answered(async () => {
+			const checks = this.checks;
+			if (checks === null) {
+				throw new RunError("Agents are off on this server", 404);
+			}
+			const body = CHECKS_STATUS.safeParse(
+				await request.json().catch(() => null),
+			);
+			if (!body.success) {
+				throw new RunError("send { tasks, since }", 400);
+			}
+			return Response.json({
+				checks: await checks.status(body.data.tasks, body.data.since),
+			});
 		});
 
 	readonly shipRunFixRetry = (request: Request): Promise<Response> =>

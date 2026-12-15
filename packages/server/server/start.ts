@@ -9,6 +9,11 @@ import { TaskStore, Tasks } from "../board";
 import { type Config, loadConfig } from "../config";
 import { Conversations } from "../conversations";
 import { cannotReach, SYSTEM_STORES } from "../creds";
+import {
+	backfillDecisions,
+	DecisionsStore,
+	ReplicatedDecisionsLog,
+} from "../decisions";
 import { fail } from "../exit";
 import { Git } from "../git";
 import {
@@ -50,7 +55,7 @@ import {
 	workerSocketPath,
 } from "../workers";
 import { LoopWatch } from "./loop-watch";
-import { newest } from "./release";
+import { newest, RUNNING } from "./release";
 import type { SplatesDeps } from "./runtime-deps";
 import { type DevServer, dev, devPorts } from "./server";
 import { devServers } from "./servers";
@@ -358,9 +363,20 @@ async function start(
 	});
 	const worker = workers.local;
 	const { placement } = workers;
+	const decisions = await DecisionsStore.openDefault(ctx.fs, ctx.ps);
+	void backfillDecisions({
+		store: decisions,
+		home: splatesHome(ctx.ps),
+		fs: ctx.fs,
+		ps: ctx.ps,
+		log: ctx.log,
+	}).catch((error: unknown) => {
+		ctx.log.error(`initial decisions backfill failed: ${String(error)}`);
+	});
 	const generalRoot = `${splatesHome(ctx.ps)}/general`;
 	const general = new Conversations(`${generalRoot}/conversations`, roster, {
 		fs: ctx.fs,
+		decisions,
 		kimiHome:
 			ctx.ps.env("KIMI_CODE_HOME") ??
 			`${ctx.ps.env("HOME") ?? homedir()}/.kimi-code`,
@@ -399,6 +415,8 @@ async function start(
 							})
 						: [],
 	});
+	const checkout = new SourceCheckout(ctx.ps);
+	const running = (await checkout.version()) ?? RUNNING;
 	const server = await dev(
 		{ ...ctx, projects },
 		{
@@ -463,6 +481,10 @@ async function start(
 					health,
 					adherence,
 					outcomes,
+					decisions: new ReplicatedDecisionsLog(storage).mirror(
+						decisions,
+						ctx.log,
+					),
 					spend: { ledger: spend, prices: outcomes.prices },
 					readLimits: async (agent) =>
 						isAntigravity(agent)
@@ -498,8 +520,9 @@ async function start(
 			// and aliases are there.
 			shell: [ctx.ps.env("SHELL") ?? "/bin/sh", "-l"],
 			newest: () => newest(),
-			source: () => new SourceCheckout(ctx.ps).commit(),
-			stuck: () => new SourceCheckout(ctx.ps).stuck(),
+			running,
+			source: () => checkout.commit(),
+			stuck: () => checkout.stuck(),
 			unbuilt: ctx.ps.env(UNBUILT) !== undefined,
 			slot: slotOf(ctx.ps.env(SLOT) ?? ""),
 			servers: () => devServers(ctx),
@@ -528,6 +551,7 @@ async function start(
 			rejections.dispose();
 			loop.dispose();
 			await server.disposeAsync();
+			decisions.dispose();
 		},
 	};
 }

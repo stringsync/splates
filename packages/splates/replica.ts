@@ -1,6 +1,10 @@
 import { dirname } from "node:path";
 import { loadConfig } from "@splates/server/config";
 import { SYSTEM_STORES } from "@splates/server/creds";
+import {
+	DecisionsStore,
+	importProjectDecisions,
+} from "@splates/server/decisions";
 import { fail } from "@splates/server/exit";
 import { Projects } from "@splates/server/projects";
 import { FORMAT, ProjectHome, repository } from "@splates/server/records";
@@ -90,9 +94,13 @@ splatesReplica
 				format: FORMAT,
 				force: opts.force,
 			});
+			const restoredDecisions = await reindexRestoredDecisions(home, root, ctx);
 			ctx.log.info(
 				[
 					`restored ${done.values} record(s) and ${done.logs} log(s) from ${replica.name}, last caught up on ${done.host}`,
+					...(restoredDecisions > 0
+						? [`re-indexed ${restoredDecisions} decision(s) into decisions.db`]
+						: []),
 					...(done.replaced === null
 						? []
 						: [`the records here went aside as ${done.replaced}`]),
@@ -120,6 +128,20 @@ splatesReplica
 		const aside = await home.moveAside(opts.to);
 		ctx.log.info(`records left aside as ${aside}; the server is at ${opts.to}`);
 	});
+
+async function reindexRestoredDecisions(
+	home: ProjectHome,
+	root: string,
+	ctx: SplatesDeps,
+): Promise<number> {
+	const store = await DecisionsStore.openDefault(ctx.fs, ctx.ps);
+	try {
+		return await importProjectDecisions(await home.open(), root, store);
+	} finally {
+		store.dispose();
+		home.dispose();
+	}
+}
 
 async function mainTree(ctx: SplatesDeps): Promise<string> {
 	const { exitCode, stdout } = await ctx.ps.spawnCapture([

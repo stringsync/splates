@@ -37,6 +37,12 @@ When the user asks whether a fix is out or a release is due:
    dependency first), and what each release carries; the user ships them from
    the Ships page.
 
+## Staging checks
+
+A task a ship starts as a staging check verifies one merged change on the
+stage just released, while the ship waits. Follow
+[staging-checks.md](staging-checks.md), Running one.
+
 ## Ship-started tasks
 
 A task started by a ship belongs to that ship alone. Follow its mechanical

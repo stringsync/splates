@@ -46,6 +46,7 @@ import { blockerFlags } from "./blockers";
 import { splatesBoard } from "./board";
 import { splatesCard } from "./card";
 import { splatesCreds } from "./creds";
+import { splatesDecisions } from "./decisions";
 import {
 	effortIn,
 	folderOf,
@@ -775,6 +776,7 @@ splates
 splates
 	.mount("artifact", splatesArtifact)
 	.mount("card", splatesCard)
+	.mount("decisions", splatesDecisions)
 	.mount("task", splatesTask)
 	.mount("lane", splatesLane)
 	.mount("board", splatesBoard)

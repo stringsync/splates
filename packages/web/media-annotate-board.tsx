@@ -179,6 +179,7 @@ export function MediaAnnotateContent({
 }): JSX.Element {
 	const narrow = useNarrow();
 	const noteInput = useRef<HTMLInputElement>(null);
+	const hadInitialMarks = useRef(annotation.marks.length > 0);
 	const [looping, setLooping] = useState(false);
 	const { marks, tool, selected, draft, currentTime, duration, playing } =
 		useReactive(
@@ -438,6 +439,7 @@ export function MediaAnnotateContent({
 				marks={marks}
 				selected={selected}
 				narrow={narrow}
+				allowEmptyCommit={hadInitialMarks.current}
 				inputRef={noteInput}
 				onSelectMark={selectMark}
 				onCommit={() => void commit()}
@@ -1046,6 +1048,7 @@ function MediaNoteBar({
 	marks,
 	selected,
 	narrow,
+	allowEmptyCommit,
 	inputRef,
 	onSelectMark,
 	onCommit,
@@ -1054,21 +1057,25 @@ function MediaNoteBar({
 	marks: readonly MediaMark[];
 	selected: number | null;
 	narrow: boolean;
+	allowEmptyCommit: boolean;
 	inputRef: RefObject<HTMLInputElement | null>;
 	onSelectMark: (index: number) => void;
 	onCommit: () => void;
 }): JSX.Element {
 	const activeMark = selected !== null ? marks[selected] : undefined;
 	const noteValue = activeMark?.note ?? "";
-	const addLabel = narrow
-		? marks.length > 0
-			? `Add ${marks.length}`
-			: "Add"
-		: marks.length === 1
-			? "Add 1 note"
-			: marks.length > 1
-				? `Add ${marks.length} notes`
-				: "Add note";
+	const addLabel =
+		marks.length === 0 && allowEmptyCommit
+			? "Clear notes"
+			: narrow
+				? marks.length > 0
+					? `Add ${marks.length}`
+					: "Add"
+				: marks.length === 1
+					? "Add 1 note"
+					: marks.length > 1
+						? `Add ${marks.length} notes`
+						: "Add note";
 
 	return (
 		<section
@@ -1161,7 +1168,7 @@ function MediaNoteBar({
 					)}
 					<button
 						type="button"
-						disabled={marks.length === 0}
+						disabled={marks.length === 0 && !allowEmptyCommit}
 						onClick={onCommit}
 						className="shrink-0 rounded-full bg-[#ff1f8f] px-4 py-1.5 font-semibold text-sm text-white transition-opacity hover:bg-[#ff1f8f]/90 disabled:opacity-40"
 					>

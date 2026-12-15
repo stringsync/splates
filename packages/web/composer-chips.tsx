@@ -9,10 +9,12 @@ import { createContext, type JSX, use } from "react";
 import {
 	ATTACHMENT_REFERENCE,
 	attachmentNumber,
+	MEDIA_MARKUP_REFERENCE,
 	shelfOf,
 } from "./attachment-chips";
 import { AttachmentMenu } from "./attachment-menu";
 import { DirectiveChip } from "./directives";
+import { MediaMarkupChip } from "./media-note-chips";
 import {
 	NAMING,
 	type Named,
@@ -30,7 +32,7 @@ import {
  * and an `[SPLATES ...]` directive as itself.
  */
 export function serialize(item: TriggerItem): string {
-	if (item.type === "attachment") {
+	if (item.type === "attachment" || item.type === "media-markup") {
 		return `[${item.id}]`;
 	}
 	const sign =
@@ -52,7 +54,7 @@ export function serialize(item: TriggerItem): string {
 let referencesPattern: RegExp | undefined;
 function references(): RegExp {
 	referencesPattern ??= new RegExp(
-		`${DIRECTIVES.source}|${NAMING.source}|${ATTACHMENT_REFERENCE.source}`,
+		`${DIRECTIVES.source}|${NAMING.source}|${ATTACHMENT_REFERENCE.source}|${MEDIA_MARKUP_REFERENCE.source}`,
 		"gu",
 	);
 	return referencesPattern;
@@ -104,7 +106,15 @@ export function chipFormatter(named: Named): Unstable_DirectiveFormatter {
 			const segments: Segment[] = [];
 			let at = 0;
 			for (const found of text.matchAll(references())) {
-				const [whole, before = "", sign, called = "", attachment] = found;
+				const [
+					whole,
+					before = "",
+					sign,
+					called = "",
+					attachment,
+					,
+					mediaMarkup,
+				] = found;
 				if (attachment !== undefined) {
 					if (found.index > at) {
 						segments.push({ kind: "text", text: text.slice(at, found.index) });
@@ -114,6 +124,19 @@ export function chipFormatter(named: Named): Unstable_DirectiveFormatter {
 						type: "attachment",
 						id: attachment,
 						label: attachment,
+					});
+					at = found.index + whole.length;
+					continue;
+				}
+				if (mediaMarkup !== undefined) {
+					if (found.index > at) {
+						segments.push({ kind: "text", text: text.slice(at, found.index) });
+					}
+					segments.push({
+						kind: "mention",
+						type: "media-markup",
+						id: mediaMarkup,
+						label: mediaMarkup,
 					});
 					at = found.index + whole.length;
 					continue;
@@ -179,6 +202,9 @@ function Chip({
 	}
 	if (directiveType === "attachment") {
 		return <AttachedChip name={directiveId} />;
+	}
+	if (directiveType === "media-markup") {
+		return <MediaMarkupChip name={directiveId} />;
 	}
 	if (directiveType === "conversation") {
 		return <NamedChip named={{ conversation: directiveId }} />;

@@ -27,7 +27,12 @@ import {
 	useState,
 } from "react";
 import remarkGfm from "remark-gfm";
-import { attachmentIn } from "#web/attachment-chips.tsx";
+import {
+	ATTACHMENT_CHIP,
+	attachmentIn,
+	MediaChipFace,
+	mediaMarkupIn,
+} from "#web/attachment-chips.tsx";
 import { TooltipIconButton } from "#web/components/assistant-ui/elements/tooltip-icon-button.tsx";
 import { Button } from "#web/components/ui/button.tsx";
 import {
@@ -404,6 +409,14 @@ const defaultComponents = memoizeMarkdownComponents({
 		const attachment = attachmentIn(props.href);
 		if (attachment !== null) {
 			return <SentAttachmentChip placed={attachment} />;
+		}
+		const mediaMarkup = mediaMarkupIn(props.href);
+		if (mediaMarkup !== null) {
+			return (
+				<span className={ATTACHMENT_CHIP}>
+					<MediaChipFace {...mediaMarkup} />
+				</span>
+			);
 		}
 		return (
 			<a

@@ -9,6 +9,7 @@ import { aborts } from "core/abort";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useAdapters } from "./adapters";
 import { UploadCancelledError } from "./api";
+import { mediaMarkupName } from "./attachment-chips";
 import type { ReplySendOptions } from "./card-reply";
 import {
 	filesOf,
@@ -27,6 +28,7 @@ import { type ConversationFeed, SEEN } from "./conversation-feed";
 import type { Drafts } from "./drafts";
 import {
 	formatMediaNotesForMessage,
+	groupPendingMediaNotes,
 	pendingMediaNotes,
 } from "./media-annotation";
 import { SEND_TIMEOUT, type Sending } from "./sending";
@@ -166,11 +168,28 @@ export function useThreadRuntime(
 		(message: AppendMessage) => {
 			const files = filesOf(message);
 			const text = said(message);
-			const pending = pendingMediaNotes.take(notesKey);
+			const pending = pendingMediaNotes
+				.take(notesKey)
+				.filter(
+					(each) =>
+						each.attachmentFile === undefined ||
+						files.includes(each.attachmentFile),
+				);
 			const imageCount = files.filter((file) =>
 				SEEN.includes(file.type),
 			).length;
-			const formatted = formatMediaNotesForMessage(pending, imageCount);
+			const chipLabels = new Map<string, string>();
+			for (const group of groupPendingMediaNotes(pending)) {
+				const chip = mediaMarkupName(group.kind, group.at - 1);
+				if (text.includes(`[${chip}]`)) {
+					chipLabels.set(group.groupKey, chip);
+				}
+			}
+			const formatted = formatMediaNotesForMessage(
+				pending,
+				imageCount,
+				chipLabels,
+			);
 			const allFiles = [...files, ...formatted.files];
 			const combined = [text, formatted.text]
 				.filter((each) => each !== "")

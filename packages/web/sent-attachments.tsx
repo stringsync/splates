@@ -139,7 +139,7 @@ export function SentAttachmentChip({
 				title: attachment.name,
 				url: attachment.src,
 			});
-			if (notes.length > 0) {
+			if (notes !== null && notes.length > 0) {
 				composer?.addMediaNotes?.(notes);
 			}
 			return;

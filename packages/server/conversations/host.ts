@@ -11,6 +11,7 @@ import type {
 	InlineMediaScanOptions,
 } from "../artifacts";
 import type { JudgeFor } from "../autopick";
+import type { DecisionRecorder } from "../decisions";
 import type { Reach } from "../projects";
 import type { Storage } from "../storage";
 import type { LocalMediaStore } from "../uploads";
@@ -150,6 +151,8 @@ export interface ConversationDeps {
 	lift?: Lift | null;
 	/** Decision model for checking outgoing Plan and Question cards; null skips the check. */
 	judge?: JudgeFor | null;
+	/** Permanent prior-art index where answered question and plan cards are recorded; null skips recording. */
+	decisions?: DecisionRecorder | null;
 	/** Whether `path` is already owned by project storage and needs no copy. */
 	ownsMedia?: (path: string) => boolean;
 	/** Whether `task` has an active merge under way (rebase, checks, gate, or landing). */

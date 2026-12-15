@@ -10,6 +10,10 @@ import {
 } from "../artifacts";
 import { encodeTask } from "../board";
 import { ARTIFACT_LIMITS } from "../config";
+import {
+	type DecisionRecorder,
+	extractFinishedTaskDecisions,
+} from "../decisions";
 import type { Collection, Storage } from "../storage";
 import {
 	FINISHED_KEY,
@@ -38,6 +42,8 @@ export class Finished {
 	private readonly mediaRetentionMs: number;
 	private readonly mediaCapacity: number;
 	private readonly now: () => number;
+	private readonly decisions: DecisionRecorder | null;
+	private readonly project: string | null;
 	/** What `list` last read, keyed by `<id>-<ms>`, synced against storage on each `list`. */
 	readonly #byKey = new Map<string, FinishedTask>();
 	/** Sorted view of `#byKey`, cleared whenever `#byKey` changes. */
@@ -70,6 +76,8 @@ export class Finished {
 			opts.mediaRetentionMs ?? FINISHED_MEDIA_RETENTION_MS;
 		this.mediaCapacity = opts.mediaCapacity ?? FINISHED_MEDIA_CAPACITY;
 		this.now = opts.now ?? (() => new SystemWallClock().now());
+		this.decisions = opts.decisions ?? null;
+		this.project = opts.project ?? null;
 	}
 
 	/**
@@ -97,6 +105,23 @@ export class Finished {
 			const { plan: _, ...savedFacts } = saved;
 			this.#byKey.set(key, savedFacts);
 			this.#listed = null;
+		}
+		if (this.decisions !== null && plan.trim() !== "") {
+			try {
+				const extracted = extractFinishedTaskDecisions({
+					project: this.project ?? "unknown",
+					key,
+					task: finished.task,
+					endedAt: finished.endedAt,
+					planText: plan,
+				});
+				if (extracted.length > 0) {
+					this.decisions.record(extracted);
+					await this.decisions.flush?.();
+				}
+			} catch {
+				// Recording prior art is best-effort and never blocks task completion.
+			}
 		}
 		// Anchor expiration at the recorded task's end time so historical test
 		// timestamps do not immediately expire the record just written.
@@ -397,7 +422,7 @@ export class Finished {
 			heldByName.set(basename(path), path);
 		}
 
-		// 1. Copy attached paths named in the plan (including bare paths in text).
+		// Bare paths in text are preserved alongside markdown embeds so links stay valid after the worktree goes.
 		for (const named of new Set(plan.match(PATH) ?? [])) {
 			if (!attached(named)) {
 				continue;
@@ -592,6 +617,10 @@ interface FinishedOptions {
 	mediaCapacity?: number;
 	/** Clock source for retention sweeps; defaults to `Date.now`. */
 	now?: () => number;
+	/** Permanent prior-art index where finished task `Decision:` bullets are recorded. */
+	decisions?: DecisionRecorder | null;
+	/** Project root path tagged on captured task decisions. */
+	project?: string;
 }
 
 /** Options for `Finished.sweep`. */

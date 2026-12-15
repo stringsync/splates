@@ -2,7 +2,13 @@ import { repository } from "@splates/server/records";
 import type { SplatesDeps } from "@splates/server/server";
 import { cli } from "core/cmd";
 import { z } from "zod";
-import { noteOnRun, retryStep, shipRunsText, shipRunText } from "./ship-runs";
+import {
+	noteOnRun,
+	retryStep,
+	runChecks,
+	shipRunsText,
+	shipRunText,
+} from "./ship-runs";
 
 /**
  * `splates ships`: the ship runs this project kept, read from their files,
@@ -87,4 +93,30 @@ splatesShips
 	})
 	.action(async (opts, ctx) => {
 		ctx.log.info(await noteOnRun(ctx, opts));
+	});
+
+splatesShips
+	.command("checks")
+	.description(
+		"for a ship step, never by hand: start the staging checks of a target the ship under way just released (board tasks added with `task add --staging-check <target>` whose change the release carries), each as an agent of that ship, and wait until every one has passed. Exits non-zero, failing the step and so stopping the ship, when a check failed or --timeout passed with one unfinished; those stay on the board for the next ship. Passes at once when there are none",
+	)
+	.use(repository({ needs: "read" }))
+	.arg("target", z.string(), {
+		description: "the ship target whose release is checked, as app-staging",
+	})
+	.option("timeout", z.string(), {
+		default: "10m",
+		description: "how long the checks have to pass, as 10m or 1h",
+	})
+	.option("run", z.string(), {
+		default: "",
+		description:
+			"the run's id (default: the one ship under way that ships the target)",
+	})
+	.option("dev", z.string(), {
+		default: "",
+		description: "the splates server URL",
+	})
+	.action(async (opts, ctx) => {
+		ctx.log.info(await runChecks(ctx, opts));
 	});

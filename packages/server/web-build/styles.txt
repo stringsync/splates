@@ -1384,6 +1384,9 @@
   .max-h-32 {
     max-height: calc(var(--spacing) * 32);
   }
+  .max-h-40 {
+    max-height: calc(var(--spacing) * 40);
+  }
   .max-h-48 {
     max-height: calc(var(--spacing) * 48);
   }
@@ -1666,9 +1669,6 @@
   .w-\[22px\] {
     width: 22px;
   }
-  .w-\[34px\] {
-    width: 34px;
-  }
   .w-\[36\%\] {
     width: 36%;
   }
@@ -1677,6 +1677,9 @@
   }
   .w-\[54px\] {
     width: 54px;
+  }
+  .w-\[300px\] {
+    width: 300px;
   }
   .w-\[calc\(100\%\+0\.75rem\)\] {
     width: calc(100% + 0.75rem);
@@ -2738,9 +2741,6 @@
     @supports (color: color-mix(in lab, red, red)) {
       border-color: color-mix(in oklab, var(--border) 80%, transparent);
     }
-  }
-  .border-current {
-    border-color: currentcolor;
   }
   .border-destructive {
     border-color: var(--destructive);
@@ -4226,6 +4226,9 @@
   }
   .stroke-\[2\] {
     stroke-width: 2;
+  }
+  .stroke-\[3\] {
+    stroke-width: 3;
   }
   .object-contain {
     object-fit: contain;
@@ -6351,12 +6354,6 @@
   }
   :is(:where(.group\/collapsible-content):where([data-state="closed"], [data-closed]:not([data-closed="false"])) .group-data-closed\/collapsible-content\:slide-out-to-top-4) {
     --tw-exit-translate-y: calc(4*var(--spacing)*-1);
-  }
-  :is(:where(.peer):checked ~ .peer-checked\:justify-end) {
-    justify-content: flex-end;
-  }
-  :is(:where(.peer):checked ~ .peer-checked\:bg-success) {
-    background-color: var(--success);
   }
   :is(:where(.peer):disabled ~ .peer-disabled\:cursor-not-allowed) {
     cursor: not-allowed;

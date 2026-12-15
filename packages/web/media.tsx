@@ -122,7 +122,7 @@ export function Gallery({
 			url: item.url,
 			duration,
 		});
-		if (notes.length > 0) {
+		if (notes !== null && notes.length > 0) {
 			composer.addMediaNotes(notes);
 		}
 	};

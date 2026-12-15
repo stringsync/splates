@@ -68,6 +68,7 @@ export type {
 	Landed,
 	LandedBlocker,
 	QueuedBy,
+	StagingCheck,
 	Task,
 	TaskRecord,
 	TaskStage,

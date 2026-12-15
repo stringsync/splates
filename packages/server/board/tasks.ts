@@ -108,6 +108,7 @@ export class Tasks {
 			origin,
 			scope,
 			closesOn,
+			stagingCheck,
 		}: TaskNew = {},
 	): Promise<Task> {
 		const words = wording(subject, text);
@@ -146,6 +147,7 @@ export class Tasks {
 				...(origin === undefined ? {} : { origin }),
 				...(scope === undefined ? {} : { scope }),
 				...(closesOn === undefined ? {} : { closesOn }),
+				...(stagingCheck === undefined ? {} : { stagingCheck }),
 			};
 			const task = await this.save(
 				assigned(
@@ -391,6 +393,17 @@ export class Tasks {
 		change: (state: TaskRecord) => TaskRecord,
 	): Promise<Task> {
 		return this.locked(async () => this.save(change(await this.state(id))));
+	}
+
+	/**
+	 * Marks task `id` as started by step `ship.step` of ship run `ship.run`, so
+	 * that run shows it among its agents and nothing else starts it.
+	 */
+	async takeForShip(
+		id: number,
+		ship: { run: string; step: string },
+	): Promise<Task> {
+		return this.revise(id, (state) => ({ ...state, ship }));
 	}
 
 	/**

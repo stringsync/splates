@@ -16,7 +16,10 @@ could change the user's decision.
   Start every bullet with its action in bold, a few words the user can scan
   alone (`- **Retry a failed scan three times** with backoff.`), then the
   specifics in plain text; the card draws them as rows. A call that could
-  go either way is a question with your pick, not a bullet.
+  go either way is a question with your pick, not a bullet. When the work
+  will leave a [staging check](staging-checks.md), name it in a bullet
+  (`- **Leave a staging check** that <what it verifies>.`), so the user can
+  drop it.
 - `**Tags:**` one `- <Tag>: <why>` bullet per line, plain text (no bold on
   `<Tag>`, no `Undo:` / `Size:` / `Invasiveness:` / `Area:` / `Watch out:`
   category prefix, and never comma-separated), each with a short reason,
@@ -48,9 +51,13 @@ what changed, not how. The example below shows the shape.
 
 Put ordinary questions in the plan card, using the picks and waiting rules in
 [Questions](questions.md). Ask a decision that changes the whole plan first
-in its own turn, then plan from the answer. Which settled, reversible,
-non-visual, bounded changes skip the plan (and which tags still require one) is
-the Exception in SKILL.md, step 2.
+in its own turn. Once the user's answer settles what to build, go straight to
+building; do not follow up with a redundant Plan card unless the change is
+complex or risky, or there is remaining contention, an issue, or another open
+question. A Plan card is not mandatory; use it when it genuinely helps review
+a complex or risky change. Which settled, reversible, non-visual, bounded
+changes skip the plan (and which tags still require one) is the Exception in
+SKILL.md, step 2.
 
 **Before you write one, decide whether it needs a picture.** Any visible
 frontend change, and any backend change across several services, tables or

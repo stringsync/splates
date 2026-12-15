@@ -28,20 +28,31 @@ import {
 	PASTE_COMMAND,
 	REMOVE_TEXT_COMMAND,
 } from "lexical";
-import { useEffect } from "react";
-import { attachmentNumber, type Placed, shelfOf } from "./attachment-chips";
+import { useEffect, useRef } from "react";
+import {
+	attachmentNumber,
+	mediaMarkupNumber,
+	type Placed,
+	type PlacedMedia,
+	shelfOf,
+} from "./attachment-chips";
 import { AttachmentChips } from "./composer-editor";
+import { usePendingMediaNotes } from "./media-note-chips";
 
 /**
  * Makes each chip one unit for the keyboard, and keeps composer attachments
- * in step when any edit removes their chips: an arrow key steps the caret over
- * the whole chip, Backspace, Delete or a mobile character delete takes an
- * adjacent chip out, and deleting, cutting or replacing over chips unattaches
- * their files and renumbers the rest.
+ * and marked-up media notes in step when any edit removes their chips: an
+ * arrow key steps the caret over the whole chip, Backspace, Delete or a mobile
+ * character delete takes an adjacent chip out, and deleting, cutting or
+ * replacing over chips removes their backing attachment or markup and
+ * renumbers the rest.
  */
 export function ChipKeysPlugin(): null {
 	const [editor] = useLexicalComposerContext();
 	const aui = useAui();
+	const { removeGroup } = usePendingMediaNotes();
+	const removeMedia = useRef(removeGroup);
+	removeMedia.current = removeGroup;
 	useEffect(() => {
 		const arrow = (backward: boolean) => (event: KeyboardEvent) => {
 			if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) {
@@ -66,8 +77,19 @@ export function ChipKeysPlugin(): null {
 				return false;
 			}
 			event?.preventDefault();
-			const placed = attachmentNumber(chip.getDirectiveItem().id);
-			if (chip.getDirectiveItem().type !== "attachment" || placed === null) {
+			const item = chip.getDirectiveItem();
+			if (item.type === "media-markup") {
+				const media = mediaMarkupNumber(item.id);
+				if (media === null) {
+					chip.remove();
+					return true;
+				}
+				new AttachmentChips(editor).forgetMedia(media);
+				removeMedia.current(media.kind, media.at);
+				return true;
+			}
+			const placed = attachmentNumber(item.id);
+			if (item.type !== "attachment" || placed === null) {
 				chip.remove();
 				return true;
 			}
@@ -149,25 +171,36 @@ export function ChipKeysPlugin(): null {
 					if (!tags.has(USER_EDIT_TAG)) {
 						return;
 					}
-					const dropped = droppedAttachments(prevEditorState, editorState);
-					if (dropped.length === 0) {
-						return;
-					}
-					const state = aui.composer.getState().attachments;
-					const ids = dropped.flatMap(({ shelf, at }) => {
-						const found = state.filter((each) => shelfOf(each.type) === shelf)[
-							at - 1
-						];
-						return found === undefined ? [] : [found.id];
-					});
 					const chips = new AttachmentChips(editor);
-					for (const placed of [...dropped].sort(
-						(one, other) => other.at - one.at,
-					)) {
-						chips.forget(placed);
+					const dropped = droppedAttachments(prevEditorState, editorState);
+					if (dropped.length > 0) {
+						const state = aui.composer.getState().attachments;
+						const ids = dropped.flatMap(({ shelf, at }) => {
+							const found = state.filter(
+								(each) => shelfOf(each.type) === shelf,
+							)[at - 1];
+							return found === undefined ? [] : [found.id];
+						});
+						for (const placed of [...dropped].sort(
+							(one, other) => other.at - one.at,
+						)) {
+							chips.forget(placed);
+						}
+						for (const id of ids) {
+							void aui.composer.attachment({ id }).remove();
+						}
 					}
-					for (const id of ids) {
-						void aui.composer.attachment({ id }).remove();
+					const droppedMedia = droppedMediaMarkups(
+						prevEditorState,
+						editorState,
+					);
+					if (droppedMedia.length > 0) {
+						for (const placed of [...droppedMedia].sort(
+							(one, other) => other.at - one.at,
+						)) {
+							chips.forgetMedia(placed);
+							removeMedia.current(placed.kind, placed.at);
+						}
 					}
 				},
 			),
@@ -200,6 +233,38 @@ function placedIn(state: EditorState): Placed[] {
 			.filter((node) => node.getDirectiveItem().type === "attachment")
 			.flatMap((node) => {
 				const placed = attachmentNumber(node.getDirectiveItem().id);
+				return placed === null ? [] : [placed];
+			}),
+	);
+}
+
+/** Media markups named by chips in `before` that have no chip left in `after`. */
+function droppedMediaMarkups(
+	before: EditorState,
+	after: EditorState,
+): PlacedMedia[] {
+	const kept = new Set(
+		placedMediaIn(after).map(({ kind, at }) => `${kind}:${at}`),
+	);
+	const seen = new Set<string>();
+	return placedMediaIn(before).filter(({ kind, at }) => {
+		const key = `${kind}:${at}`;
+		if (kept.has(key) || seen.has(key)) {
+			return false;
+		}
+		seen.add(key);
+		return true;
+	});
+}
+
+function placedMediaIn(state: EditorState): PlacedMedia[] {
+	return state.read(() =>
+		$dfs()
+			.map(({ node }) => node)
+			.filter($isDirectiveNode)
+			.filter((node) => node.getDirectiveItem().type === "media-markup")
+			.flatMap((node) => {
+				const placed = mediaMarkupNumber(node.getDirectiveItem().id);
 				return placed === null ? [] : [placed];
 			}),
 	);

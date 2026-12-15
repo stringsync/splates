@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required in every splates repository, including read-only conversations, quick code checks, comparing options, answering questions, showing images, video, audio, or artifacts for review, and ending fulfilled work with a Done card. Covers task worktrees, plans, reply cards, queues, signals, verification and merging."
-version: 2.10.0
+version: 2.11.0
 ---
 
 # Using splates
@@ -70,10 +70,10 @@ For board work, grooming, or a request spanning deliverables, read [the queue wo
      1. **Reversible:** `git revert` undoes everything (no schema, stored
         state, record interpretation/retention change, or external side
         effect).
-     2. **Settled and precedented:** the ask or a `Settled:` block in the task
-        detail settles behavior, or the change copies an established repo
-        pattern (including typos, localized bug fixes, and compiler-checked
-        renames).
+     2. **Settled and precedented:** the ask, an answered question card, or a
+        `Settled:` block in the task detail settles behavior, or the change
+        copies an established repo pattern (including typos, localized bug
+        fixes, and compiler-checked renames).
      3. **Non-visual or settled visual:** no UI layout, styling, copy, or UX
         feel, unless a `Settled:` block (with its approved mock) covers the
         look and behavior; settled UI merges autonomously once checks and
@@ -84,6 +84,13 @@ For board work, grooming, or a request spanning deliverables, read [the queue wo
      Changes carrying `Cleanup`, `One-way`, `Invasive`, `Complex`, `Breaking`,
      `Security`, `Paid`, or any UI/visual choice a `Settled:` block does not
      cover still require a Plan card.
+   - **After an answered question card:** a Plan card is not mandatory. When
+     the user's answer to a question card already settles and approves the
+     change, build directly instead of posting a redundant Plan card to ask
+     for approval twice. Follow up with a Plan card only when the change is
+     complex or risky (`Cleanup`, `One-way`, `Invasive`, `Breaking`,
+     `Security`, `Paid`), or when contention, a new issue, or another open
+     question remains.
    - **Settled scope that grows:** a choice the `Settled:` block does not
      cover becomes a queued `Design:` task, not a question in this task.
    - **Visuals:** for any UI change or visual choice not settled, build mockups eagerly
@@ -103,7 +110,11 @@ For board work, grooming, or a request spanning deliverables, read [the queue wo
    purely visual UI are reviewed, screenshotted or covered by existing
    tests instead, and never prompt an eval (only the user starts one).
    When no test can observe the behavior (timing, outside services), say
-   why under `## Verification`.
+   why under `## Verification`. When only a deployed stage can show it (real
+   cloud services, infrastructure, deploy configuration), or the user asks to
+   check it in staging, leave a staging check as
+   [references/staging-checks.md](references/staging-checks.md) says; dev
+   stays first, so leave none for what a test or dev run proves.
 
    **Run scoped checks** (`bun test --changed`, specific test files,
    `bin/mono test --since main`, `bin/mono fix`); the merge gate runs the

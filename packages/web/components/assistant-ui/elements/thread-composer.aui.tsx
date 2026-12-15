@@ -19,7 +19,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { ForgetAttachment } from "#web/attachment-chips.tsx";
+import { ForgetAttachment, ForgetMediaMarkup } from "#web/attachment-chips.tsx";
 import { ChipKeysPlugin } from "#web/chip-keys.tsx";
 import { ComposerAddAttachment } from "#web/components/assistant-ui/elements/attachment.aui.tsx";
 import { ThreadExtrasContext } from "#web/components/assistant-ui/elements/thread-context.aui.ts";
@@ -48,6 +48,7 @@ import {
 	ChipWriterPlugin,
 	focusComposer,
 	KeyboardDownOnTouchPlugin,
+	MediaMarkupChipsPlugin,
 	PasteFilesPlugin,
 	TypedDirectivesPlugin,
 	useSlashFocusesComposer,
@@ -58,10 +59,7 @@ import { DictationNotice, DictationStatus } from "#web/dictation-status.tsx";
 import { distinctNames } from "#web/file-chip.tsx";
 import { useTouch } from "#web/hooks/use-touch.ts";
 import { cn } from "#web/lib/utils.ts";
-import {
-	MediaNoteChips,
-	usePendingMediaNotes,
-} from "#web/media-note-chips.tsx";
+import { usePendingMediaNotes } from "#web/media-note-chips.tsx";
 import { filesIn, NamedContext } from "#web/mentioned.tsx";
 import { PendingSpinner, useShowPending } from "#web/pending.tsx";
 
@@ -129,31 +127,33 @@ export const Composer: FC<{ autoFocus: boolean }> = ({ autoFocus }) => {
 					/>
 				}
 			>
-				<MediaNoteChips />
-				<ForgetAttachment value={(at) => writer.current?.forget(at)}>
-					<FileNames value={names}>
-						<LexicalComposerInput
-							placeholder={placeholder}
-							className="aui-composer-input caret-primary relative max-h-48 min-h-10 min-w-0 basis-full pointer-coarse:max-h-32 bg-transparent px-2.5 text-base leading-6 [&_.aui-lexical-input]:min-h-10 [&_.aui-lexical-input]:py-2 [&_.aui-lexical-input]:outline-none [&_.aui-lexical-placeholder]:pointer-events-none [&_.aui-lexical-placeholder]:absolute [&_.aui-lexical-placeholder]:top-2 [&_.aui-lexical-placeholder]:left-2.5 [&_.aui-lexical-placeholder]:text-muted-foreground/60"
-							autoFocus={autoFocus}
-							submitMode={touch ? "none" : "enter"}
-							aria-label="Message input"
-							formatter={formatter}
-							directiveChip={ComposerChip}
-							directivePluginProps={{
-								onDirectiveSelect: () => writer.current?.space(),
-							}}
-						>
-							<ChipWriterPlugin writer={writer} />
-							<PasteFilesPlugin />
-							<AttachmentChipsPlugin />
-							<ChipKeysPlugin />
-							<TypedDirectivesPlugin />
-							<KeyboardDownOnTouchPlugin />
-							<CaretInPlacePlugin />
-						</LexicalComposerInput>
-					</FileNames>
-				</ForgetAttachment>
+				<ForgetMediaMarkup value={(at) => writer.current?.forgetMedia(at)}>
+					<ForgetAttachment value={(at) => writer.current?.forget(at)}>
+						<FileNames value={names}>
+							<LexicalComposerInput
+								placeholder={placeholder}
+								className="aui-composer-input caret-primary relative max-h-48 min-h-10 min-w-0 basis-full pointer-coarse:max-h-32 bg-transparent px-2.5 text-base leading-6 [&_.aui-lexical-input]:min-h-10 [&_.aui-lexical-input]:py-2 [&_.aui-lexical-input]:outline-none [&_.aui-lexical-placeholder]:pointer-events-none [&_.aui-lexical-placeholder]:absolute [&_.aui-lexical-placeholder]:top-2 [&_.aui-lexical-placeholder]:left-2.5 [&_.aui-lexical-placeholder]:text-muted-foreground/60"
+								autoFocus={autoFocus}
+								submitMode={touch ? "none" : "enter"}
+								aria-label="Message input"
+								formatter={formatter}
+								directiveChip={ComposerChip}
+								directivePluginProps={{
+									onDirectiveSelect: () => writer.current?.space(),
+								}}
+							>
+								<ChipWriterPlugin writer={writer} />
+								<PasteFilesPlugin />
+								<AttachmentChipsPlugin />
+								<MediaMarkupChipsPlugin />
+								<ChipKeysPlugin />
+								<TypedDirectivesPlugin />
+								<KeyboardDownOnTouchPlugin />
+								<CaretInPlacePlugin />
+							</LexicalComposerInput>
+						</FileNames>
+					</ForgetAttachment>
+				</ForgetMediaMarkup>
 				<ComposerAction />
 			</ComposerPrimitive.AttachmentDropzone>
 		</ComposerPrimitive.Root>

@@ -11,6 +11,16 @@ cheap, so when in doubt, ask: the page shows your questions as a card with
 your pick already chosen, the user answers with a tap, and you end your turn
 and wait for that answer before building on it (SKILL.md, step 5).
 
+**Check prior decisions before asking.** Before posting an ordinary question
+card, run `splates decisions search "<keywords or question>"` (add `--all` to
+weigh other projects equally) to check past user decisions on similar calls:
+- If a clear, recent precedent settles a **reversible** call, follow it
+  instead of asking and record a `Decision:` bullet in `SPLATES.md` citing
+  the precedent's date and task.
+- For risky or hard-to-reverse calls, fresh visual/mockup choices, or weak or
+  conflicting precedents, still ask, using the retrieved prior art to pick a
+  sharper `(chosen)` default.
+
 Keep a proposal's ordinary questions in its [plan card](proposing.md)
 (`## 📝 Plan: <title>`). Standalone questions go in one
 questions card. This holds with or without an open task.

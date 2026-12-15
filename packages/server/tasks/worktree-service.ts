@@ -5,6 +5,7 @@ import { Attachments, ownsConversationAttached } from "../artifacts";
 import { TaskStore } from "../board";
 import type { Config } from "../config";
 import { capturedMedia, type Entry } from "../conversations";
+import type { DecisionRecorder } from "../decisions";
 import type { Git, GitResult } from "../git";
 import { limited, READ_CONCURRENCY } from "../limited";
 import { ranWith } from "../models";
@@ -95,6 +96,8 @@ export class WorktreeService {
 				planRetentionMs: config.finishedRetentionMs,
 				mediaRetentionMs: config.finishedMediaRetentionMs,
 				mediaCapacity: config.finishedMediaCapacity,
+				decisions: opts.decisions ?? null,
+				project: git.root,
 			},
 		);
 	}
@@ -619,6 +622,8 @@ interface WorktreeServiceOptions {
 	outcomes?: Outcomes;
 	/** How closely conversations follow the skill, which an ending's findings read. */
 	adherence?: Adherence;
+	/** Permanent prior-art index where finished task `Decision:` bullets are recorded. */
+	decisions?: DecisionRecorder;
 	/**
 	 * The numbered records: pass the list of tasks' own so neither undoes
 	 * the other's writes. One of its own by default.

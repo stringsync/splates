@@ -1339,6 +1339,12 @@ export async function dev(
 					"/api/ship/runs/:id/fix-retry": {
 						POST: scoped((project) => project.shipRunFixRetry),
 					},
+					"/api/ship/checks": {
+						POST: scoped((project) => project.shipChecks),
+					},
+					"/api/ship/checks/status": {
+						POST: scoped((project) => project.shipChecksStatus),
+					},
 					"/api/finished": scoped((project) => project.finishedTasks),
 					"/api/merge-estimates": scoped((project) => project.mergeEstimates),
 					"/api/quarantined": scoped((project) => project.quarantined),

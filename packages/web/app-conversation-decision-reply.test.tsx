@@ -133,12 +133,16 @@ describe("App's plan decision replies", () => {
 		const reviewBox = view.getByRole("radio", {
 			name: "Approve & review",
 		}) as HTMLInputElement;
-		const archiveBox = view.getByRole("switch", {
+		const archiveBox = view.getByRole("checkbox", {
 			name: "Archive after merge",
 		}) as HTMLInputElement;
 		expect(approve.checked).toBe(false);
 		expect(reviewBox.checked).toBe(false);
 		expect(archiveBox.checked).toBe(true);
+		const replyLabel = view
+			.getByRole("radio", { name: "Reply only" })
+			.closest("label");
+		expect(replyLabel?.className).not.toContain("text-warning");
 		expect(view.queryByRole("button", { name: "Not yet" })).toBeNull();
 
 		await act(async () => fireEvent.click(approve));
@@ -146,7 +150,6 @@ describe("App's plan decision replies", () => {
 		expect(reviewBox.checked).toBe(false);
 		expect(archiveBox.checked).toBe(true);
 
-		// Advancing to Review & send shows Approve & archive and sends archiveAfterMerge=true.
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: /^Next$/ })),
 		);
@@ -183,7 +186,7 @@ describe("App's plan decision replies", () => {
 		const merge = view.getByRole("radio", {
 			name: "Approve & merge",
 		}) as HTMLInputElement;
-		const archive = view.getByRole("switch", {
+		const archive = view.getByRole("checkbox", {
 			name: "Archive after merge",
 		}) as HTMLInputElement;
 		const select = async (element: HTMLElement) =>
@@ -285,10 +288,13 @@ describe("App's plan decision replies", () => {
 		const approveBox = view.getByRole("radio", {
 			name: "Approve & review",
 		}) as HTMLInputElement;
-		const archiveBox = view.getByRole("switch", {
+		const archiveBox = view.getByRole("checkbox", {
 			name: "Archive after merge",
 		}) as HTMLInputElement;
 		expect(approveBox.checked).toBe(true);
+		expect(approveBox.closest("label")?.className).not.toContain(
+			"text-success",
+		);
 		expect(archiveBox.checked).toBe(true);
 		expect(archiveBox.disabled).toBe(false);
 
@@ -327,7 +333,7 @@ describe("App's plan decision replies", () => {
 		const review = view.getByRole("radio", {
 			name: "Approve & review",
 		}) as HTMLInputElement;
-		const archiveBox = view.getByRole("switch", {
+		const archiveBox = view.getByRole("checkbox", {
 			name: "Archive after merge",
 		}) as HTMLInputElement;
 		expect(merge.disabled).toBe(true);

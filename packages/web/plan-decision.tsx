@@ -168,14 +168,18 @@ export function PlanDecision({
 											: "cursor-pointer hover:bg-foreground/[0.035]",
 										selected &&
 											(value === "reply"
-												? "border-warning/35 bg-warning/[0.06] text-warning hover:border-warning/50 hover:bg-warning/[0.06]"
-												: "border-success/50 bg-success/10 text-success hover:bg-success/15"),
+												? "border-warning/35 bg-warning/[0.06] hover:border-warning/50 hover:bg-warning/[0.06]"
+												: "border-success/50 bg-success/10 hover:bg-success/15"),
 									)}
 								>
 									<Icon
 										className={cn(
 											"size-[18px] shrink-0",
-											!selected && "text-muted-foreground",
+											selected
+												? value === "reply"
+													? "text-warning"
+													: "text-success"
+												: "text-muted-foreground",
 										)}
 									/>
 									<span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -206,7 +210,12 @@ export function PlanDecision({
 											className={cn(
 												"size-4 shrink-0 rounded-full",
 												selected
-													? "border-[5px] border-current"
+													? cn(
+															"border-[5px]",
+															value === "reply"
+																? "border-warning"
+																: "border-success",
+														)
 													: "border-[1.5px] border-muted-foreground/60",
 											)}
 										/>
@@ -215,32 +224,29 @@ export function PlanDecision({
 							);
 						})}
 					</div>
-					<label className="flex min-h-11 cursor-pointer items-center gap-2 rounded-lg px-1 font-medium text-[13px] hover:bg-foreground/[0.035] has-focus-visible:ring-2 has-focus-visible:ring-ring">
-						<ArchiveIcon className="size-4 text-muted-foreground" />
-						Archive after merge
-						<input
-							className="peer sr-only"
-							type="checkbox"
-							role="switch"
-							aria-checked={archive}
-							checked={archive}
-							onChange={(event) => onArchive(event.currentTarget.checked)}
-						/>
-						<span
-							aria-hidden="true"
-							className={cn(
-								"ml-auto flex items-center rounded-full bg-muted-foreground/45 p-0.5 peer-checked:justify-end peer-checked:bg-success",
-								roomy ? "w-10" : "w-[34px]",
-							)}
-						>
-							<span
-								className={cn(
-									"rounded-full bg-white",
-									roomy ? "size-5" : "size-4",
-								)}
+					<div className="mt-1 border-t border-border/60 pt-1.5">
+						<label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-lg border border-transparent px-3 py-2 font-medium text-sm hover:bg-foreground/[0.035] has-focus-visible:ring-2 has-focus-visible:ring-ring">
+							<ArchiveIcon className="size-[18px] shrink-0 text-muted-foreground" />
+							<span className="min-w-0 flex-1">Archive after merge</span>
+							<input
+								className="peer sr-only"
+								type="checkbox"
+								checked={archive}
+								onChange={(event) => onArchive(event.currentTarget.checked)}
 							/>
-						</span>
-					</label>
+							<span
+								aria-hidden="true"
+								className={cn(
+									"flex size-4 shrink-0 items-center justify-center rounded-[4px] border-[1.5px] transition-colors",
+									archive
+										? "border-success bg-success text-success-foreground"
+										: "border-muted-foreground/60",
+								)}
+							>
+								{archive && <CheckIcon className="size-3 stroke-[3]" />}
+							</span>
+						</label>
+					</div>
 				</fieldset>
 				{note !== undefined && (
 					<div className="mt-4 flex flex-col">

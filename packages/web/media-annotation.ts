@@ -399,6 +399,8 @@ export class MediaAnnotation implements Eventful<MediaAnnotationEvents> {
 			note: mark.note,
 			frameFile: mark.frameFile,
 			thumbnailUrl: mark.thumbnailUrl,
+			target: this.target,
+			mark,
 		}));
 	}
 
@@ -475,7 +477,7 @@ export interface MediaMark {
 	thumbnailUrl?: string;
 }
 
-/** A committed media annotation note waiting as a chip in the composer. */
+/** A committed media annotation note waiting in the composer. */
 export interface PendingMediaNote {
 	id: string;
 	mediaKind: MediaKind;
@@ -487,8 +489,112 @@ export interface PendingMediaNote {
 	note: string;
 	/** Captured PNG of the marked video frame, attached when the message sends. */
 	frameFile?: File;
-	/** Preview thumbnail URL rendered on the composer chip. */
+	/** Preview thumbnail URL rendered in the composer chip popover. */
 	thumbnailUrl?: string;
+	/** Source media target so the composer chip popover can view or re-edit marks. */
+	target?: MediaTarget;
+	/** Original mark geometry/metadata so re-opening the annotator preserves marks. */
+	mark?: MediaMark;
+	/**
+	 * When set, these notes belong to a composer file attachment rather than a
+	 * standalone `[Video N]` / `[Audio N]` chip.
+	 */
+	attachmentFile?: File;
+}
+
+/** One annotated video or audio asset represented by a single inline composer chip. */
+export interface MediaMarkupGroup {
+	/** Stable key grouping notes that belong to the same media asset. */
+	groupKey: string;
+	kind: MediaKind;
+	/** 1-based place among standalone pending markups of `kind` (`Video 1`, `Audio 1`). */
+	at: number;
+	/** Display title (including version when present). */
+	title: string;
+	/** Underlying target for View and Edit marks. */
+	target: MediaTarget;
+	/** First captured frame thumbnail URL, if any. */
+	thumbnailUrl?: string;
+	/** Notes belonging to this asset, in order. */
+	notes: PendingMediaNote[];
+	/** Reconstructed marks for re-opening the annotator. */
+	marks: MediaMark[];
+}
+
+/** Stable grouping key for a pending media note's underlying asset. */
+export function mediaGroupKey(
+	note: Pick<PendingMediaNote, "mediaKind" | "title" | "version" | "target">,
+): string {
+	return (
+		note.target?.url ??
+		`${note.mediaKind}\0${note.title}\0${note.version ?? ""}`
+	);
+}
+
+/** Reconstructs a `MediaMark` from a `PendingMediaNote` so it can be re-edited. */
+export function markOfPendingNote(note: PendingMediaNote): MediaMark {
+	if (note.mark !== undefined) {
+		return note.mark;
+	}
+	return {
+		id: note.id,
+		kind: note.mediaKind,
+		shape: note.end !== undefined ? "range" : "point",
+		time: note.time,
+		end: note.end,
+		stem: note.stem,
+		note: note.note,
+		frameFile: note.frameFile,
+		thumbnailUrl: note.thumbnailUrl,
+	};
+}
+
+/**
+ * Groups standalone pending notes (not tied to an attached composer file) into
+ * ordered per-asset groups numbered separately for video (`Video 1`, ...) and
+ * audio (`Audio 1`, ...).
+ */
+export function groupPendingMediaNotes(
+	notes: readonly PendingMediaNote[],
+): MediaMarkupGroup[] {
+	const groups: MediaMarkupGroup[] = [];
+	const byKey = new Map<string, MediaMarkupGroup>();
+	const counts: Record<MediaKind, number> = { video: 0, audio: 0 };
+
+	for (const note of notes) {
+		if (note.attachmentFile !== undefined) {
+			continue;
+		}
+		const groupKey = mediaGroupKey(note);
+		let group = byKey.get(groupKey);
+		if (group === undefined) {
+			counts[note.mediaKind] += 1;
+			const target: MediaTarget = note.target ?? {
+				kind: note.mediaKind,
+				title: note.title,
+				version: note.version,
+				url: "",
+			};
+			group = {
+				groupKey,
+				kind: note.mediaKind,
+				at: counts[note.mediaKind],
+				title: note.version ? `${note.title} · ${note.version}` : note.title,
+				target,
+				thumbnailUrl: note.thumbnailUrl,
+				notes: [],
+				marks: [],
+			};
+			byKey.set(groupKey, group);
+			groups.push(group);
+		}
+		if (group.thumbnailUrl === undefined && note.thumbnailUrl !== undefined) {
+			group.thumbnailUrl = note.thumbnailUrl;
+		}
+		group.notes.push(note);
+		group.marks.push(markOfPendingNote(note));
+	}
+	return groups;
 }
 
 /** Formats seconds as `m:ss` (for example `0:12`, `1:05`). */
@@ -534,10 +640,14 @@ export function formatNoteChipMeta(
 /**
  * Formats pending media notes for the message sent to the agent and collects
  * any captured video frame PNG files to attach alongside the message.
+ * When `chipLabels` maps a note's `mediaGroupKey` to its inline chip name
+ * (for example `"Video 1"`), the heading includes `[Video 1]` so prose
+ * references match the notes unambiguously.
  */
 export function formatMediaNotesForMessage(
 	notes: readonly PendingMediaNote[],
 	startImageIndex = 0,
+	chipLabels?: ReadonlyMap<string, string>,
 ): { text: string; files: File[] } {
 	if (notes.length === 0) {
 		return { text: "", files: [] };
@@ -550,9 +660,14 @@ export function formatMediaNotesForMessage(
 		const key = `${note.title}\0${note.version ?? ""}`;
 		let group = byKey.get(key);
 		if (group === undefined) {
-			const heading = note.version
-				? `Notes on ${note.title} (${note.version}):`
-				: `Notes on ${note.title}:`;
+			const chip = chipLabels?.get(mediaGroupKey(note));
+			const label = note.version
+				? `${note.title} (${note.version})`
+				: note.title;
+			const heading =
+				chip !== undefined
+					? `Notes on [${chip}] (${label}):`
+					: `Notes on ${label}:`;
 			group = { header: heading, lines: [] };
 			byKey.set(key, group);
 			groups.push(group);

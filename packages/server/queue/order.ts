@@ -9,6 +9,7 @@ export function queueOrder(all: readonly TaskRecord[]): TaskRecord[] {
 		.filter(
 			(task) =>
 				task.ship === undefined &&
+				task.stagingCheck === undefined &&
 				task.closesOn === undefined &&
 				task.stage === "queued" &&
 				task.takenBy === null,
@@ -57,6 +58,7 @@ export function canStart(
 	const { open, lost, elsewhere } = holdsBack(task, all);
 	return (
 		task.ship === undefined &&
+		task.stagingCheck === undefined &&
 		task.closesOn === undefined &&
 		task.takenBy === null &&
 		open.length === 0 &&

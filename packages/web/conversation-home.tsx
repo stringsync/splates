@@ -25,6 +25,7 @@ import { AgentBrand } from "./agent-icons";
 import { AgentPicker } from "./agent-picker";
 import { UploadCancelledError } from "./api";
 import { WIDE } from "./app-nav";
+import { mediaMarkupName } from "./attachment-chips";
 import { AUTOPICK_NAME, AutoIcon, AutopickBuddy } from "./auto-brand";
 import type { AutopickControl } from "./autopick-switch";
 import { Board } from "./board";
@@ -64,6 +65,7 @@ import { useTouch } from "./hooks/use-touch";
 import { Orphaned } from "./list-rows";
 import {
 	formatMediaNotesForMessage,
+	groupPendingMediaNotes,
 	type PendingMediaNote,
 	pendingMediaNotes,
 } from "./media-annotation";
@@ -185,11 +187,28 @@ export function useNewConversation({
 		onNew: async (message) => {
 			const rawText = said(message);
 			const rawFiles = filesOf(message);
-			const pending = pendingMediaNotes.take(draft);
+			const pending = pendingMediaNotes
+				.take(draft)
+				.filter(
+					(each) =>
+						each.attachmentFile === undefined ||
+						rawFiles.includes(each.attachmentFile),
+				);
 			const imageCount = rawFiles.filter((file) =>
 				SEEN.includes(file.type),
 			).length;
-			const formatted = formatMediaNotesForMessage(pending, imageCount);
+			const chipLabels = new Map<string, string>();
+			for (const group of groupPendingMediaNotes(pending)) {
+				const chip = mediaMarkupName(group.kind, group.at - 1);
+				if (rawText.includes(`[${chip}]`)) {
+					chipLabels.set(group.groupKey, chip);
+				}
+			}
+			const formatted = formatMediaNotesForMessage(
+				pending,
+				imageCount,
+				chipLabels,
+			);
 			const files = [...rawFiles, ...formatted.files];
 			const text = [rawText, formatted.text]
 				.filter((each) => each !== "")

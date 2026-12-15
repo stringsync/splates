@@ -331,6 +331,8 @@ export interface Served extends AsyncResource {
 	shipRunRecapSeen: Handler;
 	/** Sends a failed step round again for the started task fixing it. */
 	shipRunFixRetry: Handler;
+	shipChecks: Handler;
+	shipChecksStatus: Handler;
 	/** Adds an agent's note to a ship run. */
 	shipRunNote: Handler;
 	listCreds: Handler;

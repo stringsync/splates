@@ -3,8 +3,13 @@ import type { Deps, Middleware } from "core/cmd";
 import { FileLock, type Fs, type Lock, type Ps } from "core/system";
 import { TaskStore, Tasks } from "../board";
 import type { Config } from "../config";
-import { loadConfig } from "../config";
+import { loadConfig, splatesHome } from "../config";
 import { Creds, type SecretStores, SYSTEM_STORES } from "../creds";
+import {
+	type DecisionRecorder,
+	DecisionsStore,
+	ReplicatedDecisionsLog,
+} from "../decisions";
 import { fail } from "../exit";
 import { Git } from "../git";
 import { CoordinatorLanding, TaskBranches, type TrunkLanding } from "../merge";
@@ -418,6 +423,23 @@ export async function openRepository(
 	const storage: Storage = await home.open();
 	const machine = FsStorage.ofMachine({ fs, ps, log });
 	const outcomes = new Outcomes(machine);
+	// Opened lazily so read-only CLI commands never touch decisions.db unless a task finishes;
+	// `<splates home>` already exists because `home.open()` created `<splates home>/projects/<id>`.
+	const decisionsPath = `${splatesHome(ps)}/decisions.db`;
+	let decisionsStore: DecisionsStore | null = null;
+	const localDecisions: DecisionRecorder = {
+		record(items) {
+			if (items.length === 0) {
+				return 0;
+			}
+			decisionsStore ??= new DecisionsStore(decisionsPath);
+			return decisionsStore.record(items);
+		},
+	};
+	const decisions = new ReplicatedDecisionsLog(storage).mirror(
+		localDecisions,
+		log,
+	);
 	const store = new TaskStore(storage);
 	const service = new WorktreeService(git, config, dir, {
 		store,
@@ -426,6 +448,7 @@ export async function openRepository(
 		ps,
 		outcomes,
 		adherence: new Adherence(machine),
+		decisions,
 	});
 	await service.init();
 	if (migrates) {
@@ -457,7 +480,10 @@ export async function openRepository(
 		}),
 		creds,
 		dir,
-		dispose: () => home.dispose(),
+		dispose: () => {
+			decisionsStore?.dispose();
+			home.dispose();
+		},
 		config,
 		format,
 		git,

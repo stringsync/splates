@@ -21,6 +21,7 @@ import { type ArtifactLimits, ArtifactRoom } from "../artifacts";
 import type { JudgeFor } from "../autopick";
 import type { Health } from "../autopick/health";
 import { ARTIFACT_LIMITS } from "../config";
+import type { DecisionRecorder } from "../decisions";
 import { fail } from "../exit";
 import type { Limits, Offered } from "../models";
 import { installedVersion } from "../server/shared";
@@ -85,6 +86,7 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 	readonly health: Health | null;
 	private readonly adherence: Adherence | null;
 	private readonly outcomes: Outcomes | null;
+	private readonly decisions: DecisionRecorder | null;
 	private readonly spend: NonNullable<ConversationsOptions["spend"]> | null;
 	private readonly readLimits: ((agent: Agent) => Promise<Limit[]>) | null;
 	private readonly root: string | null;
@@ -157,6 +159,7 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 		this.health = opts.health ?? null;
 		this.adherence = opts.adherence ?? null;
 		this.outcomes = opts.outcomes ?? null;
+		this.decisions = opts.decisions ?? null;
 		this.spend = opts.spend ?? null;
 		this.readLimits = opts.readLimits ?? null;
 		this.root = opts.root ?? null;
@@ -216,6 +219,7 @@ export class Conversations implements Eventful<ConversationsEvents>, Resource {
 			watch: this.watch,
 			root: this.root,
 			projects: this.projects,
+			decisions: this.decisions,
 			...(this.ownsMedia === undefined ? {} : { ownsMedia: this.ownsMedia }),
 			...(this.isMerging === undefined ? {} : { isMerging: this.isMerging }),
 			...(this.log === undefined ? {} : { log: this.log }),

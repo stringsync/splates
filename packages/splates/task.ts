@@ -92,6 +92,11 @@ splatesTask
 		description:
 			"with --closes-on: mutually exclusive gate group; when one gate task in the group closes on a firing, every other open gate task in the same group is removed unmerged (dropping its blocked downstream tasks)",
 	})
+	.option("staging-check", z.string(), {
+		default: "",
+		description:
+			"a ship target (as `app-staging`) whose next release the task checks, for a change no dev run or test can prove: the queue never starts it, and the next ship of that target that carries the change does, through `splates ships checks`, stopping the ship unless it passes. Run from the task that makes the change, it checks that task's merge; from the main tree, what is merged now. Its detail tells a stranger the exact steps and what passing looks like",
+	})
 	.option("project", z.string(), {
 		default: "",
 		description:
@@ -165,6 +170,22 @@ splatesTask
 		}
 		sinceNeedsSignal(opts["closes-on"], opts.since);
 		groupNeedsSignal(opts["closes-on"], opts.group);
+		const target = opts["staging-check"].trim();
+		if (target !== "" && opts["closes-on"] !== "") {
+			fail(
+				"usage",
+				"a task either closes on a signal or checks a ship target: give --closes-on or --staging-check, not both",
+				{ subject: opts.subject },
+			);
+		}
+		const stagingCheck =
+			target === ""
+				? undefined
+				: {
+						target,
+						// Added in a task, it checks that task's merge, which has no commit yet.
+						...(from === null && { commit: await ctx.git.head(ctx.git.root) }),
+					};
 		using boards = new OpenBoards(ctx, ctx.projects);
 		const { blockedBy, blockedElsewhere } = await blockerFlags({
 			boards,
@@ -188,6 +209,7 @@ splatesTask
 					project,
 					boards,
 					...(scope === null ? {} : { scope }),
+					...(stagingCheck === undefined ? {} : { stagingCheck }),
 					...(opts["closes-on"] === ""
 						? {}
 						: {

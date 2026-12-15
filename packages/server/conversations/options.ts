@@ -6,6 +6,7 @@ import type { Agent, Launch, Launcher, Watch } from "../agents";
 import type { ArtifactLimits } from "../artifacts";
 import type { JudgeFor } from "../autopick";
 import type { Health } from "../autopick/health";
+import type { DecisionRecorder } from "../decisions";
 import type { Limits, Offered } from "../models";
 import type { Prices } from "../prices";
 import type { Spend } from "../spend";
@@ -70,6 +71,8 @@ export interface ConversationsOptions {
 	 * turn it ended in once that turn ends; nowhere by default.
 	 */
 	outcomes?: Outcomes | null;
+	/** Permanent prior-art index where answered question and plan cards are recorded; null skips recording. */
+	decisions?: DecisionRecorder | null;
 	/**
 	 * Asks an agent that does not send its plan's windows for them, after
 	 * each of its turns; none by default.

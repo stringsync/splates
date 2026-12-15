@@ -15,6 +15,11 @@ describe("the queue's order", () => {
 		expect(queueOrder([owned])).toEqual([]);
 		expect(canStart(owned, [owned])).toBe(false);
 	});
+	it("never starts a staging check, which its target's next ship starts", () => {
+		const check = task({ stagingCheck: { target: "app-staging" } });
+		expect(queueOrder([check])).toEqual([]);
+		expect(canStart(check, [check])).toBe(false);
+	});
 	it("takes queued tasks no agent has, in list order", () => {
 		const all = [
 			task({ id: 1, position: 2 }),

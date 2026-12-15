@@ -11,6 +11,7 @@ import {
 	applyArtifact,
 	type InlineMediaScanOptions,
 } from "../artifacts";
+import { extractConversationReplyDecisions } from "../decisions";
 import { fail } from "../exit";
 import { finishObservation } from "../models";
 import {
@@ -588,6 +589,7 @@ export class Conversation
 		// plan, so only theirs is checked against the latest one.
 		if (opts.person === true && opts.told === undefined) {
 			refuseStalePlanDecision(text, this.state);
+			this.captureReplyDecisions(text);
 		}
 		// Any new user message cancels open waits silently so orphaned probes stop
 		// right away; server-sent directives and `splates tell` leave them alone.
@@ -617,6 +619,45 @@ export class Conversation
 			}
 		}
 		return this.say(text, files, from, opts);
+	}
+
+	/** Records any question or plan card decisions in `text` into the permanent prior-art index. */
+	private captureReplyDecisions(text: string): void {
+		const recorder = this.deps.decisions;
+		if (recorder === null || recorder === undefined) {
+			return;
+		}
+		const previous = this.state.messages.findLast(
+			(message) => message.role === "agent",
+		);
+		if (previous === undefined) {
+			return;
+		}
+		const agentText = previous.parts
+			.map((part) => (part.type === "text" ? part.text : ""))
+			.join("\n")
+			.trim();
+		if (agentText === "") {
+			return;
+		}
+		try {
+			const extracted = extractConversationReplyDecisions({
+				conversationId: this.id,
+				project: this.deps.root ?? this.cwd ?? "general",
+				task: this.state.task,
+				at: this.now(),
+				agentText,
+				userText: text,
+				messageIndex: this.state.messages.length,
+			});
+			if (extracted.length > 0) {
+				recorder.record(extracted);
+			}
+		} catch (error) {
+			this.deps.log?.error(
+				`could not record decisions for ${this.id}: ${messageOf(error)}`,
+			);
+		}
 	}
 
 	private say(

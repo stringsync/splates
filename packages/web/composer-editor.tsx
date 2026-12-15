@@ -29,12 +29,16 @@ import { type RefObject, useEffect, useLayoutEffect } from "react";
 import {
 	attachmentName,
 	attachmentNumber,
+	mediaMarkupName,
+	mediaMarkupNumber,
 	type Placed,
+	type PlacedMedia,
 	shelfOf,
 	wantsChip,
 } from "./attachment-chips";
 import { serialize } from "./composer-chips";
 import { TOUCH } from "./hooks/use-touch";
+import { usePendingMediaNotes } from "./media-note-chips";
 
 /**
  * Makes each `[SPLATES ...]` directive typed or pasted into the composer's
@@ -304,15 +308,42 @@ export function AttachmentChipsPlugin(): null {
 	return null;
 }
 /**
- * The attachment chips in an editor's words: write one at the caret as its
- * file is attached, and take one out as its file is removed.
+ * Shows an inline `[Video N]` or `[Audio N]` chip at the caret for each
+ * marked-up video or audio asset added to the composer. Render it among the
+ * composer editor's plugins.
+ */
+export function MediaMarkupChipsPlugin(): null {
+	const [editor] = useLexicalComposerContext();
+	const { key, store, groups } = usePendingMediaNotes();
+	useEffect(() => {
+		if (key === null || groups.length === 0) {
+			return;
+		}
+		const chips = new ComposerEditor(editor);
+		for (const group of groups) {
+			if (!store.wantsChip(key, group.groupKey)) {
+				continue;
+			}
+			chips.writeMedia(mediaMarkupName(group.kind, group.at - 1));
+		}
+	}, [editor, key, store, groups]);
+	return null;
+}
+/**
+ * The attachment and media-markup chips in an editor's words: write one at
+ * the caret as its file or markup is added, and take one out as it is removed.
  */
 class ComposerEditor {
 	constructor(private readonly editor: LexicalEditor) {}
 
 	/** Writes the chip of attachment `id` at the caret, unless it is there already. */
 	write(id: string): void {
-		this.editor.update(() => $write(id));
+		this.editor.update(() => $write(id, "attachment"));
+	}
+
+	/** Writes the chip of marked-up video/audio `id` at the caret, unless it is there already. */
+	writeMedia(id: string): void {
+		this.editor.update(() => $write(id, "media-markup"));
 	}
 
 	/**
@@ -321,6 +352,14 @@ class ComposerEditor {
 	 */
 	forget(placed: Placed): void {
 		this.editor.update(() => $forget(placed));
+	}
+
+	/**
+	 * Takes out the chips of marked-up video/audio `placed` as it is removed,
+	 * and names those after it of the same kind one lower, as they now are.
+	 */
+	forgetMedia(placed: PlacedMedia): void {
+		this.editor.update(() => $forgetMedia(placed));
 	}
 
 	/**
@@ -347,11 +386,13 @@ function $attachmentBeforeCaret(): string | null {
 		? before.getDirectiveItem().id
 		: null;
 }
-function $write(id: string): void {
-	if ($attachmentChips().some((chip) => chip.getDirectiveItem().id === id)) {
+function $write(id: string, type: "attachment" | "media-markup"): void {
+	const existing =
+		type === "attachment" ? $attachmentChips() : $mediaMarkupChips();
+	if (existing.some((chip) => chip.getDirectiveItem().id === id)) {
 		return;
 	}
-	const chip = $chip(id);
+	const chip = $chip(id, type);
 	const found = $getSelection();
 	const selection = $isRangeSelection(found) ? found : $getRoot().selectEnd();
 	// Apart from a word it would otherwise run into.
@@ -366,10 +407,10 @@ function $write(id: string): void {
 	selection.insertNodes([chip]);
 	$spaceAfter(chip);
 }
-/** The chip of attachment `id`. */
-function $chip(id: string) {
+/** The chip of attachment or media markup `id`. */
+function $chip(id: string, type: "attachment" | "media-markup" = "attachment") {
 	return $createDirectiveNodeWithFormatter(
-		{ id, type: "attachment", label: id },
+		{ id, type, label: id },
 		{ serialize, parse: () => [] },
 	);
 }
@@ -379,6 +420,13 @@ function $attachmentChips() {
 		.map(({ node }) => node)
 		.filter($isDirectiveNode)
 		.filter((node) => node.getDirectiveItem().type === "attachment");
+}
+/** The marked-up video/audio chips in the composer's editor, in the order they stand. */
+function $mediaMarkupChips() {
+	return $dfs()
+		.map(({ node }) => node)
+		.filter($isDirectiveNode)
+		.filter((node) => node.getDirectiveItem().type === "media-markup");
 }
 /** The composer's box, as the page finds it. */
 const COMPOSER = '[aria-label="Message input"][contenteditable]';
@@ -466,6 +514,11 @@ export interface ChipWriter {
 	 * those after it on its shelf one lower, as they now are.
 	 */
 	forget(placed: Placed): void;
+	/**
+	 * Takes out the chips of marked-up video/audio `placed` as it is removed,
+	 * and names those after it of the same kind one lower, as they now are.
+	 */
+	forgetMedia(placed: PlacedMedia): void;
 }
 /** Wires the composer's editor to `writer`. */
 export function ChipWriterPlugin({
@@ -486,6 +539,7 @@ export function ChipWriterPlugin({
 					}
 				}),
 			forget: (placed) => new ComposerEditor(editor).forget(placed),
+			forgetMedia: (placed) => new ComposerEditor(editor).forgetMedia(placed),
 		};
 		return () => {
 			writer.current = null;
@@ -508,7 +562,25 @@ function $forget({ shelf, at }: Placed): void {
 			}
 			chip.remove();
 		} else if (number > at) {
-			chip.replace($chip(attachmentName(shelf, number - 2)));
+			chip.replace($chip(attachmentName(shelf, number - 2), "attachment"));
+		}
+	}
+}
+function $forgetMedia({ kind, at }: PlacedMedia): void {
+	for (const chip of $mediaMarkupChips()) {
+		const placed = mediaMarkupNumber(chip.getDirectiveItem().id);
+		if (placed?.kind !== kind) {
+			continue;
+		}
+		const number = placed.at;
+		if (number === at) {
+			const next = chip.getNextSibling();
+			if ($isTextNode(next) && next.getTextContent().startsWith(" ")) {
+				next.spliceText(0, 1, "");
+			}
+			chip.remove();
+		} else if (number > at) {
+			chip.replace($chip(mediaMarkupName(kind, number - 2), "media-markup"));
 		}
 	}
 }

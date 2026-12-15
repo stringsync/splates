@@ -1,5 +1,33 @@
 # Changelog
 
+## 2.11.0 (2026-12-15)
+
+### Added
+
+- **Search prior decisions before asking.** Splates permanently captures answered question cards, plan decisions, and finished task `Decision:` notes in a local SQLite FTS5 index (backfilling existing history without touching `trust-decisions.jsonl`), exposes `splates decisions search` ranked by relevance, recency, and project, and instructs agents to check prior art before asking ordinary questions.
+
+- **Replicate permanent decisions to R2.** Splates mirrors each project's captured and backfilled decisions into an unpruned `decisions.jsonl` log in replicated project storage and automatically re-indexes them after `splates replica restore`, so restoring a project on a new machine recreates its full searchable decision history.
+
+- **Staging checks before prod.** A task can leave a one-off staging check with `splates task add --staging-check <target>` for a change only a deployed stage can prove. A ship step runs `splates ships checks <target>` to start each check the release carries as an agent of that ship, and the ship stops unless every check passes in time.
+
+### Changed
+
+- **Aligned plan decision and review styling.** Selected plan options now keep neutral white titles to match the review summary banner, and Archive after merge is a right-aligned checkbox row lined up under the radio options.
+
+  ![Before: Decide step with tinted yellow title and toggle switch](changelog/media/plan-decision-before.png)
+
+  ![After: Decide and Review steps with white titles and aligned Archive after merge checkbox row](changelog/media/plan-decision-after.png)
+
+- **Unified inline media markup chips.** Marked-up images, video, and audio now share one inline composer chip with a binary pink dot and a unified preview popover showing the thumbnail, notes, View, Edit marks, and Remove, replacing the top composer tray.
+
+  ![Before: marked-up images sat inline with a dropdown while video and audio expanded a top composer tray](changelog/media/composer-media-markup-before.png)
+
+  ![After: marked-up images, video, and audio share inline chips with binary pink dots and one preview popover](changelog/media/composer-media-markup-after.png)
+
+### Fixed
+
+- **Checkout servers show the real release version.** Running `splates server` from a source checkout now reads the latest splates release tag from git instead of showing the stale version in `package.json`, falling back to `package.json` for npm installs and untagged checkouts.
+
 ## 2.10.0 (2026-12-13)
 
 ### Added

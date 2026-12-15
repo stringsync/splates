@@ -42,6 +42,7 @@
 		"./conversations": "./conversations/index.ts",
 		"./conversations/browser": "./conversations/browser.ts",
 		"./creds": "./creds/index.ts",
+		"./decisions": "./decisions/index.ts",
 		"./diagrams": "./diagrams/index.ts",
 		"./push": "./push/index.ts",
 		"./signals": "./signals/index.ts",

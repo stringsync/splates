@@ -110,6 +110,7 @@ export class Task {
 					: queue &&
 							state.stage !== "queued" &&
 							state.ship === undefined &&
+							state.stagingCheck === undefined &&
 							state.closesOn === undefined
 						? enqueued(state, { by: "person" })
 						: state;
@@ -342,6 +343,12 @@ export interface TaskRecord {
 	 */
 	closesOn?: ClosesOn;
 	/**
+	 * The ship target it checks, for a staging check: the queue never starts
+	 * it, and the next ship of that target that carries its change starts it
+	 * through `splates ships checks`; absent for any other task.
+	 */
+	stagingCheck?: StagingCheck;
+	/**
 	 * Tasks it was blocked by that were removed without merging. Each holds
 	 * nothing: the link is gone and the task is free to start, so this is
 	 * only the note that a prerequisite never landed. Absent for none.
@@ -377,6 +384,12 @@ export interface TaskRecord {
 export function enqueued<T extends TaskRecord>(state: T, by: QueuedBy): T {
 	if (state.ship !== undefined) {
 		fail("usage", "a ship task is started by its ship alone");
+	}
+	if (state.stagingCheck !== undefined) {
+		fail(
+			"usage",
+			`a staging check is started by the next ship of ${state.stagingCheck.target} alone`,
+		);
 	}
 	const { unqueuedFor: _, ...rest } = state;
 	return {
@@ -493,6 +506,19 @@ export interface TaskNew {
 	scope?: string;
 	/** The signal it closes on; none by default, an ordinary task. */
 	closesOn?: ClosesOn;
+	/** The ship target it checks; none by default, an ordinary task. */
+	stagingCheck?: StagingCheck;
+}
+
+/** What a staging check waits for: a ship of `target` that carries its change. */
+export interface StagingCheck {
+	/** The ship target whose release it checks, such as a staging deploy. */
+	target: string;
+	/**
+	 * The commit that holds the change it checks, for one added from the main
+	 * tree; absent for one added in a task, whose merge is that commit.
+	 */
+	commit?: string;
 }
 
 /** `state` worked by `assignee`, or by nobody in particular for null. */

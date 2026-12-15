@@ -1,6 +1,6 @@
 import { dirname } from "node:path";
 import type { Ps } from "core/system";
-import type { Stuck } from "./release";
+import { isNewer, type Stuck } from "./release";
 
 /**
  * The directories splates runs from in a checkout: its own, and the wren
@@ -40,6 +40,59 @@ export class SourceCheckout {
 			]);
 			const commit = stdout.trim();
 			return exitCode === 0 && /^[0-9a-f]{40,64}$/.test(commit) ? commit : null;
+		} catch {
+			return null;
+		}
+	}
+
+	/**
+	 * The highest semver release tag reachable from `HEAD` in this checkout, or
+	 * null outside a tracked checkout or when no release tag exists. Prefers
+	 * mono's `@stringsync/splates@*` tags over mirror `v*` tags so unrelated
+	 * monorepo tags never shadow splates releases. Never throws.
+	 */
+	async version(): Promise<string | null> {
+		if ((await this.commit()) === null) {
+			return null;
+		}
+		const [here = ""] = this.source;
+		const mono = await this.latestTag(here, "@stringsync/splates@");
+		if (mono !== null) {
+			return mono;
+		}
+		return this.latestTag(here, "v");
+	}
+
+	private async latestTag(dir: string, prefix: string): Promise<string | null> {
+		try {
+			const { exitCode, stdout } = await this.ps.spawnCapture([
+				"git",
+				"-C",
+				dir,
+				"tag",
+				"--merged",
+				"HEAD",
+				"--list",
+				`${prefix}*`,
+			]);
+			if (exitCode !== 0) {
+				return null;
+			}
+			let best: string | null = null;
+			for (const raw of stdout.split("\n")) {
+				const tag = raw.trim();
+				if (!tag.startsWith(prefix)) {
+					continue;
+				}
+				const candidate = tag.slice(prefix.length);
+				if (!/^\d+\.\d+\.\d+$/.test(candidate)) {
+					continue;
+				}
+				if (best === null || isNewer(candidate, best)) {
+					best = candidate;
+				}
+			}
+			return best;
 		} catch {
 			return null;
 		}

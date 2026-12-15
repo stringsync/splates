@@ -2,14 +2,18 @@ import { fail } from "@splates/server/exit";
 import type { Repository } from "@splates/server/records";
 import type { SplatesDeps } from "@splates/server/server";
 import {
+	type CheckStanding,
 	describeRun,
 	KeptRuns,
 	runLine,
+	type StartedChecks,
 	stepOutput,
 } from "@splates/server/ship";
+import { durationMs } from "@splates/server/signals";
 import type { Storage } from "@splates/server/storage";
 import { SERVER_WAIT_MS } from "@splates/server/tasks";
 import { serverOf } from "@splates/server/workers";
+import { Duration, Stopwatch, SystemClock, sleep } from "core/time";
 import { here } from "./flags";
 
 /** Which failed step `retryStep` sends round again, in which run. */
@@ -122,6 +126,115 @@ async function postToRun(
 			{ run: opts.run },
 		);
 	}
+}
+
+/** Which target's staging checks `runChecks` runs, and how long it gives them. */
+export interface RunChecksOptions {
+	target: string;
+	run: string;
+	timeout: string;
+	dev: string;
+}
+
+/** How often `runChecks` asks the server where its checks stand. */
+const CHECK_POLL = Duration.secs(5);
+
+/**
+ * Starts the staging checks of `target` the ship under way carries, and
+ * waits until each has passed. Fails, which fails the ship step that called
+ * it, when one failed or `timeout` passed with one still open.
+ */
+export async function runChecks(
+	ctx: SplatesDeps & Repository,
+	opts: RunChecksOptions,
+): Promise<string> {
+	const limit = durationMs(opts.timeout);
+	const started = (await postToServer(ctx, "/api/ship/checks", opts.dev, {
+		target: opts.target,
+		...(opts.run !== "" && { run: opts.run }),
+	})) as StartedChecks;
+	if (started.checks.length === 0) {
+		return `no staging checks of ${opts.target} in ship run ${started.run}`;
+	}
+	const named = new Map(
+		started.checks.map((each) => [each.id, `#${each.id} ${each.subject}`]),
+	);
+	ctx.log.info(
+		`${started.checks.length} staging check${started.checks.length === 1 ? "" : "s"} of ${opts.target} in ship run ${started.run}, with ${opts.timeout} to pass:\n${[...named.values()].map((each) => `  ${each}`).join("\n")}`,
+	);
+	const watch = new Stopwatch(new SystemClock());
+	watch.start();
+	for (;;) {
+		const { checks } = (await postToServer(
+			ctx,
+			"/api/ship/checks/status",
+			opts.dev,
+			{ tasks: started.checks.map((each) => each.id), since: started.since },
+		)) as { checks: { id: number; standing: CheckStanding }[] };
+		const said = (standing: CheckStanding) =>
+			checks
+				.filter((each) => each.standing === standing)
+				.map((each) => named.get(each.id) ?? `#${each.id}`);
+		const running = said("running");
+		const failed = said("failed");
+		if (running.length === 0 && failed.length === 0) {
+			return `all ${checks.length} staging checks of ${opts.target} passed`;
+		}
+		if (running.length === 0 || watch.elapsed().ms >= limit) {
+			fail(
+				"tests_failed",
+				[
+					`the staging checks of ${opts.target} did not all pass${running.length === 0 ? "" : ` within ${opts.timeout}`}`,
+					...failed.map((each) => `  failed: ${each}`),
+					...running.map((each) => `  not finished: ${each}`),
+					"  each stays on the board for the next ship; retrying this step follows those still running and starts the rest again",
+				].join("\n"),
+				{ run: started.run, target: opts.target },
+			);
+		}
+		await sleep(CHECK_POLL);
+	}
+}
+
+/** Posts `body` to the server's `path` for this project, answering what it said. */
+async function postToServer(
+	ctx: SplatesDeps & Repository,
+	path: string,
+	dev: string,
+	body: Record<string, unknown>,
+): Promise<unknown> {
+	const server = await serverOf({ ...ctx, dev });
+	const slug = (await ctx.projects.list()).find(
+		(each) => each.root === ctx.git.root,
+	)?.slug;
+	if (server === null || slug === undefined) {
+		fail(
+			"not_found",
+			"no splates server runs this project: a ship runs only on its server",
+			{},
+		);
+	}
+	const response = await server
+		.send(`${server.url}${path}?project=${encodeURIComponent(slug)}`, {
+			method: "POST",
+			headers: { origin: server.url, "content-type": "application/json" },
+			body: JSON.stringify(body),
+			signal: AbortSignal.timeout(SERVER_WAIT_MS),
+		})
+		.catch((error: unknown) =>
+			fail("not_found", `the splates server did not answer: ${error}`, {}),
+		);
+	const answer = (await response.json().catch(() => ({}))) as {
+		error?: string;
+	};
+	if (!response.ok) {
+		fail(
+			response.status === 404 ? "not_found" : "usage",
+			answer.error ?? `the server refused: ${response.status}`,
+			{},
+		);
+	}
+	return answer;
 }
 
 /** Every ship run kept, a line each, newest first. */

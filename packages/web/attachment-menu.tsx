@@ -25,15 +25,6 @@ import {
 	kindOf,
 	shown,
 } from "./components/assistant-ui/elements/attachment-thumb";
-import { Button } from "./components/ui/button";
-import {
-	Dialog,
-	DialogContent,
-	DialogDescription,
-	DialogFooter,
-	DialogHeader,
-	DialogTitle,
-} from "./components/ui/dialog";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -48,7 +39,9 @@ import { useFileSrc } from "./hooks/use-file-src";
 import { useBinding, useShortcutLabel } from "./hooks/use-shortcut";
 import { cn } from "./lib/utils";
 import { useLightbox } from "./lightbox";
+import { MarkupChipPopover, type MarkupNoteRow } from "./markup-chip-popover";
 import { useMediaAnnotate } from "./media-annotate";
+import { formatMediaRange, markOfPendingNote } from "./media-annotation";
 import { usePendingMediaNotes } from "./media-note-chips";
 import { Spinner } from "./pending";
 import { matches } from "./shortcuts";
@@ -59,7 +52,8 @@ const SVG = /\.svg$/i;
 /**
  * The chip of an attachment on its way in the composer, the only place the
  * composer shows it: a tap opens a menu to view it in the lightbox, mark it
- * up when it is an image, or remove it, its chips with it.
+ * up when it is an image or media file, or remove it, its chips with it. Once
+ * marked up, it opens the shared preview popover.
  */
 export function AttachmentMenu({ placed }: { placed: Placed }): JSX.Element {
 	const aui = useAui();
@@ -117,10 +111,11 @@ export interface Attached {
 }
 
 /**
- * The chip of `attached`, an attachment on its way: a tap opens a menu to
- * view it in the lightbox, mark it up when it is an image, or remove it. While
- * the caret is just after the chip of an image, its shortcut marks it up
- * too, a hint from the chip saying so.
+ * The chip of `attached`, an attachment on its way: unmarked attachments open
+ * a quiet dropdown menu, while marked-up images, video, and audio open the
+ * shared preview popover showing thumbnail/icon, mark notes, View, Edit marks,
+ * and Remove. While the caret is just after an image chip, its shortcut marks
+ * it up too.
  */
 export function AttachedMenu({
 	placed,
@@ -139,17 +134,29 @@ export function AttachedMenu({
 	const input = useRef<HTMLElement | null>(null);
 	const annotator = useAnnotate(input);
 	const mediaAnnotator = useMediaAnnotate(input);
-	const { add: addMediaNotes } = usePendingMediaNotes();
+	const { notesForAttachment, replaceAttachmentNotes, removeAttachmentNotes } =
+		usePendingMediaNotes();
+	const attachmentMediaNotes =
+		isMedia && file !== undefined ? notesForAttachment(file) : [];
+
 	const markUp = async () => {
-		if (mediaMarkable && (kind === "video" || kind === "audio")) {
+		if (
+			mediaMarkable &&
+			file !== undefined &&
+			(kind === "video" || kind === "audio")
+		) {
 			input.current = editor.getRootElement();
-			const notes = await mediaAnnotator.open({
-				kind,
-				title: name,
-				url: src,
-			});
-			if (notes.length > 0) {
-				addMediaNotes(notes);
+			const existing = attachmentMediaNotes.map(markOfPendingNote);
+			const notes = await mediaAnnotator.open(
+				{
+					kind,
+					title: name,
+					url: src,
+				},
+				existing,
+			);
+			if (notes !== null) {
+				replaceAttachmentNotes(file, notes);
 				input.current?.focus();
 			}
 			return;
@@ -166,7 +173,7 @@ export function AttachedMenu({
 			input.current?.focus();
 		}
 	};
-	const { open, lightbox } = useLightbox(
+	const { open, show, lightbox } = useLightbox(
 		markable
 			? {
 					load: async () => {
@@ -189,64 +196,115 @@ export function AttachedMenu({
 		markUp,
 	);
 	const view = () => {
-		if (kind === "file" || kind === "audio") {
+		if (kind === "audio" && src !== undefined) {
+			show([{ url: src, alt: name, video: false, audio: true }], 0);
+		} else if (kind === "file" || kind === "audio") {
 			window.open(src, "_blank", "noreferrer");
 		} else if (chip.current !== null) {
 			open(chip.current);
 		}
 	};
-	const [asking, setAsking] = useState(false);
-	const marks = Annotation.marksOn(file);
-	const remove = () => attached.remove();
+	const imageMarks = Annotation.marksOf(file);
+	const isMarked = imageMarks.length > 0 || attachmentMediaNotes.length > 0;
+	const remove = () => {
+		if (isMedia && file !== undefined) {
+			removeAttachmentNotes(file);
+		}
+		attached.remove();
+	};
+	const chipStatus = uploading ? (
+		<Spinner aria-hidden className="size-3 shrink-0 text-muted-foreground" />
+	) : failed !== undefined ? (
+		<AlertCircleIcon aria-hidden className="size-3 shrink-0 text-destructive" />
+	) : null;
+	const chipFace = (
+		<>
+			{chipStatus}
+			<ChipFace
+				{...placed}
+				marked={isMarked}
+				mediaKind={kind === "video" || kind === "audio" ? kind : undefined}
+			/>
+		</>
+	);
+	const lightboxAttrs =
+		src !== undefined && kind !== "file" && kind !== "audio"
+			? shown(src, name, kind)
+			: undefined;
+
+	const noteRows: MarkupNoteRow[] =
+		imageMarks.length > 0
+			? imageMarks.map((mark, idx) => ({
+					id: `img-${idx}`,
+					tag: `#${idx + 1}`,
+					text: mark.note,
+				}))
+			: attachmentMediaNotes.map((note) => {
+					const range = formatMediaRange(note.time, note.end);
+					return {
+						id: note.id,
+						tag: note.stem ? `${note.stem} ${range}` : range,
+						text: note.note,
+					};
+				});
+	const thumbnailUrl =
+		imageMarks.length > 0
+			? src
+			: attachmentMediaNotes.find((each) => each.thumbnailUrl !== undefined)
+					?.thumbnailUrl;
+
 	return (
 		<>
-			<DropdownMenu>
-				<DropdownMenuTrigger
-					ref={chip}
-					{...(src !== undefined && kind !== "file" && kind !== "audio"
-						? shown(src, name, kind)
-						: {})}
+			{isMarked &&
+			(kind === "image" || kind === "video" || kind === "audio") ? (
+				<MarkupChipPopover
+					trigger={chipFace}
+					triggerRef={chip}
+					triggerProps={lightboxAttrs}
 					title={failed === undefined ? name : `${name}: ${failed}`}
-					className={cn(
-						ATTACHMENT_CHIP,
-						"cursor-pointer hover:bg-muted data-popup-open:bg-muted",
-						failed !== undefined && "border-destructive/60",
-					)}
-				>
-					{uploading ? (
-						<Spinner
-							aria-hidden
-							className="size-3 shrink-0 text-muted-foreground"
-						/>
-					) : failed !== undefined ? (
-						<AlertCircleIcon
-							aria-hidden
-							className="size-3 shrink-0 text-destructive"
-						/>
-					) : null}
-					<ChipFace {...placed} marked={marks > 0} />
-				</DropdownMenuTrigger>
-				<DropdownMenuContent className="w-auto">
-					<DropdownMenuItem disabled={src === undefined} onClick={view}>
-						<EyeIcon />
-						View
-					</DropdownMenuItem>
-					{(markable || mediaMarkable) && (
-						<DropdownMenuItem onClick={() => void markUp()}>
-							<PencilIcon />
-							Mark up
-						</DropdownMenuItem>
-					)}
-					<DropdownMenuSeparator />
-					<DropdownMenuItem
-						variant="destructive"
-						onClick={() => (marks === 0 ? remove() : setAsking(true))}
+					kind={kind}
+					heading={name || attachmentName(placed.shelf, placed.at - 1)}
+					thumbnailUrl={thumbnailUrl}
+					notes={noteRows}
+					className={failed !== undefined ? "border-destructive/60" : undefined}
+					canView={src !== undefined}
+					onView={view}
+					onEdit={() => void markUp()}
+					onRemove={remove}
+				/>
+			) : (
+				<DropdownMenu>
+					<DropdownMenuTrigger
+						ref={chip}
+						{...(lightboxAttrs ?? {})}
+						title={failed === undefined ? name : `${name}: ${failed}`}
+						className={cn(
+							ATTACHMENT_CHIP,
+							"cursor-pointer hover:bg-muted data-popup-open:bg-muted",
+							failed !== undefined && "border-destructive/60",
+						)}
 					>
-						<XIcon />
-						Remove
-					</DropdownMenuItem>
-				</DropdownMenuContent>
-			</DropdownMenu>
+						{chipFace}
+					</DropdownMenuTrigger>
+					<DropdownMenuContent className="w-auto">
+						<DropdownMenuItem disabled={src === undefined} onClick={view}>
+							<EyeIcon />
+							View
+						</DropdownMenuItem>
+						{(markable || mediaMarkable) && (
+							<DropdownMenuItem onClick={() => void markUp()}>
+								<PencilIcon />
+								Mark up
+							</DropdownMenuItem>
+						)}
+						<DropdownMenuSeparator />
+						<DropdownMenuItem variant="destructive" onClick={remove}>
+							<XIcon />
+							Remove
+						</DropdownMenuItem>
+					</DropdownMenuContent>
+				</DropdownMenu>
+			)}
 			<Tooltip open={offering !== null}>
 				<TooltipContent anchor={chip}>
 					Mark up <Kbd>{offering}</Kbd>
@@ -255,31 +313,6 @@ export function AttachedMenu({
 			{lightbox}
 			{annotator.annotate}
 			{mediaAnnotator.annotate}
-			<Dialog open={asking} onOpenChange={setAsking}>
-				<DialogContent showCloseButton={false}>
-					<DialogHeader>
-						<DialogTitle>Remove this image?</DialogTitle>
-						<DialogDescription>
-							{name} goes, and {marks === 1 ? "its mark" : `its ${marks} marks`}{" "}
-							with it.
-						</DialogDescription>
-					</DialogHeader>
-					<DialogFooter>
-						<Button variant="outline" onClick={() => setAsking(false)}>
-							Keep
-						</Button>
-						<Button
-							variant="destructive"
-							onClick={() => {
-								setAsking(false);
-								remove();
-							}}
-						>
-							Remove
-						</Button>
-					</DialogFooter>
-				</DialogContent>
-			</Dialog>
 		</>
 	);
 }

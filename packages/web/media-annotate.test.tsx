@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { LexicalComposer } from "@lexical/react/LexicalComposer";
 import { Position } from "core/geometry";
 import { MediaAnnotate } from "./media-annotate-dialog";
 import {
@@ -6,7 +7,7 @@ import {
 	type PendingMediaNote,
 	PendingMediaNotes,
 } from "./media-annotation";
-import { MediaNoteChips, MediaNotesContext } from "./media-note-chips";
+import { MediaMarkupChip, MediaNotesContext } from "./media-note-chips";
 import { cleanup, fireEvent, render, waitFor } from "./testing-library";
 
 const ORIGINAL_MATCH_MEDIA = window.matchMedia;
@@ -304,8 +305,8 @@ describe("MediaAnnotate UI", () => {
 	});
 });
 
-describe("MediaNoteChips in composer", () => {
-	test("renders pending note chips with version, time, and note text and removes on click", () => {
+describe("MediaMarkupChip in composer", () => {
+	test("renders an inline Video 1 chip with binary pink dot, opens shared preview popover with notes, and confirms removal", async () => {
 		const store = new PendingMediaNotes();
 		store.add("conv-1", [
 			{
@@ -316,6 +317,12 @@ describe("MediaNoteChips in composer", () => {
 				time: 12,
 				note: "Caption still covers the chin",
 				thumbnailUrl: "data:image/png;base64,iVBORw0KGgo=",
+				target: {
+					kind: "video",
+					title: "Final 9:16 edit",
+					version: "v3",
+					url: "/api/file?path=/tmp/edit.mp4",
+				},
 			},
 			{
 				id: "n2",
@@ -325,24 +332,63 @@ describe("MediaNoteChips in composer", () => {
 				time: 18,
 				end: 23,
 				note: "Hold the drop",
+				target: {
+					kind: "video",
+					title: "Final 9:16 edit",
+					version: "v3",
+					url: "/api/file?path=/tmp/edit.mp4",
+				},
 			},
 		]);
 
 		const page = render(
-			<MediaNotesContext value={{ key: "conv-1", store }}>
-				<MediaNoteChips />
-			</MediaNotesContext>,
+			<LexicalComposer
+				initialConfig={{
+					namespace: "test-media-chip",
+					onError: (error) => {
+						throw error;
+					},
+				}}
+			>
+				<MediaNotesContext value={{ key: "conv-1", store }}>
+					<MediaMarkupChip name="Video 1" />
+				</MediaNotesContext>
+			</LexicalComposer>,
 		);
 
-		expect(page.getByText("v3 · 0:12")).toBeTruthy();
-		expect(page.getByText("Caption still covers the chin")).toBeTruthy();
-		expect(page.getByText("v3 · 0:18–0:23")).toBeTruthy();
-		expect(page.getByText("Hold the drop")).toBeTruthy();
+		const trigger = page.getByRole("button", { name: /Video 1/ });
+		expect(trigger.textContent).toBe("Video 1");
+		expect(page.getByLabelText("marked up")).toBeTruthy();
 
-		fireEvent.click(
-			page.getByRole("button", { name: "Remove note v3 · 0:12" }),
+		fireEvent.click(trigger);
+
+		const popover = await waitFor(() => {
+			const el = page.baseElement.querySelector<HTMLElement>(
+				'[data-slot="markup-chip-popover"]',
+			);
+			if (!el) {
+				throw new Error("popover did not open");
+			}
+			return el;
+		});
+		expect(popover.textContent).toContain("Final 9:16 edit · v3");
+		expect(popover.textContent).toContain("2 marks");
+		expect(popover.textContent).toContain("0:12");
+		expect(popover.textContent).toContain("Caption still covers the chin");
+		expect(popover.textContent).toContain("0:18–0:23");
+		expect(popover.textContent).toContain("Hold the drop");
+
+		fireEvent.click(page.getByRole("button", { name: "Remove" }));
+		const dialog = await waitFor(() =>
+			page.getByRole("dialog", { name: "Remove this video?" }),
 		);
-		expect(store.read("conv-1")).toHaveLength(1);
-		expect(page.queryByText("v3 · 0:12")).toBeNull();
+		expect(dialog.textContent).toContain("its 2 marks");
+		const confirmButtons = page.getAllByRole("button", { name: "Remove" });
+		const confirm = confirmButtons[confirmButtons.length - 1];
+		if (!confirm) {
+			throw new Error("confirm button missing");
+		}
+		fireEvent.click(confirm);
+		await waitFor(() => expect(store.read("conv-1")).toHaveLength(0));
 	});
 });

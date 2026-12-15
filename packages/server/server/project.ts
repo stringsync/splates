@@ -44,7 +44,9 @@ import {
 } from "../rigs";
 import {
 	GitRunCheckouts,
+	type OpenCheck,
 	ShellStepProcesses,
+	ShipChecks,
 	ShipCommands,
 	ShipComposer,
 	ShipEngine,
@@ -53,7 +55,7 @@ import {
 	ShipRunRoutes,
 } from "../ship";
 import { BudgetRoutes } from "../stats";
-import type { Details } from "../tasks";
+import type { Details, FinishedTask } from "../tasks";
 import { settleTaken, startDispatched, TaskRoutes } from "../tasks";
 import { LocalMediaStore, UploadRoutes } from "../uploads";
 import { LOCAL_WORKER, Machine, OsSensors } from "../workers";
@@ -482,6 +484,81 @@ export async function serveProject(
 		},
 		log,
 	);
+	const openCheck = (each: TaskRecord, merged: FinishedTask[]): OpenCheck => ({
+		id: each.id,
+		subject: each.subject,
+		takenBy: each.takenBy,
+		change:
+			each.stagingCheck?.commit ??
+			merged.find((done) => done.task === each.from)?.commit ??
+			null,
+		deferredAt:
+			each.deferred === undefined ? null : Date.parse(each.deferred.at),
+	});
+	const mergedTasks = async () =>
+		(await service.finished.list()).filter((each) => each.ended === "merged");
+	const shipChecks = new ShipChecks(
+		shipEngine,
+		{
+			open: async (target) => {
+				const merged = await mergedTasks();
+				return (await project.tasks.stored())
+					.filter((each) => each.stagingCheck?.target === target)
+					.map((each) => openCheck(each, merged));
+			},
+			carries: (commit, change) => service.git.isAncestor(change, commit),
+			take: async (task, ship) => {
+				await project.tasks.takeForShip(task, ship);
+			},
+			start: async (task, run, prompt) => {
+				if (conversations === null) {
+					throw new Error("conversations are off");
+				}
+				const response = await new AutopickRoutes(
+					project,
+					conversations,
+					watch,
+					slug,
+				).startAutopick(
+					new Request("http://localhost/start", {
+						method: "POST",
+						// The run keeps showing the conversation once its check has left the board.
+						body: JSON.stringify({ todo: task, ship: run }),
+					}),
+				);
+				const { id } = (await response.json()) as { id: string };
+				const conversation = (await conversations.list()).find(
+					(each) => each.state.id === id,
+				);
+				if (conversation === undefined) {
+					throw new Error(`the conversation for task #${task} was not created`);
+				}
+				await conversation.prompt(
+					`${taskNumberReference(task)}\n\n${prompt}`,
+					[],
+				);
+			},
+			ended: async (task) => {
+				const finished = (await service.finished.list()).find((each) =>
+					each.took.some((taken) => taken.id === task),
+				);
+				// One taken off the board by hand, or as moot, no longer asks to be checked.
+				return finished?.reason === "blocked" || finished?.reason === "redo"
+					? "failed"
+					: "passed";
+			},
+			find: async (task) => {
+				const found = (await project.tasks.stored()).find(
+					(each) => each.id === task,
+				);
+				return found === undefined
+					? null
+					: openCheck(found, await mergedTasks());
+			},
+		},
+		() => wallClock.now(),
+		log,
+	);
 	// A supervised run sends a step to an agent as soon as it fails.
 	const superviseWatch = shipEngine.listen((_, state) =>
 		shipFixes.changed(state),
@@ -651,7 +728,7 @@ export async function serveProject(
 		...automations.routes,
 		...new ChangelogRoutes(project.fs, service.git.root),
 		...new ShipPlanRoutes(shipCommands),
-		...new ShipRunRoutes(shipEngine, shipComposer, shipFixes),
+		...new ShipRunRoutes(shipEngine, shipComposer, shipFixes, shipChecks),
 		listWorkflows: workflowRoutes.listWorkflows,
 		getWorkflow: workflowRoutes.getWorkflow,
 		listWorkflowVersions: workflowRoutes.listWorkflowVersions,

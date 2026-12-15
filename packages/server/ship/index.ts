@@ -10,6 +10,12 @@ export type {
 } from "./run-state";
 export { ShellStepProcesses } from "./shell-step-processes";
 export {
+	type CheckStanding,
+	type OpenCheck,
+	ShipChecks,
+	type StartedChecks,
+} from "./ship-checks";
+export {
 	type Currents,
 	type Listed,
 	type Listing,

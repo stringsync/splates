@@ -14,7 +14,7 @@ import {
 } from "./elsewhere-standing";
 import { NoopElsewhereBoards } from "./noop-elsewhere-boards";
 import { similarTasks, similarWarning } from "./similar-warning";
-import type { ClosesOn, Task, TaskOrigin } from "./task";
+import type { ClosesOn, StagingCheck, Task, TaskOrigin } from "./task";
 import type { Tasks } from "./tasks";
 
 export class TaskEdits {
@@ -41,6 +41,7 @@ export class TaskEdits {
 			boards = new NoopElsewhereBoards(),
 			scope,
 			closesOn,
+			stagingCheck,
 		}: TaskAddOptions = {},
 	): Promise<Task> {
 		const deps = this.#deps;
@@ -57,6 +58,7 @@ export class TaskEdits {
 			origin,
 			scope,
 			closesOn,
+			stagingCheck,
 		});
 		const named =
 			project === undefined ? `task ${task.id}` : `${project} #${task.id}`;
@@ -69,11 +71,13 @@ export class TaskEdits {
 				// there from the card the agent's reply ends with.
 				project !== undefined
 					? `  offer it to the user to queue there: end your reply with \`## 🔐 Permission: queue ${project} #${task.id}: ${task.subject}\``
-					: closesOn !== undefined
-						? `  closes when ${closesOn.signal} is fired after ${closesOn.since}${closesOn.group === undefined ? "" : ` (group ${closesOn.group})`}; the queue never starts it`
-						: blockers === ""
-							? `  start it: splates add ${task.state.slug ?? "<slug>"} --task ${task.id}`
-							: `  blocked by: ${blockers}, which merge first`,
+					: stagingCheck !== undefined
+						? `  held as a staging check for the next ship of ${stagingCheck.target} that carries its change; the queue never starts it`
+						: closesOn !== undefined
+							? `  closes when ${closesOn.signal} is fired after ${closesOn.since}${closesOn.group === undefined ? "" : ` (group ${closesOn.group})`}; the queue never starts it`
+							: blockers === ""
+								? `  start it: splates add ${task.state.slug ?? "<slug>"} --task ${task.id}`
+								: `  blocked by: ${blockers}, which merge first`,
 				...similarWarning(task, similarTasks(subject, open)),
 			].join("\n"),
 		);
@@ -258,6 +262,8 @@ interface TaskAddOptions extends TaskFileOptions {
 	scope?: string;
 	/** The signal it closes on: the queue never starts it, and it ends when the signal fires. */
 	closesOn?: ClosesOn;
+	/** The ship target it checks: the queue never starts it, and that target's next ship does. */
+	stagingCheck?: StagingCheck;
 }
 
 /** What a `task add` event says of the task it added. */
