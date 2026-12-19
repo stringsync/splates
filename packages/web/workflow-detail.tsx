@@ -1,6 +1,7 @@
 import type {
 	WorkflowRun,
 	WorkflowStepDiff,
+	WorkflowStepSpec,
 } from "@splates/server/workflows/browser";
 import { messageOf } from "core/error";
 import { useDisposerEffect, useReactive } from "core/react";
@@ -14,6 +15,7 @@ import { useWide } from "./app-nav";
 import type { ConversationFeed } from "./conversation-feed";
 import { ReadFailed } from "./countdown";
 import { DetailFeedSkeleton } from "./loading-skeleton";
+import { Markdown } from "./markdown";
 import { PageHeader, PageHeaderCta } from "./page-header";
 import { PageSection } from "./page-section";
 import { RouteTrail } from "./route-trail";
@@ -86,6 +88,21 @@ export function WorkflowDetailView({
 		busy: boolean;
 		error: string | null;
 	}>({ busy: false, error: null });
+	const [expandedSteps, setExpandedSteps] = useState<ReadonlySet<string>>(
+		() => new Set(),
+	);
+
+	const toggleStepBody = (stepKey: string) => {
+		setExpandedSteps((prev) => {
+			const next = new Set(prev);
+			if (next.has(stepKey)) {
+				next.delete(stepKey);
+			} else {
+				next.add(stepKey);
+			}
+			return next;
+		});
+	};
 
 	const activeVersion = useMemo(() => {
 		if (state.focusedVersion === null) {
@@ -343,16 +360,12 @@ export function WorkflowDetailView({
 								const isChanged =
 									stepDiff?.status === "changed" ||
 									stepDiff?.status === "added";
-								return (
-									<li
-										key={step.id}
-										data-step-status={stepDiff?.status ?? "unchanged"}
-										className={cn(
-											"flex min-w-0 items-start gap-3 px-4 py-2.5 text-sm",
-											isChanged &&
-												"bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12]",
-										)}
-									>
+								const bodyText = stepInstructionBody(step);
+								const hasDetails = bodyText !== "" || step.file !== null;
+								const stepKey = `${currentNum}:${step.id}`;
+								const expanded = hasDetails && expandedSteps.has(stepKey);
+								const rowContent = (
+									<>
 										<span className="w-5 shrink-0 pt-0.5 text-muted-foreground text-xs tabular-nums">
 											{step.index}
 										</span>
@@ -391,6 +404,59 @@ export function WorkflowDetailView({
 													</span>
 												)}
 										</div>
+										{hasDetails && (
+											<ChevronRightIcon
+												aria-hidden
+												className={cn(
+													"mt-1 size-3.5 shrink-0 text-muted-foreground transition-transform",
+													expanded && "rotate-90",
+												)}
+											/>
+										)}
+									</>
+								);
+								return (
+									<li
+										key={step.id}
+										data-step-status={stepDiff?.status ?? "unchanged"}
+										className={cn(
+											"min-w-0 text-sm",
+											isChanged &&
+												"bg-emerald-500/[0.08] dark:bg-emerald-500/[0.12]",
+										)}
+									>
+										{hasDetails ? (
+											<button
+												type="button"
+												aria-expanded={expanded}
+												onClick={() => toggleStepBody(stepKey)}
+												className="interactive-surface flex w-full min-w-0 items-start gap-3 px-4 py-2.5 text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+											>
+												{rowContent}
+											</button>
+										) : (
+											<div className="flex min-w-0 items-start gap-3 px-4 py-2.5">
+												{rowContent}
+											</div>
+										)}
+										{expanded && (
+											<div
+												data-step-body={step.id}
+												className="border-t border-border/40 bg-muted/20 px-4 py-3 pl-12 text-foreground/90 text-xs leading-relaxed"
+											>
+												{step.file !== null && (
+													<p className="mb-2 font-mono text-[11px] text-muted-foreground">
+														{step.file}
+													</p>
+												)}
+												{bodyText !== "" && (
+													<Markdown
+														text={bodyText}
+														className="text-xs leading-relaxed"
+													/>
+												)}
+											</div>
+										)}
 									</li>
 								);
 							})}
@@ -553,6 +619,24 @@ export function WorkflowDetailView({
 	);
 }
 
+/** Returns the markdown instruction body beyond the step title, or empty when none exists. */
+function stepInstructionBody(step: WorkflowStepSpec): string {
+	const trimmed = step.body.trim();
+	if (trimmed === "") {
+		return "";
+	}
+	if (step.file === null) {
+		const title = step.title.trim();
+		if (trimmed === title) {
+			return "";
+		}
+		if (trimmed.startsWith(`${title}\n`)) {
+			return trimmed.slice(title.length).trim();
+		}
+	}
+	return trimmed;
+}
+
 /** Standalone card for one workflow run inside a focused version view. */
 function WorkflowRunCard({
 	run,
@@ -581,6 +665,11 @@ function WorkflowRunCard({
 				<span className="truncate text-muted-foreground text-xs">
 					{formatRunSubtitle(run)}
 				</span>
+				{run.status === "paused" && run.pauseReason?.trim() && (
+					<span className="truncate text-amber-700 text-xs dark:text-amber-300/90">
+						{run.pauseReason.trim()}
+					</span>
+				)}
 			</div>
 			{conversationId !== null && (
 				<ChevronRightIcon

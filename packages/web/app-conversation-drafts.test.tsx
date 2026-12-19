@@ -143,7 +143,6 @@ describe("App's composer drafts", () => {
 		expect(testing.posted("/api/conversations/c1/prompt")).toEqual([
 			{ method: "POST", body: { text: "keep [SPLATES TASK #12] small" } },
 		]);
-		// Out of the composer; the thread shows it in the message sent.
 		await waitFor(() =>
 			expect(within(box(view)).queryByTitle("[SPLATES TASK #12]")).toBeNull(),
 		);
@@ -207,12 +206,18 @@ describe("App's composer drafts", () => {
 		]);
 	});
 
-	it("drops a directive from the draft when Backspace takes its chip", async () => {
+	it("arms a directive chip on first Backspace and drops it from the draft on second", async () => {
 		const view = await testing.openConversations(held, "c1");
 		await type(view, "then stop [SPLATES LANE 2]");
 		await waitFor(() =>
 			expect(within(box(view)).getByTitle("[SPLATES LANE 2]")).toBeTruthy(),
 		);
+
+		await act(async () => fireEvent.keyDown(box(view), { key: "Backspace" }));
+		expect(within(box(view)).getByTitle("[SPLATES LANE 2]")).toBeTruthy();
+		expect(
+			box(view).querySelector('[data-slot="composer-chip"][data-armed="true"]'),
+		).not.toBeNull();
 
 		await act(async () => fireEvent.keyDown(box(view), { key: "Backspace" }));
 

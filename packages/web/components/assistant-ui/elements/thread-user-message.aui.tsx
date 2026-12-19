@@ -63,6 +63,7 @@ import {
 	handOffLines,
 	quotaHandOffInfo,
 	serverToldLines,
+	workflowPromptLines,
 } from "#web/server-messages.ts";
 import { SplatesEvent } from "#web/splates-event.tsx";
 import { Stamp, useStamps } from "#web/stamp.tsx";
@@ -222,7 +223,7 @@ export const UserMessage: FC = () => {
 		!isQueued && sent.length === 0 && sole === null
 			? told === SERVER_TOLD
 				? serverToldLines(text, board, at)
-				: handOffLines(text, at)
+				: (handOffLines(text, at) ?? workflowPromptLines(text, at))
 			: null;
 	if (lines !== null) {
 		// What the agent heard, said as splates's lines, which carry on the

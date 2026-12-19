@@ -17,7 +17,7 @@ describe("Scopes and shipSettings", () => {
 			slug: "core",
 		});
 		expect(scopes.of("./wren.md")).toEqual({ kind: "project", slug: "wren" });
-		expect(scopes.of("bin/mono")).toEqual({ kind: "shared" });
+		expect(scopes.of("bin/app")).toEqual({ kind: "shared" });
 		expect(scopes.of("notes.txt")).toEqual({ kind: "none" });
 		expect(scopes.slugs()).toEqual(["core", "wren"]);
 	});

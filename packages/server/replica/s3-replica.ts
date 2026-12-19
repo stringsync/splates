@@ -1,13 +1,23 @@
-import { Duration, SystemTimer, SystemWallClock } from "core/time";
+import { Duration, SystemTimer, SystemWallClock, sleep } from "core/time";
 import { keyIn } from "../storage";
 import { type AwsCredentials, AwsSigner, encode, sha256 } from "./aws-signer";
 import { byKey, type Replica, type ReplicaObject } from "./replica";
+import { TransientError } from "./transient-error";
 
 const wallClock = new SystemWallClock();
 const timers = new SystemTimer();
 
 /** How long a single S3 request (headers and body) may take before it is aborted. */
 const DEFAULT_TIMEOUT = Duration.secs(30);
+
+/** How many times a request is sent before a transient failure from the store is given up on. */
+const TRIES = 3;
+
+/** The wait before the first retry, doubled for each retry after. */
+const DEFAULT_RETRY_BACKOFF = Duration.secs(1);
+
+/** Answers S3-compatible stores give now and then and that succeed when sent again. */
+const TRANSIENT = new Set([500, 502, 503, 504]);
 
 /** Where an S3-compatible bucket is, as a `splates.config.ts` names it. */
 export interface S3Place {
@@ -28,6 +38,8 @@ interface S3ReplicaOptions extends S3Place {
 	now?: () => Date;
 	/** Per-request timeout (30 s by default). */
 	timeout?: Duration;
+	/** The wait before retrying a transient failure, doubled each retry (1 s by default). */
+	retryBackoff?: Duration;
 }
 
 /**
@@ -41,12 +53,14 @@ export class S3Replica implements Replica {
 	private readonly now: () => Date;
 	private readonly prefix: string;
 	private readonly timeout: Duration;
+	private readonly retryBackoff: Duration;
 
 	constructor(private readonly opts: S3ReplicaOptions) {
 		this.fetch = opts.fetch ?? fetch;
 		this.now = opts.now ?? (() => new Date(wallClock.now()));
 		this.prefix = opts.prefix?.replace(/^\/+|\/+$/g, "") ?? "";
 		this.timeout = opts.timeout ?? DEFAULT_TIMEOUT;
+		this.retryBackoff = opts.retryBackoff ?? DEFAULT_RETRY_BACKOFF;
 		this.name = `s3://${opts.bucket}${this.prefix === "" ? "" : `/${this.prefix}`}`;
 	}
 
@@ -117,8 +131,31 @@ export class S3Replica implements Replica {
 		return new URL(`${this.opts.endpoint.replace(/\/+$/, "")}/${path}`);
 	}
 
-	/** Sends a signed request with a timeout, throwing on a status that is not a success or one of `allowed`. */
+	/**
+	 * Sends a signed request with a timeout, retrying a transient failure from
+	 * the store, and throws on a status that is not a success or one of `allowed`.
+	 */
 	private async send<T>(
+		method: string,
+		url: URL,
+		body: string | Uint8Array,
+		allowed: number[],
+		read: (response: Response) => Promise<T>,
+	): Promise<T> {
+		for (let retry = 0; ; retry++) {
+			try {
+				return await this.sendOnce(method, url, body, allowed, read);
+			} catch (error) {
+				if (!(error instanceof TransientError) || retry === TRIES - 1) {
+					throw error;
+				}
+				await sleep(this.retryBackoff.multiply(2 ** retry));
+			}
+		}
+	}
+
+	/** Sends a request once, signed as of now, as `send` describes. */
+	private async sendOnce<T>(
 		method: string,
 		url: URL,
 		body: string | Uint8Array,
@@ -154,9 +191,10 @@ export class S3Replica implements Replica {
 			});
 			if (!response.ok && !allowed.includes(response.status)) {
 				const text = await response.text().catch(() => "");
-				throw new Error(
-					`${this.name}: ${method} ${url.pathname} answered ${response.status}${errorCode(text)}`,
-				);
+				const message = `${this.name}: ${method} ${url.pathname} answered ${response.status}${errorCode(text)}`;
+				throw TRANSIENT.has(response.status)
+					? new TransientError(message)
+					: new Error(message);
 			}
 			return await read(response);
 		} catch (error) {

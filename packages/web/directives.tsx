@@ -18,7 +18,11 @@ import { FinishedReferences } from "./finished-references";
 import { outsideCode } from "./markdown";
 import { ReferenceChip } from "./reference-chip";
 import { BARE_DIRECTIVES } from "./references";
-import { handOffOf, isConversationHandOff } from "./server-messages";
+import {
+	handOffOf,
+	isConversationHandOff,
+	workflowPromptLines,
+} from "./server-messages";
 import { SplatesEvent, type Words } from "./splates-event";
 import { TaskIcon } from "./task-icon";
 
@@ -304,6 +308,7 @@ export function hasEventLine(text: string, told: unknown): boolean {
 	return (
 		handOffOf(text) !== null ||
 		isConversationHandOff(text) ||
+		workflowPromptLines(text, null) !== null ||
 		(told === SERVER_TOLD && soleDirective(text) === null)
 	);
 }

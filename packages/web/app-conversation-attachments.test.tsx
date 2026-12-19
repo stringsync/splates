@@ -76,7 +76,6 @@ describe("App's attachments", () => {
 		const { view, thread } = await openSent("this one", [
 			{ type: "image", name: "ab12.png", mimeType: "image/png" },
 		]);
-		// In the message's box, ahead of its words, its chip and not the image.
 		const chip = await waitFor(() =>
 			within(thread).getByRole("button", { name: "Image 1" }),
 		);
@@ -253,14 +252,19 @@ describe("App's attachments", () => {
 		).toBeTruthy();
 	});
 
-	it("takes a chip out whole on Backspace, unattaching its image", async () => {
+	it("arms a chip on first Backspace and deletes it on second, unattaching its image", async () => {
 		const { box } = await openEmpty();
 		await act(async () => box.focus());
 		await paste(box, [new File(["png"], "one.png", { type: "image/png" })]);
 		await waitFor(() => expect(textIn(box)).toBe("[Image 1] "));
 
-		// The space after it goes first, then the chip in one press.
 		await typeAtCaret(box, "");
+		await act(async () => fireEvent.keyDown(box, { key: "Backspace" }));
+		expect(textIn(box)).toBe("[Image 1]");
+		expect(
+			box.querySelector('[data-slot="composer-chip"][data-armed="true"]'),
+		).not.toBeNull();
+
 		await act(async () => fireEvent.keyDown(box, { key: "Backspace" }));
 		await waitFor(() => expect(textIn(box)).toBe(""));
 		await typeAtCaret(box, "hi");
@@ -269,6 +273,29 @@ describe("App's attachments", () => {
 		await waitFor(() =>
 			expect(testing.posted("/api/conversations/c1/prompt")).toEqual([
 				{ method: "POST", body: { text: "hi" } },
+			]),
+		);
+	});
+
+	it("dismisses an attachment chip with its × button, unattaching and renumbering the rest", async () => {
+		const { box } = await openEmpty();
+		const first = new File(["one"], "one.png", { type: "image/png" });
+		const second = new File(["two"], "two.png", { type: "image/png" });
+		await act(async () => box.focus());
+		await paste(box, [first, second]);
+		await waitFor(() => expect(textIn(box)).toBe("[Image 1] [Image 2] "));
+
+		await act(async () =>
+			fireEvent.click(
+				within(box).getByRole("button", { name: "Remove Image 1" }),
+			),
+		);
+		await waitFor(() => expect(textIn(box)).toBe("[Image 1] "));
+		await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
+
+		await waitFor(() =>
+			expect(testing.posted("/api/conversations/c1/prompt")).toEqual([
+				{ method: "POST", body: { text: "[Image 1]", file: [second] } },
 			]),
 		);
 	});
@@ -291,9 +318,15 @@ describe("App's attachments", () => {
 				true,
 			);
 		});
+		expect(textIn(box)).toBe("[Image 1] [Image 2]");
+		await act(async () => {
+			getNearestEditorFromDOMNode(box)?.dispatchCommand(
+				DELETE_CHARACTER_COMMAND,
+				true,
+			);
+		});
 		await waitFor(() => expect(textIn(box)).toBe("[Image 1] "));
 
-		// Selecting all and deleting drops the remaining image too.
 		await act(async () =>
 			fireEvent.keyDown(box, { key: "a", code: "KeyA", ctrlKey: true }),
 		);
@@ -319,7 +352,6 @@ describe("App's attachments", () => {
 		const shown = await waitFor(() => hint());
 		expect(shown.textContent).toBe("Mark up ⌘B");
 
-		// Words after it move the caret on; taking them back brings it home.
 		await typeAtCaret(box, "x");
 		await waitFor(() => expect(hintShown()).toBeNull());
 		await typeAtCaret(box, "");

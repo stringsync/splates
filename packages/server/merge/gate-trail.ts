@@ -101,7 +101,7 @@ export function gateCores(cores: number, load: number): number {
 }
 
 /** The most a gate's deadline may stretch to under load, as a multiple of its base. */
-// Twice `PREMERGE_TIMEOUT_MS` is `TEST_DEADLINE`, the cap `bin/mono test` gives itself.
+// Twice `PREMERGE_TIMEOUT_MS` is the outer test-runner deadline.
 const DEADLINE_STRETCH = 2;
 
 /**

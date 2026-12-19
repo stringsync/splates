@@ -32,6 +32,7 @@ export function ThreadHeader({
 	conversation,
 	refused,
 	widgets,
+	workflowActive = false,
 	onNew,
 	onBack,
 	extraActions = [],
@@ -39,6 +40,8 @@ export function ThreadHeader({
 	conversation: ConversationState;
 	refused: Refuse;
 	widgets: { open: boolean; toggle: () => void };
+	/** Whether an active or paused workflow run is attached to this conversation. */
+	workflowActive?: boolean;
 	/** On to a new conversation, so several start one after another. */
 	onNew: () => void;
 	/** Back to the inbox, on a phone; null beside a sidebar. */
@@ -136,7 +139,9 @@ export function ThreadHeader({
 					run: widgets.toggle,
 					expanded: widgets.open,
 					busy:
-						backgrounded(conversation) || (phone && conversation.rig != null),
+						backgrounded(conversation) ||
+						(!phone && workflowActive) ||
+						(phone && conversation.rig != null),
 					shortcut: key,
 				},
 				{

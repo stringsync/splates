@@ -82,7 +82,7 @@ splatesReplica
 				credentials,
 				request: async () => {
 					throw new Error(
-						`fill ${REPLICA_ACCESS_KEY} and ${REPLICA_SECRET_KEY} with \`bin/mono creds\` first`,
+						`fill ${REPLICA_ACCESS_KEY} and ${REPLICA_SECRET_KEY} with \`splates creds\` first`,
 					);
 				},
 			},

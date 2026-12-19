@@ -22,7 +22,7 @@ your contribution, or have your employer sign too.
 
 - Open an issue first for anything large, so we can agree on the direction.
 - Keep a pull request to one coherent change.
-- Run `bin/mono fix` and `bin/mono test --since main` before you push.
+- Run `bun test <path>`, `bunx tsc --noEmit -p <package>`, and `bunx biome check` before you push.
 
 ## What happens to your pull request
 
@@ -56,9 +56,5 @@ the repository commands behind `splates dev`, which only the checkout's entry
 One root `tsconfig.json` and `biome.json` cover the workspace. The fix command
 runs Biome, TypeScript, and vet against these shared settings.
 
-The maintained splates agent skill lives in `skills/splates`, linked from
-`.agents/skills/splates`. Third-party skills in `.agents/skills` are installed
-from pinned releases and recorded in `skills-lock.json`; update them through
-`bin/mono skills`, rather than editing their installed copies. `CLAUDE.md`
-links to `AGENTS.md`, and `.claude/skills` links to `.agents/skills`, so agents
-share the same instructions.
+The maintained splates agent skill lives in `skills/splates`. `CLAUDE.md`
+links to `AGENTS.md`, so agents share the same instructions.

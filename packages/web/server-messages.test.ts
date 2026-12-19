@@ -7,7 +7,11 @@ import {
 	scheduleReference,
 	taskReference,
 } from "@splates/server/plans";
-import { handOffLines, serverToldLines } from "./server-messages";
+import {
+	handOffLines,
+	serverToldLines,
+	workflowPromptLines,
+} from "./server-messages";
 
 const board: Parameters<typeof serverToldLines>[1] = {
 	lanes: [],
@@ -147,5 +151,29 @@ describe("server-authored message lines", () => {
 			/^Told agent “word .*…”$/u,
 		);
 		expect(serverToldLines(text, board, null)[0]?.title).toBe(text);
+	});
+
+	it("formats workflow start and manual step completion prompts without raw UUIDs", () => {
+		const runId = "550e8400-e29b-41d4-a716-446655440000";
+		const startPrompt = `Start workflow run \`${runId}\` (beta-graduation). Inspect the active step with \`splates workflow current --run ${runId}\` and begin.`;
+		expect(words(startPrompt)).toEqual(["Started workflow beta-graduation"]);
+		expect(serverToldLines(startPrompt, board, null)[0]?.title).toBe(
+			startPrompt,
+		);
+
+		const wakePrompt = `[SPLATES WORKFLOW ${runId}] Marked step 3 (Human sign-off) done. Note: Approved in dashboard Continue with step 4 (Record verification & merge) via \`splates workflow current --run ${runId}\`.`;
+		expect(words(wakePrompt)).toEqual(["Marked step 3 (Human sign-off) done"]);
+		expect(serverToldLines(wakePrompt, board, null)[0]?.title).toBe(wakePrompt);
+
+		const donePrompt = `[SPLATES WORKFLOW ${runId}] Marked the active external step done. The workflow run is now complete.`;
+		expect(words(donePrompt)).toEqual(["Marked the active external step done"]);
+
+		expect(workflowPromptLines(startPrompt, null)?.[0]?.words).toEqual([
+			"Started workflow beta-graduation",
+		]);
+		expect(workflowPromptLines(wakePrompt, null)?.[0]?.words).toEqual([
+			"Marked step 3 (Human sign-off) done",
+		]);
+		expect(workflowPromptLines("Just a normal user message", null)).toBeNull();
 	});
 });

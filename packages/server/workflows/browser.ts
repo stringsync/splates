@@ -18,6 +18,7 @@ export type {
 	WorkflowRunStatus,
 	WorkflowRunStep,
 	WorkflowStepDiff,
+	WorkflowStepSpec,
 	WorkflowSummary,
 	WorkflowVersion,
 	WorkflowVersionDiff,
@@ -26,13 +27,13 @@ export type {
 /** Paginated response returned by `GET /api/workflows`. */
 export type WorkflowIndexResponse =
 	| {
-			tab: "all" | "live";
+			tab: "all";
 			items: WorkflowSummary[];
 			nextCursor: string | null;
 			total: number;
 	  }
 	| {
-			tab: "one-offs";
+			tab: "live" | "one-offs";
 			items: WorkflowRun[];
 			nextCursor: string | null;
 			total: number;
@@ -57,6 +58,7 @@ export type WorkflowStreamEvent =
 			kind: "run";
 			runId: string;
 			conversationId: string | null;
+			task?: string | null;
 			workflow: string | null;
 	  }
 	| {

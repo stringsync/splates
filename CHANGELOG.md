@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.13.0 (2026-12-19)
+
+### Added
+
+- **Quiet hairline workflow milestones in the conversation thread.** Workflow step transitions, loop rounds, pauses, detours, and completions now render as lightweight hairline dividers in the thread (matching compaction lines) so long multi-step runs have clear scroll landmarks on desktop and phone.
+
+### Changed
+
+- **Two-step Backspace and dismiss button for composer chips.** Pressing Backspace or Delete adjacent to an inline composer chip now highlights (arms) the chip first and deletes it on the second press, while Escape, arrow keys, clicking, or typing disarm it without deleting; each composer chip also includes a quiet `×` button to dismiss it in one tap or click.
+
+  ![Before: composer chips without dismiss buttons, deleted on the first Backspace](changelog/media/composer-chip-backspace-before.png)
+
+  ![After: composer chips with quiet × dismiss buttons and an armed highlight ring on first Backspace](changelog/media/composer-chip-backspace-after.png)
+
+- **Polished live workflow stepper on desktop and phone.** Active workflows now appear on desktop above the sticky user message (with an inline expandable tray and a quiet busy dot on the Widgets toggle when Widgets is closed), move above the composer on phone with unclipped detour chips, 44px bottom sheet touch targets, and a dismissible Done bar, and show distinct Running, Paused (with pause reason), and Waiting states, active loop rounds, clickable workflow and task links, and click-to-expand step instructions.
+
+- **Live workflow runs open in one click and step instructions expand inline.** The Workflows page `Live now` tab now lists active and paused runs directly (including `v0` one-offs) with current step progress, status, pause reasons, and 1-click navigation into each run's conversation, while workflow detail pages let you click any step with instructions to expand its Markdown body and source file path inline.
+
+### Fixed
+
+- **Live workflow runs stay in sync.** Web-launched runs now match the CLI owner lease format so agents can advance or pause without lease conflicts, workflow start and manual-completion prompts render as quiet event lines instead of raw UUID text, task-attached runs stay visible in the stepper after conversation handoffs, and cancelled runs show `Cancelled` instead of active progress.
+
+- **Replica rides out storage blips.** When the bucket answers a request with a passing 500 or 503, the server sends that request up to twice more before the batch counts as failed, so short outages no longer log a replica error or leave the replica behind.
+
+- **Cleaned up the completed Steps card footer.** Once a Steps card is marked done, the footer now spans full width with the `Done` status pill and checked count on one row and any attached note on a clean row below.
+
 ## 2.12.0 (2026-12-15)
 
 ### Added
@@ -74,15 +100,9 @@
 
 - **Live workflow APIs and conversation stepper.** The server now exposes paginated workflow endpoints with live SSE updates, and conversations show the active workflow timeline in the desktop right rail and as a pinned phone bar with a bottom sheet.
 
-  ![Conversation right-rail workflow stepper showing settled notes, active step, linked task chip, and uniform-border nested detour](changelog/media/workflow-conversation-stepper.png)
-
 - **Checked-in workflows, auto-versions, and `splates workflow` CLI.** Splates now discovers `.agents/workflows/<name>/` templates, auto-snapshots numbered versions whenever template content changes, tracks durable single-owner runs with loops, copy-by-value detours, notes, and promotable `v0` one-offs, and surfaces the workflow catalog at conversation start.
 
 - **Workflows playbook index and versioned detail page.** Added a top-level Workflows page showing grouped standalone workflow cards, `All / Live now / One-offs` filters, paginated `v0` one-off experiments with `Promote`, a `New` run launcher, and a versioned detail view with horizontal version switching, subtle step diff markers, inline notes, and paginated standalone per-version chat cards.
-
-  ![Workflows index showing grouped standalone workflow cards and One-offs with Promote](changelog/media/workflows-playbook-index.png)
-
-  ![Workflow detail showing focused version switcher, updated step diff marker, version note, and standalone per-version run cards](changelog/media/workflows-playbook-detail.png)
 
 ### Changed
 
@@ -154,13 +174,9 @@
 
 ### Changed
 
-- **Rec groups containers by Compose project.** Each project, your log files and cloud logs now sit in their own quiet block, rows show the service name (`web`, not `mono-web-1`), and the badge on every row is gone.
-
-  ![Rec's Also follow picker with mono, another Compose project, log files and cloud logs as separate blocks](changelog/media/rec-compose-groups.png)
+- **Rec groups containers by Compose project.** Each project, your log files and cloud logs now sit in their own quiet block, rows show the service name (`web`, not `app-web-1`), and the badge on every row is gone.
 
 - **Rig sections show their project's logo.** Each project heading on the Rigs page carries the logo its rigs declare and drops its rig count, so a project's rigs are quick to find while scanning; the Active panel still counts runs.
-
-  ![The Rigs page with vexml, sound2score, stringsync and encore logos before each section heading](changelog/media/rigs-section-logos.png)
 
 ### Fixed
 
@@ -184,8 +200,6 @@
 
 - **One-click rig start on main.** Each rig card now carries a split Start button: clicking Start launches the rig on `main` with default options and opens its run page, while the chevron opens the branch and options dialog. Rigs already running on `main` switch the quick action to Open.
 
-  ![Rigs page with split Start and Open buttons at phone and desktop widths](changelog/media/rigs-quick-start.png)
-
 ### Changed
 
 - **Active rig pages are calmer.** Running rigs now show a centered header with inline status and a quiet outline Stop pill instead of a full-width red bottom bar, clickable full-row links without empty option rows, and a theme-matched log that collapses to a one-line preview while healthy and expands automatically while starting, unhealthy, or exited.
@@ -205,10 +219,6 @@
   ![The next conversation bar above the phone composer](changelog/media/next-conversation-bar.png)
 
 - **Rig Stop buttons show Stopping while shutting down.** Clicking Stop on an active rig card or its run page immediately disables the button, changes its label and status indicator to Stopping…, and keeps the run page open with its log expanded until the rig exits.
-
-  ![Before: Stop stays enabled and Healthy until the rig exits](changelog/media/rig-stop-before.png)
-
-  ![After: Stop disables as Stopping… with a muted status dot and expanded log](changelog/media/rig-stop-after.png)
 
 - **Pages remember what they last loaded.** Going back to Rigs, Ships, Changelog, Creds, Autopick or Rec shows what it showed before at once and refreshes quietly behind it; the loading skeleton appears only on a first visit or after switching projects.
 
@@ -269,8 +279,6 @@
     ![Show more at the end of a page of changelog releases](changelog/media/changelog-show-more.png)
 
 - **Changelog releases keep their header pinned.** On desktop, a release's project, version and date stay at the top while you read it, until the next release pushes them out.
-
-    ![A release header pinned at the top of the changelog](changelog/media/changelog-pinned-release.png)
 
 - **Next waiting conversation bar above the composer.** Once the open conversation needs nothing from you, a dismissable single-line bar with the yellow warning triangle stays pinned above the composer while the agent works and falls back to waiting conversations in other projects.
 

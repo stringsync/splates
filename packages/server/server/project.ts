@@ -20,6 +20,7 @@ import {
 	type ConversationState,
 	JournalEvents,
 	NoopConversations,
+	SERVER_TOLD,
 } from "../conversations";
 import { CredRoutes, type ReapedCred } from "../creds";
 import { fail } from "../exit";
@@ -363,7 +364,7 @@ export async function serveProject(
 				return false;
 			}
 			void conversation
-				.prompt(prompt, [])
+				.prompt(prompt, [], undefined, { told: SERVER_TOLD })
 				.catch((error: unknown) =>
 					log.error(
 						`waking conversation ${conversationId} for workflow step: ${String(error)}`,

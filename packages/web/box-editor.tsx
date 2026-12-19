@@ -50,6 +50,7 @@ import {
 import { AttachedMenu } from "./attachment-menu";
 import { useThreadSources } from "./box-references";
 import { kindOf } from "./components/assistant-ui/elements/attachment-thumb";
+import { ComposerChipPill } from "./composer-chip-pill";
 import { ComposerChip, chipFormatter } from "./composer-chips";
 import { AttachmentChips, TypedDirectivesPlugin } from "./composer-editor";
 import type { Files } from "./files";
@@ -513,23 +514,29 @@ function BoxAttached({
 	if (file === undefined) {
 		return <span>[{attachmentName(placed.shelf, placed.at - 1)}]</span>;
 	}
+	const remove = () => {
+		forget(placed);
+		files.remove(file);
+	};
 	return (
-		<AttachedMenu
-			placed={placed}
-			attached={{
-				file,
-				name: file.name,
-				kind: kindOf(placed.shelf, file.type),
-				image: placed.shelf === "image",
-				uploading: false,
-				failed: undefined,
-				remove: () => {
-					forget(placed);
-					files.remove(file);
-				},
-				replace: async (marked) => files.replace(file, marked),
-			}}
-		/>
+		<ComposerChipPill
+			label={attachmentName(placed.shelf, placed.at - 1)}
+			onDismiss={remove}
+		>
+			<AttachedMenu
+				placed={placed}
+				attached={{
+					file,
+					name: file.name,
+					kind: kindOf(placed.shelf, file.type),
+					image: placed.shelf === "image",
+					uploading: false,
+					failed: undefined,
+					remove,
+					replace: async (marked) => files.replace(file, marked),
+				}}
+			/>
+		</ComposerChipPill>
 	);
 }
 

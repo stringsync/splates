@@ -2,19 +2,39 @@ import type {
 	TriggerItem,
 	Unstable_DirectiveFormatter,
 } from "@assistant-ui/react";
-import { useAuiState } from "@assistant-ui/react";
-import type { DirectiveChipProps } from "@assistant-ui/react-lexical";
+import { useAui, useAuiState } from "@assistant-ui/react";
+import {
+	$isDirectiveNode,
+	type DirectiveChipProps,
+} from "@assistant-ui/react-lexical";
+import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { DIRECTIVES } from "@splates/server/plans/browser";
-import { createContext, type JSX, use } from "react";
+import {
+	$getNearestNodeFromDOMNode,
+	$getNodeByKey,
+	type NodeKey,
+} from "lexical";
+import {
+	createContext,
+	type JSX,
+	use,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import {
 	ATTACHMENT_REFERENCE,
 	attachmentNumber,
+	ForgetAttachment,
 	MEDIA_MARKUP_REFERENCE,
 	shelfOf,
 } from "./attachment-chips";
 import { AttachmentMenu } from "./attachment-menu";
+import { clearArmedChip, useIsChipArmed } from "./chip-keys";
+import { kindOf } from "./components/assistant-ui/elements/attachment-thumb";
+import { ComposerChipPill } from "./composer-chip-pill";
 import { DirectiveChip } from "./directives";
-import { MediaMarkupChip } from "./media-note-chips";
+import { MediaMarkupChip, usePendingMediaNotes } from "./media-note-chips";
 import {
 	NAMING,
 	type Named,
@@ -176,9 +196,44 @@ export const FileNames = createContext<ReadonlyMap<string, string>>(new Map());
  * line of the composer's text tall, so a chip never makes its line taller.
  */
 export function ComposerChip(props: DirectiveChipProps): JSX.Element {
+	const [editor] = useLexicalComposerContext();
+	const host = useRef<HTMLSpanElement | null>(null);
+	const [nodeKey, setNodeKey] = useState<NodeKey | null>(null);
+	useLayoutEffect(() => {
+		const element = host.current;
+		if (element === null) {
+			return;
+		}
+		const key = editor.read(
+			() => $getNearestNodeFromDOMNode(element)?.getKey() ?? null,
+		);
+		setNodeKey(key);
+	}, [editor]);
+	const armed = useIsChipArmed(editor, nodeKey);
+	const dismiss = () => {
+		clearArmedChip(editor);
+		const key =
+			nodeKey ??
+			(host.current === null
+				? null
+				: editor.read(
+						() =>
+							$getNearestNodeFromDOMNode(host.current as Node)?.getKey() ??
+							null,
+					));
+		if (key === null) {
+			return;
+		}
+		editor.update(() => {
+			const node = $getNodeByKey(key);
+			if ($isDirectiveNode(node)) {
+				node.remove();
+			}
+		});
+	};
 	return (
-		<span className="inline-flex h-lh items-center align-top">
-			<Chip {...props} />
+		<span ref={host} className="inline-flex h-lh items-center align-top">
+			<Chip {...props} armed={armed} onDismiss={dismiss} />
 		</span>
 	);
 }
@@ -186,38 +241,63 @@ function Chip({
 	directiveId,
 	directiveType,
 	label,
-}: DirectiveChipProps): JSX.Element {
+	armed,
+	onDismiss,
+}: DirectiveChipProps & {
+	armed: boolean;
+	onDismiss: () => void;
+}): JSX.Element {
 	const named = use(NamedContext);
 	if (directiveType === "directive") {
-		return <DirectiveChip directive={directiveId} inline />;
+		return (
+			<ComposerChipPill label={directiveId} armed={armed} onDismiss={onDismiss}>
+				<DirectiveChip directive={directiveId} inline />
+			</ComposerChipPill>
+		);
 	}
 	if (directiveType === "command") {
-		return <span className={CHIP}>/{label}</span>;
+		return (
+			<ComposerChipPill label={`/${label}`} armed={armed} onDismiss={onDismiss}>
+				<span className={CHIP}>/{label}</span>
+			</ComposerChipPill>
+		);
 	}
 	if (directiveType === "rec") {
-		return <RecChip name={directiveId.replace(/^rec:/, "")} />;
+		return (
+			<ComposerChipPill label={directiveId} armed={armed} onDismiss={onDismiss}>
+				<RecChip name={directiveId.replace(/^rec:/, "")} />
+			</ComposerChipPill>
+		);
 	}
 	if (directiveType === "signal") {
-		return <SignalChip name={directiveId} />;
+		return (
+			<ComposerChipPill label={directiveId} armed={armed} onDismiss={onDismiss}>
+				<SignalChip name={directiveId} />
+			</ComposerChipPill>
+		);
 	}
 	if (directiveType === "attachment") {
-		return <AttachedChip name={directiveId} />;
+		return <AttachedChip name={directiveId} armed={armed} />;
 	}
 	if (directiveType === "media-markup") {
-		return <MediaMarkupChip name={directiveId} />;
+		return <MediaMarkupChip name={directiveId} armed={armed} />;
 	}
 	if (directiveType === "conversation") {
-		return <NamedChip named={{ conversation: directiveId }} />;
+		return (
+			<ComposerChipPill label={directiveId} armed={armed} onDismiss={onDismiss}>
+				<NamedChip named={{ conversation: directiveId }} />
+			</ComposerChipPill>
+		);
 	}
 	const file = directiveType === "file";
 	if (file ? named.resolving.paths : named.resolving.projects) {
+		const raw = serialize({ id: directiveId, type: directiveType, label });
 		return (
-			<span
-				title={serialize({ id: directiveId, type: directiveType, label })}
-				className={`${CHIP} text-muted-foreground`}
-			>
-				Resolving…
-			</span>
+			<ComposerChipPill label={raw} armed={armed} onDismiss={onDismiss}>
+				<span title={raw} className={`${CHIP} text-muted-foreground`}>
+					Resolving…
+				</span>
+			</ComposerChipPill>
 		);
 	}
 	const names = use(FileNames);
@@ -228,38 +308,68 @@ function Chip({
 		);
 	}
 	const { target, kind } = found;
+	const chipLabel = kind === "file" ? (names.get(target) ?? target) : target;
 	return (
-		<NamedChip
-			named={
-				kind === "file"
-					? { file: target, name: names.get(target) }
-					: kind === "project"
-						? { project: target }
-						: kind === "signal"
-							? { signal: target }
-							: kind === "rec"
-								? { rec: target.replace(/^rec:/, "") }
-								: { conversation: target }
-			}
-		/>
+		<ComposerChipPill label={chipLabel} armed={armed} onDismiss={onDismiss}>
+			<NamedChip
+				named={
+					kind === "file"
+						? { file: target, name: names.get(target) }
+						: kind === "project"
+							? { project: target }
+							: kind === "signal"
+								? { signal: target }
+								: kind === "rec"
+									? { rec: target.replace(/^rec:/, "") }
+									: { conversation: target }
+				}
+			/>
+		</ComposerChipPill>
 	);
 }
 /**
  * An attachment's chip; as it was written, once what it names is no longer
  * attached, as after a draft comes back without its attachments.
  */
-function AttachedChip({ name }: { name: string }): JSX.Element {
+function AttachedChip({
+	name,
+	armed,
+}: {
+	name: string;
+	armed: boolean;
+}): JSX.Element {
+	const [editor] = useLexicalComposerContext();
+	const aui = useAui();
+	const forget = use(ForgetAttachment);
+	const { removeAttachmentNotes } = usePendingMediaNotes();
 	const placed = attachmentNumber(name);
-	const attached = useAuiState(
-		(state) =>
-			state.composer.attachments.filter(
-				(each) => shelfOf(each.type) === placed?.shelf,
-			).length,
+	const attachment = useAuiState((state) =>
+		placed === null
+			? undefined
+			: state.composer.attachments.filter(
+					(each) => shelfOf(each.type) === placed.shelf,
+				)[placed.at - 1],
 	);
-	if (placed === null || placed.at > attached) {
+	if (placed === null || attachment === undefined) {
 		return <span>[{name}]</span>;
 	}
-	return <AttachmentMenu placed={placed} />;
+	const remove = () => {
+		clearArmedChip(editor);
+		const kind = kindOf(attachment.type, attachment.contentType);
+		if (
+			(kind === "video" || kind === "audio") &&
+			attachment.file !== undefined
+		) {
+			removeAttachmentNotes(attachment.file);
+		}
+		forget(placed);
+		void aui.composer().attachment({ id: attachment.id }).remove();
+	};
+	return (
+		<ComposerChipPill label={name} armed={armed} onDismiss={remove}>
+			<AttachmentMenu placed={placed} />
+		</ComposerChipPill>
+	);
 }
 const CHIP =
 	"inline-flex h-6 items-center gap-1 rounded-md border px-1.5 align-middle font-mono text-xs";

@@ -356,7 +356,7 @@ describe("MediaMarkupChip in composer", () => {
 			</LexicalComposer>,
 		);
 
-		const trigger = page.getByRole("button", { name: /Video 1/ });
+		const trigger = page.getByRole("button", { name: /^Video 1/ });
 		expect(trigger.textContent).toBe("Video 1");
 		expect(page.getByLabelText("marked up")).toBeTruthy();
 

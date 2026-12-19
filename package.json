@@ -1,13 +1,12 @@
 {
 	"name": "splates",
-	"version": "2.12.0",
+	"version": "2.13.0",
 	"private": true,
 	"type": "module",
 	"workspaces": {
 		"packages": [
 			"packages/server",
 			"packages/splates",
-			"packages/tooling",
 			"packages/web",
 			"packages/rec",
 			"packages/core"

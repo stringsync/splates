@@ -134,7 +134,7 @@ export class LeftRunning implements Resource {
 				return false;
 			}
 			// What Antigravity backgrounds runs as some step of its command line
-			// (`bin/mono fix` as `bun .../index.ts fix`), which no text matches:
+			// (`bin/app fix` as `bun .../index.ts fix`), which no text matches:
 			// a process left beside one of its tasks is that task's.
 			if (this.host.state.agent === "antigravity") {
 				return each.state === "running";

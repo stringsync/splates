@@ -39,26 +39,29 @@ export function DoneBar({
 	const told = finished ?? sent;
 	if (told !== null) {
 		const toldNote = (
-			<span className="flex w-full items-center gap-2">
-				<span className="min-w-0 flex-1 text-muted-foreground text-xs">
-					The agent was told you finished, with {told.checked} of {told.count}{" "}
-					checked off.
-					{told.note !== "" && (
-						<span className="mt-0.5 block whitespace-pre-wrap text-foreground">
-							{told.note}
-						</span>
-					)}
-				</span>
-				<span
-					role="status"
-					className="inline-flex h-7 shrink-0 items-center gap-1 rounded-[min(var(--radius-md),12px)] border border-success/30 bg-success/10 px-2.5 font-medium text-[0.8rem] text-success"
-				>
-					<CheckIcon className="size-3.5" />
-					Done
-				</span>
-			</span>
+			<div className="flex w-full flex-col gap-2">
+				<div className="flex items-center gap-2.5">
+					<span
+						role="status"
+						className="inline-flex h-6 shrink-0 items-center gap-1 rounded-[min(var(--radius-md),10px)] border border-success/30 bg-success/10 px-2 font-medium text-success text-xs"
+					>
+						<CheckIcon className="size-3" />
+						Done
+					</span>
+					<span className="text-muted-foreground text-xs tabular-nums">
+						{told.checked} of {told.count} checked
+					</span>
+				</div>
+				{told.note !== "" && (
+					<div className="whitespace-pre-wrap text-[0.8125rem] text-foreground">
+						{told.note}
+					</div>
+				)}
+			</div>
 		);
-		return <CardFooter note={toldNote} sheetNote={toldNote} actions={[]} />;
+		return (
+			<CardFooter fillNote note={toldNote} sheetNote={toldNote} actions={[]} />
+		);
 	}
 	if (send === null) {
 		return null;

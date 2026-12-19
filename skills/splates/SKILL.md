@@ -1,7 +1,7 @@
 ---
 name: splates
 description: "Required in every splates repository, including read-only conversations, quick code checks, comparing options, answering questions, showing images, video, audio, or artifacts for review, and ending fulfilled work with a Done card. Covers task worktrees, plans, reply cards, queues, signals, verification and merging."
-version: 2.12.0
+version: 2.13.0
 ---
 
 # Using splates
@@ -103,7 +103,7 @@ For board work, grooming, or a request spanning deliverables, read [the queue wo
 
 4. **Prove package behavior with a failing test.** A bug fix or new or
    changed behavior in code under `<project>/packages/` lands with a fast
-   test (`bun test` or `bin/mono test`, never an end-to-end, browser or
+   test (`bun test` or the repo's unit test command, never an end-to-end, browser or
    visual-regression suite) that fails without the change and passes with
    it: run it with the change reverted, then with it, and note both under
    `## Verification`. Skills, `AGENTS.md`, docs, config, refactors and
@@ -116,8 +116,8 @@ For board work, grooming, or a request spanning deliverables, read [the queue wo
    [references/staging-checks.md](references/staging-checks.md) says; dev
    stays first, so leave none for what a test or dev run proves.
 
-   **Run scoped checks** (`bun test --changed`, specific test files,
-   `bin/mono test --since main`, `bin/mono fix`); the merge gate runs the
+   **Run scoped checks** (`bun test --changed`, specific test files, or the
+   repo's scoped test and lint commands); the merge gate runs the
    full check. Before heavy work (a full suite or build, Docker, a benchmark,
    a browser suite, or over a minute of CPU), run `splates machine`:
    - If it reports `not busy`, run it.

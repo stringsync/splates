@@ -117,6 +117,7 @@ import {
 	InterruptedUI,
 	StoppedUI,
 	TreesContext,
+	WorkflowMilestoneUI,
 	WorkUI,
 } from "./work-row";
 import {
@@ -222,7 +223,11 @@ function Conversation({
 		retry,
 		edit: editUnsent,
 	} = useThreadRuntime(conversation, feed, drafts, thread, refused);
-	const workflow = useConversationWorkflowRun(id, summary !== true);
+	const workflow = useConversationWorkflowRun(
+		id,
+		summary !== true,
+		conversation.task,
+	);
 	const composing = useMemo(
 		() => ({
 			addAttachment: (file: File) =>
@@ -422,6 +427,11 @@ function Conversation({
 					conversation={conversation}
 					refused={refused}
 					widgets={widgets}
+					workflowActive={
+						workflow.run !== null &&
+						(workflow.run.status === "active" ||
+							workflow.run.status === "paused")
+					}
 					extraActions={queuedTask.actions}
 					// With the same agent, in the main tree: a task's tree is its own.
 					onNew={() => onOpen(`${NEW}/${conversation.agent}`)}
@@ -445,7 +455,20 @@ function Conversation({
 						phone={onBack !== null}
 					/>
 				)}
-				{onBack !== null && <WorkflowStepperBar state={workflow} />}
+				{onBack === null &&
+					!(widgets.roomy && widgets.open) &&
+					workflow.run !== null && (
+						<div
+							data-desktop-workflow-bar
+							className="mx-auto w-full max-w-[48rem] shrink-0 px-4"
+						>
+							<WorkflowStepperBar
+								state={workflow}
+								mode="inline"
+								running={conversation.status === "running"}
+							/>
+						</div>
+					)}
 				{archive.confirm}
 				{task !== null && (
 					<Dialog open={details} onOpenChange={setDetails}>
@@ -500,6 +523,7 @@ function Conversation({
 																	<SlotEventUI />
 																	<StoppedUI />
 																	<CompactionUI />
+																	<WorkflowMilestoneUI />
 																	<BackgroundUI />
 																	<SignalUI />
 																	<ProbeUI />
@@ -690,6 +714,17 @@ function Conversation({
 																															refused={refused}
 																														/>
 																														<NextWaitingBar />
+																														{onBack !==
+																															null && (
+																															<WorkflowStepperBar
+																																state={workflow}
+																																mode="sheet"
+																																running={
+																																	conversation.status ===
+																																	"running"
+																																}
+																															/>
+																														)}
 																													</div>
 																													<Refusal
 																														refusal={refusal}
@@ -739,7 +774,10 @@ function Conversation({
 											actions={where === null ? actions : [where, ...actions]}
 										>
 											{onBack === null && (
-												<WorkflowStepperCard state={workflow} />
+												<WorkflowStepperCard
+													state={workflow}
+													running={conversation.status === "running"}
+												/>
 											)}
 											<QuotaCard
 												conversation={conversation}

@@ -6,14 +6,16 @@ import type {
 } from "@splates/server/workflows/browser";
 import { messageOf } from "core/error";
 import {
+	ArrowUpRightIcon,
 	CheckCircle2Icon,
 	CheckIcon,
 	CircleDotIcon,
+	CircleSlashIcon,
 	ListChecksIcon,
 	MoreHorizontalIcon,
 	XIcon,
 } from "lucide-react";
-import { type JSX, useCallback, useEffect, useState } from "react";
+import { type JSX, useCallback, useContext, useEffect, useState } from "react";
 import {
 	DropdownMenu,
 	DropdownMenuContent,
@@ -22,9 +24,11 @@ import {
 } from "#web/components/ui/dropdown-menu.tsx";
 import { cn } from "#web/lib/utils.ts";
 import { completeWorkflowStep, listRuns } from "./api";
+import { Board, type BoardContext } from "./board";
 import { ThreadBar } from "./thread-bar";
 import { WidgetCard } from "./widget-card";
 import { WORKFLOW_BUS } from "./workflow-bus";
+import { workflowAddress } from "./workflows-format";
 
 /** Live workflow run state and manual external-step escape hatch for a conversation. */
 export interface ConversationWorkflowState {
@@ -35,12 +39,15 @@ export interface ConversationWorkflowState {
 }
 
 /**
- * Loads the most recent workflow run attached to `conversationId` and keeps it
- * updated from the project's `/events` SSE stream via `WORKFLOW_BUS`.
+ * Loads the most recent workflow run attached to `conversationId` (falling back
+ * to `task` after conversation handoffs) and keeps it updated from the
+ * project's `/events` SSE stream via `WORKFLOW_BUS`.
  */
 export function useConversationWorkflowRun(
 	conversationId: string,
 	active = true,
+	task: string | null = null,
+	fetchRuns: typeof listRuns = listRuns,
 ): ConversationWorkflowState {
 	const [run, setRun] = useState<WorkflowRun | null>(null);
 	const [completing, setCompleting] = useState(false);
@@ -52,12 +59,18 @@ export function useConversationWorkflowRun(
 			return;
 		}
 		try {
-			const page = await listRuns({ conversationId, limit: 1 });
-			setRun(page.items[0] ?? null);
+			const page = await fetchRuns({ conversationId, limit: 1 });
+			const direct = page.items[0] ?? null;
+			if (direct !== null || task === null) {
+				setRun(direct);
+				return;
+			}
+			const byTask = await fetchRuns({ task, limit: 1 });
+			setRun(byTask.items[0] ?? null);
 		} catch {
 			// Leave the last known state intact on transient read failures.
 		}
-	}, [active, conversationId]);
+	}, [active, conversationId, fetchRuns, task]);
 
 	useEffect(() => {
 		void load();
@@ -71,7 +84,9 @@ export function useConversationWorkflowRun(
 			if (
 				event.kind === "sync" ||
 				(event.kind === "run" &&
-					(event.conversationId === conversationId || event.runId === run?.id))
+					(event.conversationId === conversationId ||
+						(task !== null && event.task === task) ||
+						event.runId === run?.id))
 			) {
 				void load();
 			}
@@ -85,7 +100,7 @@ export function useConversationWorkflowRun(
 			offChanged();
 			offOpen();
 		};
-	}, [active, conversationId, load, run?.id]);
+	}, [active, conversationId, load, run?.id, task]);
 
 	const completeExternal = useCallback(
 		async (note?: string) => {
@@ -124,21 +139,56 @@ export function canCompleteExternalStep(run: WorkflowRun): boolean {
 	return step.markers.includes("external") || step.markers.includes("user");
 }
 
-/** Whether the active step is waiting on human action. */
-function isWaitingOnHuman(run: WorkflowRun, step: WorkflowRunStep): boolean {
-	if (step.status !== "active") {
-		return false;
+type ActiveStepState = "none" | "paused" | "running" | "waiting" | "active";
+
+/** Resolves the visual status of `step` within `run`. */
+function activeStepState(
+	run: WorkflowRun,
+	step: WorkflowRunStep,
+	running: boolean,
+): ActiveStepState {
+	if (
+		run.status === "completed" ||
+		run.status === "cancelled" ||
+		step.status !== "active"
+	) {
+		return "none";
 	}
-	return (
-		run.status === "paused" ||
-		step.markers.includes("external") ||
-		step.markers.includes("user")
-	);
+	if (run.status === "paused") {
+		return "paused";
+	}
+	if (running) {
+		return "running";
+	}
+	if (step.markers.includes("external") || step.markers.includes("user")) {
+		return "waiting";
+	}
+	return "active";
+}
+
+/** Active round number for a loop step (including Round 1 before any round finishes). */
+function activeLoopRound(step: WorkflowRunStep): number {
+	if (step.round > 0) {
+		return step.round;
+	}
+	if (step.markers.includes("loop")) {
+		return 1;
+	}
+	return 0;
 }
 
 /** Display name for a workflow run (template slug or one-off title). */
 function workflowDisplayName(run: WorkflowRun): string {
 	return run.workflow ?? run.title;
+}
+
+/** Custom run title when distinct from the workflow template name. */
+function workflowCustomTitle(run: WorkflowRun): string | null {
+	if (run.workflow === null) {
+		return null;
+	}
+	const trimmed = run.title.trim();
+	return trimmed !== "" && trimmed !== run.workflow.trim() ? trimmed : null;
 }
 
 /** 1-based current step number clamped to `run.steps.length`. */
@@ -149,14 +199,41 @@ function currentStepNumber(run: WorkflowRun): number {
 	return Math.min(run.currentStepIndex + 1, run.steps.length);
 }
 
+/** Resolves a linked task chip to an action that opens the task or todo when known. */
+function resolveLinkedTask(
+	linked: WorkflowRunStep["linkedTasks"][number],
+	board: BoardContext,
+): (() => void) | null {
+	if (!board.linked) {
+		return null;
+	}
+	if (board.tasks.includes(linked.task)) {
+		return () => board.openTask(linked.task);
+	}
+	const byTaken = board.todos.find((todo) => todo.takenBy === linked.task);
+	if (byTaken !== undefined) {
+		return () => board.open(byTaken.id);
+	}
+	const idMatch = /#(\d+)/.exec(linked.label ?? linked.task);
+	if (idMatch !== null) {
+		const id = Number(idMatch[1]);
+		if (board.todos.some((todo) => todo.id === id)) {
+			return () => board.open(id);
+		}
+	}
+	return null;
+}
+
 /**
  * Desktop right-rail `WidgetCard` displaying the conversation's live workflow
  * stepper alongside Artifacts and Rigs.
  */
 export function WorkflowStepperCard({
 	state,
+	running = false,
 }: {
 	state: ConversationWorkflowState;
+	running?: boolean;
 }): JSX.Element | null {
 	const { run, completing, error, completeExternal } = state;
 	if (run === null) {
@@ -166,16 +243,36 @@ export function WorkflowStepperCard({
 	const progress =
 		run.status === "completed"
 			? "Done"
-			: `${currentStepNumber(run)} / ${total}`;
+			: run.status === "cancelled"
+				? "Cancelled"
+				: `${currentStepNumber(run)} / ${total}`;
 	const showEscapeHatch = canCompleteExternalStep(run);
+	const customTitle = workflowCustomTitle(run);
+	const displayName = workflowDisplayName(run);
 
 	return (
 		<WidgetCard
 			label="workflow"
 			Icon={ListChecksIcon}
-			title={workflowDisplayName(run)}
+			title={
+				run.workflow !== null ? (
+					<a
+						href={workflowAddress(run.workflow)}
+						className="outline-none hover:underline focus-visible:underline"
+					>
+						{displayName}
+					</a>
+				) : (
+					displayName
+				)
+			}
 			aside={
-				<span className="inline-flex items-center gap-1 tabular-nums">
+				<span className="inline-flex items-center gap-1.5 tabular-nums">
+					{run.version > 0 && (
+						<span className="rounded bg-muted px-1.5 py-0.5 font-medium text-[11px] text-muted-foreground leading-none">
+							v{run.version}
+						</span>
+					)}
 					<span>{progress}</span>
 					{showEscapeHatch && (
 						<ManualCompleteMenu
@@ -186,8 +283,16 @@ export function WorkflowStepperCard({
 				</span>
 			}
 		>
+			{customTitle !== null && (
+				<p
+					title={customTitle}
+					className="truncate px-3 pb-1 text-muted-foreground text-xs"
+				>
+					{customTitle}
+				</p>
+			)}
 			<div className="px-3 pt-1 pb-2">
-				<WorkflowStepTimeline run={run} compact={false} />
+				<WorkflowStepTimeline run={run} compact={false} running={running} />
 				{error !== null && (
 					<p
 						role="alert"
@@ -202,64 +307,234 @@ export function WorkflowStepperCard({
 }
 
 /**
- * Phone single-line `ThreadBar` pinned cleanly above the conversation thread
- * that opens the full vertical workflow timeline in a bottom sheet.
+ * Single-line `ThreadBar` for a live workflow run. In `"sheet"` mode (phone),
+ * opens the vertical workflow timeline in a bottom sheet and allows dismissing
+ * a completed run; in `"inline"` mode (desktop with docked Widgets closed),
+ * expands an attached inline tray directly inside `ThreadBar`.
  */
 export function WorkflowStepperBar({
 	state,
+	mode = "sheet",
+	running = false,
+	className,
 }: {
 	state: ConversationWorkflowState;
+	mode?: "sheet" | "inline";
+	running?: boolean;
+	className?: string;
 }): JSX.Element | null {
 	const [open, setOpen] = useState(false);
+	const [dismissedRunId, setDismissedRunId] = useState<string | null>(null);
 	const { run, completing, error, completeExternal } = state;
 	if (run === null) {
 		return null;
 	}
+	const completed = run.status === "completed";
+	const cancelled = run.status === "cancelled";
+	if (mode === "sheet" && completed && dismissedRunId === run.id) {
+		return null;
+	}
+
 	const total = run.steps.length;
 	const stepNumber = currentStepNumber(run);
 	const activeStep = run.steps[run.currentStepIndex] ?? null;
 	const activeDetour =
 		activeStep?.detours.find((detour) => detour.status === "active") ?? null;
-	const waiting = activeStep !== null && isWaitingOnHuman(run, activeStep);
-	const completed = run.status === "completed";
+	const stepState =
+		activeStep !== null
+			? activeStepState(run, activeStep, running)
+			: ("none" as const);
+	const activeRound = activeStep !== null ? activeLoopRound(activeStep) : 0;
 	const showEscapeHatch = canCompleteExternalStep(run);
+	const displayName = workflowDisplayName(run);
+	const customTitle = workflowCustomTitle(run);
 
-	const suffix =
-		activeDetour !== null
-			? activeStep !== null && activeStep.round > 0
-				? ` · ${activeDetour.name} r${activeStep.round}`
-				: ` · ${activeDetour.name}`
-			: activeStep !== null && activeStep.round > 0
-				? ` · r${activeStep.round}`
-				: "";
+	const detourChip =
+		!completed && !cancelled
+			? activeDetour !== null
+				? activeRound > 0
+					? `↳ ${activeDetour.name} r${activeRound}`
+					: `↳ ${activeDetour.name}`
+				: activeRound > 0
+					? `r${activeRound}`
+					: null
+			: null;
+
+	const statusPill =
+		stepState === "paused"
+			? {
+					text: "Paused",
+					tone: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+				}
+			: stepState === "running"
+				? {
+						text: "Running",
+						tone: "bg-blue-500/15 text-blue-700 dark:text-blue-300",
+					}
+				: stepState === "waiting"
+					? {
+							text: "Waiting",
+							tone: "bg-amber-500/15 text-amber-800 dark:text-amber-300",
+						}
+					: null;
+
+	const showStatusPill =
+		statusPill !== null && (mode === "inline" || detourChip === null);
+
+	const iconTone = completed
+		? "success"
+		: cancelled
+			? "neutral"
+			: stepState === "paused" || stepState === "waiting"
+				? "warning"
+				: stepState === "running"
+					? "info"
+					: "neutral";
 
 	const label = completed ? (
-		<>
-			<span className="font-medium">{workflowDisplayName(run)}</span>
-			<span className="text-muted-foreground"> · Done</span>
-		</>
-	) : (
-		<>
-			<span className="font-medium tabular-nums">
-				{stepNumber}/{total}
-			</span>{" "}
-			<span className="font-medium">
-				{activeStep?.title ?? workflowDisplayName(run)}
+		<span className="flex min-w-0 items-center gap-1.5">
+			<span className="min-w-0 flex-1 truncate">
+				<span className="font-medium">{displayName}</span>
+				<span className="text-muted-foreground"> · Done</span>
 			</span>
-			{suffix !== "" && <span className="text-muted-foreground">{suffix}</span>}
-		</>
+		</span>
+	) : cancelled ? (
+		<span className="flex min-w-0 items-center gap-1.5">
+			<span className="min-w-0 flex-1 truncate">
+				<span className="font-medium">{displayName}</span>
+				<span className="text-muted-foreground"> · Cancelled</span>
+			</span>
+		</span>
+	) : (
+		<span className="flex min-w-0 items-center gap-2">
+			<span className="min-w-0 flex-1 truncate">
+				<span className="font-medium tabular-nums">
+					{stepNumber}/{total}
+				</span>{" "}
+				<span className="font-medium">{activeStep?.title ?? displayName}</span>
+			</span>
+			{detourChip !== null && (
+				<span
+					data-workflow-chip
+					className="shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-medium text-[11px] text-muted-foreground leading-none tabular-nums"
+				>
+					{detourChip}
+				</span>
+			)}
+			{showStatusPill && (
+				<span
+					data-workflow-status-pill
+					className={cn(
+						"shrink-0 rounded-full px-1.5 py-0.5 font-medium text-[11px] leading-none",
+						statusPill.tone,
+					)}
+				>
+					{statusPill.text}
+				</span>
+			)}
+		</span>
 	);
 
+	if (mode === "inline") {
+		return (
+			<div className={cn("min-w-0", className)}>
+				<ThreadBar
+					Icon={
+						completed
+							? CheckCircle2Icon
+							: cancelled
+								? CircleSlashIcon
+								: CircleDotIcon
+					}
+					iconTone={iconTone}
+					label={label}
+					cta={open ? "Hide" : "Steps"}
+					ctaKind="toggle"
+					expanded={open}
+					aria-label={
+						open
+							? `Hide workflow steps for ${displayName}`
+							: `Open workflow steps for ${displayName}`
+					}
+					onPress={() => setOpen((was) => !was)}
+				>
+					<div className="max-h-[45dvh] overflow-y-auto px-4 pt-2.5 pb-3">
+						<div className="mb-2 flex items-center justify-between gap-2 text-xs">
+							<div className="flex min-w-0 items-center gap-1.5">
+								{run.workflow !== null ? (
+									<a
+										href={workflowAddress(run.workflow)}
+										className="min-w-0 truncate font-medium text-foreground outline-none hover:underline focus-visible:underline"
+									>
+										{displayName}
+									</a>
+								) : (
+									<span className="min-w-0 truncate font-medium text-foreground">
+										{displayName}
+									</span>
+								)}
+								{run.version > 0 && (
+									<span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-medium text-[11px] text-muted-foreground leading-none tabular-nums">
+										v{run.version}
+									</span>
+								)}
+								{customTitle !== null && (
+									<span className="min-w-0 truncate text-muted-foreground">
+										· {customTitle}
+									</span>
+								)}
+							</div>
+							{showEscapeHatch && (
+								<ManualCompleteMenu
+									disabled={completing}
+									onComplete={() => void completeExternal()}
+								/>
+							)}
+						</div>
+						<WorkflowStepTimeline run={run} compact={false} running={running} />
+						{error !== null && (
+							<p
+								role="alert"
+								className="mt-2 text-destructive text-xs leading-snug"
+							>
+								{error}
+							</p>
+						)}
+					</div>
+				</ThreadBar>
+			</div>
+		);
+	}
+
 	return (
-		<div className="shrink-0 px-3 pt-1">
-			<ThreadBar
-				Icon={completed ? CheckCircle2Icon : CircleDotIcon}
-				iconTone={completed ? "success" : waiting ? "warning" : "neutral"}
-				label={label}
-				cta="Steps"
-				aria-label={`Open workflow steps for ${workflowDisplayName(run)}`}
-				onPress={() => setOpen(true)}
-			/>
+		<div className={cn("min-w-0", className)}>
+			<div className="flex min-w-0 items-center gap-1.5">
+				<ThreadBar
+					Icon={
+						completed
+							? CheckCircle2Icon
+							: cancelled
+								? CircleSlashIcon
+								: CircleDotIcon
+					}
+					iconTone={iconTone}
+					label={label}
+					cta="Steps"
+					aria-label={`Open workflow steps for ${displayName}`}
+					onPress={() => setOpen(true)}
+					className="min-w-0 flex-1"
+				/>
+				{completed && (
+					<button
+						type="button"
+						aria-label={`Dismiss completed workflow ${displayName}`}
+						onClick={() => setDismissedRunId(run.id)}
+						className="flex size-11 shrink-0 items-center justify-center rounded-xl border bg-card text-muted-foreground shadow-xs transition-colors hover:bg-muted/40 hover:text-foreground focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/40 active:bg-muted/60"
+					>
+						<XIcon className="size-4" />
+					</button>
+				)}
+			</div>
 			<DialogPrimitive.Root open={open} onOpenChange={setOpen}>
 				<DialogPrimitive.Portal>
 					<DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/35 transition-opacity duration-150 data-ending-style:opacity-0 data-starting-style:opacity-0" />
@@ -268,27 +543,54 @@ export function WorkflowStepperBar({
 							<span aria-hidden className="h-1 w-9 rounded-full bg-border" />
 						</div>
 						<header className="flex items-center gap-2 border-b px-4 pt-1 pb-3">
-							<DialogPrimitive.Title className="min-w-0 flex-1 truncate font-semibold text-base">
-								{workflowDisplayName(run)}
-							</DialogPrimitive.Title>
+							<div className="min-w-0 flex-1">
+								<DialogPrimitive.Title className="truncate font-semibold text-base">
+									{run.workflow !== null ? (
+										<a
+											href={workflowAddress(run.workflow)}
+											onClick={() => setOpen(false)}
+											className="outline-none hover:underline focus-visible:underline"
+										>
+											{displayName}
+										</a>
+									) : (
+										displayName
+									)}
+								</DialogPrimitive.Title>
+								{customTitle !== null && (
+									<p className="truncate text-muted-foreground text-xs">
+										{customTitle}
+									</p>
+								)}
+							</div>
+							{run.version > 0 && (
+								<span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-medium text-[11px] text-muted-foreground leading-none tabular-nums">
+									v{run.version}
+								</span>
+							)}
 							<span className="shrink-0 text-muted-foreground text-xs tabular-nums">
-								{completed ? "Completed" : `Step ${stepNumber} of ${total}`}
+								{completed
+									? "Completed"
+									: cancelled
+										? "Cancelled"
+										: `Step ${stepNumber} of ${total}`}
 							</span>
 							{showEscapeHatch && (
 								<ManualCompleteMenu
 									disabled={completing}
 									onComplete={() => void completeExternal()}
+									touch
 								/>
 							)}
 							<DialogPrimitive.Close
 								aria-label="Close workflow steps"
-								className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground outline-none hover:bg-muted hover:text-foreground focus-visible:bg-muted"
+								className="flex size-11 shrink-0 items-center justify-center rounded-full border border-border/80 text-muted-foreground outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted"
 							>
 								<XIcon className="size-4" />
 							</DialogPrimitive.Close>
 						</header>
 						<div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pt-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
-							<WorkflowStepTimeline run={run} compact />
+							<WorkflowStepTimeline run={run} compact running={running} />
 							{error !== null && (
 								<p
 									role="alert"
@@ -306,119 +608,251 @@ export function WorkflowStepperBar({
 }
 
 /**
- * Vertical timeline shared by the desktop right-rail `WidgetCard` and the
- * phone bottom sheet. Uses a uniform border on nested detour containers (no
- * colored side stripe).
+ * Vertical timeline shared by the desktop inline tray, right-rail `WidgetCard`,
+ * and phone bottom sheet. Uses a uniform border on nested detour containers (no
+ * colored side stripe) and click-to-expand inline disclosure for full notes and
+ * step instructions.
  */
 export function WorkflowStepTimeline({
 	run,
 	compact,
+	running = false,
 }: {
 	run: WorkflowRun;
 	compact: boolean;
+	running?: boolean;
 }): JSX.Element {
+	const board = useContext(Board);
+	const [expandedSteps, setExpandedSteps] = useState<ReadonlySet<string>>(
+		() => new Set(),
+	);
+	const toggleStep = useCallback((id: string) => {
+		setExpandedSteps((was) => {
+			const next = new Set(was);
+			if (next.has(id)) {
+				next.delete(id);
+			} else {
+				next.add(id);
+			}
+			return next;
+		});
+	}, []);
+	const pauseReason =
+		run.status === "paused" &&
+		run.pauseReason !== null &&
+		run.pauseReason.trim() !== ""
+			? run.pauseReason.trim()
+			: null;
+
 	return (
-		<ol
-			aria-label={`${workflowDisplayName(run)} steps`}
-			className="flex flex-col"
-		>
-			{run.steps.map((step, idx) => {
-				const isLast = idx === run.steps.length - 1;
-				const waiting = isWaitingOnHuman(run, step);
-				const done = step.status === "done";
-				const active = step.status === "active";
+		<div>
+			{pauseReason !== null && (
+				<div
+					role="status"
+					data-pause-reason
+					className="mb-2.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-2.5 py-2 text-amber-900 text-xs leading-snug dark:text-amber-200"
+				>
+					<span className="font-medium">Paused:</span> {pauseReason}
+				</div>
+			)}
+			<ol
+				aria-label={`${workflowDisplayName(run)} steps`}
+				className="flex flex-col"
+			>
+				{run.steps.map((step, idx) => {
+					const isLast = idx === run.steps.length - 1;
+					const state = activeStepState(run, step, running);
+					const done = step.status === "done";
+					const active = state !== "none";
+					const expanded = expandedSteps.has(step.id);
+					const activeRound = active ? activeLoopRound(step) : 0;
+					const showActiveRoundLine =
+						active &&
+						activeRound > 0 &&
+						!step.rounds.some((entry) => entry.round === activeRound);
 
-				return (
-					<li key={step.id} className="relative flex gap-2.5">
-						<div className="flex flex-col items-center">
-							<span
-								aria-hidden
-								className={cn(
-									"mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full text-[11px] font-medium tabular-nums",
-									done &&
-										"bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
-									active &&
-										waiting &&
-										"border border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-300",
-									active &&
-										!waiting &&
-										"border border-foreground/30 bg-foreground/10 text-foreground",
-									!done &&
-										!active &&
-										"border border-border bg-muted/40 text-muted-foreground",
-								)}
-							>
-								{done ? <CheckIcon className="size-3" /> : step.index}
-							</span>
-							{!isLast && (
-								<span aria-hidden className="my-1 w-px flex-1 bg-border/80" />
-							)}
-						</div>
-
-						<div className={cn("min-w-0 flex-1", !isLast && "pb-3")}>
-							<div className="flex flex-wrap items-center gap-1.5">
+					return (
+						<li key={step.id} className="relative flex gap-2.5">
+							<div className="flex flex-col items-center">
 								<span
+									aria-hidden
 									className={cn(
-										"text-[13px] leading-snug",
-										done && "text-foreground",
-										active && "font-medium text-foreground",
-										!done && !active && "text-muted-foreground",
+										"mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full font-medium text-[11px] tabular-nums",
+										done &&
+											"bg-emerald-500/15 text-emerald-700 dark:text-emerald-400",
+										(state === "paused" || state === "waiting") &&
+											"border border-amber-500/60 bg-amber-500/15 text-amber-800 dark:text-amber-300",
+										(state === "running" || state === "active") &&
+											"border border-foreground/45 bg-foreground/10 text-foreground",
+										!done &&
+											!active &&
+											"border border-border bg-muted/40 text-muted-foreground",
 									)}
 								>
-									{step.title}
+									{done ? <CheckIcon className="size-3" /> : step.index}
 								</span>
-								{waiting && (
-									<span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 font-medium text-[11px] text-amber-800 leading-none dark:text-amber-300">
-										{compact ? "You" : "Waiting on you"}
-									</span>
+								{!isLast && (
+									<span aria-hidden className="my-1 w-px flex-1 bg-border/80" />
 								)}
 							</div>
 
-							{done && step.note !== null && (
-								<p className="mt-0.5 truncate text-muted-foreground text-xs">
-									{step.note}
-								</p>
-							)}
-
-							{step.linkedTasks.length > 0 && (
-								<div className="mt-1.5 flex flex-wrap gap-1">
-									{step.linkedTasks.map((linked) => (
-										<span
-											key={linked.task}
-											className="inline-flex max-w-full items-center truncate rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] text-muted-foreground"
-										>
-											{linked.label ?? linked.task}
-										</span>
-									))}
-								</div>
-							)}
-
-							{step.detours.map((detour) => (
-								<DetourBox key={detour.id} detour={detour} round={step.round} />
-							))}
-
-							{step.detours.length === 0 && step.rounds.length > 0 && (
-								<div
-									data-loop-rounds
-									className="mt-2 rounded-md border border-border bg-muted/25 px-2.5 py-2"
+							<div className={cn("min-w-0 flex-1", !isLast && "pb-3")}>
+								<button
+									type="button"
+									aria-expanded={expanded}
+									onClick={() => toggleStep(step.id)}
+									className="-mx-1 -my-0.5 flex w-[calc(100%+0.5rem)] cursor-pointer flex-wrap items-center gap-1.5 rounded-md px-1 py-0.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring/40"
 								>
-									<ul className="flex flex-col gap-1">
-										{step.rounds.map((entry) => (
-											<li
-												key={entry.round}
-												className="truncate text-muted-foreground text-xs"
-											>
-												✓ r{entry.round}: {entry.note}
-											</li>
-										))}
-									</ul>
-								</div>
-							)}
-						</div>
-					</li>
-				);
-			})}
-		</ol>
+									<span
+										className={cn(
+											"text-[13px] leading-snug",
+											done && "text-foreground",
+											active && "font-medium text-foreground",
+											!done && !active && "text-muted-foreground",
+										)}
+									>
+										{step.title}
+									</span>
+									{state === "paused" && (
+										<span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 font-medium text-[11px] text-amber-800 leading-none dark:text-amber-300">
+											Paused
+										</span>
+									)}
+									{state === "running" && (
+										<span className="rounded-full bg-blue-500/15 px-1.5 py-0.5 font-medium text-[11px] text-blue-700 leading-none dark:text-blue-300">
+											Running
+										</span>
+									)}
+									{state === "waiting" && (
+										<span className="rounded-full bg-amber-500/15 px-1.5 py-0.5 font-medium text-[11px] text-amber-800 leading-none dark:text-amber-300">
+											{compact ? "You" : "Waiting on you"}
+										</span>
+									)}
+								</button>
+
+								{activeRound > 0 && (
+									<div className="mt-1">
+										<span
+											data-loop-round-pill
+											className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 font-medium text-[11px] text-muted-foreground leading-none tabular-nums"
+										>
+											Round {activeRound}
+										</span>
+									</div>
+								)}
+
+								{step.note !== null && (done || expanded) && (
+									<p
+										className={cn(
+											"mt-0.5 text-muted-foreground text-xs",
+											expanded
+												? "whitespace-pre-wrap break-words leading-relaxed"
+												: "truncate",
+										)}
+									>
+										{step.note}
+									</p>
+								)}
+
+								{step.linkedTasks.length > 0 && (
+									<div className="mt-1.5 flex flex-wrap gap-1">
+										{step.linkedTasks.map((linked) => {
+											const openLinked = resolveLinkedTask(linked, board);
+											const label = linked.label ?? linked.task;
+											if (openLinked !== null) {
+												return (
+													<button
+														key={linked.task}
+														type="button"
+														onClick={(event) => {
+															event.stopPropagation();
+															openLinked();
+														}}
+														className="inline-flex max-w-full cursor-pointer items-center gap-1 rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] text-foreground/85 outline-none transition-colors hover:border-foreground/30 hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40"
+													>
+														<span className="min-w-0 truncate">{label}</span>
+														<ArrowUpRightIcon
+															aria-hidden
+															className="size-3 shrink-0 opacity-70"
+														/>
+													</button>
+												);
+											}
+											return (
+												<span
+													key={linked.task}
+													className="inline-flex max-w-full items-center truncate rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-[11px] text-muted-foreground"
+												>
+													{label}
+												</span>
+											);
+										})}
+									</div>
+								)}
+
+								{step.detours.map((detour) => (
+									<DetourBox
+										key={detour.id}
+										detour={detour}
+										round={step.round}
+										expanded={expanded}
+									/>
+								))}
+
+								{step.detours.length === 0 &&
+									(step.rounds.length > 0 || showActiveRoundLine) &&
+									step.rounds.length > 0 && (
+										<div
+											data-loop-rounds
+											className="mt-2 rounded-md border border-border bg-muted/25 px-2.5 py-2"
+										>
+											<ul className="flex flex-col gap-1">
+												{step.rounds.map((entry) => (
+													<li
+														key={entry.round}
+														className={cn(
+															"text-muted-foreground text-xs",
+															expanded
+																? "whitespace-pre-wrap break-words leading-snug"
+																: "truncate",
+														)}
+													>
+														✓ r{entry.round}: {entry.note}
+													</li>
+												))}
+												{showActiveRoundLine && (
+													<li
+														data-active-round
+														className="font-medium text-foreground text-xs"
+													>
+														<span aria-hidden className="mr-1">
+															●
+														</span>
+														r{activeRound}:{" "}
+														{running ? "iterating…" : "in progress"}
+													</li>
+												)}
+											</ul>
+										</div>
+									)}
+
+								{expanded && step.body.trim() !== "" && (
+									<div
+										data-step-instructions
+										className="mt-2 whitespace-pre-wrap break-words rounded-md border border-border bg-muted/25 px-2.5 py-2 text-foreground/90 text-xs leading-relaxed"
+									>
+										<span className="font-medium text-foreground">
+											Instructions:{" "}
+										</span>
+										{step.body}
+									</div>
+								)}
+							</div>
+						</li>
+					);
+				})}
+			</ol>
+		</div>
 	);
 }
 
@@ -429,9 +863,11 @@ export function WorkflowStepTimeline({
 function DetourBox({
 	detour,
 	round,
+	expanded,
 }: {
 	detour: WorkflowDetour;
 	round: number;
+	expanded: boolean;
 }): JSX.Element {
 	const meta =
 		detour.status === "done"
@@ -460,7 +896,10 @@ function DetourBox({
 						<li
 							key={detourStep.id}
 							className={cn(
-								"truncate text-xs",
+								"text-xs",
+								expanded
+									? "whitespace-pre-wrap break-words leading-snug"
+									: "truncate",
 								done && "text-muted-foreground",
 								active && "font-medium text-foreground",
 								!done && !active && "text-muted-foreground/80",
@@ -486,9 +925,11 @@ function DetourBox({
 function ManualCompleteMenu({
 	disabled,
 	onComplete,
+	touch = false,
 }: {
 	disabled: boolean;
 	onComplete: () => void;
+	touch?: boolean;
 }): JSX.Element {
 	return (
 		<DropdownMenu>
@@ -498,9 +939,14 @@ function ManualCompleteMenu({
 						type="button"
 						aria-label="Workflow step actions"
 						disabled={disabled}
-						className="inline-flex size-6 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50"
+						className={cn(
+							"inline-flex shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-accent hover:text-foreground focus-visible:bg-accent focus-visible:outline-none disabled:pointer-events-none disabled:opacity-50",
+							touch
+								? "size-11 rounded-full border border-border/80 hover:bg-muted"
+								: "size-6 rounded-md",
+						)}
 					>
-						<MoreHorizontalIcon className="size-3.5" />
+						<MoreHorizontalIcon className={touch ? "size-4" : "size-3.5"} />
 					</button>
 				}
 			/>

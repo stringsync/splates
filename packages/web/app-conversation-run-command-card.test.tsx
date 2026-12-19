@@ -114,12 +114,12 @@ describe.skip("App's run-command card", () => {
 			messages: [
 				message(
 					"agent",
-					"## 🔐 Permission: run command: the move touches every import\n\n`bin/mono test`\n\n`--changed` picks most of the suite anyway.",
+					"## 🔐 Permission: run command: the move touches every import\n\n`bun test`\n\n`--changed` picks most of the suite anyway.",
 				),
 			],
 		});
 		const view = await testing.openConversations([asking]);
-		await waitFor(() => expect(view.getByText("bin/mono test")).toBeTruthy());
+		await waitFor(() => expect(view.getByText("bun test")).toBeTruthy());
 		await act(async () =>
 			fireEvent.click(view.getByRole("button", { name: /Allow/ })),
 		);

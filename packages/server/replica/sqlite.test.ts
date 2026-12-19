@@ -168,6 +168,7 @@ describe("Replicator responsiveness over a large SQLite database", () => {
 				bucket: "records",
 				credentials: async () => creds,
 				fetch: always503,
+				retryBackoff: Duration.ms(1),
 			}),
 			timer: new SystemTimer(),
 			clock: new SystemWallClock(),
@@ -179,7 +180,7 @@ describe("Replicator responsiveness over a large SQLite database", () => {
 		const maxDelayMs = await measureMaxEventLoopDelay(() => replicator.start());
 		replicator.dispose();
 
-		expect(calls).toBe(1);
+		expect(calls).toBe(3);
 		expect(replicator.status().error).toContain("503: ServiceUnavailable");
 		expect(maxDelayMs).toBeLessThan(1_000);
 	});

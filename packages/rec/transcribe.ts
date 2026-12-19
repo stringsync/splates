@@ -31,7 +31,7 @@ export async function requireKey(credentials: Credentials): Promise<string> {
 		return await credentials.require(KEY_NAME);
 	} catch (error) {
 		throw new Error(
-			`transcription needs ${KEY_NAME}, and it is not set (${error instanceof Error ? error.message : error}); add it with \`bin/mono creds add ${KEY_NAME} --device\``,
+			`transcription needs ${KEY_NAME}, and it is not set (${error instanceof Error ? error.message : error}); add it with \`splates creds add ${KEY_NAME} --device\``,
 		);
 	}
 }

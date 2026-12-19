@@ -46,7 +46,7 @@ const RUN: RunState = {
 			at: wallClock.now() - 2 * 60_000,
 			task: "net-deploy-check",
 			text: "The staging deploy reads the new image tag; nothing to change on the run.",
-			link: "https://github.com/stringsync/mono/actions/runs/1842",
+			link: "https://github.com/example/app/actions/runs/1842",
 		},
 	],
 	targets: [
@@ -101,7 +101,7 @@ export const SPAWNED: SpawnedWork[] = [
 	{
 		kind: "agent",
 		todo: 2855,
-		subject: "Check the sound2score image builds on the new base",
+		subject: "Check the app image builds on the new base",
 		target: "@stringsync/vexml",
 		step: "publish",
 		status: "queued",

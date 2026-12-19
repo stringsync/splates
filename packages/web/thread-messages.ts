@@ -33,6 +33,11 @@ import { replied, withEscalation, withoutQueuedBars } from "./thread-reply";
 import { turnsOf } from "./thread-turns";
 import { unsentLikes } from "./unsent-likes";
 import { replyDue, stretchesOf } from "./work";
+import {
+	milestonesFor,
+	type WorkflowMilestone,
+	workflowMilestonesOf,
+} from "./workflow-milestones";
 
 /** One part of a message as assistant-ui takes it. */
 type LikePart = Exclude<ThreadMessageLike["content"], string>[number];
@@ -108,6 +113,7 @@ export function useThreadMessages(
 				? kept
 				: [heldPrompt(held, conversation.createdAt), ...kept];
 		const happened = turnsOf(said, conversation.events);
+		const milestones = workflowMilestonesOf(said);
 		const cardsIn = cardsOf(said, [
 			...conversation.signals.map((wait) => ({
 				id: signalId(wait.id),
@@ -149,6 +155,10 @@ export function useThreadMessages(
 					cardsIn[index],
 					waitBackground,
 					conversation.reconnecting === true && index === said.length - 1,
+					null,
+					false,
+					null,
+					milestonesFor(message, milestones),
 				),
 			),
 		);
@@ -417,6 +427,7 @@ export function warmConversions(conversation: ConversationState): void {
 			? kept
 			: [heldPrompt(conversation.heldForTask, conversation.createdAt), ...kept];
 	const happened = turnsOf(said, conversation.events);
+	const milestones = workflowMilestonesOf(said);
 	const cardsIn = cardsOf(said, [
 		...conversation.signals.map((wait) => ({
 			id: signalId(wait.id),
@@ -461,6 +472,10 @@ export function warmConversions(conversation: ConversationState): void {
 			cardsIn[index],
 			waitBackground,
 			conversation.reconnecting === true && index === said.length - 1,
+			null,
+			false,
+			null,
+			milestonesFor(message, milestones),
 		);
 	}
 }
@@ -484,8 +499,16 @@ export function like(...args: Parameters<typeof convert>): ThreadMessageLike {
 		queuedInfo = null,
 		queuedPending = false,
 		sendingUpload = null,
+		milestones,
 	] = args;
 	const cache = conversionCacheFor(conversation);
+	const milestoneInputs =
+		milestones === undefined || milestones.size === 0
+			? []
+			: Array.from(
+					milestones,
+					([toolId, item]) => `${toolId}:${item.key}:${item.label}`,
+				);
 	const inputs = [
 		index,
 		settled,
@@ -501,6 +524,8 @@ export function like(...args: Parameters<typeof convert>): ThreadMessageLike {
 		queuedPending,
 		sendingUpload?.upload.uploaded ?? null,
 		sendingUpload?.upload.total ?? null,
+		milestones === undefined ? -1 : milestoneInputs.length,
+		...milestoneInputs,
 		cards.length,
 		...cards,
 		...events,
@@ -555,6 +580,8 @@ function convert(
 		upload: UploadProgress;
 		cancel: (() => void) | null;
 	} | null = null,
+	/** Conversation-scoped workflow milestones for this message's tools. */
+	milestones?: ReadonlyMap<string, WorkflowMilestone>,
 ): ThreadMessageLike {
 	const id = String(index);
 	if (message.role === "user") {
@@ -620,6 +647,7 @@ function convert(
 			const space = card.indexOf(" ");
 			return { at: card.slice(0, space), id: card.slice(space + 1) };
 		}),
+		milestones,
 	);
 	const said = (text: string, done: boolean): LikePart[] =>
 		replied(text, done, { task });
@@ -667,7 +695,14 @@ function convert(
 														data: { tool: stretch.tool },
 													},
 												]
-											: said(stretch.text, !going || at < all.length - 1),
+											: stretch.type === "milestone"
+												? [
+														{
+															type: "data-workflow-milestone",
+															data: { milestone: stretch.milestone },
+														},
+													]
+												: said(stretch.text, !going || at < all.length - 1),
 					),
 				),
 			),

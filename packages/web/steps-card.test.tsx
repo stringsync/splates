@@ -343,14 +343,19 @@ describe("StepsCard", () => {
 		const { card } = sending(
 			<StepsCard
 				steps={STEPS}
-				finished={{ title: STEPS.title, checked: 2, count: 3, note: "" }}
+				finished={{
+					title: STEPS.title,
+					checked: 2,
+					count: 3,
+					note: "Left one for later",
+				}}
 			/>,
 		);
 		const view = within(render(card).container);
 
 		expect(view.queryByRole("button", { name: "Done" })).toBeNull();
-		expect(
-			view.getByText(/The agent was told you finished, with 2 of 3/),
-		).toBeDefined();
+		expect(view.getByRole("status").textContent).toContain("Done");
+		expect(view.getByText("2 of 3 checked")).toBeDefined();
+		expect(view.getByText("Left one for later")).toBeDefined();
 	});
 });

@@ -32,9 +32,9 @@ function source(command: string, zone: "local" | "utc" = "utc"): CommandLog {
 }
 
 test("--logs takes a name, an optional zone and a command", () => {
-	expect(parseLogsSpec("api=bin/s2s logs staging")).toEqual({
+	expect(parseLogsSpec("api=bin/app logs staging")).toEqual({
 		name: "api",
-		command: "bin/s2s logs staging",
+		command: "bin/app logs staging",
 		zone: "local",
 	});
 	expect(parseLogsSpec("api@utc=aws logs tail x=y")).toEqual({

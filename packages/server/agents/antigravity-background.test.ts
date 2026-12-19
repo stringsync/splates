@@ -235,7 +235,7 @@ describe("Antigravity's backgrounded commands", () => {
 const AGENT = { id: "antigravity", name: "Antigravity", argv: ["agy", "acp"] };
 const HOME = "/home/.gemini/antigravity-cli";
 const PID = 500;
-const COMMAND = "cd /repo && bun test && bin/mono fix";
+const COMMAND = "cd /repo && bun test && bin/check fix";
 
 const entry = (pid: number, ppid: number, command: string): ProcessEntry => ({
 	pid,

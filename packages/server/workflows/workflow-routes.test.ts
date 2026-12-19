@@ -79,7 +79,11 @@ describe("WorkflowRoutes", () => {
 		if (livePage.tab !== "live") {
 			throw new Error("expected live tab");
 		}
-		expect(livePage.items.map((each) => each.name)).toEqual(["beta"]);
+		expect(livePage.total).toBe(2);
+		expect(livePage.items.map((each) => each.title).sort()).toEqual([
+			"One-off migration",
+			"beta",
+		]);
 
 		const oneOffsPage = (await (
 			await routes.listWorkflows(
@@ -240,7 +244,7 @@ describe("WorkflowRoutes", () => {
 		);
 		const started = (await startedRes.json()) as { run: WorkflowRun };
 		await store.pauseRun(started.run.id, {
-			owner: "conv-9",
+			owner: "conversation:conv-9",
 			reason: "Waiting on human approval",
 		});
 
@@ -298,6 +302,148 @@ describe("WorkflowRoutes", () => {
 					event.kind === "workflow" && event.workflow === "release-check",
 			),
 		).toBe(true);
+	});
+
+	it("normalizes conversation-scoped run owners to conversation:<id> and includes task on run events", async () => {
+		const { routes, store, events } = await makeRoutes();
+		const implicitOwner = (await (
+			await routes.startRun(
+				new Request("http://localhost/api/workflows/runs", {
+					method: "POST",
+					body: JSON.stringify({
+						title: "Implicit owner",
+						conversationId: "conv-10",
+						task: "fix-workflow",
+						steps: [{ title: "Step 1" }, { title: "Step 2" }],
+					}),
+				}),
+			)
+		).json()) as { run: WorkflowRun };
+		expect(implicitOwner.run.owner?.id).toBe("conversation:conv-10");
+		const advanced = await store.nextStep(implicitOwner.run.id, {
+			owner: "conversation:conv-10",
+		});
+		expect(advanced.activeStep?.title).toBe("Step 2");
+		expect(
+			events.some(
+				(event) =>
+					event.kind === "run" &&
+					event.runId === implicitOwner.run.id &&
+					"task" in event &&
+					event.task === "fix-workflow",
+			),
+		).toBe(true);
+
+		const bareUuidOwner = (await (
+			await routes.startRun(
+				new Request("http://localhost/api/workflows/runs", {
+					method: "POST",
+					body: JSON.stringify({
+						title: "Bare UUID owner",
+						conversationId: "conv-11",
+						owner: "conv-11",
+						steps: [{ title: "Step 1" }],
+					}),
+				}),
+			)
+		).json()) as { run: WorkflowRun };
+		expect(bareUuidOwner.run.owner?.id).toBe("conversation:conv-11");
+
+		const explicitOwner = (await (
+			await routes.startRun(
+				new Request("http://localhost/api/workflows/runs", {
+					method: "POST",
+					body: JSON.stringify({
+						title: "Explicit owner",
+						conversationId: "conv-12",
+						owner: "cli:custom",
+						steps: [{ title: "Step 1" }],
+					}),
+				}),
+			)
+		).json()) as { run: WorkflowRun };
+		expect(explicitOwner.run.owner?.id).toBe("cli:custom");
+	});
+
+	it("returns active and paused template and v0 runs in Live now while excluding finished runs", async () => {
+		const { fs, clock, routes, store } = await makeRoutes();
+		await fs.mkdir("/repo/.agents/workflows/quiz-episode", { recursive: true });
+		await fs.write(
+			"/repo/.agents/workflows/quiz-episode/WORKFLOW.md",
+			[
+				"---",
+				"name: quiz-episode",
+				"description: Quiz episode",
+				"group: cow",
+				"---",
+				"1. Hook",
+				"2. Film (external)",
+			].join("\n"),
+		);
+
+		const activeTpl = await store.startRun({
+			workflow: "quiz-episode",
+			title: "Active template run",
+			owner: "conversation:conv-a",
+			conversationId: "conv-a",
+		});
+		clock.advance(Duration.secs(5));
+		const pausedTpl = await store.startRun({
+			workflow: "quiz-episode",
+			title: "Paused template run",
+			owner: "conversation:conv-b",
+			conversationId: "conv-b",
+		});
+		await store.pauseRun(pausedTpl.run.id, {
+			owner: "conversation:conv-b",
+			reason: "Waiting on clips",
+		});
+		clock.advance(Duration.secs(5));
+		const liveOneOff = await store.startRun({
+			title: "Live v0 run",
+			owner: "conversation:conv-c",
+			conversationId: "conv-c",
+			steps: [{ title: "Experiment" }],
+		});
+		clock.advance(Duration.secs(5));
+		const doneRun = await store.startRun({
+			title: "Completed v0 run",
+			owner: "conversation:conv-d",
+			conversationId: "conv-d",
+			steps: [{ title: "Only step" }],
+		});
+		await store.nextStep(doneRun.run.id, { owner: "conversation:conv-d" });
+
+		const page1 = (await (
+			await routes.listWorkflows(
+				new Request("http://localhost/api/workflows?tab=live&limit=2"),
+			)
+		).json()) as WorkflowIndexResponse;
+		expect(page1.tab).toBe("live");
+		if (page1.tab !== "live") {
+			throw new Error("expected live tab");
+		}
+		expect(page1.total).toBe(3);
+		expect(page1.items.map((run) => run.id)).toEqual([
+			liveOneOff.run.id,
+			pausedTpl.run.id,
+		]);
+		expect(page1.items[1]?.pauseReason).toBe("Waiting on clips");
+		expect(page1.nextCursor).not.toBeNull();
+
+		const page2 = (await (
+			await routes.listWorkflows(
+				new Request(
+					`http://localhost/api/workflows?tab=live&limit=2&cursor=${encodeURIComponent(page1.nextCursor ?? "")}`,
+				),
+			)
+		).json()) as WorkflowIndexResponse;
+		expect(page2.tab).toBe("live");
+		if (page2.tab !== "live") {
+			throw new Error("expected live tab");
+		}
+		expect(page2.items.map((run) => run.id)).toEqual([activeTpl.run.id]);
+		expect(page2.nextCursor).toBeNull();
 	});
 });
 

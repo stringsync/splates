@@ -28,7 +28,10 @@ export class WorkflowsIndexModel implements Eventful<ChangedEvents> {
 	templatesTotal = 0;
 	templatesCursor: string | null = null;
 	loadingMoreTemplates = false;
+	liveRuns: WorkflowRun[] = [];
 	liveTotal = 0;
+	liveCursor: string | null = null;
+	loadingMoreLive = false;
 	oneOffs: WorkflowRun[] = [];
 	oneOffsTotal = 0;
 	oneOffsCursor: string | null = null;
@@ -101,17 +104,23 @@ export class WorkflowsIndexModel implements Eventful<ChangedEvents> {
 				}
 				this.liveTotal = livePage.total;
 			} else if (activeTab === "live") {
-				const [livePage, oneOffPage] = await Promise.all([
+				const [livePage, allPage, oneOffPage] = await Promise.all([
 					this.#api.listWorkflows({ tab: "live", limit: WORKFLOWS_PAGE_SIZE }),
+					this.#api.listWorkflows({ tab: "all", limit: WORKFLOWS_PAGE_SIZE }),
 					this.#api.listWorkflows({ tab: "one-offs", limit: 1 }),
 				]);
 				if (generation !== this.#generation) {
 					return;
 				}
 				if (livePage.tab === "live") {
-					this.templates = livePage.items;
-					this.templatesCursor = livePage.nextCursor;
+					this.liveRuns = livePage.items;
 					this.liveTotal = livePage.total;
+					this.liveCursor = livePage.nextCursor;
+				}
+				if (allPage.tab === "all") {
+					this.templates = allPage.items;
+					this.templatesTotal = allPage.total;
+					this.templatesCursor = allPage.nextCursor;
 				}
 				this.oneOffsTotal = oneOffPage.total;
 			} else {
@@ -160,11 +169,11 @@ export class WorkflowsIndexModel implements Eventful<ChangedEvents> {
 		this.#notify();
 		try {
 			const next = await this.#api.listWorkflows({
-				tab: this.tab === "live" ? "live" : "all",
+				tab: "all",
 				cursor: this.templatesCursor,
 				limit: WORKFLOWS_PAGE_SIZE,
 			});
-			if (next.tab !== "one-offs") {
+			if (next.tab === "all") {
 				const seen = new Set(this.templates.map((item) => item.name));
 				this.templates = [
 					...this.templates,
@@ -174,6 +183,33 @@ export class WorkflowsIndexModel implements Eventful<ChangedEvents> {
 			}
 		} finally {
 			this.loadingMoreTemplates = false;
+			this.#notify();
+		}
+	}
+
+	/** Appends the next paginated slice of live workflow runs. */
+	async loadMoreLiveRuns(): Promise<void> {
+		if (this.liveCursor === null || this.loadingMoreLive) {
+			return;
+		}
+		this.loadingMoreLive = true;
+		this.#notify();
+		try {
+			const next = await this.#api.listWorkflows({
+				tab: "live",
+				cursor: this.liveCursor,
+				limit: WORKFLOWS_PAGE_SIZE,
+			});
+			if (next.tab === "live") {
+				const seen = new Set(this.liveRuns.map((item) => item.id));
+				this.liveRuns = [
+					...this.liveRuns,
+					...next.items.filter((item) => !seen.has(item.id)),
+				];
+				this.liveCursor = next.nextCursor;
+			}
+		} finally {
+			this.loadingMoreLive = false;
 			this.#notify();
 		}
 	}

@@ -3,9 +3,11 @@ import type {
 	WorkflowSummary,
 } from "@splates/server/workflows/browser";
 import { useDisposerEffect, useReactive } from "core/react";
+import { ChevronRightIcon } from "lucide-react";
 import { type JSX, useEffect, useMemo, useState } from "react";
 import { Button } from "#web/components/ui/button.tsx";
 import { Card } from "#web/components/ui/card.tsx";
+import { cn } from "#web/lib/utils.ts";
 import { useWide } from "./app-nav";
 import type { ConversationFeed } from "./conversation-feed";
 import { ReadFailed } from "./countdown";
@@ -19,10 +21,13 @@ import { NewWorkflowRunDialog, PromoteRunDialog } from "./workflows-dialogs";
 import {
 	DEFAULT_WORKFLOWS_API,
 	formatRelativeTime,
+	formatRunProgress,
 	groupWorkflows,
+	isRunWaiting,
 	pluralize,
 	runChatCount,
 	runConversationId,
+	runStatusLabel,
 	type WorkflowsApi,
 	workflowAddress,
 	workflowNameIn,
@@ -83,7 +88,10 @@ function WorkflowsIndexView({
 			templatesTotal: current.templatesTotal,
 			templatesCursor: current.templatesCursor,
 			loadingMoreTemplates: current.loadingMoreTemplates,
+			liveRuns: current.liveRuns,
 			liveTotal: current.liveTotal,
+			liveCursor: current.liveCursor,
+			loadingMoreLive: current.loadingMoreLive,
 			oneOffs: current.oneOffs,
 			oneOffsTotal: current.oneOffsTotal,
 			oneOffsCursor: current.oneOffsCursor,
@@ -158,13 +166,47 @@ function WorkflowsIndexView({
 				/>
 			) : (
 				<>
-					{state.tab !== "one-offs" && (
+					{state.tab === "live" &&
+						(state.liveRuns.length === 0 ? (
+							<p className="text-muted-foreground text-sm">
+								No live workflow runs right now.
+							</p>
+						) : (
+							<div className="flex flex-col gap-3">
+								{state.liveRuns.map((run) => (
+									<LiveRunCard
+										key={run.id}
+										run={run}
+										onOpen={onOpen}
+										onOpenWorkflow={(workflowName) => {
+											location.hash = workflowAddress(workflowName);
+										}}
+									/>
+								))}
+								{state.liveCursor !== null && (
+									<div>
+										<Button
+											type="button"
+											variant="outline"
+											size="sm"
+											onClick={() => void model.loadMoreLiveRuns()}
+											disabled={state.loadingMoreLive}
+										>
+											{state.loadingMoreLive
+												? "Loading…"
+												: "Load more live runs"}
+										</Button>
+									</div>
+								)}
+							</div>
+						))}
+
+					{state.tab === "all" && (
 						<>
 							{groupedTemplates.length === 0 ? (
 								<p className="text-muted-foreground text-sm">
-									{state.tab === "live"
-										? "No workflows have live runs right now."
-										: "No saved workflows yet. Start a one-off with New or add a WORKFLOW.md under .agents/workflows/."}
+									No saved workflows yet. Start a one-off with New or add a
+									WORKFLOW.md under .agents/workflows/.
 								</p>
 							) : (
 								groupedTemplates.map(({ group, items }) => (
@@ -325,6 +367,104 @@ function WorkflowSummaryCard({
 					</span>
 				</div>
 			</button>
+		</Card>
+	);
+}
+
+/** Standalone clickable card for a live workflow run (template or `v0` one-off) in `Live now`. */
+function LiveRunCard({
+	run,
+	onOpen,
+	onOpenWorkflow,
+}: {
+	run: WorkflowRun;
+	onOpen: (conversationId: string) => void;
+	onOpenWorkflow: (workflowName: string) => void;
+}): JSX.Element {
+	const conversationId = runConversationId(run);
+	const statusLabel = runStatusLabel(run);
+	const waiting = isRunWaiting(run);
+	const dotClass = waiting ? "bg-amber-500" : "bg-emerald-500";
+	const pauseReason =
+		run.status === "paused" && run.pauseReason?.trim()
+			? run.pauseReason.trim()
+			: null;
+
+	return (
+		<Card
+			data-live-run-card={run.id}
+			className={cn(
+				"relative gap-0 py-0",
+				conversationId !== null && "interactive-surface",
+			)}
+		>
+			<div className="flex min-w-0 items-center gap-3 px-4 py-3">
+				<span
+					aria-hidden
+					className={cn("size-2 shrink-0 rounded-full", dotClass)}
+				/>
+				<div className="flex min-w-0 flex-1 flex-col gap-1 text-left">
+					<div className="flex min-w-0 items-center justify-between gap-2">
+						{conversationId !== null ? (
+							<button
+								type="button"
+								onClick={() => onOpen(conversationId)}
+								className="min-w-0 truncate text-left font-semibold text-foreground text-sm outline-none after:absolute after:inset-0 focus-visible:underline"
+							>
+								{run.title}
+							</button>
+						) : (
+							<span className="min-w-0 truncate font-semibold text-foreground text-sm">
+								{run.title}
+							</span>
+						)}
+						<span
+							className={cn(
+								"shrink-0 text-xs",
+								waiting
+									? "font-medium text-amber-700 dark:text-amber-300"
+									: "text-muted-foreground",
+							)}
+						>
+							{statusLabel}
+						</span>
+					</div>
+
+					<div className="flex min-w-0 flex-col gap-x-2 gap-y-0.5 text-muted-foreground text-xs tabular-nums sm:flex-row sm:items-center">
+						{run.workflow !== null ? (
+							<button
+								type="button"
+								onClick={() => onOpenWorkflow(run.workflow as string)}
+								className="relative z-10 inline-flex w-fit max-w-full items-center gap-1 truncate rounded-sm font-mono text-[11px] text-muted-foreground hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+							>
+								<span className="truncate">{run.workflow}</span>
+								<span className="shrink-0">v{run.version}</span>
+							</button>
+						) : (
+							<span className="w-fit shrink-0 rounded-md bg-muted px-1.5 py-0.5 font-medium font-mono text-[11px] text-muted-foreground">
+								v0
+							</span>
+						)}
+						<span aria-hidden className="hidden sm:inline">
+							·
+						</span>
+						<span className="min-w-0 truncate">{formatRunProgress(run)}</span>
+					</div>
+
+					{pauseReason !== null && (
+						<p className="truncate text-amber-700 text-xs dark:text-amber-300/90">
+							{pauseReason}
+						</p>
+					)}
+				</div>
+
+				{conversationId !== null && (
+					<ChevronRightIcon
+						aria-hidden
+						className="size-4 shrink-0 text-muted-foreground"
+					/>
+				)}
+			</div>
 		</Card>
 	);
 }

@@ -34,6 +34,7 @@ import { flagged, label, type Work, warning, worked } from "./work";
 import { relative, type Trees } from "./work-paths";
 import { workingSpan } from "./work-time";
 import { Going, TimelineItem } from "./work-timeline";
+import type { WorkflowMilestone } from "./workflow-milestones";
 
 const wallClock = new SystemWallClock();
 
@@ -467,6 +468,41 @@ function CompactionLine({
 					<Markdown text={summary} />
 				</section>
 			)}
+		</div>
+	);
+}
+
+/**
+ * Renders a `data-workflow-milestone` part: a quiet hairline divider marking a
+ * workflow step, loop round, pause, detour, or completion transition in the thread.
+ */
+export const WorkflowMilestoneUI = makeAssistantDataUI<{
+	milestone: WorkflowMilestone;
+}>({
+	name: "workflow-milestone",
+	render: ({ data }) => <WorkflowMilestoneLine milestone={data.milestone} />,
+});
+
+function WorkflowMilestoneLine({
+	milestone,
+}: {
+	milestone: WorkflowMilestone;
+}): JSX.Element {
+	return (
+		<div
+			role="note"
+			aria-label="workflow milestone"
+			data-slot="workflow-milestone"
+			data-milestone-kind={milestone.kind}
+			className="my-4 text-muted-foreground text-xs"
+		>
+			<div className="flex items-center gap-3">
+				<span aria-hidden className="h-px min-w-3 flex-1 bg-border" />
+				<p title={milestone.label} className="min-w-0 truncate tabular-nums">
+					{milestone.label}
+				</p>
+				<span aria-hidden className="h-px min-w-3 flex-1 bg-border" />
+			</div>
 		</div>
 	);
 }

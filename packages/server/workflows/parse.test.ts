@@ -23,7 +23,7 @@ describe("parseWorkflowMarkdown", () => {
 			"",
 			"1. [Draft checklist](steps/draft.md) (loop)",
 			"   Keep each round tight.",
-			"2. Run smoke suite: Execute `bin/mono test` in staging.",
+			"2. Run smoke suite: Execute `bun test` in staging.",
 			"3. Human sign-off (external) (user)",
 			"   Wait for the reviewer to confirm.",
 		].join("\n");
@@ -49,8 +49,8 @@ describe("parseWorkflowMarkdown", () => {
 				title: "Run smoke suite",
 				markers: [],
 				file: null,
-				inline: "Execute `bin/mono test` in staging.",
-				body: "Run smoke suite\n\nExecute `bin/mono test` in staging.",
+				inline: "Execute `bun test` in staging.",
+				body: "Run smoke suite\n\nExecute `bun test` in staging.",
 			},
 			{
 				index: 3,

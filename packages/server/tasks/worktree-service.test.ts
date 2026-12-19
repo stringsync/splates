@@ -3,6 +3,7 @@ import type { Resource } from "core/disposable";
 import type {
 	Fs,
 	MkdirOptions,
+	ReadStreamOptions,
 	RmOptions,
 	StatResult,
 	WatchOptions,
@@ -196,6 +197,12 @@ class RecordingFs implements Fs {
 	}
 	readBytes(path: string): Promise<Uint8Array> {
 		return this.inner.readBytes(path);
+	}
+	readStream(
+		path: string,
+		opts?: ReadStreamOptions,
+	): ReadableStream<Uint8Array> {
+		return this.inner.readStream(path, opts);
 	}
 	writeBytes(path: string, data: Uint8Array): Promise<void> {
 		this.ops.push(`writeBytes ${path}`);

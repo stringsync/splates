@@ -150,15 +150,15 @@ describe("App's composer queue", () => {
 			[
 				conversation({
 					id: "c1",
-					title: "VexML behind bars",
+					title: "Layout rules",
 					messages: [
 						message("user", "Queue the sections"),
 						message(
 							"agent",
 							[
-								"## 🤖 Queued lane 417: Behind Bars pp. 479–510",
+								"## 🤖 Queued lane 417: Layout batch 1",
 								"",
-								"## 🤖 Queued lane 418: Behind Bars pp. 511–538",
+								"## 🤖 Queued lane 418: Layout batch 2",
 							].join("\n"),
 						),
 					],
@@ -167,20 +167,20 @@ describe("App's composer queue", () => {
 			"c1",
 			{
 				lanes: [
-					{ id: 417, name: "Behind Bars pp. 479–510" },
-					{ id: 418, name: "Behind Bars pp. 511–538" },
+					{ id: 417, name: "Layout batch 1" },
+					{ id: 418, name: "Layout batch 2" },
 				],
 				todos: [
 					todo({
 						id: 4842,
-						subject: "Extract Behind Bars rules pp. 495–510",
+						subject: "Extract layout rules batch 1",
 						lane: 417,
 						stage: "running",
 						takenBy: "engraving-extract-495-510",
 					}),
 					todo({
 						id: 4844,
-						subject: "Extract Behind Bars rules pp. 511–524",
+						subject: "Extract layout rules batch 2",
 						lane: 418,
 						stage: "queued",
 					}),
@@ -193,8 +193,8 @@ describe("App's composer queue", () => {
 			name: "auto-queued lanes 417,418",
 		});
 		expect(region.textContent).toContain("Auto-queued 2 lanes");
-		expect(region.textContent).toContain("Behind Bars pp. 479–510");
-		expect(region.textContent).toContain("Behind Bars pp. 511–538");
+		expect(region.textContent).toContain("Layout batch 1");
+		expect(region.textContent).toContain("Layout batch 2");
 		expect(within(region).getByText("#4842")).toBeTruthy();
 		expect(within(region).getByText("#4844")).toBeTruthy();
 		expect(

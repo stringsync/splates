@@ -69,15 +69,15 @@ test("Queued lane headings parse as a lane card and stay separate from adjacent 
 test("adjacent Queued lane headings group into one multi-lane card", () => {
 	const found = stretches(
 		[
-			"## 🤖 Queued lane 417: Behind Bars pp. 479–510",
+			"## 🤖 Queued lane 417: Layout batch 1",
 			"",
 			"Why: section one.",
 			"",
-			"## 🤖 Queued lane 418: Behind Bars pp. 511–538",
+			"## 🤖 Queued lane 418: Layout batch 2",
 			"",
 			"Why: section two.",
 			"",
-			"## 🤖 Queued lane 419: Behind Bars pp. 539–561",
+			"## 🤖 Queued lane 419: Layout batch 3",
 		].join("\n"),
 	);
 	expect(found).toEqual([
@@ -88,17 +88,17 @@ test("adjacent Queued lane headings group into one multi-lane card", () => {
 				lanes: [
 					{
 						id: 417,
-						name: "Behind Bars pp. 479–510",
+						name: "Layout batch 1",
 						why: "section one.",
 					},
 					{
 						id: 418,
-						name: "Behind Bars pp. 511–538",
+						name: "Layout batch 2",
 						why: "section two.",
 					},
 					{
 						id: 419,
-						name: "Behind Bars pp. 539–561",
+						name: "Layout batch 3",
 						why: "",
 					},
 				],

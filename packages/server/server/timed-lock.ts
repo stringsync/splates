@@ -11,10 +11,10 @@ import {
 	TicketedLock,
 } from "./ticketed-lock";
 
-/** Set for what a merge's gate runs: a `bin/mono premerge` that sees it runs without waiting for the premerge lock, which the gate holds. */
+/** Set for what a merge's gate runs: a premerge script that sees it runs without waiting for the premerge lock, which the gate holds. */
 export const PREMERGE_HELD = "SPLATES_PREMERGE";
 
-/** The commit the `preLock` checks passed on, set for the gate's `bin/mono premerge`. */
+/** The commit the `preLock` checks passed on, set for the gate's premerge script. */
 export const CHECKED_COMMIT = "SPLATES_CHECKED";
 
 /**
@@ -29,7 +29,7 @@ export const BESIDE_GATE_NICE = 10;
 
 /**
  * Set for a merge's gate to the test files that failed recent gates, one
- * path a line, which `bin/mono premerge` runs before the whole suite.
+ * path a line, which the premerge script runs before the whole suite.
  */
 export const RECENT_FAILED_FILES = "SPLATES_RECENT_FAILED_FILES";
 
@@ -40,7 +40,7 @@ export const RECENT_FAILED_FILES = "SPLATES_RECENT_FAILED_FILES";
  */
 export const GATE_PHASES = "SPLATES_GATE_PHASES";
 
-/** Set for a merge's gate to its deadline in milliseconds, which `bin/mono premerge` stops its tests by. */
+/** Set for a merge's gate to its deadline in milliseconds, which the premerge script stops its tests by. */
 export const GATE_DEADLINE = "SPLATES_GATE_DEADLINE_MS";
 
 /** How long one holder may keep the premerge lock before it is let go of; a gate given a longer deadline renews it for that long. */
@@ -159,7 +159,7 @@ function stop(holding: Holding | null): void {
 
 /**
  * A project's one premerge: every task's merge gate in that project, and a
- * `bin/mono premerge` run by hand there, holds it while the whole suite
+ * premerge script run by hand there, holds it while the whole suite
  * runs, so a project's full suite runs one at a time. Projects take theirs
  * apart, since they cannot stomp on each other's checkouts. Waiters take it
  * in the order they asked, told their place in line meanwhile, and a holder

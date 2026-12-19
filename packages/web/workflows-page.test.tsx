@@ -42,8 +42,9 @@ describe("workflows helpers", () => {
 
 describe("WorkflowsPage index", () => {
 	it("renders grouped standalone workflow cards, paginated templates and one-offs, and filter pills", async () => {
+		const opened: string[] = [];
 		const api = makeFakeApi();
-		const view = renderWorkflows(api);
+		const view = renderWorkflows(api, (id) => opened.push(id));
 
 		await waitFor(() => view.getByText("research-to-episode"));
 		expect(view.getByText("creator-pipeline")).toBeTruthy();
@@ -64,12 +65,28 @@ describe("WorkflowsPage index", () => {
 		await waitFor(() =>
 			expect(view.queryByText("creator-pipeline")).toBeNull(),
 		);
-		expect(view.getByText("research-to-episode")).toBeTruthy();
-		expect(view.getByText("beta-graduation")).toBeTruthy();
+		expect(view.getByText("Ep 14 · 4-note pitch contours")).toBeTruthy();
+		expect(view.getByText("Paused")).toBeTruthy();
+		expect(view.getByText("Waiting on filmed takes")).toBeTruthy();
+		expect(view.getByText("Morphing transitions exploration")).toBeTruthy();
+		expect(view.getByText("Waiting on you")).toBeTruthy();
 
+		fireEvent.click(view.getByRole("button", { name: "Load more live runs" }));
+		await waitFor(() => view.getByText("Beta sign-off run"));
+		expect(view.getByText("Running")).toBeTruthy();
+
+		fireEvent.click(
+			view.getByRole("button", { name: "Ep 14 · 4-note pitch contours" }),
+		);
+		expect(opened).toEqual(["conv-ep14"]);
+
+		fireEvent.click(view.getByRole("button", { name: /research-to-episode/ }));
+		expect(location.hash).toBe("#workflows/research-to-episode");
+
+		location.hash = "";
 		fireEvent.click(view.getByRole("tab", { name: /One-offs/ }));
 		await waitFor(() =>
-			expect(view.queryByText("research-to-episode")).toBeNull(),
+			expect(view.queryByText("Ep 14 · 4-note pitch contours")).toBeNull(),
 		);
 		expect(view.getByText("Morphing transitions exploration")).toBeTruthy();
 	});
@@ -79,21 +96,16 @@ describe("WorkflowsPage index", () => {
 			listWorkflows: async (query = {}) =>
 				query.tab === "one-offs"
 					? { tab: "one-offs", items: [], nextCursor: null, total: 0 }
-					: {
-							tab: query.tab === "live" ? "live" : "all",
-							items: [],
-							nextCursor: null,
-							total: 0,
-						},
+					: query.tab === "live"
+						? { tab: "live", items: [], nextCursor: null, total: 0 }
+						: { tab: "all", items: [], nextCursor: null, total: 0 },
 		});
 		const view = renderWorkflows(api);
 
 		await waitFor(() => view.getByText(/No saved workflows yet/));
 
 		fireEvent.click(view.getByRole("tab", { name: "Live now" }));
-		await waitFor(() =>
-			view.getByText("No workflows have live runs right now."),
-		);
+		await waitFor(() => view.getByText("No live workflow runs right now."));
 
 		fireEvent.click(view.getByRole("tab", { name: "One-offs" }));
 		await waitFor(() => view.getByText(/No one-off experiments yet/));
@@ -174,6 +186,20 @@ describe("WorkflowsPage detail", () => {
 			view.getByText("Asking for 2 cut options up front halved review rounds."),
 		).toBeTruthy();
 		expect(view.getByText("Ep 14 · 4-note pitch contours")).toBeTruthy();
+
+		expect(view.queryByText("steps/film.md")).toBeNull();
+		expect(view.queryByText(/Drop raw takes into/)).toBeNull();
+		const filmStepButton = view.getByRole("button", {
+			name: /^2\s*Film raw clips/,
+		});
+		expect(filmStepButton.getAttribute("aria-expanded")).toBe("false");
+		fireEvent.click(filmStepButton);
+		expect(filmStepButton.getAttribute("aria-expanded")).toBe("true");
+		expect(view.getByText("steps/film.md")).toBeTruthy();
+		expect(view.getByText(/Drop raw takes into/)).toBeTruthy();
+		fireEvent.click(filmStepButton);
+		expect(filmStepButton.getAttribute("aria-expanded")).toBe("false");
+		expect(view.queryByText("steps/film.md")).toBeNull();
 
 		expect(view.queryByText("Export legacy draft")).toBeNull();
 		fireEvent.click(view.getByRole("button", { name: "Diff v2 → v3" }));
@@ -360,9 +386,9 @@ const VERSION_3: WorkflowVersion = {
 			id: "film",
 			title: "Film raw clips",
 			markers: ["external"],
-			file: null,
+			file: "steps/film.md",
 			inline: "",
-			body: "",
+			body: "Drop raw takes into `cow/inbox/` under 45 seconds.",
 		},
 		{
 			index: 3,
@@ -455,7 +481,7 @@ const NOTE_V3_1: WorkflowNote = {
 	workflow: "research-to-episode",
 	version: 3,
 	body: "Asking for 2 cut options up front halved review rounds.",
-	author: "jared",
+	author: "alex",
 	runId: "Ep 12",
 	createdAt: NOW,
 };
@@ -476,7 +502,8 @@ const RUN_EP14: WorkflowRun = {
 	workflow: "research-to-episode",
 	title: "Ep 14 · 4-note pitch contours",
 	version: 3,
-	status: "active",
+	status: "paused",
+	pauseReason: "Waiting on filmed takes",
 	currentStepIndex: 1,
 	steps: ONE_OFF_1.steps.map((step, index) =>
 		index === 0
@@ -504,9 +531,41 @@ const RUN_EP13: WorkflowRun = {
 	id: "run-ep13",
 	title: "Ep 13 · Sight-reading cold open",
 	status: "completed",
+	pauseReason: null,
 	completedAt: NOW,
 	owner: { id: "conv-ep13", conversationId: "conv-ep13", acquiredAt: NOW },
 	attachment: { conversationId: "conv-ep13", task: null, lane: null },
+	linkedConversations: [],
+};
+
+const RUN_BETA_LIVE: WorkflowRun = {
+	...ONE_OFF_1,
+	id: "run-beta-1",
+	workflow: "beta-graduation",
+	title: "Beta sign-off run",
+	version: 4,
+	status: "active",
+	pauseReason: null,
+	currentStepIndex: 0,
+	steps: ONE_OFF_1.steps.map((step, index) =>
+		index === 0
+			? {
+					...step,
+					index: 1,
+					title: "Verify journey",
+					markers: [],
+					status: "active" as const,
+				}
+			: {
+					...step,
+					index: 2,
+					title: "Publish proof",
+					markers: [],
+					status: "pending" as const,
+				},
+	),
+	owner: { id: "conv-beta", conversationId: "conv-beta", acquiredAt: NOW },
+	attachment: { conversationId: "conv-beta", task: null, lane: null },
 	linkedConversations: [],
 };
 
@@ -534,11 +593,19 @@ function makeFakeApi(overrides: Partial<WorkflowsApi> = {}): WorkflowsApi {
 				};
 			}
 			if (query.tab === "live") {
+				if (query.cursor === "live-p2") {
+					return {
+						tab: "live",
+						items: [RUN_BETA_LIVE],
+						nextCursor: null,
+						total: 3,
+					};
+				}
 				return {
 					tab: "live",
-					items: [SUMMARY_RESEARCH, SUMMARY_BETA],
-					nextCursor: null,
-					total: 2,
+					items: [RUN_EP14, ONE_OFF_1],
+					nextCursor: "live-p2",
+					total: 3,
 				};
 			}
 			if (query.cursor === "tpl-p2") {

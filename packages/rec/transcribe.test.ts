@@ -74,8 +74,10 @@ describe("transcript", () => {
 		expect(text).not.toContain("No speech was heard");
 	});
 
-	test("a missing key fails naming the cred", async () => {
-		expect(requireKey(new Credentials([]))).rejects.toThrow("OPENAI_API_KEY");
+	test("a missing key fails naming the cred and splates creds add", async () => {
+		expect(requireKey(new Credentials([]))).rejects.toThrow(
+			"splates creds add OPENAI_API_KEY --device",
+		);
 	});
 });
 
@@ -149,8 +151,8 @@ describe("prompt hallucination prevention and detection", () => {
 		expect(namesPrompt([])).toBe("");
 		expect(namesPrompt(["", "   "])).toBe("");
 		expect(namesPrompt(["mono"])).toBe("mono");
-		expect(namesPrompt(["mono", " sound2score ", "MONO", "vexml", ""])).toBe(
-			"mono, sound2score, vexml",
+		expect(namesPrompt(["mono", " myapp ", "MONO", "vexml", ""])).toBe(
+			"mono, myapp, vexml",
 		);
 	});
 
@@ -176,8 +178,8 @@ describe("prompt hallucination prevention and detection", () => {
 	test("detects verbatim prompt echoes and repeated prompt tokens", () => {
 		expect(
 			isPromptHallucination(
-				wordsFrom("mono, sound2score, vexml Okay here is the bug"),
-				"mono, sound2score, vexml",
+				wordsFrom("mono, myapp, vexml Okay here is the bug"),
+				"mono, myapp, vexml",
 			),
 		).toBe(true);
 		expect(isPromptHallucination(wordsFrom("monosyllabic"), "mono")).toBe(true);
@@ -186,8 +188,8 @@ describe("prompt hallucination prevention and detection", () => {
 		).toBe(true);
 		expect(
 			isPromptHallucination(
-				wordsFrom("sound2score vexml editor sound2score vexml editor"),
-				"mono, sound2score, vexml",
+				wordsFrom("myapp vexml editor myapp vexml editor"),
+				"mono, myapp, vexml",
 			),
 		).toBe(true);
 	});
@@ -196,9 +198,9 @@ describe("prompt hallucination prevention and detection", () => {
 		expect(
 			isPromptHallucination(
 				wordsFrom(
-					"Okay so in sound2score the vexml renderer is clipping the notehead",
+					"Okay so in myapp the vexml renderer is clipping the notehead",
 				),
-				"mono, sound2score, vexml",
+				"mono, myapp, vexml",
 			),
 		).toBe(false);
 		expect(

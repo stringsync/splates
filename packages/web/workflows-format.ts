@@ -158,6 +158,32 @@ export function isRunWaiting(run: WorkflowRun): boolean {
 	);
 }
 
+/** Human-readable status label for a workflow run. */
+export function runStatusLabel(
+	run: WorkflowRun,
+): "Running" | "Paused" | "Waiting on you" | "Completed" | "Cancelled" {
+	if (run.status === "completed") {
+		return "Completed";
+	}
+	if (run.status === "cancelled") {
+		return "Cancelled";
+	}
+	if (run.status === "paused") {
+		return "Paused";
+	}
+	return isRunWaiting(run) ? "Waiting on you" : "Running";
+}
+
+/** Concise step progress summary such as `Step 2/4 · Film raw clips`. */
+export function formatRunProgress(run: WorkflowRun): string {
+	const total = run.steps.length;
+	const activeStep = run.steps[run.currentStepIndex] ?? null;
+	if (activeStep !== null) {
+		return `Step ${activeStep.index}/${total} · ${activeStep.title}`;
+	}
+	return `Step ${Math.min(run.currentStepIndex + 1, total)}/${total}`;
+}
+
 /** Concise one-line subtitle for a workflow run card. */
 export function formatRunSubtitle(
 	run: WorkflowRun,
@@ -166,7 +192,7 @@ export function formatRunSubtitle(
 	const chats = runChatCount(run);
 	const chatText = chats > 0 ? pluralize(chats, "chat") : null;
 	if (run.status === "completed" || run.status === "cancelled") {
-		const statusLabel = run.status === "completed" ? "Completed" : "Cancelled";
+		const statusLabel = runStatusLabel(run);
 		const ago = formatRelativeTime(run.completedAt ?? run.updatedAt, nowMs);
 		return [statusLabel, chatText, ago || null].filter(Boolean).join(" · ");
 	}
@@ -176,7 +202,7 @@ export function formatRunSubtitle(
 		activeStep !== null
 			? `Step ${activeStep.index}/${total} (${activeStep.title})`
 			: `Step ${Math.min(run.currentStepIndex + 1, total)}/${total}`;
-	const statePart = isRunWaiting(run) ? "Waiting on you" : "Running";
+	const statePart = runStatusLabel(run);
 	return [stepPart, statePart, chatText].filter(Boolean).join(" · ");
 }
 
@@ -279,7 +305,7 @@ export async function launchWorkflowRun(
 		description,
 		group,
 		steps,
-		owner: state.id,
+		owner: `conversation:${state.id}`,
 		conversationId: state.id,
 	});
 	const prompt = `Start workflow run \`${view.run.id}\` (${view.run.title}). Inspect the active step with \`splates workflow current --run ${view.run.id}\` and begin.`;

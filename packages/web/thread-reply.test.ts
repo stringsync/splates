@@ -134,7 +134,7 @@ describe("thread-reply", () => {
 			data: {
 				queued: {
 					tasks: [],
-					lane: { id: 417, name: "Behind Bars pp. 479–510", why: "" },
+					lane: { id: 417, name: "Layout batch 1", why: "" },
 				},
 			},
 		};
@@ -143,7 +143,7 @@ describe("thread-reply", () => {
 			data: {
 				queued: {
 					tasks: [],
-					lane: { id: 418, name: "Behind Bars pp. 511–538", why: "" },
+					lane: { id: 418, name: "Layout batch 2", why: "" },
 				},
 			},
 		};
@@ -154,8 +154,8 @@ describe("thread-reply", () => {
 					queued: {
 						tasks: [],
 						lanes: [
-							{ id: 417, name: "Behind Bars pp. 479–510", why: "" },
-							{ id: 418, name: "Behind Bars pp. 511–538", why: "" },
+							{ id: 417, name: "Layout batch 1", why: "" },
+							{ id: 418, name: "Layout batch 2", why: "" },
 						],
 					},
 				},

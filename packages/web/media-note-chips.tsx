@@ -13,6 +13,8 @@ import {
 	MediaChipFace,
 	mediaMarkupNumber,
 } from "./attachment-chips";
+import { clearArmedChip } from "./chip-keys";
+import { ComposerChipPill } from "./composer-chip-pill";
 import { type Shown, useLightbox } from "./lightbox";
 import { MarkupChipPopover } from "./markup-chip-popover";
 import { useMediaAnnotate } from "./media-annotate";
@@ -44,7 +46,13 @@ export const MediaNotesContext = createContext<MediaNotesBinding | null>(null);
  * inside the composer editor, opening the shared preview popover with View,
  * Edit marks (re-opening the annotator with existing marks), and Remove.
  */
-export function MediaMarkupChip({ name }: { name: string }): JSX.Element {
+export function MediaMarkupChip({
+	name,
+	armed = false,
+}: {
+	name: string;
+	armed?: boolean;
+}): JSX.Element {
 	const placed = mediaMarkupNumber(name);
 	const { groups, replaceGroup, removeGroup } = usePendingMediaNotes();
 	const forgetMedia = use(ForgetMediaMarkup);
@@ -92,6 +100,7 @@ export function MediaMarkupChip({ name }: { name: string }): JSX.Element {
 	};
 
 	const remove = () => {
+		clearArmedChip(editor);
 		forgetMedia(placed);
 		removeGroup(placed.kind, placed.at);
 	};
@@ -106,7 +115,7 @@ export function MediaMarkupChip({ name }: { name: string }): JSX.Element {
 	});
 
 	return (
-		<>
+		<ComposerChipPill label={name} armed={armed} onDismiss={remove}>
 			<MarkupChipPopover
 				trigger={<MediaChipFace {...placed} marked />}
 				title={group.title}
@@ -121,7 +130,7 @@ export function MediaMarkupChip({ name }: { name: string }): JSX.Element {
 			/>
 			{lightbox}
 			{mediaAnnotator.annotate}
-		</>
+		</ComposerChipPill>
 	);
 }
 

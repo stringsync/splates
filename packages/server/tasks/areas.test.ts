@@ -23,7 +23,7 @@ test("a folder in a package names the area, and a skill is skill", () => {
 });
 
 test("SPLATES.md is no area, and other paths name their top folder", () => {
-	expect(areasOf(["SPLATES.md", "bin/mono", "package.json"])).toEqual([
+	expect(areasOf(["SPLATES.md", "bin/app", "package.json"])).toEqual([
 		"bin",
 		"root",
 	]);

@@ -7,6 +7,7 @@ import {
 	fireEvent,
 	Testing,
 	textIn,
+	typeAtCaret,
 	typeIn,
 	waitFor,
 	within,
@@ -63,7 +64,6 @@ describe("App's composer", () => {
 		await act(async () => fireEvent.keyDown(box, { key: "Enter" }));
 
 		expect(textIn(box)).toBe("/code-review ");
-		// Enter picked a command; it did not send.
 		expect(testing.posted(`/api/conversations/${skilled.id}/prompt`)).toEqual(
 			[],
 		);
@@ -145,5 +145,69 @@ describe("App's composer", () => {
 		// Named nothing once they came: as written.
 		expect(within(box(view)).getByText("@gone.ts")).toBeTruthy();
 		expect(textIn(box(view))).toBe(draft);
+	});
+
+	it("disarms an armed chip on Escape, arrow movement, or typing without deleting it", async () => {
+		testing.tree = ["src/", "src/index.ts"];
+		const view = await testing.openConversations(held, "c1");
+		const input = box(view);
+
+		await typeIn(input, "see @ind");
+		await waitFor(() => view.getByRole("listbox"));
+		await act(async () => fireEvent.keyDown(input, { key: "Enter" }));
+		await waitFor(() => expect(textIn(input)).toBe("see @src/index.ts "));
+
+		await typeAtCaret(input, "");
+		expect(textIn(input)).toBe("see @src/index.ts");
+
+		await act(async () => fireEvent.keyDown(input, { key: "Backspace" }));
+		expect(
+			input.querySelector('[data-slot="composer-chip"][data-armed="true"]'),
+		).not.toBeNull();
+		await act(async () => fireEvent.keyDown(input, { key: "Escape" }));
+		expect(
+			input.querySelector('[data-slot="composer-chip"][data-armed="true"]'),
+		).toBeNull();
+		expect(textIn(input)).toBe("see @src/index.ts");
+
+		await act(async () => fireEvent.keyDown(input, { key: "Backspace" }));
+		expect(
+			input.querySelector('[data-slot="composer-chip"][data-armed="true"]'),
+		).not.toBeNull();
+		await act(async () => fireEvent.keyDown(input, { key: "ArrowLeft" }));
+		expect(
+			input.querySelector('[data-slot="composer-chip"][data-armed="true"]'),
+		).toBeNull();
+		expect(textIn(input)).toBe("see @src/index.ts");
+
+		await act(async () => fireEvent.keyDown(input, { key: "ArrowRight" }));
+		await act(async () => fireEvent.keyDown(input, { key: "Backspace" }));
+		expect(
+			input.querySelector('[data-slot="composer-chip"][data-armed="true"]'),
+		).not.toBeNull();
+		await typeAtCaret(input, "!");
+		expect(
+			input.querySelector('[data-slot="composer-chip"][data-armed="true"]'),
+		).toBeNull();
+		expect(textIn(input)).toBe("see @src/index.ts!");
+	});
+
+	it("dismisses a file chip directly with its × button", async () => {
+		testing.tree = ["src/", "src/index.ts"];
+		const view = await testing.openConversations(held, "c1");
+		const input = box(view);
+
+		await typeIn(input, "see @ind");
+		await waitFor(() => view.getByRole("listbox"));
+		await act(async () => fireEvent.keyDown(input, { key: "Enter" }));
+		await waitFor(() => expect(textIn(input)).toBe("see @src/index.ts "));
+
+		await act(async () =>
+			fireEvent.click(
+				within(input).getByRole("button", { name: "Remove index.ts" }),
+			),
+		);
+		await waitFor(() => expect(textIn(input)).toBe("see  "));
+		expect(within(input).queryByTitle(/\/src\/index\.ts$/)).toBeNull();
 	});
 });

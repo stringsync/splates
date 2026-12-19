@@ -38,6 +38,20 @@ export class WorkflowRoutes {
 		const query = url.searchParams.get("query") ?? undefined;
 		const group = url.searchParams.get("group") ?? undefined;
 
+		if (rawTab === "live") {
+			const page = await this.#workflows.listRuns({
+				status: "live",
+				query,
+				cursor,
+				limit,
+			});
+			const body: WorkflowIndexResponse = {
+				tab: "live",
+				...page,
+			};
+			return Response.json(body);
+		}
+
 		if (rawTab === "one-offs") {
 			const page = await this.#workflows.listRuns({
 				oneOffsOnly: true,
@@ -53,14 +67,14 @@ export class WorkflowRoutes {
 		}
 
 		const page = await this.#workflows.listWorkflows({
-			filter: rawTab === "live" ? "live" : "all",
+			filter: "all",
 			group,
 			query,
 			cursor,
 			limit,
 		});
 		const body: WorkflowIndexResponse = {
-			tab: rawTab,
+			tab: "all",
 			...page,
 		};
 		return Response.json(body);
@@ -209,7 +223,12 @@ export class WorkflowRoutes {
 			);
 		}
 		const data = parsed.data;
-		const owner = data.owner ?? data.conversationId ?? "user";
+		const conversationId = data.conversationId ?? null;
+		const owner =
+			conversationId !== null &&
+			(data.owner === undefined || data.owner === conversationId)
+				? `conversation:${conversationId}`
+				: (data.owner ?? "user");
 		const view = await this.#workflows.startRun({
 			workflow: data.workflow,
 			fromRunId: data.fromRunId,
@@ -222,7 +241,7 @@ export class WorkflowRoutes {
 				markers: step.markers as StepMarker[] | undefined,
 			})),
 			owner,
-			conversationId: data.conversationId ?? null,
+			conversationId,
 			task: data.task ?? null,
 			lane: data.lane ?? null,
 			versionSummary: data.versionSummary,
@@ -231,6 +250,7 @@ export class WorkflowRoutes {
 			kind: "run",
 			runId: view.run.id,
 			conversationId: view.run.attachment.conversationId,
+			task: view.run.attachment.task,
 			workflow: view.run.workflow,
 		});
 		return Response.json(view, { status: 201 });
@@ -262,6 +282,7 @@ export class WorkflowRoutes {
 			kind: "run",
 			runId: view.run.id,
 			conversationId: view.run.attachment.conversationId,
+			task: view.run.attachment.task,
 			workflow: view.run.workflow,
 		});
 
@@ -323,6 +344,7 @@ export class WorkflowRoutes {
 			kind: "run",
 			runId: result.run.id,
 			conversationId: result.run.attachment.conversationId,
+			task: result.run.attachment.task,
 			workflow: result.template.name,
 		});
 		this.#announce?.({

@@ -227,9 +227,9 @@ describe("ChainBanner", () => {
 				}),
 			],
 			lanes: [
-				{ id: 417, name: "Behind Bars pp. 479–510" },
-				{ id: 418, name: "Behind Bars pp. 511–538" },
-				{ id: 419, name: "Behind Bars pp. 539–561" },
+				{ id: 417, name: "Layout batch 1" },
+				{ id: 418, name: "Layout batch 2" },
+				{ id: 419, name: "Layout batch 3" },
 			],
 			openLane: (id: number) => openedLanes.push(id),
 		};
@@ -244,9 +244,9 @@ describe("ChainBanner", () => {
 						queued={{
 							tasks: [],
 							lanes: [
-								{ id: 417, name: "Behind Bars pp. 479–510", why: "" },
-								{ id: 418, name: "Behind Bars pp. 511–538", why: "" },
-								{ id: 419, name: "Behind Bars pp. 539–561", why: "" },
+								{ id: 417, name: "Layout batch 1", why: "" },
+								{ id: 418, name: "Layout batch 2", why: "" },
+								{ id: 419, name: "Layout batch 3", why: "" },
 							],
 						}}
 					/>

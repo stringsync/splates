@@ -110,7 +110,7 @@ describe("permission queue card parsing", () => {
 	it("extracts task and lane IDs from inline or fenced splates commands when the heading summarizes a group", () => {
 		expect(
 			permissionOf(
-				"## 🔐 Permission: queue 4 engraving tasks: Behind Bars",
+				"## 🔐 Permission: queue 4 engraving tasks: Engraving pass",
 				[
 					"```sh",
 					"splates queue add 5085 5086 5087 5088",
@@ -123,7 +123,7 @@ describe("permission queue card parsing", () => {
 			action: "queue",
 			lane: null,
 			tasks: [5085, 5086, 5087, 5088],
-			title: "Behind Bars",
+			title: "Engraving pass",
 			body: "All four are ready.",
 		});
 
@@ -158,14 +158,14 @@ describe("permission queue card parsing", () => {
 	it("accepts emoji variation selectors, optional # on lane IDs, and colons inside the title", () => {
 		expect(
 			permissionOf(
-				"## 🔐\uFE0F Permission: queue lane #7: Behind Bars: slurs",
+				"## 🔐\uFE0F Permission: queue lane #7: Engraving pass: slurs",
 				"`splates/bin/splates lane queue 7`\n\nThree tasks.",
 			),
 		).toEqual({
 			action: "queue",
 			lane: 7,
 			tasks: [],
-			title: "Behind Bars: slurs",
+			title: "Engraving pass: slurs",
 			body: "Three tasks.",
 		});
 

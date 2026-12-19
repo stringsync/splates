@@ -49,7 +49,7 @@ describe("poseOfTool", () => {
 		],
 		[
 			"a check exiting nonzero",
-			{ command: "bin/mono fix", exitCode: 1 },
+			{ command: "bun run check", exitCode: 1 },
 			"stuck",
 		],
 		[

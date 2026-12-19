@@ -13,6 +13,10 @@ import { hasOwnCard } from "./background-commands";
 import { tierOf } from "./event-tier";
 import { split } from "./work-paths";
 import { workingSpan } from "./work-time";
+import {
+	type WorkflowMilestone,
+	workflowMilestonesOf,
+} from "./workflow-milestones";
 
 /**
  * A run of what an agent did between the words it says: its tool calls and
@@ -51,6 +55,8 @@ export type Stretch =
 	| { type: "compaction"; compaction: Compaction }
 	/** A tool call that left a command running in the background, on a line of its own. */
 	| { type: "background"; tool: Tool }
+	/** A workflow step, round, pause, detour, or completion transition divider. */
+	| { type: "milestone"; milestone: WorkflowMilestone; tool: Tool }
 	/** Where a progress card the agent reported began, which the thread shows live by its id. */
 	| { type: "progress"; id: string; at: string }
 	| { type: "work"; work: Work };
@@ -79,7 +85,10 @@ export function stretchesOf(
 	unended = false,
 	/** The progress cards that began in this turn. */
 	cards: readonly { id: string; at: string }[] = [],
+	/** Workflow milestones keyed by `tool.id`; derived from `message` alone when omitted. */
+	milestones?: ReadonlyMap<string, WorkflowMilestone>,
 ): Stretch[] {
+	const resolvedMilestones = milestones ?? workflowMilestonesOf([message]);
 	const parts = spoken(message);
 	// While the turn goes on, words with work after them were on the way, and
 	// so are the latest until a moment has passed with nothing after them:
@@ -106,13 +115,13 @@ export function stretchesOf(
 		(after.length === 0 && message.plan !== null) ||
 		(going && last === -1)
 	) {
-		pieces.push(...cut(before));
+		pieces.push(...cut(before, resolvedMilestones));
 	}
 	if (said?.type === "text") {
 		pieces.push({ type: "said", text: said.text, at: said.at ?? null });
 	}
 	if (after.length > 0) {
-		pieces.push(after);
+		pieces.push(...cut(after, resolvedMilestones));
 	}
 	// Only loud events are placed among the work; a quiet one never cuts a
 	// row, and joins the row it fell in once the rows are made.
@@ -147,6 +156,7 @@ export function stretchesOf(
 		!Array.isArray(tail) &&
 		(tail.type === "event" ||
 			tail.type === "background" ||
+			tail.type === "milestone" ||
 			tail.type === "progress" ||
 			(tail.type === "said" && last === -1))
 	) {
@@ -191,9 +201,11 @@ export function stretchesOf(
 						? following.compaction.at
 						: following.type === "background"
 							? following.tool.at
-							: following.type === "progress"
-								? following.at
-								: null;
+							: following.type === "milestone"
+								? following.tool.at
+								: following.type === "progress"
+									? following.at
+									: null;
 		const next = kept.slice(index + 1).find((each) => Array.isArray(each));
 		const ended = run.flatMap((part) => {
 			if (part.type === "tool") {
@@ -229,9 +241,11 @@ export function stretchesOf(
 										? previous.compaction.until
 										: previous.type === "background"
 											? previous.tool.until
-											: previous.type === "progress"
-												? previous.at
-												: null)),
+											: previous.type === "milestone"
+												? (previous.tool.until ?? previous.tool.at)
+												: previous.type === "progress"
+													? previous.at
+													: null)),
 				until:
 					index === end
 						? message.until
@@ -328,6 +342,12 @@ function placed(
 				out.push(...due(piece.at ?? null), piece);
 			} else if (piece.type === "background") {
 				out.push(...due(piece.tool.at), piece);
+			} else if (piece.type === "milestone") {
+				out.push(
+					...due(piece.tool.at),
+					piece,
+					...due(piece.tool.until ?? piece.tool.at, true),
+				);
 			} else if (piece.type === "compaction") {
 				out.push(
 					...due(piece.compaction.at),
@@ -440,13 +460,19 @@ function endOf(parts: Part[]): string | null {
  * each a stretch of its own, so every message ends the row of work that led
  * to it.
  */
-function cut(run: Part[]): Piece[] {
+function cut(
+	run: Part[],
+	milestones: ReadonlyMap<string, WorkflowMilestone>,
+): Piece[] {
 	const pieces: Piece[] = [];
 	let from = 0;
 	run.forEach((part, at) => {
+		const milestone =
+			part.type === "tool" ? (milestones.get(part.id) ?? null) : null;
 		if (
 			part.type === "text" ||
 			part.type === "compaction" ||
+			milestone !== null ||
 			(part.type === "tool" &&
 				part.background !== undefined &&
 				!hasOwnCard(part.command ?? part.title))
@@ -459,7 +485,9 @@ function cut(run: Part[]): Piece[] {
 					? { type: "said", text: part.text, at: part.at ?? null }
 					: part.type === "compaction"
 						? { type: "compaction", compaction: part }
-						: { type: "background", tool: part },
+						: milestone !== null
+							? { type: "milestone", milestone, tool: part as Tool }
+							: { type: "background", tool: part as Tool },
 			);
 			from = at + 1;
 		}

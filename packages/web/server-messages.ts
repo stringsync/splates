@@ -24,6 +24,10 @@ export function serverToldLines(
 	if (quota !== null) {
 		return quota;
 	}
+	const workflow = workflowPromptLines(text, at);
+	if (workflow !== null) {
+		return workflow;
+	}
 	if (handOffOf(text) !== null) {
 		return [handOffLine("Restarted", handOffOf(text) ?? "", at, text)];
 	}
@@ -96,6 +100,25 @@ function excerpt(text: string): string {
 		: first;
 }
 
+/**
+ * The quiet event line a web-launched workflow start prompt or `[SPLATES WORKFLOW <id>]`
+ * wake message draws in place of raw UUID text, or null for any other message.
+ */
+export function workflowPromptLines(
+	text: string,
+	at: string | null,
+): SplatesEventView[] | null {
+	const started = WORKFLOW_START.exec(text.trim());
+	if (started?.groups?.title !== undefined) {
+		return [view([`Started workflow ${started.groups.title}`], at, text)];
+	}
+	const wake = WORKFLOW_WAKE.exec(text.trim());
+	if (wake?.groups?.step !== undefined) {
+		return [view([`Marked ${wake.groups.step} done`], at, text)];
+	}
+	return null;
+}
+
 /** The line a server-generated handoff prompt draws, or null for another message. */
 export function handOffLines(
 	text: string,
@@ -104,6 +127,10 @@ export function handOffLines(
 	const quota = quotaHandOffLines(text, at);
 	if (quota !== null) {
 		return quota;
+	}
+	const workflow = workflowPromptLines(text, at);
+	if (workflow !== null) {
+		return workflow;
 	}
 	const handoff =
 		manualHandOff(text) ??
@@ -238,3 +265,7 @@ const AUTOMATION = /^\[SPLATES EVENT ([^\]\n]+)\]/u;
 const SCHEDULE = /^\[SPLATES SCHEDULE ([^\]\n]+)\]/u;
 const SORT = /^\[SPLATES SORT ((?:#\d+)(?: #\d+)*)\]\s*$/u;
 const TASK = /^\[SPLATES TASK ([^\]\s]+)\]/u;
+const WORKFLOW_START =
+	/^Start workflow run `[^`\s]+` \((?<title>.+?)\)\. Inspect the active step with `splates workflow current --run [^`\s]+` and begin\.$/u;
+const WORKFLOW_WAKE =
+	/^\[SPLATES WORKFLOW [^\]\s]+\]\s+Marked (?<step>.+?) done\.(?:\s|$)/u;

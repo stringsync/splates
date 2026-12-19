@@ -139,8 +139,8 @@ describe("Thread status bars (stall, budget pause, slow pause)", () => {
 				background: [
 					{
 						id: "bg1",
-						name: "bin/mono test",
-						command: "bin/mono test",
+						name: "bun test",
+						command: "bun test",
 						subagent: null,
 						state: "running",
 						output: null,

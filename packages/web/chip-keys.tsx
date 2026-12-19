@@ -5,11 +5,16 @@ import {
 } from "@assistant-ui/react-lexical";
 import { useLexicalComposerContext } from "@lexical/react/LexicalComposerContext";
 import { $dfs, mergeRegister } from "@lexical/utils";
+import { Dispatcher } from "core/events";
+import { useReactive } from "core/react";
 import {
 	$addUpdateTag,
+	$getNodeByKey,
 	$getSelection,
 	$isElementNode,
 	$isRangeSelection,
+	BLUR_COMMAND,
+	CLICK_COMMAND,
 	COMMAND_PRIORITY_HIGH,
 	COMMAND_PRIORITY_LOW,
 	CONTROLLED_TEXT_INSERTION_COMMAND,
@@ -20,13 +25,19 @@ import {
 	type EditorState,
 	INSERT_LINE_BREAK_COMMAND,
 	INSERT_PARAGRAPH_COMMAND,
+	KEY_ARROW_DOWN_COMMAND,
 	KEY_ARROW_LEFT_COMMAND,
 	KEY_ARROW_RIGHT_COMMAND,
+	KEY_ARROW_UP_COMMAND,
 	KEY_BACKSPACE_COMMAND,
 	KEY_DELETE_COMMAND,
+	KEY_ESCAPE_COMMAND,
+	type LexicalEditor,
 	type LexicalNode,
+	type NodeKey,
 	PASTE_COMMAND,
 	REMOVE_TEXT_COMMAND,
+	SELECTION_CHANGE_COMMAND,
 } from "lexical";
 import { useEffect, useRef } from "react";
 import {
@@ -39,13 +50,31 @@ import {
 import { AttachmentChips } from "./composer-editor";
 import { usePendingMediaNotes } from "./media-note-chips";
 
+/** Clears any armed composer chip highlight in `editor`. */
+export function clearArmedChip(editor: LexicalEditor): void {
+	armedStore(editor).clear();
+}
+
+/** Whether the composer chip with Lexical `nodeKey` is currently armed for deletion. */
+export function useIsChipArmed(
+	editor: LexicalEditor,
+	nodeKey: NodeKey | null,
+): boolean {
+	const store = armedStore(editor);
+	return useReactive(
+		store,
+		(each) => nodeKey !== null && each.key === nodeKey,
+		["changed"],
+	);
+}
+
 /**
  * Makes each chip one unit for the keyboard, and keeps composer attachments
  * and marked-up media notes in step when any edit removes their chips: an
- * arrow key steps the caret over the whole chip, Backspace, Delete or a mobile
- * character delete takes an adjacent chip out, and deleting, cutting or
- * replacing over chips removes their backing attachment or markup and
- * renumbers the rest.
+ * arrow key steps the caret over the whole chip, a first Backspace, Delete or
+ * mobile character delete arms an adjacent chip and a second takes it out, and
+ * deleting, cutting or replacing over chips removes their backing attachment
+ * or markup and renumbers the rest.
  */
 export function ChipKeysPlugin(): null {
 	const [editor] = useLexicalComposerContext();
@@ -54,7 +83,9 @@ export function ChipKeysPlugin(): null {
 	const removeMedia = useRef(removeGroup);
 	removeMedia.current = removeGroup;
 	useEffect(() => {
+		const armed = armedStore(editor);
 		const arrow = (backward: boolean) => (event: KeyboardEvent) => {
+			armed.clear();
 			if (event.shiftKey || event.altKey || event.metaKey || event.ctrlKey) {
 				return false;
 			}
@@ -70,13 +101,24 @@ export function ChipKeysPlugin(): null {
 			}
 			return true;
 		};
+		const disarm = () => {
+			armed.clear();
+			return false;
+		};
 		const remove = (backward: boolean) => (event: KeyboardEvent | null) => {
 			const chip = $adjacentChip(backward);
 			if (chip === null) {
+				armed.clear();
 				$addUpdateTag(USER_EDIT_TAG);
 				return false;
 			}
 			event?.preventDefault();
+			const key = chip.getKey();
+			if (armed.key !== key) {
+				armed.set(key);
+				return true;
+			}
+			armed.clear();
 			const item = chip.getDirectiveItem();
 			if (item.type === "media-markup") {
 				const media = mediaMarkupNumber(item.id);
@@ -105,6 +147,7 @@ export function ChipKeysPlugin(): null {
 			return true;
 		};
 		const markEdit = () => {
+			armed.clear();
 			$addUpdateTag(USER_EDIT_TAG);
 			return false;
 		};
@@ -119,6 +162,36 @@ export function ChipKeysPlugin(): null {
 				arrow(false),
 				COMMAND_PRIORITY_HIGH,
 			),
+			editor.registerCommand(
+				KEY_ARROW_UP_COMMAND,
+				disarm,
+				COMMAND_PRIORITY_HIGH,
+			),
+			editor.registerCommand(
+				KEY_ARROW_DOWN_COMMAND,
+				disarm,
+				COMMAND_PRIORITY_HIGH,
+			),
+			editor.registerCommand(
+				KEY_ESCAPE_COMMAND,
+				(event) => {
+					if (armed.key === null) {
+						return false;
+					}
+					armed.clear();
+					event?.preventDefault();
+					event?.stopPropagation();
+					return true;
+				},
+				COMMAND_PRIORITY_HIGH,
+			),
+			editor.registerCommand(
+				SELECTION_CHANGE_COMMAND,
+				disarm,
+				COMMAND_PRIORITY_LOW,
+			),
+			editor.registerCommand(CLICK_COMMAND, disarm, COMMAND_PRIORITY_LOW),
+			editor.registerCommand(BLUR_COMMAND, disarm, COMMAND_PRIORITY_LOW),
 			editor.registerCommand(
 				KEY_BACKSPACE_COMMAND,
 				remove(true),
@@ -167,7 +240,21 @@ export function ChipKeysPlugin(): null {
 			),
 			editor.registerCommand(PASTE_COMMAND, markEdit, COMMAND_PRIORITY_LOW),
 			editor.registerUpdateListener(
-				({ editorState, prevEditorState, tags }) => {
+				({
+					editorState,
+					prevEditorState,
+					tags,
+					dirtyElements,
+					dirtyLeaves,
+				}) => {
+					if (armed.key !== null) {
+						const stillThere = editorState.read(
+							() => $getNodeByKey(armed.key as NodeKey) !== null,
+						);
+						if (!stillThere || dirtyElements.size > 0 || dirtyLeaves.size > 0) {
+							armed.clear();
+						}
+					}
 					if (!tags.has(USER_EDIT_TAG)) {
 						return;
 					}
@@ -283,7 +370,6 @@ function $adjacentChip(backward: boolean): DirectiveNode | null {
 	const node = anchor.getNode();
 	let next: LexicalNode | null = null;
 	if ($isDirectiveNode(node)) {
-		// The caret has been put on the chip itself: it is in the middle of it.
 		return node;
 	}
 	if ($isElementNode(node)) {
@@ -298,3 +384,37 @@ function $adjacentChip(backward: boolean): DirectiveNode | null {
 
 /** Marks a Lexical update driven by a user edit command in the composer. */
 const USER_EDIT_TAG = "composer-user-edit";
+
+/** Tracks which composer chip node, if any, is armed for two-step Backspace deletion. */
+class ArmedChipStore {
+	private readonly dispatcher = new Dispatcher<{ changed: undefined }>();
+	readonly events = this.dispatcher.events;
+	private armed: NodeKey | null = null;
+
+	get key(): NodeKey | null {
+		return this.armed;
+	}
+
+	set(key: NodeKey | null): void {
+		if (this.armed === key) {
+			return;
+		}
+		this.armed = key;
+		this.dispatcher.dispatch("changed");
+	}
+
+	clear(): void {
+		this.set(null);
+	}
+}
+
+const armedByEditor = new WeakMap<LexicalEditor, ArmedChipStore>();
+
+function armedStore(editor: LexicalEditor): ArmedChipStore {
+	let store = armedByEditor.get(editor);
+	if (store === undefined) {
+		store = new ArmedChipStore();
+		armedByEditor.set(editor, store);
+	}
+	return store;
+}

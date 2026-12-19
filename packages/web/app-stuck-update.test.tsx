@@ -16,7 +16,7 @@ const STUCK: Stuck = {
 	local: "f55fe61fe31d74b4653011d6ba56e0ea11a9bb16",
 	newest: "05a8961839ff4872f59f27e61a64e14e3878a74c",
 	commits: 25,
-	root: "/Users/jared/Projects/mono",
+	root: "/Users/me/Projects/app",
 	dirty: 18,
 };
 
@@ -51,7 +51,7 @@ describe("App's stuck checkout indicator", () => {
 		expect(document.body.textContent).toContain("origin/main");
 		expect(document.body.textContent).toContain("f55fe61f");
 		expect(document.body.textContent).toContain(
-			"18 uncommitted changes in ~/Projects/mono",
+			"18 uncommitted changes in ~/Projects/app",
 		);
 
 		const sendButton = view.getByRole("button", { name: "Send to agent" });
@@ -108,11 +108,11 @@ describe("App's stuck checkout indicator", () => {
 	it("starts the investigation in the server checkout's project when viewing another project", async () => {
 		testing.projects = [
 			project("other", [], true),
-			{ ...project("mono", [], false), root: STUCK.root },
+			{ ...project("app", [], false), root: STUCK.root },
 		];
-		testing.reply = conversation({ id: "c-mono", status: "running" });
+		testing.reply = conversation({ id: "c-app", status: "running" });
 		const view = await testing.openConversations([], null, {
-			root: "/Users/jared/Projects/other",
+			root: "/Users/me/Projects/other",
 			stuck: STUCK,
 		});
 
@@ -128,7 +128,7 @@ describe("App's stuck checkout indicator", () => {
 			expect(
 				testing.posts.some(
 					(each) =>
-						each.path === "/api/conversations/auto?project=mono" &&
+						each.path === "/api/conversations/auto?project=app" &&
 						each.method === "POST",
 				),
 			).toBe(true);
@@ -136,11 +136,11 @@ describe("App's stuck checkout indicator", () => {
 		expect(
 			testing.posts.some(
 				(each) =>
-					each.path === "/api/conversations/c-mono/prompt?project=mono" &&
+					each.path === "/api/conversations/c-app/prompt?project=app" &&
 					each.method === "POST",
 			),
 		).toBe(true);
-		expect(location.search).toBe("?project=mono");
-		expect(location.hash).toBe("#conversations/c-mono");
+		expect(location.search).toBe("?project=app");
+		expect(location.hash).toBe("#conversations/c-app");
 	});
 });

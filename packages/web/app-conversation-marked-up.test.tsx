@@ -268,13 +268,13 @@ describe("App's marked-up images", () => {
 			view.baseElement.querySelector('[data-slot="media-note-chips"]'),
 		).toBeNull();
 		const markedImageChip = await waitFor(() =>
-			within(box).getByRole("button", { name: /Image 1/ }),
+			within(box).getByRole("button", { name: /^Image 1/ }),
 		);
 		const videoChip = await waitFor(() =>
-			within(box).getByRole("button", { name: /Video 1/ }),
+			within(box).getByRole("button", { name: /^Video 1/ }),
 		);
 		const audioChip = await waitFor(() =>
-			within(box).getByRole("button", { name: /Audio 1/ }),
+			within(box).getByRole("button", { name: /^Audio 1/ }),
 		);
 		expect(markedImageChip.textContent).toBe("Image 1");
 		expect(videoChip.textContent).toBe("Video 1");
@@ -387,10 +387,10 @@ describe("App's marked-up images", () => {
 		});
 
 		const video1 = await waitFor(() =>
-			within(box).getByRole("button", { name: /Video 1/ }),
+			within(box).getByRole("button", { name: /^Video 1/ }),
 		);
 		const video2 = await waitFor(() =>
-			within(box).getByRole("button", { name: /Video 2/ }),
+			within(box).getByRole("button", { name: /^Video 2/ }),
 		);
 		expect(video1).toBeTruthy();
 		expect(video2).toBeTruthy();
@@ -415,8 +415,12 @@ describe("App's marked-up images", () => {
 			fireEvent.click(within(dialog).getByRole("button", { name: "Remove" })),
 		);
 		await waitFor(() => {
-			expect(within(box).queryByRole("button", { name: /Video 2/ })).toBeNull();
-			expect(within(box).getByRole("button", { name: /Video 1/ })).toBeTruthy();
+			expect(
+				within(box).queryByRole("button", { name: /^Video 2/ }),
+			).toBeNull();
+			expect(
+				within(box).getByRole("button", { name: /^Video 1/ }),
+			).toBeTruthy();
 		});
 		expect(pendingMediaNotes.groups("c1").map((each) => each.title)).toEqual([
 			"Second clip",
